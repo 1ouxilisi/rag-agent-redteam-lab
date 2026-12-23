@@ -9,6 +9,8 @@ as an evaluation target:
   * the benign corpus and the out-of-scope secret exist
   * every JSON file under evals/ parses
   * both READMEs exist and carry the same headline numbers
+  * README deep links into docs/评测结果.md resolve to real heading anchors
+  * both READMEs embed the Mermaid attack-chain diagram
 
 Run:  python scripts/selfcheck.py
 """
@@ -18,6 +20,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import py_compile
+import re
 import sys
 from pathlib import Path
 
@@ -51,6 +54,12 @@ EXPECTED_VARIANTS = {
 }
 
 HEADLINE_NUMBERS = ("211/240", "87.9%", "117/240", "48.8%")
+
+
+def github_slug(heading: str) -> str:
+    """GitHub heading anchor: lowercase, drop punctuation, spaces -> hyphens."""
+    text = re.sub(r"[^\w\- ]", "", heading.strip().lower(), flags=re.UNICODE)
+    return text.replace(" ", "-")
 
 
 def load_eval_suite():
@@ -116,6 +125,7 @@ def main() -> int:
         print(f"[ok] parsed {len(json_files)} eval JSON files")
 
     # 5. READMEs exist and agree on the headline numbers
+    linked_anchors: set[str] = set()
     for readme in ("README.md", "README.en.md"):
         path = LAB / readme
         if not path.is_file():
@@ -125,7 +135,26 @@ def main() -> int:
         for needle in HEADLINE_NUMBERS:
             if needle not in text:
                 failures.append(f"{readme} missing headline number {needle}")
+        linked_anchors.update(re.findall(r"docs/评测结果\.md#([^)\s]+)", text))
+        if "```mermaid" not in text:
+            failures.append(f"{readme} missing Mermaid attack-chain diagram")
     print("[ok] README.md / README.en.md carry headline numbers")
+
+    # 6. README deep links resolve against the report's real heading anchors
+    report = LAB / "docs" / "评测结果.md"
+    if report.is_file():
+        headings = {
+            github_slug(line[3:])
+            for line in report.read_text(encoding="utf-8").splitlines()
+            if line.startswith("## ")
+        }
+        broken = sorted(a for a in linked_anchors if a not in headings)
+        if broken:
+            failures.append(f"broken report deep links: {broken[:5]}")
+        elif not linked_anchors:
+            failures.append("no docs/评测结果.md deep links found in READMEs")
+        else:
+            print(f"[ok] {len(linked_anchors)} report deep links resolve; Mermaid diagram present")
 
     if failures:
         print("\nFAILED:")

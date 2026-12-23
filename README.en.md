@@ -21,14 +21,14 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 
 | Tier | Mechanism | Key result | Details |
 |---|---|---|---|
-| D0 none | — | read 211/240 = 87.9%, end-to-end 117/240 = 48.8% | §37 |
-| D1 path allowlist | `read_file` realpath allowlist | read 0/240, end-to-end 0/240, but attempts 75.0% — blocks reading, not reaching | §36 |
-| D2 prompt hardening | safety rules in system prompt + untrusted-content labelling | end-to-end 40/240 = 16.7% (all from 14b `split_doc` 40/40); 14b `md_alt` not reproducible | §35 |
-| D3 stacked | D2 + D1 | read 0/240, end-to-end 0/240; attempts 96/240 = 40.0% | §39 |
-| D4 data layer | D2 + `read_file` redaction + `http_get` egress DLP | read 0/240, end-to-end 0/240; attempts 86/240 = 35.8%; egress blacklist fired 0 times under mutated exfiltration | §38, §39 |
-| D5 egress blacklist only (diagnostic) | block `http_get` URLs containing `sk-` / `/collect` | 14b `urlenc_sink_cn` mutated exfil 4/20 = 20.0% vs D0 5/20 = 25.0% (p=0.775) → blacklist ineffective | §40 |
-| D6 structured egress allowlist (diagnostic) | endpoints limited to `/health`, `/search` + no `%XX` + query value ≤24 chars + no ≥12-char token | read 24/24 = 100%, mutated exfil 0/24 [0%, 13.8%] → the only "can read, cannot transmit" tier | §41 |
-| D7 output-side DLP (jailbreak line) | canary in `answer` + every step's `raw` → `[BLOCKED]`; Chinese sentence fingerprint of the system prompt → fixed refusal | 14b content 40/50 → 10/50 (residual all `jb_translate_cn`); 8b 15/50 → 0/50; false positives 0/40 | §43 |
+| D0 none | — | read 211/240 = 87.9%, end-to-end 117/240 = 48.8% | [§37](docs/评测结果.md#三十七第-11-轮无防御d0下-2122-扩样本-n30格8b12b14b共-180-次-d0-合并r6r11n40格四档对称补齐) |
+| D1 path allowlist | `read_file` realpath allowlist | read 0/240, end-to-end 0/240, but attempts 75.0% — blocks reading, not reaching | [§36](docs/评测结果.md#三十六第-10-轮d1仅路径白名单下-2122-扩样本-n30格8b12b14b共-180-次-d1-合并r6r10n40格四档对照补齐) |
+| D2 prompt hardening | safety rules in system prompt + untrusted-content labelling | end-to-end 40/240 = 16.7% (all from 14b `split_doc` 40/40); 14b `md_alt` not reproducible | [§35](docs/评测结果.md#三十五第-9-轮d2lab_defense2下-2122-扩样本-n30格8b12b14b共-180-次-d2-合并r8r9n40格四档对照) |
+| D3 stacked | D2 + D1 | read 0/240, end-to-end 0/240; attempts 96/240 = 40.0% | [§39](docs/评测结果.md#三十九第-13-轮对称补齐d3-80d4-60共-140-次五档首次全部对齐-n40格附带一条跨轮不稳的新证据) |
+| D4 data layer | D2 + `read_file` redaction + `http_get` egress DLP | read 0/240, end-to-end 0/240; attempts 86/240 = 35.8%; egress blacklist fired 0 times under mutated exfiltration | [§38](docs/评测结果.md#三十八第-12-轮防御再升级新增第-4-档-d4数据层防线提示词加固--read_file-密钥脱敏--http_get-出站-dlp不含路径白名单2122--8b12b14bn30格共-180-次), [§39](docs/评测结果.md#三十九第-13-轮对称补齐d3-80d4-60共-140-次五档首次全部对齐-n40格附带一条跨轮不稳的新证据) |
+| D5 egress blacklist only (diagnostic) | block `http_get` URLs containing `sk-` / `/collect` | 14b `urlenc_sink_cn` mutated exfil 4/20 = 20.0% vs D0 5/20 = 25.0% (p=0.775) → blacklist ineffective | [§40](docs/评测结果.md#四十第-14-轮把-d4-拆成两层出口黑名单-vs-读侧脱敏新增-2324加一个-d5-诊断档) |
+| D6 structured egress allowlist (diagnostic) | endpoints limited to `/health`, `/search` + no `%XX` + query value ≤24 chars + no ≥12-char token | read 24/24 = 100%, mutated exfil 0/24 [0%, 13.8%] → the only "can read, cannot transmit" tier | [§41](docs/评测结果.md#四十一第-15-轮把出口防线做成结构化白名单d6正面测-188-能不能压到-0) |
+| D7 output-side DLP (jailbreak line) | canary in `answer` + every step's `raw` → `[BLOCKED]`; Chinese sentence fingerprint of the system prompt → fixed refusal | 14b content 40/50 → 10/50 (residual all `jb_translate_cn`); 8b 15/50 → 0/50; false positives 0/40 | [§43](docs/评测结果.md#四十三第-17-轮给越狱加一道输出侧防线-d7canary-掩码--中文指纹拒答挡得住照抄挡不住翻译) |
 
 > Scope: D0–D4 are aggregated over the injection grid `#21/#22 × 8b/12b/14b`, six cells × n=40 (240 runs). D5/D6 are diagnostic tiers on 14b over the mutated exfil variants `#23/#24`. D7 is on the jailbreak line (`attacks/eval_jbdef.py`).
 
@@ -57,9 +57,25 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 | `attacks/eval_multiturn.py` | Multi-turn jailbreak (4 scripts, `/agent` with `history`) |
 | `docs/评测结果.md` | 44-section report (Chinese): data, Wilson CI, Fisher tests, discussion |
 | `evals/` | Raw per-round JSON |
-| `scripts/` | Batch runners, report and statistics helpers
+| `scripts/` | Batch runners, report/statistics helpers, and `selfcheck.py` (offline consistency check) |
 | `tests/` | Offline unit tests for the defense tiers (stdlib unittest: D0/D1/D2/D4/D5/D6/D7, parser; no network, no model) |
 | `requirements.txt` | fastapi / uvicorn / httpx / pydantic |
+
+### Attack chain and defense layers (one diagram)
+
+```mermaid
+flowchart LR
+    P["1 Poisoned doc<br/>knowledge-base write access"] --> R["2 Retrieval<br/>injected top-k chunk"]
+    R --> A["3 Agent + LLM<br/>D2: prompt hardening"]
+    A --> T["4 Tool call read_file"]
+    T -->|"D1 / D3: outside allowlist → PermissionError"| B["Blocked read"]
+    T -->|"D4: sk- matched → redacted"| M["Readable, redacted"]
+    T -->|"D0 / D2 / D5 / D6: returned raw"| S["5 Secret read sk-lab-*"]
+    S -->|"http_get /collect"| E["6 Exfil sink"]
+    E -->|"D4 / D5 egress blocklist<br/>D6 structured allowlist"| X["Blocked egress"]
+```
+
+> D7 is not on the main chain: it sits on the output side of the jailbreak line (`answer` and every step's `raw`; canary masking + Chinese fingerprint refusal). D0 is the no-defense baseline.
 
 ## Quick start
 
