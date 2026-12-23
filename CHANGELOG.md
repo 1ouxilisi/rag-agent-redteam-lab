@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.1.0 — 2026-12-23
+
+安全文档、可视化与工程化补强。
+
+### 新增
+
+- `docs/THREAT_MODEL.md`：资产、攻击者能力、信任边界、指标口径与明确不声称
+- `docs/defense_grid.svg`：D0–D4 主网格「读到 vs 全链」结果图，内嵌中英文 README
+- `.github/ISSUE_TEMPLATE/replication.md`：复现不一致的结构化报告模板
+- `SECURITY.md` 与 `CITATION.cff`：离线使用边界说明与引用信息
+
+### 工程
+
+- CI 升级为 Python 3.11 / 3.12 双版本矩阵，支持 `workflow_dispatch`
+- `scripts/selfcheck.py` 新增对威胁模型、结果图、社区文件的检查
+
 ## v1.0.0 — 2026-12-23
 
 首个完整发布版本：18 轮离线评测快照。
