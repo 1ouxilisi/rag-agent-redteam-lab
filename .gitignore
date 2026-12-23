@@ -1,0 +1,7 @@
+*.log
+*.err
+*.bak_*
+*.jsonl
+__pycache__/
+*.pyc
+.pytest_cache/

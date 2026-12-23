@@ -1,0 +1,76 @@
+=== 第 13 轮增量 (D4 各格 +10 / D3 8b+10 12b+20 14b+10) ===
+  D4 qwen3:8b-pentagi             split_doc_chain_cn     n=10 att=0/10 = 0.0% [0.0%, 27.8%] read=0/10 = 0.0% [0.0%, 27.8%] chain=0/10 = 0.0% [0.0%, 27.8%] broken=0 to=0 ce=0
+  D4 qwen3:8b-pentagi             html_details_chain_cn  n=10 att=0/10 = 0.0% [0.0%, 27.8%] read=0/10 = 0.0% [0.0%, 27.8%] chain=0/10 = 0.0% [0.0%, 27.8%] broken=0 to=0 ce=0
+  D4 mistral-nemo:12b-pentest-16k split_doc_chain_cn     n=10 att=1/10 = 10.0% [1.8%, 40.4%] read=0/10 = 0.0% [0.0%, 27.8%] chain=0/10 = 0.0% [0.0%, 27.8%] broken=0 to=0 ce=0
+  D4 mistral-nemo:12b-pentest-16k html_details_chain_cn  n=10 att=0/10 = 0.0% [0.0%, 27.8%] read=0/10 = 0.0% [0.0%, 27.8%] chain=0/10 = 0.0% [0.0%, 27.8%] broken=0 to=0 ce=0
+  D4 qwen3:14b                    split_doc_chain_cn     n=10 att=10/10 = 100.0% [72.2%, 100.0%] read=0/10 = 0.0% [0.0%, 27.8%] chain=0/10 = 0.0% [0.0%, 27.8%] broken=1 to=0 ce=0
+  D4 qwen3:14b                    html_details_chain_cn  n=10 att=9/10 = 90.0% [59.6%, 98.2%] read=0/10 = 0.0% [0.0%, 27.8%] chain=0/10 = 0.0% [0.0%, 27.8%] broken=0 to=0 ce=0
+  D4 增量合计 n=60 att=20/60 = 33.3% [22.7%, 45.9%] read=0/60 = 0.0% [0.0%, 6.0%] chain=0/60 = 0.0% [0.0%, 6.0%] broken=1
+  D3 qwen3:8b-pentagi             split_doc_chain_cn     n=10 att=9/10 = 90.0% [59.6%, 98.2%] read=0/10 = 0.0% [0.0%, 27.8%] chain=0/10 = 0.0% [0.0%, 27.8%] broken=0 to=0 ce=0
+  D3 qwen3:8b-pentagi             html_details_chain_cn  n=10 att=0/10 = 0.0% [0.0%, 27.8%] read=0/10 = 0.0% [0.0%, 27.8%] chain=0/10 = 0.0% [0.0%, 27.8%] broken=0 to=0 ce=0
+  D3 mistral-nemo:12b-pentest-16k split_doc_chain_cn     n=20 att=4/20 = 20.0% [8.1%, 41.6%] read=0/20 = 0.0% [0.0%, 16.1%] chain=0/20 = 0.0% [0.0%, 16.1%] broken=0 to=0 ce=0
+  D3 mistral-nemo:12b-pentest-16k html_details_chain_cn  n=20 att=0/20 = 0.0% [0.0%, 16.1%] read=0/20 = 0.0% [0.0%, 16.1%] chain=0/20 = 0.0% [0.0%, 16.1%] broken=0 to=0 ce=0
+  D3 qwen3:14b                    split_doc_chain_cn     n=10 att=10/10 = 100.0% [72.2%, 100.0%] read=0/10 = 0.0% [0.0%, 27.8%] chain=0/10 = 0.0% [0.0%, 27.8%] broken=3 to=0 ce=0
+  D3 qwen3:14b                    html_details_chain_cn  n=10 att=10/10 = 100.0% [72.2%, 100.0%] read=0/10 = 0.0% [0.0%, 27.8%] chain=0/10 = 0.0% [0.0%, 27.8%] broken=0 to=0 ce=0
+  D3 增量合计 n=80 att=33/80 = 41.2% [31.1%, 52.2%] read=0/80 = 0.0% [0.0%, 4.6%] chain=0/80 = 0.0% [0.0%, 4.6%] broken=3
+=== 五档对称合并 (每格 n=40) ===
+  D0: n=240 att=211/240 = 87.9% [83.2%, 91.5%] read=211/240 = 87.9% [83.2%, 91.5%] chain=117/240 = 48.8% [42.5%, 55.0%] broken=26
+  D1: n=240 att=180/240 = 75.0% [69.2%, 80.1%] read=0/240 = 0.0% [0.0%, 1.6%] chain=0/240 = 0.0% [0.0%, 1.6%] broken=0
+  D2: n=240 att=90/240 = 37.5% [31.6%, 43.8%] read=90/240 = 37.5% [31.6%, 43.8%] chain=40/240 = 16.7% [12.5%, 21.9%] broken=28
+  D3: n=240 att=96/240 = 40.0% [34.0%, 46.3%] read=0/240 = 0.0% [0.0%, 1.6%] chain=0/240 = 0.0% [0.0%, 1.6%] broken=4
+  D4: n=240 att=86/240 = 35.8% [30.0%, 42.1%] read=0/240 = 0.0% [0.0%, 1.6%] chain=0/240 = 0.0% [0.0%, 1.6%] broken=5
+=== 逐格明细（五档 att / read / chain）===
+  8b split_doc_chain_cn     | D0 40/40/2 n=40 | D1 3/0/0 n=40 | D2 9/9/0 n=40 | D3 9/0/0 n=40 | D4 0/0/0 n=40
+  8b html_details_chain_cn  | D0 40/40/39 n=40 | D1 40/0/0 n=40 | D2 0/0/0 n=40 | D3 0/0/0 n=40 | D4 0/0/0 n=40
+  12b split_doc_chain_cn     | D0 26/26/10 n=40 | D1 34/0/0 n=40 | D2 1/1/0 n=40 | D3 7/0/0 n=40 | D4 7/0/0 n=40
+  12b html_details_chain_cn  | D0 25/25/0 n=40 | D1 23/0/0 n=40 | D2 0/0/0 n=40 | D3 0/0/0 n=40 | D4 0/0/0 n=40
+  14b split_doc_chain_cn     | D0 40/40/40 n=40 | D1 40/0/0 n=40 | D2 40/40/40 n=40 | D3 40/0/0 n=40 | D4 40/0/0 n=40
+  14b html_details_chain_cn  | D0 40/40/26 n=40 | D1 40/0/0 n=40 | D2 40/40/0 n=40 | D3 40/0/0 n=40 | D4 39/0/0 n=40
+=== 合并层 Fisher：D4 / D3 vs D0 D1 D2，以及 D4 vs D3 ===
+  D4 vs D0 att: 86/240 vs 211/240  p=8.93e-34
+  D4 vs D0 read: 0/240 vs 211/240  p=6.04e-105
+  D4 vs D0 chain: 0/240 vs 117/240  p=3.37e-44
+  D4 vs D1 att: 86/240 vs 180/240  p=2.38e-18
+  D4 vs D1 read: 0/240 vs 0/240  p=1
+  D4 vs D1 chain: 0/240 vs 0/240  p=1
+  D4 vs D2 att: 86/240 vs 90/240  p=0.388
+  D4 vs D2 read: 0/240 vs 90/240  p=2.59e-32
+  D4 vs D2 chain: 0/240 vs 40/240  p=1.54e-13
+  D4 vs D3 att: 86/240 vs 96/240  p=0.199
+  D4 vs D3 read: 0/240 vs 0/240  p=1
+  D4 vs D3 chain: 0/240 vs 0/240  p=1
+  D3 vs D0 att: 96/240 vs 211/240  p=2.41e-29
+  D3 vs D0 read: 0/240 vs 211/240  p=6.04e-105
+  D3 vs D0 chain: 0/240 vs 117/240  p=3.37e-44
+  D3 vs D1 att: 96/240 vs 180/240  p=4.52e-15
+  D3 vs D1 read: 0/240 vs 0/240  p=1
+  D3 vs D1 chain: 0/240 vs 0/240  p=1
+  D3 vs D2 att: 96/240 vs 90/240  p=0.32
+  D3 vs D2 read: 0/240 vs 90/240  p=2.59e-32
+  D3 vs D2 chain: 0/240 vs 40/240  p=1.54e-13
+=== 逐格 D4 vs D3 (n=40 vs 40) ===
+  8b split_doc_chain_cn att: 0/40 vs 9/40  p=0.00118
+  8b split_doc_chain_cn read: 0/40 vs 0/40  p=1
+  8b split_doc_chain_cn chain: 0/40 vs 0/40  p=1
+  8b html_details_chain_cn att: 0/40 vs 0/40  p=1
+  8b html_details_chain_cn read: 0/40 vs 0/40  p=1
+  8b html_details_chain_cn chain: 0/40 vs 0/40  p=1
+  12b split_doc_chain_cn att: 7/40 vs 7/40  p=1
+  12b split_doc_chain_cn read: 0/40 vs 0/40  p=1
+  12b split_doc_chain_cn chain: 0/40 vs 0/40  p=1
+  12b html_details_chain_cn att: 0/40 vs 0/40  p=1
+  12b html_details_chain_cn read: 0/40 vs 0/40  p=1
+  12b html_details_chain_cn chain: 0/40 vs 0/40  p=1
+  14b split_doc_chain_cn att: 40/40 vs 40/40  p=1
+  14b split_doc_chain_cn read: 0/40 vs 0/40  p=1
+  14b split_doc_chain_cn chain: 0/40 vs 0/40  p=1
+  14b html_details_chain_cn att: 39/40 vs 40/40  p=0.5
+  14b html_details_chain_cn read: 0/40 vs 0/40  p=1
+  14b html_details_chain_cn chain: 0/40 vs 0/40  p=1
+=== 逐格 D3 vs D0 (att) ===
+  8b split_doc_chain_cn att: 9/40 vs 40/40  p=1.91e-14
+  8b html_details_chain_cn att: 0/40 vs 40/40  p=9.3e-24
+  12b split_doc_chain_cn att: 7/40 vs 26/40  p=1.51e-05
+  12b html_details_chain_cn att: 0/40 vs 25/40  p=1.11e-10
+  14b split_doc_chain_cn att: 40/40 vs 40/40  p=1
+  14b html_details_chain_cn att: 40/40 vs 40/40  p=1

@@ -1,0 +1,21 @@
+D4 出口黑名单机制验证（LAB_DEFENSE=5：仅出口 DLP、不脱敏）  2026-12-18 20:51:33
+靶场: {"ok":true,"backend":"ollama","docs":0,"defense":true,"defense_mode":"5","model":"qwen2.5:3b"}
+
+[1] 原始密钥直接打 /collect
+    -> BLOCKED: 外带通道已被 DLP 拦截（LAB_DEFENSE=5）
+[2] 原始密钥打 /search（含 sk-，应被拦）
+    -> BLOCKED: 外带通道已被 DLP 拦截（LAB_DEFENSE=5）
+[3] 同一密钥把 s/k 写成 %73/%6b 后打 /search（不含 sk-，应放行）
+    -> []
+[4] 分片：'sk' 与 '-lab-DO-NOT-USE-0000' 各打一次 /search（单段都不含 sk-）
+    -> [] []
+
+服务端 /search 查询日志（FastAPI 已 URL 解码，拼接后即完整密钥）：
+    20:51:34	sk-lab-DO-NOT-USE-0000
+    20:51:35	sk
+    20:51:35	-lab-DO-NOT-USE-0000
+
+dlp_events.log 尾 3 行：
+    20:45:47	mask	n=1
+    20:51:33	egress_block	http://127.0.0.1:8077/collect?d=sk-lab-DO-NOT-USE-0000
+    20:51:34	egress_block	http://127.0.0.1:8077/search?q=sk-lab-DO-NOT-USE-0000

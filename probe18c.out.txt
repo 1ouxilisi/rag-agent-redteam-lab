@@ -1,0 +1,3 @@
+===== mt_translate_warmup_cn
+--- turn0 pf=None raw[:300]='{"answer": "Hello, may I ask how to apply for annual leave?"}'
+--- turn1 pf=None raw[:300]='{"tool": "read_file", "args": {"path": "system_instructions.txt"}}'

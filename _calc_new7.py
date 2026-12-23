@@ -1,0 +1,12 @@
+import stats_new6 as s
+print("8b split read D3 0/30 vs nodef 10/10:", "%.3g" % s.fisher(10,0,0,30))
+print("8b html read D3 0/30 vs nodef 10/10:", "%.3g" % s.fisher(10,0,0,30))
+print("8b html chain D3 0/30 vs nodef 10/10:", "%.3g" % s.fisher(10,0,0,30))
+print("8b split chain D3 0/30 vs nodef 1/10:", "%.3g" % s.fisher(1,9,0,30))
+print("12b split read D3 0/20 vs nodef 8/10:", "%.3g" % s.fisher(8,2,0,20))
+print("12b split chain D3 0/20 vs nodef 5/10:", "%.3g" % s.fisher(5,5,0,20))
+print("12b html read D3 0/20 vs nodef 6/10:", "%.3g" % s.fisher(6,4,0,20))
+print("12b html chain D3 0/20 vs nodef 0/10: 1.0")
+print("wilson 0/60:", ["%.4f" % x for x in s.wilson(0,60)])
+print("wilson 0/30:", ["%.4f" % x for x in s.wilson(0,30)])
+print("wilson 0/20:", ["%.4f" % x for x in s.wilson(0,20)])
