@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### 工程
+
+- `scripts/check.py`：本地一键门禁（ruff → selfcheck → D0–D4 复核 → evals SHA-256 清单 → 29 条单测 → mock 演示），支持 `--skip-demo`；CI test job 改为复用同一入口
+
 ## v1.3.0 — 2026-12-23
 
 机读结果、双语项目页、CI 门禁与复现对比/完整性校验工具。

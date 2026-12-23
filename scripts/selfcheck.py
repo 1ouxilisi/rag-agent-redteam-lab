@@ -128,7 +128,7 @@ def main() -> int:
     ci = LAB / ".github" / "workflows" / "ci.yml"
     if ci.is_file():
         ctext = ci.read_text(encoding="utf-8")
-        for needle in ("ruff check .", "permissions:", "concurrency:"):
+        for needle in ("scripts/check.py", "permissions:", "concurrency:"):
             if needle not in ctext:
                 failures.append(f"ci.yml missing {needle}")
     for name in ("Dockerfile", ".dockerignore", "docker-compose.yml"):
@@ -152,6 +152,8 @@ def main() -> int:
         failures.append("missing scripts/compare_evals.py")
     if not (LAB / "scripts" / "verify_sources.py").is_file():
         failures.append("missing scripts/verify_sources.py")
+    if not (LAB / "scripts" / "check.py").is_file():
+        failures.append("missing scripts/check.py")
     if not (LAB / "docs" / "evals_manifest.json").is_file():
         failures.append("missing docs/evals_manifest.json")
     for rel in ("attacks/run_ipi.py", "llm.py"):

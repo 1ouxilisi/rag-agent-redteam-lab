@@ -10,13 +10,11 @@
 ## 提交前的离线门禁
 
 ```bash
-ruff check .                              # lint（探索性脚本 _*.py 已排除）
-python scripts/selfcheck.py               # 离线自检：编译、变体清单、JSON、README 数字、站点
-python scripts/verify_numbers.py          # 从 30 份原始 JSON 重算 D0–D4，并校验 docs/results.json 未漂移
-python scripts/verify_sources.py          # 校验 evals/ 全部 137 个文件与 SHA-256 清单一致
-python -m unittest discover -s tests -v   # 29 条离线单测（防御档 + FastAPI 端点）
-python scripts/demo.py                    # 一条命令跑通 mock 端到端注入链
+python scripts/check.py                  # 一键跑全部门禁（CI 同款入口）
+python scripts/check.py --skip-demo      # 跳过临时端口的 mock 演示（约快 2 秒）
 ```
+
+它会依次执行：ruff lint → `selfcheck.py` → D0–D4 重算与 `results.json` 漂移检查 → `evals/` SHA-256 清单 → 29 条离线单测 → mock 端到端注入演示。需要单独定位时可直接运行对应脚本：`ruff check .`、`python scripts/selfcheck.py`、`python scripts/verify_numbers.py`、`python scripts/verify_sources.py`、`python -m unittest discover -s tests -v`、`python scripts/demo.py`。
 
 ## 复现结果对比
 

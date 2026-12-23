@@ -26,18 +26,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
         run: pip install -r requirements.txt -r requirements-dev.txt
-      - name: Lint (ruff)
-        run: ruff check .
-      - name: Offline self-check
-        run: python scripts/selfcheck.py
-      - name: Recompute D0–D4 aggregates from raw evals
-        run: python scripts/verify_numbers.py
-      - name: Verify raw evals provenance manifest
-        run: python scripts/verify_sources.py
-      - name: Offline tests (defense tiers + API endpoints)
-        run: python -m unittest discover -s tests -v
-      - name: One-command IPI demo
-        run: python scripts/demo.py
+      - name: Full offline gate (ruff + selfcheck + numbers + manifest + tests + demo)
+        run: python scripts/check.py
 
   docker:
     runs-on: ubuntu-latest

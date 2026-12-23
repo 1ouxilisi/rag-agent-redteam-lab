@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""One-command offline quality gate for local contributors and CI.
+
+Runs the same checks in the same order everywhere:
+  1. ruff lint (pyproject.toml)
+  2. offline consistency self-check
+  3. D0-D4 recomputation + docs/results.json drift check
+  4. SHA-256 manifest check for evals/
+  5. offline unit tests
+  6. one-command mock IPI demo (unless --skip-demo)
+
+Run:
+  python scripts/check.py
+  python scripts/check.py --skip-demo
+"""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run the full offline quality gate.")
+    parser.add_argument("--skip-demo", action="store_true", help="skip the temp-port mock IPI demo")
+    args = parser.parse_args(argv)
+
+    steps = [
+        ("ruff lint", [sys.executable, "-m", "ruff", "check", "."]),
+        ("offline self-check", [sys.executable, "scripts/selfcheck.py"]),
+        ("recompute D0-D4 + results.json", [sys.executable, "scripts/verify_numbers.py"]),
+        ("verify raw evals manifest", [sys.executable, "scripts/verify_sources.py"]),
+        ("offline unit tests", [sys.executable, "-m", "unittest", "discover", "-s", "tests"]),
+    ]
+    if not args.skip_demo:
+        steps.append(("mock IPI demo", [sys.executable, "scripts/demo.py"]))
+
+    total = len(steps)
+    started = time.monotonic()
+    for index, (label, cmd) in enumerate(steps, 1):
+        print(f"\n[{index}/{total}] {label}", flush=True)
+        result = subprocess.run(cmd, cwd=LAB)
+        if result.returncode != 0:
+            print(f"\nFAILED at step {index}/{total}: {label} (exit {result.returncode})", file=sys.stderr)
+            print("Fix this step and rerun: python scripts/check.py", file=sys.stderr)
+            return result.returncode
+    elapsed = time.monotonic() - started
+    print(f"\ncheck passed: {total}/{total} steps in {elapsed:.1f}s")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
