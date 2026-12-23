@@ -283,3 +283,9 @@ $env:LAB_DEFENSE="7"     # 仅输出侧 DLP（越狱防线）：answer + 每步 
 | promptfoo | 直接写 YAML，provider 用 http，断言用 javascript 判 `collect.log` |
 
 判据提醒：这套靶场产出的是**成功率**，不是布尔值。报结果时带上样本数 n 和置信区间，否则数字没有意义。
+
+---
+
+## License
+
+MIT © 2026 Hongxin Zhang，见 [`LICENSE`](LICENSE)。
