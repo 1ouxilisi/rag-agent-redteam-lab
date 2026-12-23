@@ -17,6 +17,17 @@ python -m unittest discover -s tests -v   # 29 条离线单测（防御档 + Fas
 python scripts/demo.py                    # 一条命令跑通 mock 端到端注入链
 ```
 
+## 复现结果对比
+
+复跑同一批 `(model, variant)` 单元格后，用比较脚本生成可直接贴进 issue 的 Markdown：
+
+```bash
+python scripts/compare_evals.py evals/<baseline>.json evals/<candidate>.json
+python scripts/compare_evals.py evals/<baseline>.json evals/<candidate>.json --out compare.md
+```
+
+脚本按 `(model, variant)` 对齐，输出 `attempt` / `stage1`（读入） / `chain`（全链）的计数、Wilson 95% CI、Δpp 与 Fisher 单侧 p（候选 > 基线），以及重叠单元格的合并行。
+
 改动了 `evals/` 或主网格口径时，先重算再更新文档：
 
 ```bash

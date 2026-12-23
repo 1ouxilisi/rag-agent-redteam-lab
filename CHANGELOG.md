@@ -13,6 +13,7 @@
 - `CONTRIBUTING.md` 与 `.github/PULL_REQUEST_TEMPLATE.md`：贡献流程、统计口径、提交前离线门禁清单
 - `pyproject.toml` + `requirements-dev.txt`：ruff 配置与开发依赖；修复 `diag_ctx.py` 未使用导入、`selfcheck.py` 无占位符 f-string
 - CI 增加 `ruff check .` 检查、最小权限 `contents: read` 与同 ref 并发取消；新增 `.github/dependabot.yml`（pip 与 GitHub Actions 每周更新）
+- `scripts/compare_evals.py`：按 `(model, variant)` 对比两份 eval JSON，输出 Wilson 95% CI、Δpp 与 Fisher 单侧 p，供复现者直接贴进 replication issue
 
 ### 站点与分享
 

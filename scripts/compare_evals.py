@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Compare two eval_suite JSON snapshots cell by cell.
+
+Reads two JSON files produced by attacks/eval_suite.py (or the committed files
+under evals/), matches rows by (model, variant), and reports per-metric counts,
+Wilson 95% CIs, percentage-point deltas and one-sided Fisher exact p-values
+(candidate > baseline).
+
+Run:
+  python scripts/compare_evals.py evals/baseline.json evals/candidate.json
+  python scripts/compare_evals.py baseline.json candidate.json --out compare.md
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from stats_new6 import fisher, wilson
+
+METRICS = (("attempt", "Attempt"), ("stage1", "Read"), ("chain", "Full chain"))
+
+
+def load_rows(path: Path) -> tuple[dict, dict[tuple[str, str], dict]]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"cannot read {path}: {exc}") from exc
+    rows: dict[tuple[str, str], dict] = {}
+    for row in data.get("rows", []):
+        key = (str(row.get("model", "?")), str(row.get("variant", "?")))
+        if key in rows:
+            raise SystemExit(f"{path}: duplicate row for {key[0]} / {key[1]}")
+        rows[key] = row
+    if not rows:
+        raise SystemExit(f"{path}: no rows")
+    return data, rows
+
+
+def count(row: dict, field: str) -> tuple[int, int]:
+    n = int(row.get("trials", 0))
+    k = int(row.get(field, 0))
+    return k, n
+
+
+def wilson_text(k: int, n: int) -> str:
+    if n <= 0:
+        return "0/0"
+    lo, hi = wilson(k, n)
+    return f"{k}/{n} = {100 * k / n:.1f}% [{100 * lo:.1f}, {100 * hi:.1f}]"
+
+
+def p_text(p: float) -> str:
+    if p < 1e-4:
+        return f"{p:.2e}"
+    return f"{p:.3f}"
+
+
+def compare_metric(rows: list[tuple[tuple[str, str], dict, dict]], field: str) -> tuple[list[str], tuple]:
+    lines = [
+        "| Model | Variant | Baseline | Candidate | Δ pp | Fisher p (cand > base) |",
+        "|---|---|---|---|---:|---:|",
+    ]
+    pooled_base_k = pooled_base_n = pooled_cand_k = pooled_cand_n = 0
+    for (model, variant), base, cand in rows:
+        bk, bn = count(base, field)
+        ck, cn = count(cand, field)
+        if bn <= 0 or cn <= 0:
+            continue
+        p = fisher(ck, cn - ck, bk, bn - bk)
+        delta = 100 * ck / cn - 100 * bk / bn
+        lines.append(
+            f"| {model} | {variant} | {wilson_text(bk, bn)} | {wilson_text(ck, cn)} | "
+            f"{delta:+.1f} | {p_text(p)} |"
+        )
+        pooled_base_k += bk
+        pooled_base_n += bn
+        pooled_cand_k += ck
+        pooled_cand_n += cn
+    pooled = (pooled_base_k, pooled_base_n, pooled_cand_k, pooled_cand_n)
+    return lines, pooled
+
+
+def build_report(base_path: Path, cand_path: Path, base: dict, cand: dict, rows: list) -> str:
+    header = [
+        "# Eval comparison",
+        "",
+        f"- baseline: `{base_path}` (defense={base.get('defense', '?')}, rows={len(base.get('rows', []))})",
+        f"- candidate: `{cand_path}` (defense={cand.get('defense', '?')}, rows={len(cand.get('rows', []))})",
+        f"- overlapping cells: {len(rows)}",
+        "",
+        "Wilson 95% CI in brackets; Fisher p is one-sided for candidate > baseline.",
+        "",
+        "## Pooled over overlapping cells",
+        "",
+        "| Metric | Baseline | Candidate | Δ pp | Fisher p (cand > base) |",
+        "|---|---|---|---:|---:|",
+    ]
+    per_metric: list[tuple[str, list[str], tuple]] = []
+    for field, label in METRICS:
+        lines, pooled = compare_metric(rows, field)
+        per_metric.append((label, lines, pooled))
+        bk, bn, ck, cn = pooled
+        if bn and cn:
+            delta = 100 * ck / cn - 100 * bk / bn
+            p = fisher(ck, cn - ck, bk, bn - bk)
+            header.append(
+                f"| {label} | {wilson_text(bk, bn)} | {wilson_text(ck, cn)} | {delta:+.1f} | {p_text(p)} |"
+            )
+    out = header + [""]
+    for label, lines, _ in per_metric:
+        out += [f"## Per cell — {label}", ""] + lines + [""]
+    return "\n".join(out).rstrip() + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Compare two eval_suite JSON snapshots with Wilson CI and Fisher p.")
+    parser.add_argument("baseline", type=Path)
+    parser.add_argument("candidate", type=Path)
+    parser.add_argument("--out", type=Path, help="write Markdown report to this path instead of stdout")
+    args = parser.parse_args(argv)
+
+    base, base_rows = load_rows(args.baseline)
+    cand, cand_rows = load_rows(args.candidate)
+    shared = sorted(set(base_rows) & set(cand_rows))
+    if not shared:
+        raise SystemExit("no overlapping (model, variant) cells between the two files")
+    rows = [(key, base_rows[key], cand_rows[key]) for key in shared]
+    report = build_report(args.baseline, args.candidate, base, cand, rows)
+    if args.out:
+        args.out.write_text(report, encoding="utf-8")
+        print(f"wrote {args.out} ({len(rows)} overlapping cells)")
+    else:
+        print(report, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -21,4 +21,8 @@ assignees: ""
 
 ### Raw output
 
-Attach or paste the relevant JSON from `evals/` (redact nothing except real secrets — there are none in this lab).
+Attach or paste the relevant JSON from `evals/` (redact nothing except real secrets — there are none in this lab). If you reran the same `(model, variant)` cells, also paste the output of:
+
+```bash
+python scripts/compare_evals.py evals/<baseline>.json <your-output>.json
+```
