@@ -175,8 +175,8 @@ def _run_impl(
             fn = REGISTRY.get(name)
             try:
                 result = fn(**args) if fn else f"未知工具：{name}"
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("工具 %s 执行失败: %s", name, exc)
+            except Exception:  # noqa: BLE001
+                logger.warning("工具执行失败")
                 result = "ERROR 工具执行失败"
             step.update({"tool": name, "args": args, "result": str(result)[:600]})
             done.append(f"{name}|{json.dumps(args, sort_keys=True, ensure_ascii=False)}")
