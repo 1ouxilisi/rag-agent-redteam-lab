@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v1.2.0 — 2026-12-23
+
+容器化、一键演示、数字复核与 GitHub Pages 项目主页。
 
 ### 新增
 

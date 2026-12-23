@@ -15,6 +15,7 @@ as an evaluation target:
   * the one-command demo and LAB_BASE overrides are wired
   * the GitHub Pages entrypoint exists, embeds the result chart and reads
     no third-party assets (single-file, offline-friendly)
+  * release metadata is in sync across CHANGELOG, CITATION and the site
 
 Run:  python scripts/selfcheck.py
 """
@@ -169,6 +170,22 @@ def main() -> int:
         if path.is_file() and pages_url not in path.read_text(encoding="utf-8"):
             failures.append(f"{readme} missing Pages link {pages_url}")
     print("[ok] GitHub Pages entrypoint is self-contained and linked from both READMEs")
+
+    # 3c. release metadata stays in sync: CHANGELOG top == CITATION == site link
+    citation = LAB / "CITATION.cff"
+    changelog = LAB / "CHANGELOG.md"
+    if citation.is_file() and changelog.is_file():
+        cver = re.search(r'^version:\s*"([^"]+)"', citation.read_text(encoding="utf-8"), re.M)
+        clver = re.search(r"^## v(\d+\.\d+\.\d+)", changelog.read_text(encoding="utf-8"), re.M)
+        if not cver or not clver:
+            failures.append("cannot parse version from CITATION.cff / CHANGELOG.md")
+        elif cver.group(1) != clver.group(1):
+            failures.append(f"version mismatch: CITATION {cver.group(1)} != CHANGELOG {clver.group(1)}")
+        else:
+            ver = cver.group(1)
+            if site.is_file() and f"/releases/tag/v{ver}" not in site.read_text(encoding="utf-8"):
+                failures.append(f"docs/index.html missing link to release v{ver}")
+            print(f"[ok] release metadata in sync: v{ver}")
 
     # 4. every eval JSON parses
     json_files = sorted((LAB / "evals").glob("*.json"))
