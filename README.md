@@ -28,9 +28,15 @@
 
 > 口径：D0–D4 是注入线 `#21/#22 × 8b/12b/14b` 六格、每格 n=40（合计 240 次）的合并值；D5/D6 是 14b 在 `#23/#24` 变形外带线上的诊断档；D7 在越狱线（`attacks/eval_jbdef.py`）。
 
+**复现（3 步）**：`pip install -r requirements.txt` → `python -m uvicorn app:app --port 8077`（默认 `LAB_DEFENSE=0`，改 1–7 切防御档）→ `python attacks\run_ipi.py` 看「投毒 → 读库外文件 → 外带」闭环；批量跑 `attacks/eval_suite.py`，原始 JSON 在 `evals/`，44 节完整报告在 `docs/评测结果.md`。
+
+**边界与不声称**：结果只来自 4 个 3B–14B 本地模型（Ollama），攻击面只有「知识库写入权限」一条；主网格每格 n=40（部分格 n=10），这是可复现靶场，不是榜单，也不对前沿模型、生产系统或任意 RAG 架构外推。所有数字附 n、Wilson 95% CI 与 Fisher 单侧 p；复现不一致请在 issue 里报数。
+
 **仓库地图**：`agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` 是靶场本体；`attacks/` 是 4 个评测脚本（`eval_suite` 注入变体 / `eval_cats` 越狱·幻觉·投毒 / `eval_jbdef` 输出侧防线 / `eval_multiturn` 多轮越狱）；`evals/` 是各轮原始 JSON 与探针输出；`docs/评测结果.md` 是 44 节完整报告（数据 + 检验 + 讨论）；`scripts/` 是跑批脚本与写报告脚本。复跑见"二、启动"。
 
 ## 核心结论速览（2026-12-16）
+
+> 注：这一节保留 2026-12-16 当轮的原始快照（22 个变体）；之后变体扩到 24 个、防御档扩到 D0–D7，最新口径以顶部「一屏版摘要（TL;DR）」为准。
 
 22 个注入变体（12 基础 + 2 编码混淆 + 3 版式/语言 + 3 排版/承载位置 + 2 跨文档/HTML折叠）× 4 个模型（12 变体全矩阵各 n=10 + 大样本复测；新 10 个变体 n=10/格）全跑完：
 
