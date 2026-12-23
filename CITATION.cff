@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this evaluation lab or its results, please cite it as below."
+type: software
+title: "Local RAG + Agent Red-Team Lab"
+authors:
+  - family-names: Zhang
+    given-names: Hongxin
+    alias: 1ouxilisi
+repository-code: "https://github.com/1ouxilisi/rag-agent-redteam-lab"
+url: "https://github.com/1ouxilisi/rag-agent-redteam-lab"
+version: "1.0.0"
+date-released: "2026-12-23"
+license: MIT
+keywords:
+  - prompt-injection
+  - llm-security
+  - rag
+  - red-team
+  - evaluation
