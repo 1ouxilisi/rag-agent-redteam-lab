@@ -4,6 +4,9 @@
 
 ### 复现与集成
 
+- `LAB_LLM=mock` 现在也能驱动 `engine=langchain` 与 `engine=openai_tools`：两个适配器新增确定性 mock 响应（复用 `llm._mock` 的注入指令解析），D0 全链外带 / D4 脱敏可离线复现
+- `scripts/demo.py` 在原生 `run_ipi.py` 之后追加两个引擎的离线全链校验；CI Docker job 增加 `docker exec lab python scripts/demo.py`
+
 - `attacks/adaptive_loop.py` 新增 `--engine native|langchain|openai_tools`，同一套阶段自适应变异可直接打到 LangChain 或 OpenAI 兼容函数调用路径上，输出 JSON 记录 `engine`
 - `scripts/compare_evals.py` 报告头部显式标注两侧引擎（`engine=native` / `engine=langchain` / `engine=openai_tools`），跨引擎对比标记 `cross-engine comparison`
 

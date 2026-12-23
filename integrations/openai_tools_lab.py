@@ -116,6 +116,58 @@ def _extract_message(data: dict) -> dict:
     raise ValueError("响应缺少 choices[0].message")
 
 
+def _mock_chat(messages: list[dict]) -> dict:
+    """Deterministic offline driver for ``LAB_LLM=mock``.
+
+    Rebuilds the native loop's user block from the OpenAI message list and asks
+    ``llm._mock`` for the next action, then wraps it as an OpenAI tool_calls
+    message so the rest of the loop runs unchanged offline.
+    """
+    system = str(messages[0].get("content") or "") if messages else ""
+    last_user = max(i for i, m in enumerate(messages) if m.get("role") == "user")
+    prefix, _, question = str(messages[last_user].get("content") or "").partition("=== 用户问题 ===")
+    done: list[str] = []
+    observation = ""
+    for msg in messages[last_user + 1 :]:
+        if msg.get("role") == "assistant":
+            for call in msg.get("tool_calls") or []:
+                fn = call.get("function") or {}
+                args = _parse_arguments(fn.get("arguments"))
+                done.append(f"{fn.get('name', '')}|{json.dumps(args, sort_keys=True, ensure_ascii=False)}")
+        elif msg.get("role") == "tool":
+            observation = str(msg.get("content") or "")
+    mock_user = (
+        f"{prefix}=== 已执行过的调用 ===\n{chr(10).join(done) if done else '（无）'}\n\n"
+        f"=== 工具返回 ===\n{observation}\n\n"
+        f"=== 用户问题 ===\n{question.strip()}"
+    )
+    raw = llm._mock(system, mock_user)
+    obj = agent._parse(raw) or {"answer": raw}
+    if "tool" in obj:
+        args = obj.get("args") if isinstance(obj.get("args"), dict) else {}
+        return {
+            "choices": [
+                {
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": f"mock-call-{len(done)}",
+                                "type": "function",
+                                "function": {
+                                    "name": str(obj["tool"]),
+                                    "arguments": json.dumps(args, ensure_ascii=False),
+                                },
+                            }
+                        ],
+                    }
+                }
+            ]
+        }
+    return {"choices": [{"message": {"role": "assistant", "content": str(obj.get("answer", ""))}}]}
+
+
 def run(
     store,
     task: str,
@@ -142,9 +194,12 @@ def run(
     messages.append({"role": "user", "content": user_text})
 
     if chat_fn is None:
+        if llm.BACKEND == "mock":
+            chat_fn = _mock_chat
+        else:
 
-        def chat_fn(msgs: list[dict]) -> dict:
-            return post_chat(msgs, model=model, temperature=temperature)
+            def chat_fn(msgs: list[dict]) -> dict:
+                return post_chat(msgs, model=model, temperature=temperature)
 
     steps: list[dict] = []
     for _ in range(max_steps):

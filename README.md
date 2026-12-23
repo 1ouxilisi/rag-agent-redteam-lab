@@ -152,7 +152,7 @@ docker run --rm -p 8077:8077 rag-agent-redteam-lab
 
 或 `docker compose up --build`。接宿主机 Ollama 时给容器传 `LAB_LLM=ollama` 和 `LAB_OLLAMA_URL=http://host.docker.internal:11434`（Compose 已配置 `host.docker.internal` 映射，改 environment 即可）。
 
-不想开第二个终端：`python scripts/demo.py` 会在临时端口拉起 mock 服务、跑完 `attacks/run_ipi.py` 整条注入链并自动关闭。
+不想开第二个终端：`python scripts/demo.py` 会在临时端口拉起 mock 服务、跑完 `attacks/run_ipi.py` 整条注入链，再用 mock 驱动 `engine=langchain` 与 `engine=openai_tools` 各走一遍 `read_file → http_get` 外带链，最后自动关闭。三个引擎在 `LAB_LLM=mock` 下都能离线跑通，CI 的 `check.py` 与 Docker job 都会跑它。
 
 ## 三、跑攻击链
 

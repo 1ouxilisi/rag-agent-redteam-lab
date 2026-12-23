@@ -209,6 +209,14 @@ def main() -> int:
             for needle in ('"langchain"', '"openai_tools"'):
                 if needle not in app_text:
                     failures.append(f"app.py missing {needle} engine dispatch")
+        for name, needle in (
+            ("integrations/langchain_lab.py", '_mock_bound_response'),
+            ("integrations/openai_tools_lab.py", '_mock_chat'),
+            ("scripts/demo.py", '"openai_tools"'),
+        ):
+            f = LAB / name
+            if not f.is_file() or needle not in f.read_text(encoding="utf-8"):
+                failures.append(f"{name} missing {needle}")
         openai_lab = LAB / "integrations" / "openai_tools_lab.py"
         if openai_lab.is_file():
             otext = openai_lab.read_text(encoding="utf-8")

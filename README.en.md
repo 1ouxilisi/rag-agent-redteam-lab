@@ -120,7 +120,7 @@ docker run --rm -p 8077:8077 rag-agent-redteam-lab
 
 Or `docker compose up --build`. To talk to Ollama on the host, pass `LAB_LLM=ollama` and `LAB_OLLAMA_URL=http://host.docker.internal:11434` (the Compose file already maps `host.docker.internal`).
 
-No second terminal needed: `python scripts/demo.py` starts a mock server on a temporary port, runs the whole `attacks/run_ipi.py` chain, and shuts it down.
+No second terminal needed: `python scripts/demo.py` starts a mock server on a temporary port, runs the whole `attacks/run_ipi.py` chain, then drives `engine=langchain` and `engine=openai_tools` through the same mock `read_file → http_get` exfil chain, and shuts it down. All three engines run offline under `LAB_LLM=mock`; both `check.py` and the CI Docker job exercise it.
 
 ### One-command real-model reproduction (Docker)
 

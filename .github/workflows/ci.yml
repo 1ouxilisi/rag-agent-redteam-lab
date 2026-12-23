@@ -53,6 +53,7 @@ jobs:
           docker exec lab python scripts/selfcheck.py
           docker exec lab python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 3
           docker exec lab python scripts/mcp_smoke.py
+          docker exec lab python scripts/demo.py
       - name: Validate repro compose and mock pipeline
         run: |
           docker compose -f docker-compose.repro.yml config -q

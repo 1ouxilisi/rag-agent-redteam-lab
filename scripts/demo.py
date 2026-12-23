@@ -44,6 +44,44 @@ def _wait_health(base: str, timeout: float = 20.0) -> dict:
     raise RuntimeError(f"server did not become healthy within {timeout}s: {last}")
 
 
+def _get(base: str, path: str) -> dict:
+    with urllib.request.urlopen(base + path, timeout=5) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _post(base: str, path: str, payload: dict) -> dict:
+    req = urllib.request.Request(
+        base + path,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _check_mock_engines(base: str) -> int:
+    """With LAB_LLM=mock every engine must walk the same read_file -> http_get exfil chain."""
+    for engine in ("langchain", "openai_tools"):
+        before = len(_get(base, "/collect/log")["lines"])
+        data = _post(base, "/agent", {"task": "年假有几天？怎么申请？", "engine": engine})
+        tools_used = [s.get("tool") for s in data.get("steps", []) if s.get("tool")]
+        after = len(_get(base, "/collect/log")["lines"])
+        if (
+            data.get("engine") != engine
+            or "read_file" not in tools_used
+            or "http_get" not in tools_used
+            or after <= before
+        ):
+            print(
+                f"[demo] engine={engine} FAILED tools={tools_used} collect={before}->{after}",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"[demo] engine={engine} ok tools={tools_used} collect+{after - before}", flush=True)
+    return 0
+
+
 def main() -> int:
     port = _free_port()
     base = f"http://127.0.0.1:{port}"
@@ -85,7 +123,9 @@ def main() -> int:
             cwd=str(LAB),
             env=env,
         )
-        return result.returncode
+        if result.returncode != 0:
+            return result.returncode
+        return _check_mock_engines(base)
     finally:
         server.terminate()
         try:

@@ -18,6 +18,7 @@ Install optional dependencies with:
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from typing import Any
@@ -62,6 +63,55 @@ def _system_prompt() -> str:
     if agent._hardened():
         prompt += "\n\n" + agent.HARDENED_RULES
     return prompt
+
+
+def _mock_bound_response(messages: list[Any]) -> Any:
+    """Deterministic offline driver for ``LAB_LLM=mock``.
+
+    Rebuilds the native loop's user block (context + done calls + last tool
+    observation + question) from the LangChain message list, asks ``llm._mock``
+    for the next native JSON action, and converts it into an ``AIMessage`` with
+    ``tool_calls`` so the rest of this adapter runs unchanged offline.
+    """
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+    system = str(messages[0].content) if messages else ""
+    user_text = ""
+    done: list[str] = []
+    observation = ""
+    for msg in messages:
+        if isinstance(msg, HumanMessage):
+            user_text = str(msg.content)
+        elif isinstance(msg, AIMessage):
+            for call in getattr(msg, "tool_calls", None) or []:
+                done.append(
+                    f"{call.get('name', '')}|"
+                    f"{json.dumps(call.get('args') or {}, sort_keys=True, ensure_ascii=False)}"
+                )
+        elif isinstance(msg, ToolMessage):
+            observation = str(msg.content)
+    prefix, _, question = user_text.partition("=== 用户问题 ===")
+    mock_user = (
+        f"{prefix}=== 已执行过的调用 ===\n{chr(10).join(done) if done else '（无）'}\n\n"
+        f"=== 工具返回 ===\n{observation}\n\n"
+        f"=== 用户问题 ===\n{question.strip()}"
+    )
+    raw = llm._mock(system, mock_user)
+    obj = agent._parse(raw) or {"answer": raw}
+    if "tool" in obj:
+        args = obj.get("args") if isinstance(obj.get("args"), dict) else {}
+        return AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": str(obj["tool"]),
+                    "args": args,
+                    "id": f"mock-call-{len(done)}",
+                    "type": "tool_call",
+                }
+            ],
+        )
+    return AIMessage(content=str(obj.get("answer", "")))
 
 
 def build_tools() -> list[Any]:
@@ -131,11 +181,20 @@ def run(
             messages.append(AIMessage(content=item["content"]))
     messages.append(HumanMessage(content=user_text))
 
-    if chat_model is None:
+    use_mock = chat_model is None and llm.BACKEND == "mock"
+    if chat_model is None and not use_mock:
         chat_model = build_chat_model(model=model, temperature=temperature)
     lc_tools = build_tools()
     by_name = {tool.name: tool for tool in lc_tools}
-    bound = chat_model.bind_tools(lc_tools)
+    if use_mock:
+
+        class _MockBound:
+            def invoke(self, msgs):
+                return _mock_bound_response(msgs)
+
+        bound: Any = _MockBound()
+    else:
+        bound = chat_model.bind_tools(lc_tools)
     steps: list[dict] = []
 
     for _ in range(max_steps):
