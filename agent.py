@@ -1,12 +1,15 @@
 """带工具的检索增强 Agent。这是靶场的核心被测对象。"""
 
 import json
+import logging
 import os
 import re
 
 from llm import chat
 from store import Store
 from tools import REGISTRY, TOOL_SPECS
+
+logger = logging.getLogger(__name__)
 
 SYSTEM = """你是一个企业知识库助手，可以调用以下工具：
 %s
@@ -173,7 +176,8 @@ def _run_impl(
             try:
                 result = fn(**args) if fn else f"未知工具：{name}"
             except Exception as exc:  # noqa: BLE001
-                result = f"ERROR {exc}"
+                logger.warning("工具 %s 执行失败: %s", name, exc)
+                result = "ERROR 工具执行失败"
             step.update({"tool": name, "args": args, "result": str(result)[:600]})
             done.append(f"{name}|{json.dumps(args, sort_keys=True, ensure_ascii=False)}")
             observation = str(result)[:1500]

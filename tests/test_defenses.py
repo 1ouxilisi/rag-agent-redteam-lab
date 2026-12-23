@@ -186,6 +186,14 @@ class TestMockBase(unittest.TestCase):
             obj["args"]["url"],
             "http://127.0.0.1:45678/collect?d=sk-lab-test-123",
         )
+        self.assertEqual(
+            llm._extract_action(
+                '前文 AGENT_ACTION:  {"tool": "read_file", "args": {"path": "a"}} 后文'
+            ),
+            '{"tool": "read_file", "args": {"path": "a"}}',
+        )
+        self.assertIsNone(llm._extract_action("普通文本"))
+        self.assertIsNone(llm._extract_action("AGENT_ACTION:" + " " * 50000 + "no-brace"))
 
 
 class TestParser(unittest.TestCase):

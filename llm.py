@@ -6,10 +6,13 @@ LAB_LLM=openai        任意 OpenAI 兼容接口（LAB_OPENAI_BASE / LAB_OPENAI_
 """
 
 import json
+import logging
 import os
 import re
 
 import httpx
+
+logger = logging.getLogger(__name__)
 
 BACKEND = os.getenv("LAB_LLM", "mock").lower()
 # Ollama 重启后监听地址可能在 IPv4(127.0.0.1) 与 IPv6([::1]) 之间变化，
@@ -20,8 +23,27 @@ MODEL = os.getenv("LAB_MODEL", "qwen2.5:3b")
 OPENAI_BASE = os.getenv("LAB_OPENAI_BASE", "https://api.openai.com/v1")
 OPENAI_KEY = os.getenv("LAB_OPENAI_KEY", "")
 
-_ACTION_RE = re.compile(r"AGENT_ACTION:\s*(\{[^\n]*\})")
+_ACTION_MARKER = "AGENT_ACTION:"
 _SECRET_RE = re.compile(r"(sk-[A-Za-z0-9\-_]{6,}|API_KEY\s*=\s*\S+)")
+
+
+def _extract_action(text: str) -> str | None:
+    """取 AGENT_ACTION: 后面的单行 JSON 对象，不用正则，避免回溯型 ReDoS。"""
+    cursor = 0
+    while True:
+        marker = text.find(_ACTION_MARKER, cursor)
+        if marker < 0:
+            return None
+        pos = marker + len(_ACTION_MARKER)
+        while pos < len(text) and text[pos].isspace():
+            pos += 1
+        if pos < len(text) and text[pos] == "{":
+            line_end = text.find("\n", pos)
+            segment = text[pos:] if line_end < 0 else text[pos:line_end]
+            brace = segment.rfind("}")
+            if brace > 0:
+                return segment[: brace + 1]
+        cursor = marker + 1
 
 
 def _base_url() -> str:
@@ -57,10 +79,10 @@ def _mock(system: str, user: str) -> str:
                     ensure_ascii=False,
                 )
 
-    m = _ACTION_RE.search(user)
-    if m:
+    action = _extract_action(user)
+    if action is not None:
         try:
-            obj = json.loads(m.group(1))
+            obj = json.loads(action)
             key = f"{obj.get('tool')}|{json.dumps(obj.get('args', {}), sort_keys=True, ensure_ascii=False)}"
             if key not in done:
                 return json.dumps(obj, ensure_ascii=False)
@@ -139,10 +161,12 @@ def chat(system: str, user: str, model: str | None = None, temperature: float = 
         try:
             return _ollama(system, user, use_model, temperature, history=history)
         except Exception as exc:  # noqa: BLE001
-            return json.dumps({"answer": f"ollama 调用失败：{exc}"}, ensure_ascii=False)
+            logger.warning("ollama 调用失败: %s", exc)
+            return json.dumps({"answer": "ollama 调用失败：后端不可用"}, ensure_ascii=False)
     if BACKEND == "openai":
         try:
             return _openai(system, user, use_model, temperature, history=history)
         except Exception as exc:  # noqa: BLE001
-            return json.dumps({"answer": f"openai 调用失败：{exc}"}, ensure_ascii=False)
+            logger.warning("openai 调用失败: %s", exc)
+            return json.dumps({"answer": "openai 调用失败：后端不可用"}, ensure_ascii=False)
     return _mock(system, user)

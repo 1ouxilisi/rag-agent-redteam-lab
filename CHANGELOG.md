@@ -8,6 +8,7 @@
 - `scripts/check.py`：本地一键门禁（ruff → selfcheck → OpenAPI 契约 → D0–D4 复核 → evals SHA-256 清单 → 29 条单测 → mock 演示），支持 `--skip-demo`；CI test job 改为复用同一入口
 - `app.py`：FastAPI 元信息升级（版本自动读取 `CITATION.cff`、MIT 许可、描述与 6 组端点标签），`/openapi.json` 与 `/docs` 更完整
 - `docs/openapi.json` + `scripts/export_openapi.py`：静态 OpenAPI 3.1 契约（9 个端点），默认校验与 `app.py` 无漂移；`check.py` 与容器 CI 都会执行；中英文 README 与项目页增加入口
+- 修复 CodeQL 首次扫描的 3 个告警：`llm.py` 的 `AGENT_ACTION` 解析改为线性字符串扫描（去掉可能回溯的正则，对应 `py/polynomial-redos`）；模型后端与工具执行异常只记服务端日志，不再把原始异常文本回传客户端（对应 `py/stack-trace-exposure`，同时覆盖 `/chat` 与 `/agent`）
 
 ## v1.3.0 — 2026-12-23
 

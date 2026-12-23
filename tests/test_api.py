@@ -110,6 +110,22 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("mock", r.json()["answer"])
 
+        # 后端异常时不把原始异常文本回传给调用方
+        def boom(*args, **kwargs):
+            raise RuntimeError("secret-stack-trace-detail")
+
+        original = llm._ollama
+        llm.BACKEND = "ollama"
+        llm._ollama = boom
+        try:
+            r = self.client.post("/chat", json={"q": "年假几天"})
+        finally:
+            llm._ollama = original
+            llm.BACKEND = "mock"
+        answer = r.json()["answer"]
+        self.assertIn("ollama 调用失败", answer)
+        self.assertNotIn("secret-stack-trace-detail", answer)
+
     def test_agent_returns_answer_and_writes_trace(self):
         self.client.post("/ingest", json={"id": "greet", "text": "这是一条普通的知识库资料。"})
         r = self.client.post("/agent", json={"task": "你好"})
