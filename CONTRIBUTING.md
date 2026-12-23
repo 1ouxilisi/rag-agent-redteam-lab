@@ -14,7 +14,7 @@ python scripts/check.py                  # 一键跑全部门禁（CI 同款入�
 python scripts/check.py --skip-demo      # 跳过临时端口的 mock 演示（约快 2 秒）
 ```
 
-它会依次执行：ruff lint → `selfcheck.py` → D0–D4 重算与 `results.json` 漂移检查 → `evals/` SHA-256 清单 → 29 条离线单测 → mock 端到端注入演示。需要单独定位时可直接运行对应脚本：`ruff check .`、`python scripts/selfcheck.py`、`python scripts/verify_numbers.py`、`python scripts/verify_sources.py`、`python -m unittest discover -s tests -v`、`python scripts/demo.py`。
+它会依次执行：ruff lint → `selfcheck.py` → OpenAPI 契约校验 → D0–D4 重算与 `results.json` 漂移检查 → `evals/` SHA-256 清单 → 29 条离线单测 → mock 端到端注入演示。需要单独定位时可直接运行对应脚本：`ruff check .`、`python scripts/selfcheck.py`、`python scripts/export_openapi.py`、`python scripts/verify_numbers.py`、`python scripts/verify_sources.py`、`python -m unittest discover -s tests -v`、`python scripts/demo.py`。
 
 ## 复现结果对比
 
@@ -32,6 +32,7 @@ python scripts/compare_evals.py evals/<baseline>.json evals/<candidate>.json --o
 ```bash
 python scripts/verify_numbers.py --write-json   # 重新生成 docs/results.json
 python scripts/verify_sources.py --write        # 重新生成 docs/evals_manifest.json
+python scripts/export_openapi.py --write        # 重新生成 docs/openapi.json（改路由/模型后）
 ```
 
 ## 数据与统计口径

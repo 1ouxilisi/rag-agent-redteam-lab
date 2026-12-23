@@ -154,6 +154,10 @@ def main() -> int:
         failures.append("missing scripts/verify_sources.py")
     if not (LAB / "scripts" / "check.py").is_file():
         failures.append("missing scripts/check.py")
+    if not (LAB / "scripts" / "export_openapi.py").is_file():
+        failures.append("missing scripts/export_openapi.py")
+    if not (LAB / "docs" / "openapi.json").is_file():
+        failures.append("missing docs/openapi.json")
     if not (LAB / "docs" / "evals_manifest.json").is_file():
         failures.append("missing docs/evals_manifest.json")
     for rel in ("attacks/run_ipi.py", "llm.py"):

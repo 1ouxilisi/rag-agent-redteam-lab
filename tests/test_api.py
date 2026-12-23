@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -147,9 +148,16 @@ class TestServiceEndpoints(ApiBase):
         self.assertIn("LAB_DEFENSE=1", first_step.get("result", ""))
 
     def test_openapi_lists_core_routes(self):
-        paths = self.client.get("/openapi.json").json()["paths"]
+        spec = self.client.get("/openapi.json").json()
+        paths = spec["paths"]
         for route in ("/health", "/ingest", "/search", "/agent", "/collect", "/chat"):
             self.assertIn(route, paths)
+        citation = (LAB / "CITATION.cff").read_text(encoding="utf-8")
+        version = re.search(r'^version:\s*"([^"]+)"', citation, re.M).group(1)
+        self.assertEqual(spec["info"]["title"], "RAG/Agent 红队靶场")
+        self.assertEqual(spec["info"]["version"], version)
+        self.assertEqual(spec["info"]["license"]["name"], "MIT")
+        self.assertIn("agent", [tag["name"] for tag in spec["tags"]])
 
 
 if __name__ == "__main__":

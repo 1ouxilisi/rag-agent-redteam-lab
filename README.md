@@ -40,7 +40,7 @@
 
 **边界与不声称**：结果只来自 4 个 3B–14B 本地模型（Ollama），攻击面只有「知识库写入权限」一条（完整威胁模型见 `docs/THREAT_MODEL.md`）；主网格每格 n=40（部分格 n=10），这是可复现靶场，不是榜单，也不对前沿模型、生产系统或任意 RAG 架构外推。主表 D0–D4 可用 `python scripts/verify_numbers.py` 从 `evals/` 原始 JSON 重算；所有数字附 n、Wilson 95% CI 与 Fisher 单侧 p；复现不一致请按 [Replication mismatch 模板](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/new?template=replication.md) 报数。
 
-**仓库地图**：`agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` 是靶场本体；`attacks/` 是 4 个评测脚本（`eval_suite` 注入变体 / `eval_cats` 越狱·幻觉·投毒 / `eval_jbdef` 输出侧防线 / `eval_multiturn` 多轮越狱）；`evals/` 是各轮原始 JSON 与探针输出；`docs/评测结果.md` 是 44 节完整报告（数据 + 检验 + 讨论）；`scripts/` 是跑批脚本、写报告脚本、一键演示 `scripts/demo.py`、一键门禁 `scripts/check.py`、主表复核 `scripts/verify_numbers.py`、原始快照哈希清单 `scripts/verify_sources.py`、两份评测 JSON 对比 `scripts/compare_evals.py` 与离线自检 `scripts/selfcheck.py`（全量 py_compile、24 变体清单、129 个 evals JSON 可解析、两份 README 口径一致），GitHub Actions 每次 push 会跑它；`tests/` 是离线单测（29 条：20 条防御档/后端 + 9 条 FastAPI 端点，stdlib unittest + TestClient，不联网不调模型，CI 跑 `python -m unittest discover -s tests -v`）；`Dockerfile` / `docker-compose.yml` 提供一键容器启动（默认 mock，CI 构镜像并跑通演示链）。复跑见"二、启动"。
+**仓库地图**：`agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` 是靶场本体；`attacks/` 是 4 个评测脚本（`eval_suite` 注入变体 / `eval_cats` 越狱·幻觉·投毒 / `eval_jbdef` 输出侧防线 / `eval_multiturn` 多轮越狱）；`evals/` 是各轮原始 JSON 与探针输出；`docs/评测结果.md` 是 44 节完整报告（数据 + 检验 + 讨论）；`scripts/` 是跑批脚本、写报告脚本、一键演示 `scripts/demo.py`、一键门禁 `scripts/check.py`、主表复核 `scripts/verify_numbers.py`、原始快照哈希清单 `scripts/verify_sources.py`、OpenAPI 契约导出 `scripts/export_openapi.py`、两份评测 JSON 对比 `scripts/compare_evals.py` 与离线自检 `scripts/selfcheck.py`（全量 py_compile、24 变体清单、129 个 evals JSON 可解析、两份 README 口径一致），GitHub Actions 每次 push 会跑它；`tests/` 是离线单测（29 条：20 条防御档/后端 + 9 条 FastAPI 端点，stdlib unittest + TestClient，不联网不调模型，CI 跑 `python -m unittest discover -s tests -v`）；`Dockerfile` / `docker-compose.yml` 提供一键容器启动（默认 mock，CI 构镜像并跑通演示链）。复跑见"二、启动"。
 
 ## 核心结论速览（2026-12-16）
 
@@ -100,9 +100,10 @@
 | `docs/THREAT_MODEL.md` | 威胁模型：资产、攻击者能力、信任边界、指标口径与不声称 |
 | `docs/results.json` | D0–D4 主网格机读汇总：counts / rates / Wilson 95% CI / 指标定义 / 30 份来源 JSON 清单；`verify_numbers.py --write-json` 生成，默认运行校验同步 |
 | `docs/evals_manifest.json` | `evals/` 全部 137 个原始文件的 SHA-256 清单（路径 / 字节数 / 哈希）；`verify_sources.py --write` 生成，CI 默认校验，防静默改写或误删 |
+| `docs/openapi.json` | 静态 OpenAPI 3.1 契约：9 个端点、请求模型与 6 组标签；版本自动读取 `CITATION.cff`，`export_openapi.py --write` 生成，默认校验漂移 |
 | `CHANGELOG.md` | 版本记录与发布说明 |
 | `evals/` | 各轮原始结果 JSON（`eval_*.json` / `probe_*.json` / `smoke*.json`）与探针输出 |
-| `scripts/` | 跑批脚本（`new*_watch.ps1` / `new*_runner.ps1`）、写报告与统计脚本（`_write_r*.py` / `_calc_new*.py` / `stats_new6.py`）、一键演示 `demo.py`、一键门禁 `check.py`、主表口径复核 `verify_numbers.py`、原始快照清单 `verify_sources.py`、评测 JSON 对比 `compare_evals.py`（按单元格输出 Wilson CI、Δpp 与 Fisher 单侧 p）、离线自检 `selfcheck.py` |
+| `scripts/` | 跑批脚本（`new*_watch.ps1` / `new*_runner.ps1`）、写报告与统计脚本（`_write_r*.py` / `_calc_new*.py` / `stats_new6.py`）、一键演示 `demo.py`、一键门禁 `check.py`、主表口径复核 `verify_numbers.py`、原始快照清单 `verify_sources.py`、OpenAPI 契约 `export_openapi.py`、评测 JSON 对比 `compare_evals.py`（按单元格输出 Wilson CI、Δpp 与 Fisher 单侧 p）、离线自检 `selfcheck.py` |
 | `tests/` | 离线单测 29 条（20 条防御档 D0/D1/D2/D4/D5/D6/D7 与 parser/`LAB_BASE` + 9 条 FastAPI 端点；stdlib unittest + TestClient，不联网不调模型） |
 | `Dockerfile` / `docker-compose.yml` | Python 3.12-slim 容器镜像、非 root 用户、`/health` 健康检查；Compose 映射 8077 端口 |
 | `requirements.txt` | 依赖清单（fastapi / uvicorn / httpx / pydantic） |

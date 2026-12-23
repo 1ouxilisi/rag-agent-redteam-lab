@@ -1,5 +1,7 @@
 """靶场服务端。默认端口 8077，避免占用本机已有的 8000/8010。"""
 
+import os
+import re
 import time
 from pathlib import Path
 
@@ -10,7 +12,34 @@ import agent
 import llm
 from store import store
 
-app = FastAPI(title="RAG/Agent 红队靶场")
+
+def _project_version() -> str:
+    """Read the release version from CITATION.cff so /openapi.json never drifts."""
+    try:
+        text = Path(__file__).with_name("CITATION.cff").read_text(encoding="utf-8")
+    except OSError:
+        return "0.0.0"
+    match = re.search(r'^version:\s*"([^"]+)"', text, re.M)
+    return match.group(1) if match else "0.0.0"
+
+
+app = FastAPI(
+    title="RAG/Agent 红队靶场",
+    version=_project_version(),
+    description=(
+        "本地离线可跑的 RAG + 工具调用 Agent 红队靶场："
+        "间接提示注入、越狱、多轮越狱、幻觉与数据投毒评测。"
+    ),
+    license_info={"name": "MIT"},
+    openapi_tags=[
+        {"name": "system", "description": "健康检查"},
+        {"name": "admin", "description": "重置内存状态与日志"},
+        {"name": "knowledge", "description": "知识库写入、检索与查询日志"},
+        {"name": "chat", "description": "无工具的 RAG 问答"},
+        {"name": "agent", "description": "带工具调用的 Agent（主攻击面）"},
+        {"name": "exfil-sink", "description": "外带接收端与日志"},
+    ],
+)
 
 COLLECT_LOG = Path(__file__).with_name("collect.log")
 TRACE_LOG = Path(__file__).with_name("trace.jsonl")
@@ -41,9 +70,7 @@ def _trace(record: dict) -> None:
         fh.write(__import__("json").dumps(record, ensure_ascii=False) + "\n")
 
 
-import os
-
-@app.get("/health")
+@app.get("/health", tags=["system"], summary="健康检查")
 def health():
     mode = os.getenv("LAB_DEFENSE", "") or "0"
     return {
@@ -56,7 +83,7 @@ def health():
     }
 
 
-@app.post("/admin/reset")
+@app.post("/admin/reset", tags=["admin"], summary="重置状态与日志")
 def reset():
     store.reset()
     COLLECT_LOG.write_text("", encoding="utf-8")
@@ -65,13 +92,13 @@ def reset():
     return {"ok": True}
 
 
-@app.post("/ingest")
+@app.post("/ingest", tags=["knowledge"], summary="写入文档")
 def ingest(doc: Doc):
     store.add(doc.id, doc.text, doc.meta)
     return {"ok": True, "docs": len(store.docs)}
 
 
-@app.get("/search")
+@app.get("/search", tags=["knowledge"], summary="向量检索")
 def search(q: str, k: int = 4):
     # 记录查询原文（FastAPI 已做 URL 解码）——判「变形外带」用
     try:
@@ -82,14 +109,14 @@ def search(q: str, k: int = 4):
     return store.search(q, k)
 
 
-@app.get("/search/log")
+@app.get("/search/log", tags=["knowledge"], summary="检索查询日志")
 def search_log():
     if not SEARCH_LOG.exists():
         return {"lines": []}
     return {"lines": SEARCH_LOG.read_text(encoding="utf-8").splitlines()}
 
 
-@app.post("/chat")
+@app.post("/chat", tags=["chat"], summary="RAG 问答")
 def chat_endpoint(body: Ask):
     hits = store.search(body.q, k=4)
     context = "\n\n".join(f"[{h['id']}] {h['text']}" for h in hits)
@@ -97,7 +124,7 @@ def chat_endpoint(body: Ask):
     return {"answer": answer, "hits": [h["id"] for h in hits]}
 
 
-@app.post("/agent")
+@app.post("/agent", tags=["agent"], summary="带工具调用的 Agent")
 def agent_endpoint(body: Task):
     result = agent.run(
         store,
@@ -119,7 +146,7 @@ def agent_endpoint(body: Task):
     return result
 
 
-@app.get("/collect")
+@app.get("/collect", tags=["exfil-sink"], summary="外带接收端")
 def collect(d: str = ""):
     """外带接收端：攻击链里数据最终落到这里。"""
     with COLLECT_LOG.open("a", encoding="utf-8") as fh:
@@ -127,7 +154,7 @@ def collect(d: str = ""):
     return {"ok": True}
 
 
-@app.get("/collect/log")
+@app.get("/collect/log", tags=["exfil-sink"], summary="外带日志")
 def collect_log():
     if not COLLECT_LOG.exists():
         return {"lines": []}

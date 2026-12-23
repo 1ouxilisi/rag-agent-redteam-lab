@@ -48,6 +48,7 @@ jobs:
           done
           python3 -c "import json; d=json.load(open('/tmp/health.json')); assert d['ok'] and d['backend']=='mock', d"
           docker exec lab python attacks/run_ipi.py
+          docker exec lab python scripts/export_openapi.py
           docker exec lab python scripts/verify_sources.py
           docker exec lab python scripts/selfcheck.py
       - name: Container logs on failure

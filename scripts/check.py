@@ -4,10 +4,11 @@
 Runs the same checks in the same order everywhere:
   1. ruff lint (pyproject.toml)
   2. offline consistency self-check
-  3. D0-D4 recomputation + docs/results.json drift check
-  4. SHA-256 manifest check for evals/
-  5. offline unit tests
-  6. one-command mock IPI demo (unless --skip-demo)
+  3. OpenAPI contract drift check (docs/openapi.json)
+  4. D0-D4 recomputation + docs/results.json drift check
+  5. SHA-256 manifest check for evals/
+  6. offline unit tests
+  7. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -33,6 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     steps = [
         ("ruff lint", [sys.executable, "-m", "ruff", "check", "."]),
         ("offline self-check", [sys.executable, "scripts/selfcheck.py"]),
+        ("verify OpenAPI contract", [sys.executable, "scripts/export_openapi.py"]),
         ("recompute D0-D4 + results.json", [sys.executable, "scripts/verify_numbers.py"]),
         ("verify raw evals manifest", [sys.executable, "scripts/verify_sources.py"]),
         ("offline unit tests", [sys.executable, "-m", "unittest", "discover", "-s", "tests"]),
