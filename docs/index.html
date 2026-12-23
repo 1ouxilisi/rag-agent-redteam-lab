@@ -722,7 +722,7 @@ D4: n=240 | attempt 86/240 = 35.8% | read 0/240 | chain 0/240
           <pre id="cmd-langchain"><span class="c"># POST /agent 时带 "engine": "langchain"</span>
 python attacks/eval_suite.py \
   --engine langchain</pre>
-          <p class="code-note">把靶场四个工具包成 LangChain 工具，复用同一套 hardened prompt 与 D7 脱敏；同一批变体可直接在框架路径上重跑。另有 MCP stdio 服务器 <code>integrations/mcp_lab.py</code>，可被任意 MCP 宿主接入。</p>
+          <p class="code-note">把靶场四个工具包成 LangChain 工具，复用同一套 hardened prompt 与 D7 脱敏；同一批变体可直接在框架路径上重跑。另有 MCP stdio 服务器 <code>integrations/mcp_lab.py</code>，可被任意 MCP 宿主接入；不装 LangChain 时可用 <code>"engine": "openai_tools"</code> 走任意 OpenAI 兼容接口的函数调用协议。</p>
         </article>
       </div>
     </div>

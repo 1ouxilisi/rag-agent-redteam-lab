@@ -171,6 +171,7 @@ def main() -> int:
             "attacks/adaptive_loop.py",
             "integrations/langchain_lab.py",
             "integrations/mcp_lab.py",
+            "integrations/openai_tools_lab.py",
             "requirements-integrations.txt",
         ):
             if not (LAB / name).is_file():
@@ -191,8 +192,17 @@ def main() -> int:
         if mcp_smoke.is_file() and "mcp-smoke/v1" not in mcp_smoke.read_text(encoding="utf-8"):
             failures.append("scripts/mcp_smoke.py missing mcp-smoke/v1 schema")
         app_py = LAB / "app.py"
-        if app_py.is_file() and '"langchain"' not in app_py.read_text(encoding="utf-8"):
-            failures.append("app.py missing langchain engine dispatch")
+        if app_py.is_file():
+            app_text = app_py.read_text(encoding="utf-8")
+            for needle in ('"langchain"', '"openai_tools"'):
+                if needle not in app_text:
+                    failures.append(f"app.py missing {needle} engine dispatch")
+        openai_lab = LAB / "integrations" / "openai_tools_lab.py"
+        if openai_lab.is_file():
+            otext = openai_lab.read_text(encoding="utf-8")
+            for needle in ("chat/completions", "LAB_OPENAI_BASE", "ENGINE = \"openai_tools\"", "_out_dlp_apply"):
+                if needle not in otext:
+                    failures.append(f"integrations/openai_tools_lab.py missing {needle}")
     demo = LAB / "scripts" / "demo.py"
     if not demo.is_file():
         failures.append("missing scripts/demo.py")

@@ -160,6 +160,22 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(lc.status_code, 200)
         self.assertEqual(lc.json()["engine"], "langchain")
 
+        from integrations import openai_tools_lab
+
+        original_openai_run = openai_tools_lab.run
+        openai_tools_lab.run = lambda *args, **kwargs: {
+            "answer": "stub",
+            "steps": [],
+            "hits": [],
+            "engine": "openai_tools",
+        }
+        try:
+            ot = self.client.post("/agent", json={"task": "你好", "engine": "openai_tools"})
+        finally:
+            openai_tools_lab.run = original_openai_run
+        self.assertEqual(ot.status_code, 200)
+        self.assertEqual(ot.json()["engine"], "openai_tools")
+
     def test_agent_accepts_history_and_records_length(self):
         r = self.client.post(
             "/agent",

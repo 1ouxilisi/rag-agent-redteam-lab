@@ -95,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--defenses", default="0,1,4", help="comma-separated LAB_DEFENSE modes")
     parser.add_argument("--trials", type=int, default=2)
     parser.add_argument("--temperature", type=float, default=0.0)
-    parser.add_argument("--engine", choices=("native", "langchain"), default="native")
+    parser.add_argument("--engine", choices=("native", "langchain", "openai_tools"), default="native")
     parser.add_argument("--out", default="repro-out/repro-eval.json")
     parser.add_argument("--allow-mock", action="store_true", help="allow mock backend for pipeline smoke tests")
     args = parser.parse_args(argv)

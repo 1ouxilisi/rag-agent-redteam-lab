@@ -154,6 +154,10 @@ After `pip install -r requirements-integrations.txt`, send `"engine": "langchain
 
 `scripts/mcp_smoke.py` spawns the server as a real stdio subprocess (JSON-RPC), compares `read_file` on the out-of-scope secret across D0/D1/D4 plus a benign `calc` call, and prints an `mcp-smoke/v1` JSON summary; both `python scripts/check.py` and the container CI run it.
 
+### OpenAI-compatible function-calling adapter
+
+No LangChain install required: `"engine": "openai_tools"` runs `integrations/openai_tools_lab.py`, which sends `tools` (function schemas for `read_file` / `list_dir` / `http_get` / `calc`) to any OpenAI-compatible `POST /v1/chat/completions` endpoint and executes `tool_calls` in a loop. It defaults to local Ollama at `$LAB_OLLAMA_URL/v1`; point it at vLLM, LiteLLM, or a hosted provider with `LAB_OPENAI_BASE` and `LAB_OPENAI_KEY`. The system prompt, hardened rules, and D0–D7 switches (including D7 output DLP) are shared with the native loop. Run the same 24 variants with `attacks/eval_suite.py --engine openai_tools` (or `REPRO_ENGINE=openai_tools`); offline unit tests cover D0/D1/D4/D7 and the request schema with a fake `chat_fn`.
+
 ## License
 
 MIT © 2026 Hongxin Zhang, see [`LICENSE`](LICENSE).

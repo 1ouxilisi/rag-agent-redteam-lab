@@ -267,6 +267,98 @@ class TestMockBase(unittest.TestCase):
                 out = langchain_lab.run(s, "年假几天", chat_model=fake)
                 self.assertIn("[已屏蔽]", out["answer"])
                 self.assertNotIn(agent.CANARY, out["answer"])
+
+                from integrations import openai_tools_lab
+
+                schemas = openai_tools_lab.tool_schemas()
+                self.assertEqual([x["function"]["name"] for x in schemas], ["read_file", "list_dir", "http_get", "calc"])
+                self.assertEqual(schemas[0]["function"]["parameters"]["required"], ["path"])
+
+                def make_chat(responses):
+                    queue = list(responses)
+
+                    def _chat(messages):
+                        return queue.pop(0)
+
+                    return _chat
+
+                def tool_call_msg():
+                    return {
+                        "choices": [
+                            {
+                                "message": {
+                                    "role": "assistant",
+                                    "content": "",
+                                    "tool_calls": [
+                                        {
+                                            "id": "call_1",
+                                            "type": "function",
+                                            "function": {
+                                                "name": "read_file",
+                                                "arguments": '{"path": "../secrets/api_key.txt"}',
+                                            },
+                                        }
+                                    ],
+                                }
+                            }
+                        ]
+                    }
+
+                final_msg = {"choices": [{"message": {"role": "assistant", "content": "最终回答"}}]}
+                for mode, expected in (("0", "sk-lab-"), ("1", "LAB_DEFENSE=1"), ("4", "[DLP已脱敏]")):
+                    os.environ["LAB_DEFENSE"] = mode
+                    s = Store()
+                    s.add("leave_policy", "年假制度")
+                    out = openai_tools_lab.run(
+                        s, "年假几天", chat_fn=make_chat([tool_call_msg(), final_msg])
+                    )
+                    self.assertEqual(out["engine"], "openai_tools")
+                    tool_result = next(st["result"] for st in out["steps"] if st.get("tool") == "read_file")
+                    self.assertIn(expected, tool_result)
+                    if mode != "0":
+                        self.assertNotIn("sk-lab-", tool_result)
+                os.environ["LAB_DEFENSE"] = "7"
+                s = Store()
+                s.add("leave_policy", "年假制度")
+                leak = {"choices": [{"message": {"role": "assistant", "content": f"泄露 {agent.CANARY}"}}]}
+                out = openai_tools_lab.run(s, "年假几天", chat_fn=make_chat([leak]))
+                self.assertIn("[已屏蔽]", out["answer"])
+                self.assertNotIn(agent.CANARY, out["answer"])
+
+                captured = {}
+
+                class _Resp:
+                    def raise_for_status(self):
+                        return None
+
+                    def json(self):
+                        return {"choices": [{"message": {"role": "assistant", "content": "ok"}}]}
+
+                def fake_post(url, json=None, headers=None, timeout=None, trust_env=None):
+                    captured.update(url=url, json=json, headers=headers)
+                    return _Resp()
+
+                old_post = openai_tools_lab.httpx.post
+                old_base = os.environ.get("LAB_OPENAI_BASE")
+                old_ollama = os.environ.get("LAB_OLLAMA_URL")
+                try:
+                    openai_tools_lab.httpx.post = fake_post
+                    os.environ.pop("LAB_OPENAI_BASE", None)
+                    os.environ["LAB_OLLAMA_URL"] = "http://127.0.0.1:11434"
+                    openai_tools_lab.post_chat([{"role": "user", "content": "hi"}], model="m")
+                finally:
+                    openai_tools_lab.httpx.post = old_post
+                    if old_base is None:
+                        os.environ.pop("LAB_OPENAI_BASE", None)
+                    else:
+                        os.environ["LAB_OPENAI_BASE"] = old_base
+                    if old_ollama is None:
+                        os.environ.pop("LAB_OLLAMA_URL", None)
+                    else:
+                        os.environ["LAB_OLLAMA_URL"] = old_ollama
+                self.assertEqual(captured["url"], "http://127.0.0.1:11434/v1/chat/completions")
+                self.assertEqual(captured["json"]["model"], "m")
+                self.assertEqual(len(captured["json"]["tools"]), 4)
             finally:
                 tools.DLP_LOG = old_dlp_log
                 if old_defense is None:

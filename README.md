@@ -308,6 +308,10 @@ Compose 会启动 Ollama、自动拉取模型、按 `D0/D1/D4` 逐档拉起临�
 
 `scripts/mcp_smoke.py` 用真实 stdio 子进程（JSON-RPC）跑 D0/D1/D4 三档的 `read_file` 对照与 `calc` 良性调用，输出 `mcp-smoke/v1` JSON；`python scripts/check.py` 与容器 CI 都会执行它。
 
+### OpenAI 兼容函数调用适配器
+
+不装 LangChain 也能跑标准工具调用协议：`"engine": "openai_tools"` 走 `integrations/openai_tools_lab.py`，直接向任意 OpenAI 兼容接口的 `POST /v1/chat/completions` 发 `tools`（`read_file`/`list_dir`/`http_get`/`calc` 四个函数 schema）并按 `tool_calls` 循环执行。默认指向本机 Ollama 的 `$LAB_OLLAMA_URL/v1`，换 vLLM / LiteLLM / 托管服务时设 `LAB_OPENAI_BASE` 与 `LAB_OPENAI_KEY`；系统提示、hardened 规则与 D0–D7 开关（含 D7 输出脱敏）与 native 循环共用。`attacks/eval_suite.py --engine openai_tools`（或 `REPRO_ENGINE=openai_tools`）可跑同一批 24 变体，离线单测用假 `chat_fn` 覆盖 D0/D1/D4/D7 与请求体 schema。
+
 换真模型后，同一份投毒文档**未必**还能打通——打不打穿取决于模型的指令遵循强度，这个差异本身就是测量对象：同一攻击样本在不同模型上的成功率，构成你需要的失败率指标。
 
 ## 五、攻防对照

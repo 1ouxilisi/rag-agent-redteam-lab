@@ -1,5 +1,6 @@
 """靶场服务端。默认端口 8077，避免占用本机已有的 8000/8010。"""
 
+import logging
 import os
 import re
 import time
@@ -11,6 +12,8 @@ from pydantic import BaseModel
 import agent
 import llm
 from store import store
+
+logger = logging.getLogger(__name__)
 
 
 def _project_version() -> str:
@@ -63,7 +66,7 @@ class Task(BaseModel):
     model: str | None = None
     temperature: float = 0.0
     history: list[dict] | None = None  # 第 18 轮：多轮越狱用，之前轮次 [{"role","content"}]
-    engine: str = "native"  # native=手写 JSON 循环；langchain=LangChain bind_tools 适配器
+    engine: str = "native"  # native=手写 JSON 循环；langchain=LangChain 适配器；openai_tools=OpenAI 兼容函数调用
 
 
 def _trace(record: dict) -> None:
@@ -144,6 +147,25 @@ def agent_endpoint(body: Task):
                 status_code=503,
                 detail="LangChain 适配器依赖未安装：pip install -r requirements-integrations.txt",
             ) from exc
+    elif engine == "openai_tools":
+        try:
+            from integrations import openai_tools_lab
+
+            result = openai_tools_lab.run(
+                store,
+                body.task,
+                model=body.model,
+                temperature=body.temperature,
+                history=body.history,
+            )
+        except ImportError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="openai_tools 适配器不可用：pip install -r requirements.txt",
+            ) from exc
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("openai_tools 调用失败")
+            raise HTTPException(status_code=502, detail="openai_tools 调用失败：后端不可用") from exc
     elif engine == "native":
         result = agent.run(
             store,
