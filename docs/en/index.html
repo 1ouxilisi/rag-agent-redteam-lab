@@ -726,7 +726,7 @@ D4: n=240 | attempt 86/240 = 35.8% | read 0/240 | chain 0/240
           <pre id="cmd-langchain-en"><span class="c"># POST /agent with "engine": "langchain"</span>
 python attacks/eval_suite.py \
   --engine langchain</pre>
-          <p class="code-note">Wraps the same four lab tools as LangChain tools and reuses the hardened prompt and D7 DLP; the same variants can be rerun on the framework path.</p>
+          <p class="code-note">Wraps the same four lab tools as LangChain tools and reuses the hardened prompt and D7 DLP; the same variants can be rerun on the framework path. A stdio MCP server in <code>integrations/mcp_lab.py</code> exposes the same tools to any MCP host.</p>
         </article>
       </div>
     </div>

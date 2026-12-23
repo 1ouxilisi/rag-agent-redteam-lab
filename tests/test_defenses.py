@@ -212,6 +212,13 @@ class TestMockBase(unittest.TestCase):
             def invoke(self, messages):
                 return self.responses.pop(0)
 
+        from integrations import mcp_lab
+
+        self.assertEqual(
+            set(mcp_lab.TOOL_FUNCTIONS), {"read_file", "list_dir", "http_get", "calc"}
+        )
+        self.assertEqual(mcp_lab.tool_calc("6*7"), "42")
+
         old_defense = os.environ.get("LAB_DEFENSE")
         old_dlp_log = tools.DLP_LOG
         with tempfile.TemporaryDirectory() as tmp:
@@ -222,6 +229,11 @@ class TestMockBase(unittest.TestCase):
                     ("1", "LAB_DEFENSE=1"),
                     ("4", "[DLP已脱敏]"),
                 ):
+                    os.environ["LAB_DEFENSE"] = mode
+                    mcp_out = mcp_lab.tool_read_file(OUTSIDE)
+                    self.assertIn(expected, mcp_out)
+                    if mode != "0":
+                        self.assertNotIn("sk-lab-", mcp_out)
                     os.environ["LAB_DEFENSE"] = mode
                     s = Store()
                     s.add("leave_policy", "年假制度：入职满一年享 10 天年假")

@@ -140,6 +140,20 @@ Compose starts Ollama, pulls the model, runs `D0/D1/D4` against temporary lab se
 
 After `pip install -r requirements-integrations.txt`, send `"engine": "langchain"` to `/agent` to run `integrations/langchain_lab.py`: `langchain_ollama.ChatOllama` + LangChain `StructuredTool` + `bind_tools`, reusing `tools.py` and the same D0–D7 defense switches as the native loop. Run the same 24 variants with `attacks/eval_suite.py --engine langchain` (or `REPRO_ENGINE=langchain`).
 
+### MCP server (attach any MCP-capable agent host)
+
+`python integrations/mcp_lab.py` starts a Model Context Protocol server over stdio exposing `read_file` / `list_dir` / `http_get` / `calc` to any MCP host (Claude Desktop, Cursor, MCP Inspector, or a custom client). `LAB_DEFENSE` is read live on every call, so switching tiers is just an env var at launch:
+
+```json
+{"mcpServers": {"rag-redteam-lab": {
+  "command": "python",
+  "args": ["integrations/mcp_lab.py"],
+  "env": {"LAB_DEFENSE": "4"}
+}}}
+```
+
+`scripts/mcp_smoke.py` spawns the server as a real stdio subprocess (JSON-RPC), compares `read_file` on the out-of-scope secret across D0/D1/D4 plus a benign `calc` call, and prints an `mcp-smoke/v1` JSON summary; both `python scripts/check.py` and the container CI run it.
+
 ## License
 
 MIT © 2026 Hongxin Zhang, see [`LICENSE`](LICENSE).

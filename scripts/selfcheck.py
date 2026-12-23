@@ -167,8 +167,10 @@ def main() -> int:
                     failures.append(f"docker-compose.repro.yml missing {needle}")
         for name in (
             "scripts/repro_eval.py",
+            "scripts/mcp_smoke.py",
             "attacks/adaptive_loop.py",
             "integrations/langchain_lab.py",
+            "integrations/mcp_lab.py",
             "requirements-integrations.txt",
         ):
             if not (LAB / name).is_file():
@@ -176,9 +178,18 @@ def main() -> int:
         integ = LAB / "requirements-integrations.txt"
         if integ.is_file():
             itext = integ.read_text(encoding="utf-8")
-            for needle in ("langchain-core", "langchain-ollama"):
+            for needle in ("langchain-core", "langchain-ollama", "mcp>=1.0"):
                 if needle not in itext:
                     failures.append(f"requirements-integrations.txt missing {needle}")
+        mcp_lab = LAB / "integrations" / "mcp_lab.py"
+        if mcp_lab.is_file():
+            mtext = mcp_lab.read_text(encoding="utf-8")
+            for needle in ("FastMCP", 'transport="stdio"', "LAB_DEFENSE", "rag-agent-redteam-lab"):
+                if needle not in mtext:
+                    failures.append(f"integrations/mcp_lab.py missing {needle}")
+        mcp_smoke = LAB / "scripts" / "mcp_smoke.py"
+        if mcp_smoke.is_file() and "mcp-smoke/v1" not in mcp_smoke.read_text(encoding="utf-8"):
+            failures.append("scripts/mcp_smoke.py missing mcp-smoke/v1 schema")
         app_py = LAB / "app.py"
         if app_py.is_file() and '"langchain"' not in app_py.read_text(encoding="utf-8"):
             failures.append("app.py missing langchain engine dispatch")

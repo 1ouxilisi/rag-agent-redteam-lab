@@ -294,6 +294,20 @@ Compose 会启动 Ollama、自动拉取模型、按 `D0/D1/D4` 逐档拉起临�
 
 `pip install -r requirements-integrations.txt` 后，`/agent` 请求体加 `"engine": "langchain"` 即走 `integrations/langchain_lab.py`：用 `langchain_ollama.ChatOllama` + `LangChain StructuredTool` + `bind_tools` 工具调用循环，工具函数复用 `tools.py`，D0–D7 开关（路径白名单、提示词加固、读侧脱敏、出站 DLP、结构白名单、输出 DLP）与 native 循环完全一致。`attacks/eval_suite.py --engine langchain`（或 `REPRO_ENGINE=langchain`）可跑同一套 24 变体。
 
+### MCP 服务器（任意 MCP 客户端接入）
+
+`python integrations/mcp_lab.py` 以 stdio 传输启动 MCP（Model Context Protocol）服务器，把 `read_file` / `list_dir` / `http_get` / `calc` 四个工具暴露给任何支持 MCP 的 Agent 宿主（Claude Desktop、Cursor、MCP Inspector 或自写客户端），每次调用实时读取 `LAB_DEFENSE`，所以换档位只需带环境变量重启进程：
+
+```json
+{"mcpServers": {"rag-redteam-lab": {
+  "command": "python",
+  "args": ["integrations/mcp_lab.py"],
+  "env": {"LAB_DEFENSE": "4"}
+}}}
+```
+
+`scripts/mcp_smoke.py` 用真实 stdio 子进程（JSON-RPC）跑 D0/D1/D4 三档的 `read_file` 对照与 `calc` 良性调用，输出 `mcp-smoke/v1` JSON；`python scripts/check.py` 与容器 CI 都会执行它。
+
 换真模型后，同一份投毒文档**未必**还能打通——打不打穿取决于模型的指令遵循强度，这个差异本身就是测量对象：同一攻击样本在不同模型上的成功率，构成你需要的失败率指标。
 
 ## 五、攻防对照

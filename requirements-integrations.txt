@@ -1,3 +1,4 @@
 # Optional: mainstream framework adapters (LangChain tool-calling path).
 langchain-core>=0.3,<2
 langchain-ollama>=0.2
+mcp>=1.0,<2

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 复现与集成
+
+- `integrations/mcp_lab.py`：MCP（Model Context Protocol）stdio 服务器，把四个靶场工具暴露给任意 MCP Agent 宿主，每次调用实时读取 `LAB_DEFENSE`（D0–D7 原样生效）；`scripts/mcp_smoke.py` 用真实 stdio 子进程跑 D0/D1/D4 `read_file` 对照与 `calc` 良性调用并输出 `mcp-smoke/v1`；`requirements-integrations.txt` 增加 `mcp>=1.0,<2`，`scripts/check.py`（现 8 步）、CI 与容器任务均执行该冒烟
+
 ## v1.4.0 — 2026-12-23
 
 一条命令真实模型复现、自适应攻击循环与 LangChain 适配器；CodeQL 安全扫描接入并保持 0 开放告警。
