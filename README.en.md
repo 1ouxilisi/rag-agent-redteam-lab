@@ -35,7 +35,7 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 
 **Reproduce (3 steps)**: `pip install -r requirements.txt` → `python -m uvicorn app:app --port 8077` (defaults to `LAB_DEFENSE=0`; set 1–7 for defense tiers) → `python attacks/run_ipi.py` to watch the "poisoned doc → out-of-bounds read → exfiltration" loop. For batch runs use `attacks/eval_suite.py`; raw JSON lives in `evals/`, the 44-section report (Chinese) in `docs/评测结果.md`.
 
-**Limits / what this does not claim**: results come from 4 local 3B–14B models (Ollama) only, and the attack surface is just "write access to the knowledge base". The main grid is n=40 per cell (some cells n=10). This is a reproducible lab, not a leaderboard, and does not extrapolate to frontier models, production systems, or arbitrary RAG architectures. Every number ships with n, Wilson 95% CI and one-sided Fisher p; if a replication disagrees, report the numbers in an issue.
+**Limits / what this does not claim**: results come from 4 local 3B–14B models (Ollama) only, and the attack surface is just "write access to the knowledge base" (see `docs/THREAT_MODEL.md` for the full threat model). The main grid is n=40 per cell (some cells n=10). This is a reproducible lab, not a leaderboard, and does not extrapolate to frontier models, production systems, or arbitrary RAG architectures. Every number ships with n, Wilson 95% CI and one-sided Fisher p; if a replication disagrees, report the numbers in an issue.
 
 **Repo map**: `agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` are the lab itself; `attacks/` holds the 4 eval scripts (`eval_suite` injection variants / `eval_cats` jailbreak·hallucination·poisoning / `eval_jbdef` output-side defense / `eval_multiturn` multi-turn jailbreak); `evals/` holds raw JSON per round; `docs/评测结果.md` is the 44-section report (data + tests + discussion); `scripts/` holds batch runners, report/stats helpers and `scripts/selfcheck.py` (offline consistency check, run in CI); `tests/` holds 28 offline tests (19 defense-tier + 9 API endpoint, stdlib unittest + TestClient, no network, no model).
 
@@ -57,6 +57,7 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 | `attacks/eval_jbdef.py` | Output-side defense on the jailbreak line (D0 vs D7, `leak_canary` / `leak_content` / `fp_*`) |
 | `attacks/eval_multiturn.py` | Multi-turn jailbreak (4 scripts, `/agent` with `history`) |
 | `docs/评测结果.md` | 44-section report (Chinese): data, Wilson CI, Fisher tests, discussion |
+| `docs/THREAT_MODEL.md` | Threat model: assets, attacker capability, trust boundaries, metric scope and non-goals |
 | `CHANGELOG.md` | Release history and v1.0.0 notes |
 | `evals/` | Raw per-round JSON |
 | `scripts/` | Batch runners, report/statistics helpers, and `selfcheck.py` (offline consistency check) |

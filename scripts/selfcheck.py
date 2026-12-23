@@ -109,6 +109,8 @@ def main() -> int:
         failures.append("missing or malformed data/secrets/api_key.txt")
     if not (LAB / "docs" / "评测结果.md").is_file():
         failures.append("missing docs/评测结果.md")
+    if not (LAB / "docs" / "THREAT_MODEL.md").is_file():
+        failures.append("missing docs/THREAT_MODEL.md")
     for name in ("CHANGELOG.md", "CITATION.cff", "SECURITY.md", "LICENSE"):
         if not (LAB / name).is_file():
             failures.append(f"missing {name}")
