@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### 站点与分享
+
+- `docs/og-card.png`：1200×630 项目分享卡片；`docs/index.html` 增加 Open Graph / Twitter Card、canonical 与 `SoftwareSourceCode` JSON-LD
+- `docs/robots.txt`、`docs/sitemap.xml`：允许收录并声明 sitemap
+- `scripts/selfcheck.py` 校验分享图尺寸、社交元数据、JSON-LD 与收录文件
+
 ## v1.2.0 — 2026-12-23
 
 容器化、一键演示、数字复核与 GitHub Pages 项目主页。
