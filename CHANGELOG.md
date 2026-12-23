@@ -4,9 +4,10 @@
 
 ### 站点与分享
 
+- `docs/en/index.html`：项目页英文版（完整对应中文版内容，含语言切换与 hreflang）、`docs/og-card-en.png`（1200×630 英文分享卡片）
 - `docs/og-card.png`：1200×630 项目分享卡片；`docs/index.html` 增加 Open Graph / Twitter Card、canonical 与 `SoftwareSourceCode` JSON-LD
-- `docs/robots.txt`、`docs/sitemap.xml`：允许收录并声明 sitemap
-- `scripts/selfcheck.py` 校验分享图尺寸、社交元数据、JSON-LD 与收录文件
+- `docs/robots.txt`、`docs/sitemap.xml`：允许收录并声明 sitemap（含中英文两个入口）
+- `scripts/selfcheck.py` 校验双语页面、分享图尺寸、社交元数据、JSON-LD 与收录文件
 
 ## v1.2.0 — 2026-12-23
 

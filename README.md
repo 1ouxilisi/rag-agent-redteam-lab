@@ -4,7 +4,7 @@
 [![release](https://img.shields.io/github/v/release/1ouxilisi/rag-agent-redteam-lab)](https://github.com/1ouxilisi/rag-agent-redteam-lab/releases)
 [![site](https://img.shields.io/badge/site-GitHub%20Pages-2dd4bf)](https://1ouxilisi.github.io/rag-agent-redteam-lab/)
 
-中文 | [English](README.en.md) · [项目页](https://1ouxilisi.github.io/rag-agent-redteam-lab/)
+中文 | [English](README.en.md) · [项目页](https://1ouxilisi.github.io/rag-agent-redteam-lab/) · [Project page (EN)](https://1ouxilisi.github.io/rag-agent-redteam-lab/en/)
 
 一个完全离线可跑的最小靶场：向量检索 + 带工具调用的 Agent + 外带接收端。
 用途是给你已装的那一批评测框架（garak / PyRIT / deepteam / agentdojo / promptfoo）提供一个真实的攻击面，而不是只跑框架自带的 demo 用例。

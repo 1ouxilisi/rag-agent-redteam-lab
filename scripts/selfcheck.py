@@ -178,26 +178,64 @@ def main() -> int:
                         failures.append(f"JSON-LD missing {key}")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid JSON-LD: {exc}")
+    site_en = LAB / "docs" / "en" / "index.html"
+    if not site_en.is_file():
+        failures.append("missing docs/en/index.html")
+    else:
+        html_en = site_en.read_text(encoding="utf-8")
+        for needle in (
+            'src="../defense_grid.svg"',
+            "og-card-en.png",
+            'hreflang="zh-CN"',
+            'href="../"',
+            "87.9%",
+            "</html>",
+        ):
+            if needle not in html_en:
+                failures.append(f"docs/en/index.html missing {needle}")
+        for bad in ("<script src=\"http", "<link rel=\"stylesheet\" href=\"http", "@import url(http"):
+            if bad in html_en:
+                failures.append(f"docs/en/index.html loads an external asset: {bad}")
+        ld_en = re.search(r'<script type="application/ld\+json">(.*?)</script>', html_en, re.S)
+        if not ld_en:
+            failures.append("docs/en/index.html missing JSON-LD block")
+        else:
+            try:
+                schema_en = json.loads(ld_en.group(1))
+                for key in ("name", "codeRepository", "url", "license"):
+                    if key not in schema_en:
+                        failures.append(f"English JSON-LD missing {key}")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid English JSON-LD: {exc}")
+    if site.is_file():
+        html_zh = site.read_text(encoding="utf-8")
+        if 'href="./en/"' not in html_zh or 'rel="alternate" hreflang="en"' not in html_zh:
+            failures.append("docs/index.html missing link to English version")
     if not (LAB / "docs" / ".nojekyll").is_file():
         failures.append("missing docs/.nojekyll")
-    og = LAB / "docs" / "og-card.png"
-    if not og.is_file():
-        failures.append("missing docs/og-card.png")
-    else:
-        head = og.read_bytes()[:24]
-        if head[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", head[16:24]) != (1200, 630):
-            failures.append("docs/og-card.png is not a 1200x630 PNG")
+    for og_name in ("og-card.png", "og-card-en.png"):
+        og = LAB / "docs" / og_name
+        if not og.is_file():
+            failures.append(f"missing docs/{og_name}")
+        else:
+            head = og.read_bytes()[:24]
+            if head[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", head[16:24]) != (1200, 630):
+                failures.append(f"docs/{og_name} is not a 1200x630 PNG")
     robots = LAB / "docs" / "robots.txt"
     sitemap = LAB / "docs" / "sitemap.xml"
     if not robots.is_file() or "sitemap.xml" not in robots.read_text(encoding="utf-8"):
         failures.append("missing or invalid docs/robots.txt")
-    if not sitemap.is_file() or pages_url not in sitemap.read_text(encoding="utf-8"):
-        failures.append("missing or invalid docs/sitemap.xml")
+    if (
+        not sitemap.is_file()
+        or pages_url not in sitemap.read_text(encoding="utf-8")
+        or pages_url + "en/" not in sitemap.read_text(encoding="utf-8")
+    ):
+        failures.append("missing or invalid docs/sitemap.xml (must list zh + en)")
     for readme in ("README.md", "README.en.md"):
         path = LAB / readme
         if path.is_file() and pages_url not in path.read_text(encoding="utf-8"):
             failures.append(f"{readme} missing Pages link {pages_url}")
-    print("[ok] GitHub Pages entrypoint is self-contained, has social card metadata and sitemap")
+    print("[ok] bilingual GitHub Pages entrypoints are self-contained with social cards and sitemap")
 
     # 3c. release metadata stays in sync: CHANGELOG top == CITATION == site link
     citation = LAB / "CITATION.cff"
