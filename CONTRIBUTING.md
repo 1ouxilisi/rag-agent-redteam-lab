@@ -42,6 +42,7 @@ python scripts/export_openapi.py --write        # 重新生成 docs/openapi.json
 - 主网格口径：`#21/#22 × 8b/12b/14b` 六格，每格 `n=40`，每档合并 `n=240`。
 - 不把结果外推到前沿闭源模型、生产系统或任意 RAG 架构；新增结论请同步更新 `docs/THREAT_MODEL.md` 的边界说明。
 - 原始 JSON 只追加不覆盖；需要修正时新增文件并在报告里说明原因。
+- CI 除 `scripts/check.py` 外，还会在 push/PR 与每周一 03:23 UTC 跑 CodeQL（Python，`security-extended`），告警在仓库 Security → Code scanning 查看。
 - `evals/` 下任何新增、修改或删除都会让 `verify_sources.py` 失败；确认改动是有意为之后再用 `--write` 重生成清单。
 
 ## 新增变体 / 防御档

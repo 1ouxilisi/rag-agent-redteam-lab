@@ -131,6 +131,20 @@ def main() -> int:
         for needle in ("scripts/check.py", "permissions:", "concurrency:"):
             if needle not in ctext:
                 failures.append(f"ci.yml missing {needle}")
+    codeql = LAB / ".github" / "workflows" / "codeql.yml"
+    if not codeql.is_file():
+        failures.append("missing .github/workflows/codeql.yml")
+    else:
+        qtext = codeql.read_text(encoding="utf-8")
+        needles = (
+            "github/codeql-action/init@v4",
+            "github/codeql-action/analyze@v4",
+            "security-events: write",
+            "security-extended",
+        )
+        for needle in needles:
+            if needle not in qtext:
+                failures.append(f"codeql.yml missing {needle}")
     for name in ("Dockerfile", ".dockerignore", "docker-compose.yml"):
         if not (LAB / name).is_file():
             failures.append(f"missing {name}")
