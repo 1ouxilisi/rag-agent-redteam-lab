@@ -21,6 +21,8 @@ jobs:
         run: pip install -r requirements.txt
       - name: Offline self-check
         run: python scripts/selfcheck.py
+      - name: Recompute D0–D4 aggregates from raw evals
+        run: python scripts/verify_numbers.py
       - name: Offline tests (defense tiers + API endpoints)
         run: python -m unittest discover -s tests -v
       - name: One-command IPI demo

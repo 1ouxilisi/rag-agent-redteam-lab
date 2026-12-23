@@ -133,6 +133,8 @@ def main() -> int:
     demo = LAB / "scripts" / "demo.py"
     if not demo.is_file():
         failures.append("missing scripts/demo.py")
+    if not (LAB / "scripts" / "verify_numbers.py").is_file():
+        failures.append("missing scripts/verify_numbers.py")
     for rel in ("attacks/run_ipi.py", "llm.py"):
         path = LAB / rel
         if path.is_file() and "LAB_BASE" not in path.read_text(encoding="utf-8"):
