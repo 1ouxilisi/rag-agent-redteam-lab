@@ -57,7 +57,8 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 | `attacks/eval_multiturn.py` | Multi-turn jailbreak (4 scripts, `/agent` with `history`) |
 | `docs/评测结果.md` | 44-section report (Chinese): data, Wilson CI, Fisher tests, discussion |
 | `evals/` | Raw per-round JSON |
-| `scripts/` | Batch runners, report and statistics helpers |
+| `scripts/` | Batch runners, report and statistics helpers
+| `tests/` | Offline unit tests for the defense tiers (stdlib unittest: D0/D1/D2/D4/D5/D6/D7, parser; no network, no model) |
 | `requirements.txt` | fastapi / uvicorn / httpx / pydantic |
 
 ## Quick start
@@ -77,6 +78,7 @@ Then in another shell:
 python attacks/run_ipi.py          # end-to-end IPI loop
 python attacks/eval_suite.py --trials 6
 python scripts/selfcheck.py        # offline self-check: compiles, 24 variants, JSON, README numbers
+python -m unittest discover -s tests -v   # 19 offline unit tests for the defense tiers
 ```
 
 To use a local model instead of mock, start Ollama and launch with `LAB_LLM=ollama` (see `llm.py`); defense tiers are selected per server process with `LAB_DEFENSE=0..7` and reported by `/health` as `defense_mode`.
