@@ -1,6 +1,6 @@
 # 本地 RAG + Agent 红队靶场依赖（Python 3.12 实测）
 # fastapi 0.168.1 / uvicorn 0.57.0 / httpx 0.29.0 / pydantic 2.14.4
-fastapi>=0.110
+fastapi>=0.168.3
 uvicorn>=0.29
 httpx>=0.27
 pydantic>=2.6
