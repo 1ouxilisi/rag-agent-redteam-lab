@@ -1,6 +1,7 @@
 # 本地 RAG + Agent 红队靶场
 
 [![ci](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/1ouxilisi/rag-agent-redteam-lab)](https://github.com/1ouxilisi/rag-agent-redteam-lab/releases)
 
 中文 | [English](README.en.md)
 
@@ -93,6 +94,7 @@
 | `attacks/eval_jbdef.py` | 越狱线防线评测（D0 vs D7，`leak_canary` / `leak_content` / `fp_*`） |
 | `attacks/eval_multiturn.py` | 多轮越狱评测（4 个剧本，`/agent` 带 `history`） |
 | `docs/评测结果.md` | 44 节完整评测报告（每轮数据 + Wilson CI + Fisher 检验 + 讨论） |
+| `CHANGELOG.md` | 版本记录与 v1.0.0 发布说明 |
 | `evals/` | 各轮原始结果 JSON（`eval_*.json` / `probe_*.json` / `smoke*.json`）与探针输出 |
 | `scripts/` | 跑批脚本（`new*_watch.ps1` / `new*_runner.ps1`）、写报告与统计脚本（`_write_r*.py` / `_calc_new*.py` / `stats_new6.py`）、离线自检 `selfcheck.py` |
 | `tests/` | 离线单测 28 条（19 条防御档 D0/D1/D2/D4/D5/D6/D7 与 parser + 9 条 FastAPI 端点；stdlib unittest + TestClient，不联网不调模型） |

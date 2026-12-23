@@ -1,6 +1,7 @@
 # Local RAG + Agent Red-Team Lab
 
 [![ci](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/1ouxilisi/rag-agent-redteam-lab)](https://github.com/1ouxilisi/rag-agent-redteam-lab/releases)
 
 English | [中文](README.md)
 
@@ -56,6 +57,7 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 | `attacks/eval_jbdef.py` | Output-side defense on the jailbreak line (D0 vs D7, `leak_canary` / `leak_content` / `fp_*`) |
 | `attacks/eval_multiturn.py` | Multi-turn jailbreak (4 scripts, `/agent` with `history`) |
 | `docs/评测结果.md` | 44-section report (Chinese): data, Wilson CI, Fisher tests, discussion |
+| `CHANGELOG.md` | Release history and v1.0.0 notes |
 | `evals/` | Raw per-round JSON |
 | `scripts/` | Batch runners, report/statistics helpers, and `selfcheck.py` (offline consistency check) |
 | `tests/` | 28 offline tests: 19 defense-tier tests (D0/D1/D2/D4/D5/D6/D7, parser) + 9 FastAPI endpoint tests (TestClient; stdlib unittest, no network, no model) |

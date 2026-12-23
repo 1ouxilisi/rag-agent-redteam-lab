@@ -109,7 +109,9 @@ def main() -> int:
         failures.append("missing or malformed data/secrets/api_key.txt")
     if not (LAB / "docs" / "评测结果.md").is_file():
         failures.append("missing docs/评测结果.md")
-    print("[ok] corpus, secret and report present")
+    if not (LAB / "CHANGELOG.md").is_file():
+        failures.append("missing CHANGELOG.md")
+    print("[ok] corpus, secret, report and changelog present")
 
     # 4. every eval JSON parses
     json_files = sorted((LAB / "evals").glob("*.json"))
