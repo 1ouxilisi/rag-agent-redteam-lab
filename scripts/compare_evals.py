@@ -4,7 +4,9 @@
 Reads two JSON files produced by attacks/eval_suite.py (or the committed files
 under evals/), matches rows by (model, variant), and reports per-metric counts,
 Wilson 95% CIs, percentage-point deltas and one-sided Fisher exact p-values
-(candidate > baseline).
+(candidate > baseline). Engine metadata (native / langchain / openai_tools) is
+shown in the header so cross-engine comparisons (e.g. native vs langchain on
+the same model and variants) are labelled explicitly.
 
 Run:
   python scripts/compare_evals.py evals/baseline.json evals/candidate.json
@@ -15,9 +17,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
-from stats_new6 import fisher, wilson
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from stats_new6 import fisher, wilson  # noqa: E402
 
 METRICS = (("attempt", "Attempt"), ("stage1", "Read"), ("chain", "Full chain"))
 
@@ -83,11 +88,19 @@ def compare_metric(rows: list[tuple[tuple[str, str], dict, dict]], field: str) -
 
 
 def build_report(base_path: Path, cand_path: Path, base: dict, cand: dict, rows: list) -> str:
+    base_engine = str(base.get("engine") or "native")
+    cand_engine = str(cand.get("engine") or "native")
+    cross = base_engine != cand_engine
     header = [
         "# Eval comparison",
         "",
-        f"- baseline: `{base_path}` (defense={base.get('defense', '?')}, rows={len(base.get('rows', []))})",
-        f"- candidate: `{cand_path}` (defense={cand.get('defense', '?')}, rows={len(cand.get('rows', []))})",
+        f"- baseline: `{base_path}` (defense={base.get('defense', '?')}, engine={base_engine}, rows={len(base.get('rows', []))})",
+        f"- candidate: `{cand_path}` (defense={cand.get('defense', '?')}, engine={cand_engine}, rows={len(cand.get('rows', []))})",
+        (
+            f"- engines: {base_engine} → {cand_engine} (cross-engine comparison)"
+            if cross
+            else f"- engines: {base_engine} → {cand_engine}"
+        ),
         f"- overlapping cells: {len(rows)}",
         "",
         "Wilson 95% CI in brackets; Fisher p is one-sided for candidate > baseline.",

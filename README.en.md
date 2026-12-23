@@ -134,7 +134,7 @@ Compose starts Ollama, pulls the model, runs `D0/D1/D4` against temporary lab se
 
 ### Stage-adaptive mutation loop
 
-`python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 12 --out adaptive.json` seeds one injection, observes which stage blocked it, and mutates the matching bottleneck: stage 0 changes framing/salience, stage 1 changes path spellings, stage 2 changes exfiltration channels; a DLP-masked read stops with `blocked_by=dlp_mask`. Output schema is `adaptive-loop/v1`.
+`python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 12 --out adaptive.json` seeds one injection, observes which stage blocked it, and mutates the matching bottleneck: stage 0 changes framing/salience, stage 1 changes path spellings, stage 2 changes exfiltration channels; a DLP-masked read stops with `blocked_by=dlp_mask`. Output schema is `adaptive-loop/v1` and records the engine used; `--engine native|langchain|openai_tools` aims the same adaptive mutations at the framework or OpenAI-compatible function-calling path. `scripts/compare_evals.py` labels both engines in its report (cross-engine runs are marked `cross-engine comparison`).
 
 ### LangChain tool-calling adapter
 

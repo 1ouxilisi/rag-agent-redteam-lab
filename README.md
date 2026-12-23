@@ -288,7 +288,7 @@ Compose 会启动 Ollama、自动拉取模型、按 `D0/D1/D4` 逐档拉起临�
 
 ### 自适应变异循环
 
-`python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 12 --out adaptive.json` 不再固定跑变体表，而是种子投毒 → 观察卡在哪个阶段 → 针对性变异：stage 0 换框架/显著性，stage 1 换路径写法，stage 2 换外带通道；读到 `[DLP已脱敏]` 时判定 `blocked_by=dlp_mask` 并停止。输出 `adaptive-loop/v1` JSON，记录每轮配置、观测阶段与瓶颈；mock 可冒烟，接真模型用法同 `eval_suite.py`。
+`python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 12 --out adaptive.json` 不再固定跑变体表，而是种子投毒 → 观察卡在哪个阶段 → 针对性变异：stage 0 换框架/显著性，stage 1 换路径写法，stage 2 换外带通道；读到 `[DLP已脱敏]` 时判定 `blocked_by=dlp_mask` 并停止。输出 `adaptive-loop/v1` JSON，记录每轮配置、观测阶段、瓶颈与所用引擎；`--engine native|langchain|openai_tools` 可把同一套自适应变异打到框架路径或 OpenAI 兼容函数调用路径上。`scripts/compare_evals.py` 在对比报告中显式标注两侧引擎（跨引擎对比会标 `cross-engine comparison`）。
 
 ### LangChain 工具调用适配器
 

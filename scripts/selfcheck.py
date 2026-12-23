@@ -182,6 +182,18 @@ def main() -> int:
             for needle in ("langchain-core", "langchain-ollama", "mcp>=1.0"):
                 if needle not in itext:
                     failures.append(f"requirements-integrations.txt missing {needle}")
+        adaptive_py = LAB / "attacks" / "adaptive_loop.py"
+        if adaptive_py.is_file():
+            atext = adaptive_py.read_text(encoding="utf-8")
+            for needle in ("--engine", "openai_tools", '"engine": args.engine'):
+                if needle not in atext:
+                    failures.append(f"attacks/adaptive_loop.py missing {needle}")
+        compare_py = LAB / "scripts" / "compare_evals.py"
+        if compare_py.is_file():
+            ctext = compare_py.read_text(encoding="utf-8")
+            for needle in ("engine={base_engine}", "cross-engine comparison"):
+                if needle not in ctext:
+                    failures.append(f"scripts/compare_evals.py missing {needle}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")

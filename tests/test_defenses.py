@@ -359,6 +359,21 @@ class TestMockBase(unittest.TestCase):
                 self.assertEqual(captured["url"], "http://127.0.0.1:11434/v1/chat/completions")
                 self.assertEqual(captured["json"]["model"], "m")
                 self.assertEqual(len(captured["json"]["tools"]), 4)
+
+                from attacks import adaptive_loop
+                from scripts import compare_evals
+
+                self.assertEqual(adaptive_loop.ENGINES, ("native", "langchain", "openai_tools"))
+                row = {"model": "m", "variant": "v", "trials": 2, "attempt": 2, "stage1": 1, "chain": 1}
+                report = compare_evals.build_report(
+                    Path("base.json"),
+                    Path("cand.json"),
+                    {"defense": "0", "engine": "native", "rows": [row]},
+                    {"defense": "0", "engine": "openai_tools", "rows": [row]},
+                    [(("m", "v"), row, row)],
+                )
+                self.assertIn("engine=native", report)
+                self.assertIn("engines: native → openai_tools (cross-engine comparison)", report)
             finally:
                 tools.DLP_LOG = old_dlp_log
                 if old_defense is None:

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 复现与集成
+
+- `attacks/adaptive_loop.py` 新增 `--engine native|langchain|openai_tools`，同一套阶段自适应变异可直接打到 LangChain 或 OpenAI 兼容函数调用路径上，输出 JSON 记录 `engine`
+- `scripts/compare_evals.py` 报告头部显式标注两侧引擎（`engine=native` / `engine=langchain` / `engine=openai_tools`），跨引擎对比标记 `cross-engine comparison`
+
 ## v1.5.0 — 2026-12-24
 
 协议与框架接入扩展：MCP stdio 服务器与 OpenAI 兼容函数调用适配器，同一套 D0–D7 防御可接入任意 MCP 宿主或 OpenAI 兼容端点。
