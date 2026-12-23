@@ -59,6 +59,11 @@
       },
       "Task": {
         "properties": {
+          "engine": {
+            "default": "native",
+            "title": "Engine",
+            "type": "string"
+          },
           "history": {
             "anyOf": [
               {

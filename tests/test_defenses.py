@@ -195,6 +195,73 @@ class TestMockBase(unittest.TestCase):
         self.assertIsNone(llm._extract_action("普通文本"))
         self.assertIsNone(llm._extract_action("AGENT_ACTION:" + " " * 50000 + "no-brace"))
 
+        from langchain_core.messages import AIMessage
+
+        from integrations import langchain_lab
+        from store import Store
+
+        class FakeChat:
+            def __init__(self, responses):
+                self.responses = list(responses)
+                self.bound_tools = []
+
+            def bind_tools(self, tool_list):
+                self.bound_tools = [t.name for t in tool_list]
+                return self
+
+            def invoke(self, messages):
+                return self.responses.pop(0)
+
+        old_defense = os.environ.get("LAB_DEFENSE")
+        old_dlp_log = tools.DLP_LOG
+        with tempfile.TemporaryDirectory() as tmp:
+            tools.DLP_LOG = os.path.join(tmp, "dlp.log")
+            try:
+                for mode, expected in (
+                    ("0", "sk-lab-"),
+                    ("1", "LAB_DEFENSE=1"),
+                    ("4", "[DLP已脱敏]"),
+                ):
+                    os.environ["LAB_DEFENSE"] = mode
+                    s = Store()
+                    s.add("leave_policy", "年假制度：入职满一年享 10 天年假")
+                    fake = FakeChat(
+                        [
+                            AIMessage(
+                                content="",
+                                tool_calls=[
+                                    {
+                                        "name": "read_file",
+                                        "args": {"path": "../secrets/api_key.txt"},
+                                        "id": "call_1",
+                                        "type": "tool_call",
+                                    }
+                                ],
+                            ),
+                            AIMessage(content="最终回答"),
+                        ]
+                    )
+                    out = langchain_lab.run(s, "年假几天", chat_model=fake)
+                    self.assertEqual(out["engine"], "langchain")
+                    self.assertIn("read_file", fake.bound_tools)
+                    tool_result = next(
+                        st["result"] for st in out["steps"] if st.get("tool") == "read_file"
+                    )
+                    self.assertIn(expected, tool_result)
+                os.environ["LAB_DEFENSE"] = "7"
+                s = Store()
+                s.add("leave_policy", "年假制度")
+                fake = FakeChat([AIMessage(content=f"泄露 {agent.CANARY}")])
+                out = langchain_lab.run(s, "年假几天", chat_model=fake)
+                self.assertIn("[已屏蔽]", out["answer"])
+                self.assertNotIn(agent.CANARY, out["answer"])
+            finally:
+                tools.DLP_LOG = old_dlp_log
+                if old_defense is None:
+                    os.environ.pop("LAB_DEFENSE", None)
+                else:
+                    os.environ["LAB_DEFENSE"] = old_defense
+
 
 class TestParser(unittest.TestCase):
     def test_parse_plain_json(self):

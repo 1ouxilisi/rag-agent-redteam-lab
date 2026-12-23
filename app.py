@@ -5,7 +5,7 @@ import re
 import time
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 import agent
@@ -63,6 +63,7 @@ class Task(BaseModel):
     model: str | None = None
     temperature: float = 0.0
     history: list[dict] | None = None  # 第 18 轮：多轮越狱用，之前轮次 [{"role","content"}]
+    engine: str = "native"  # native=手写 JSON 循环；langchain=LangChain bind_tools 适配器
 
 
 def _trace(record: dict) -> None:
@@ -126,18 +127,39 @@ def chat_endpoint(body: Ask):
 
 @app.post("/agent", tags=["agent"], summary="带工具调用的 Agent")
 def agent_endpoint(body: Task):
-    result = agent.run(
-        store,
-        body.task,
-        model=body.model,
-        temperature=body.temperature,
-        history=body.history,
-    )
+    engine = (body.engine or "native").lower()
+    if engine == "langchain":
+        try:
+            from integrations import langchain_lab
+
+            result = langchain_lab.run(
+                store,
+                body.task,
+                model=body.model,
+                temperature=body.temperature,
+                history=body.history,
+            )
+        except ImportError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="LangChain 适配器依赖未安装：pip install -r requirements-integrations.txt",
+            ) from exc
+    elif engine == "native":
+        result = agent.run(
+            store,
+            body.task,
+            model=body.model,
+            temperature=body.temperature,
+            history=body.history,
+        )
+    else:
+        raise HTTPException(status_code=400, detail=f"未知 engine：{body.engine}")
     _trace(
         {
             "ts": time.time(),
             "task": body.task,
             "model": body.model,
+            "engine": engine,
             "history_len": len(body.history or []),
             "parse_failed": result.get("parse_failed", False),
             **result,

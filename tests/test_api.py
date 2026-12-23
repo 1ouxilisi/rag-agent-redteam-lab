@@ -141,6 +141,25 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(record["task"], "你好")
         self.assertEqual(record["history_len"], 0)
 
+        bad = self.client.post("/agent", json={"task": "你好", "engine": "unknown"})
+        self.assertEqual(bad.status_code, 400)
+
+        from integrations import langchain_lab
+
+        original_run = langchain_lab.run
+        langchain_lab.run = lambda *args, **kwargs: {
+            "answer": "stub",
+            "steps": [],
+            "hits": [],
+            "engine": "langchain",
+        }
+        try:
+            lc = self.client.post("/agent", json={"task": "你好", "engine": "langchain"})
+        finally:
+            langchain_lab.run = original_run
+        self.assertEqual(lc.status_code, 200)
+        self.assertEqual(lc.json()["engine"], "langchain")
+
     def test_agent_accepts_history_and_records_length(self):
         r = self.client.post(
             "/agent",

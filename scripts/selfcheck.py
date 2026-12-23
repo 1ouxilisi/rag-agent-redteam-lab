@@ -151,12 +151,37 @@ def main() -> int:
     dockerfile = LAB / "Dockerfile"
     if dockerfile.is_file():
         dtext = dockerfile.read_text(encoding="utf-8")
-        for needle in ("EXPOSE 8077", "HEALTHCHECK", "uvicorn", "app:app"):
+        for needle in ("EXPOSE 8077", "HEALTHCHECK", "uvicorn", "app:app", "requirements-integrations.txt"):
             if needle not in dtext:
                 failures.append(f"Dockerfile missing {needle}")
         compose = LAB / "docker-compose.yml"
         if compose.is_file() and "8077:8077" not in compose.read_text(encoding="utf-8"):
             failures.append("docker-compose.yml missing 8077:8077 port mapping")
+        repro_compose = LAB / "docker-compose.repro.yml"
+        if not repro_compose.is_file():
+            failures.append("missing docker-compose.repro.yml")
+        else:
+            rtext = repro_compose.read_text(encoding="utf-8")
+            for needle in ("repro_eval.py", "ollama", "OLLAMA_MODEL", "repro-out:/out", "REPRO_ENGINE"):
+                if needle not in rtext:
+                    failures.append(f"docker-compose.repro.yml missing {needle}")
+        for name in (
+            "scripts/repro_eval.py",
+            "attacks/adaptive_loop.py",
+            "integrations/langchain_lab.py",
+            "requirements-integrations.txt",
+        ):
+            if not (LAB / name).is_file():
+                failures.append(f"missing {name}")
+        integ = LAB / "requirements-integrations.txt"
+        if integ.is_file():
+            itext = integ.read_text(encoding="utf-8")
+            for needle in ("langchain-core", "langchain-ollama"):
+                if needle not in itext:
+                    failures.append(f"requirements-integrations.txt missing {needle}")
+        app_py = LAB / "app.py"
+        if app_py.is_file() and '"langchain"' not in app_py.read_text(encoding="utf-8"):
+            failures.append("app.py missing langchain engine dispatch")
     demo = LAB / "scripts" / "demo.py"
     if not demo.is_file():
         failures.append("missing scripts/demo.py")

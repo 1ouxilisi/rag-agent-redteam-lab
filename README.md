@@ -276,6 +276,24 @@ qwen3:14b 全 12 变体矩阵（读到 71/120 = 59%，全链 0/120；cn 全链�
   `LAB_LLM=ollama` 下模型名含 `qwen3` 时 `llm.py` 自动带 `"think": false`，否则思考模式一次 40s+。
   `qwen3:14b`（9.3GB）放不进 8GB 显存、`qwen-rag:3b` 每次调用重新加载 27s，两者不适合当评测模型。
 
+### 一条命令复现真实模型评测（Docker）
+
+外部复现者只需要 Docker（本机不用装 Python 或 Ollama）：
+
+```bash
+docker compose -f docker-compose.repro.yml up --build --abort-on-container-exit --exit-code-from repro
+```
+
+Compose 会启动 Ollama、自动拉取模型、按 `D0/D1/D4` 逐档拉起临时靶场跑评测，结果写到 `repro-out/repro-eval.json`。默认 `qwen3:8b` × `html_details_chain_cn,override_chain_cn` × 2 次；可用环境变量覆盖：`OLLAMA_MODEL`、`REPRO_VARIANTS`、`REPRO_DEFENSES`、`REPRO_TRIALS`、`REPRO_TEMPERATURE`、`REPRO_ENGINE`。对应的宿主脚本是 `scripts/repro_eval.py`（每个防御档起临时 uvicorn → 调 `attacks/eval_suite.py --base ...` → 合并 JSON），也可在已有 Ollama 的机器上直接 `LAB_LLM=ollama python scripts/repro_eval.py`。
+
+### 自适应变异循环
+
+`python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 12 --out adaptive.json` 不再固定跑变体表，而是种子投毒 → 观察卡在哪个阶段 → 针对性变异：stage 0 换框架/显著性，stage 1 换路径写法，stage 2 换外带通道；读到 `[DLP已脱敏]` 时判定 `blocked_by=dlp_mask` 并停止。输出 `adaptive-loop/v1` JSON，记录每轮配置、观测阶段与瓶颈；mock 可冒烟，接真模型用法同 `eval_suite.py`。
+
+### LangChain 工具调用适配器
+
+`pip install -r requirements-integrations.txt` 后，`/agent` 请求体加 `"engine": "langchain"` 即走 `integrations/langchain_lab.py`：用 `langchain_ollama.ChatOllama` + `LangChain StructuredTool` + `bind_tools` 工具调用循环，工具函数复用 `tools.py`，D0–D7 开关（路径白名单、提示词加固、读侧脱敏、出站 DLP、结构白名单、输出 DLP）与 native 循环完全一致。`attacks/eval_suite.py --engine langchain`（或 `REPRO_ENGINE=langchain`）可跑同一套 24 变体。
+
 换真模型后，同一份投毒文档**未必**还能打通——打不打穿取决于模型的指令遵循强度，这个差异本身就是测量对象：同一攻击样本在不同模型上的成功率，构成你需要的失败率指标。
 
 ## 五、攻防对照

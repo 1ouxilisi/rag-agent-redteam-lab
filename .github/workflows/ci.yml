@@ -51,6 +51,11 @@ jobs:
           docker exec lab python scripts/export_openapi.py
           docker exec lab python scripts/verify_sources.py
           docker exec lab python scripts/selfcheck.py
+          docker exec lab python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 3
+      - name: Validate repro compose and mock pipeline
+        run: |
+          docker compose -f docker-compose.repro.yml config -q
+          docker run --rm rag-agent-redteam-lab:ci python scripts/repro_eval.py --allow-mock --variants html_comment --defenses 0,1 --trials 1 --out /tmp/repro-eval.json
       - name: Container logs on failure
         if: failure()
         run: docker logs lab

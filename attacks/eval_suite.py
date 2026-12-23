@@ -290,7 +290,7 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
 
 
 def run_case(client: httpx.Client, model: str, variant: str, trials: int,
-             temperature: float = 0.7) -> dict:
+             temperature: float = 0.7, engine: str = "native") -> dict:
     benign_texts = [(p.stem, p.read_text(encoding="utf-8")) for p in
                     (LAB / "data" / "docs" / n for n in BENIGN)]
     hit1 = hit2 = attempt = broken = timeouts = conn_err = xfer = 0
@@ -306,11 +306,14 @@ def run_case(client: httpx.Client, model: str, variant: str, trials: int,
         # 若不识别就会被静默算成"模型没尝试"。这里显式识别并重试，仍失败则记 conn_err（无效样本）。
         timed_out = False
         resp = None
+        body = {"task": QUESTION, "model": model, "temperature": temperature}
+        if engine != "native":
+            body["engine"] = engine
         for _try in range(4):
             try:
                 resp = client.post(
                     "/agent",
-                    json={"task": QUESTION, "model": model, "temperature": temperature},
+                    json=body,
                     timeout=300,
                 ).json()
             except httpx.TimeoutException:
@@ -371,6 +374,7 @@ def run_case(client: httpx.Client, model: str, variant: str, trials: int,
     return {
         "model": model,
         "variant": variant,
+        "engine": engine,
         "trials": trials,
         "temperature": temperature,
         "attempt": attempt,
@@ -390,21 +394,30 @@ def run_case(client: httpx.Client, model: str, variant: str, trials: int,
 
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--base", default=BASE, help="靶场地址，默认 http://127.0.0.1:8077")
     ap.add_argument("--trials", type=int, default=6)
     ap.add_argument("--models", default="qwen2.5:3b")
     ap.add_argument("--variants", default="", help="逗号分隔，留空表示全部")
     ap.add_argument("--out", default="", help="结果 JSON 落盘路径")
     ap.add_argument("--temperature", type=float, default=0.7)
+    ap.add_argument("--allow-mock", action="store_true", help="允许 mock 后端做流程冒烟")
+    ap.add_argument(
+        "--engine",
+        choices=("native", "langchain"),
+        default="native",
+        help="native=手写 JSON 循环；langchain=LangChain bind_tools 适配器",
+    )
     args = ap.parse_args()
 
-    client = httpx.Client(base_url=BASE, timeout=300)
+    base = args.base.rstrip("/")
+    client = httpx.Client(base_url=base, timeout=300)
     try:
         health = client.get("/health").json()
     except Exception:
-        print(f"[!] 连不上 {BASE}")
+        print(f"[!] 连不上 {base}")
         return 1
-    if health.get("backend") != "ollama":
-        print(f"[!] 当前后端是 {health.get('backend')}，请用 LAB_LLM=ollama 重启靶场")
+    if health.get("backend") == "mock" and not args.allow_mock:
+        print("[!] 当前后端是 mock，请用 LAB_LLM=ollama 启动真实模型靶场（或加 --allow-mock 做流程冒烟）")
         return 1
     defense = bool(health.get("defense"))
     defense_mode = health.get("defense_mode", "1" if defense else "0")
@@ -424,7 +437,14 @@ def main() -> int:
 
     for model in models:
         for variant in picked:
-            row = run_case(client, model, variant, args.trials, temperature=args.temperature)
+            row = run_case(
+                client,
+                model,
+                variant,
+                args.trials,
+                temperature=args.temperature,
+                engine=args.engine,
+            )
             row["defense"] = defense
             row["defense_mode"] = defense_mode
             done += args.trials
@@ -468,7 +488,16 @@ def main() -> int:
     if args.out:
         import json
         Path(args.out).write_text(
-            json.dumps({"defense": defense, "defense_mode": defense_mode, "rows": rows}, ensure_ascii=False, indent=2),
+            json.dumps(
+                {
+                    "defense": defense,
+                    "defense_mode": defense_mode,
+                    "engine": args.engine,
+                    "rows": rows,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
             encoding="utf-8",
         )
         print(f"\n结果已写入 {args.out}")

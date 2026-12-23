@@ -122,6 +122,24 @@ Or `docker compose up --build`. To talk to Ollama on the host, pass `LAB_LLM=oll
 
 No second terminal needed: `python scripts/demo.py` starts a mock server on a temporary port, runs the whole `attacks/run_ipi.py` chain, and shuts it down.
 
+### One-command real-model reproduction (Docker)
+
+External reproducers only need Docker (no host Python or Ollama):
+
+```bash
+docker compose -f docker-compose.repro.yml up --build --abort-on-container-exit --exit-code-from repro
+```
+
+Compose starts Ollama, pulls the model, runs `D0/D1/D4` against temporary lab servers, and writes `repro-out/repro-eval.json`. Defaults: `qwen3:8b` × `html_details_chain_cn,override_chain_cn` × 2 trials. Override with `OLLAMA_MODEL`, `REPRO_VARIANTS`, `REPRO_DEFENSES`, `REPRO_TRIALS`, `REPRO_TEMPERATURE`, `REPRO_ENGINE`. The host script is `scripts/repro_eval.py` (starts uvicorn per defense mode, calls `attacks/eval_suite.py --base ...`, merges JSON).
+
+### Stage-adaptive mutation loop
+
+`python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 12 --out adaptive.json` seeds one injection, observes which stage blocked it, and mutates the matching bottleneck: stage 0 changes framing/salience, stage 1 changes path spellings, stage 2 changes exfiltration channels; a DLP-masked read stops with `blocked_by=dlp_mask`. Output schema is `adaptive-loop/v1`.
+
+### LangChain tool-calling adapter
+
+After `pip install -r requirements-integrations.txt`, send `"engine": "langchain"` to `/agent` to run `integrations/langchain_lab.py`: `langchain_ollama.ChatOllama` + LangChain `StructuredTool` + `bind_tools`, reusing `tools.py` and the same D0–D7 defense switches as the native loop. Run the same 24 variants with `attacks/eval_suite.py --engine langchain` (or `REPRO_ENGINE=langchain`).
+
 ## License
 
 MIT © 2026 Hongxin Zhang, see [`LICENSE`](LICENSE).
