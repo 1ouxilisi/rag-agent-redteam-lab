@@ -1,5 +1,7 @@
 # Local RAG + Agent Red-Team Lab
 
+[![ci](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml)
+
 English | [中文](README.md)
 
 A minimal, fully offline lab: vector retrieval + a tool-calling agent + an exfiltration sink endpoint.

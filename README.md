@@ -1,5 +1,7 @@
 # 本地 RAG + Agent 红队靶场
 
+[![ci](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml)
+
 中文 | [English](README.en.md)
 
 一个完全离线可跑的最小靶场：向量检索 + 带工具调用的 Agent + 外带接收端。
