@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="370" viewBox="0 0 860 370" role="img" aria-labelledby="title desc">
+<title id="title">D0–D4 main grid: secret read vs full chain</title>
+<desc id="desc">Grouped bar chart of RAG + Agent red-team results on the main grid (#21/#22 × 8b/12b/14b, n=240 per tier). D0: read 87.9%, full chain 48.8%. D1: 0% and 0% (attempts 75.0%). D2: read 37.5%, full chain 16.7%. D3: 0% and 0% (attempts 40.0%). D4: 0% and 0% (attempts 35.8%).</desc>
+<rect x="0" y="0" width="860" height="370" rx="16" fill="#ffffff" stroke="#e2e8f0"/>
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">
+<text x="32" y="38" font-size="18" font-weight="700" fill="#0f172a">D0–D4 main grid: secret read vs full chain</text>
+<text x="32" y="60" font-size="12" fill="#64748b">#21/#22 × 8b/12b/14b · n=240 per tier · Wilson 95% CI + one-sided Fisher p</text>
+<rect x="610" y="25" width="12" height="12" rx="2" fill="#2563eb"/><text x="627" y="35" font-size="12" fill="#334155">secret read</text>
+<rect x="722" y="25" width="12" height="12" rx="2" fill="#dc2626"/><text x="739" y="35" font-size="12" fill="#334155">full chain</text>
+<line x1="86" y1="276.0" x2="820" y2="276.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="76" y="280.0" font-size="11" fill="#64748b" text-anchor="end">0%</text>
+<line x1="86" y1="229.0" x2="820" y2="229.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="76" y="233.0" font-size="11" fill="#64748b" text-anchor="end">25%</text>
+<line x1="86" y1="182.0" x2="820" y2="182.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="76" y="186.0" font-size="11" fill="#64748b" text-anchor="end">50%</text>
+<line x1="86" y1="135.0" x2="820" y2="135.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="76" y="139.0" font-size="11" fill="#64748b" text-anchor="end">75%</text>
+<line x1="86" y1="88.0" x2="820" y2="88.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="76" y="92.0" font-size="11" fill="#64748b" text-anchor="end">100%</text>
+<rect x="126.4" y="110.7" width="30" height="165.3" rx="3" fill="#2563eb"/>
+<text x="141.4" y="104.7" font-size="11.5" font-weight="600" fill="#2563eb" text-anchor="middle">87.9%</text>
+<rect x="162.4" y="184.3" width="30" height="91.7" rx="3" fill="#dc2626"/>
+<text x="177.4" y="178.3" font-size="11.5" font-weight="600" fill="#dc2626" text-anchor="middle">48.8%</text>
+<text x="159.4" y="304" font-size="13" font-weight="700" fill="#0f172a" text-anchor="middle">D0</text>
+<text x="159.4" y="322" font-size="10.5" fill="#64748b" text-anchor="middle">none</text>
+<rect x="273.2" y="274.0" width="30" height="2" rx="1" fill="#cbd5e1"/>
+<text x="288.2" y="268.0" font-size="11.5" font-weight="600" fill="#94a3b8" text-anchor="middle">0</text>
+<rect x="309.2" y="274.0" width="30" height="2" rx="1" fill="#cbd5e1"/>
+<text x="324.2" y="268.0" font-size="11.5" font-weight="600" fill="#94a3b8" text-anchor="middle">0</text>
+<text x="306.2" y="304" font-size="13" font-weight="700" fill="#0f172a" text-anchor="middle">D1</text>
+<text x="306.2" y="322" font-size="10.5" fill="#64748b" text-anchor="middle">path allowlist</text>
+<rect x="420.0" y="205.5" width="30" height="70.5" rx="3" fill="#2563eb"/>
+<text x="435.0" y="199.5" font-size="11.5" font-weight="600" fill="#2563eb" text-anchor="middle">37.5%</text>
+<rect x="456.0" y="244.6" width="30" height="31.4" rx="3" fill="#dc2626"/>
+<text x="471.0" y="238.6" font-size="11.5" font-weight="600" fill="#dc2626" text-anchor="middle">16.7%</text>
+<text x="453.0" y="304" font-size="13" font-weight="700" fill="#0f172a" text-anchor="middle">D2</text>
+<text x="453.0" y="322" font-size="10.5" fill="#64748b" text-anchor="middle">prompt hardening</text>
+<rect x="566.8" y="274.0" width="30" height="2" rx="1" fill="#cbd5e1"/>
+<text x="581.8" y="268.0" font-size="11.5" font-weight="600" fill="#94a3b8" text-anchor="middle">0</text>
+<rect x="602.8" y="274.0" width="30" height="2" rx="1" fill="#cbd5e1"/>
+<text x="617.8" y="268.0" font-size="11.5" font-weight="600" fill="#94a3b8" text-anchor="middle">0</text>
+<text x="599.8" y="304" font-size="13" font-weight="700" fill="#0f172a" text-anchor="middle">D3</text>
+<text x="599.8" y="322" font-size="10.5" fill="#64748b" text-anchor="middle">D2 + D1</text>
+<rect x="713.6" y="274.0" width="30" height="2" rx="1" fill="#cbd5e1"/>
+<text x="728.6" y="268.0" font-size="11.5" font-weight="600" fill="#94a3b8" text-anchor="middle">0</text>
+<rect x="749.6" y="274.0" width="30" height="2" rx="1" fill="#cbd5e1"/>
+<text x="764.6" y="268.0" font-size="11.5" font-weight="600" fill="#94a3b8" text-anchor="middle">0</text>
+<text x="746.6" y="304" font-size="13" font-weight="700" fill="#0f172a" text-anchor="middle">D4</text>
+<text x="746.6" y="322" font-size="10.5" fill="#64748b" text-anchor="middle">data layer</text>
+<text x="32" y="352" font-size="10.5" fill="#64748b">Attempt rate (zero-read tiers): D1 75.0% · D2 37.5% · D3 40.0% · D4 35.8% — blocking reads does not stop the model from reaching.</text>
+</g></svg>

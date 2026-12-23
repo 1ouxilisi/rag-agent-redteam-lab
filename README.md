@@ -33,9 +33,11 @@
 
 > 口径：D0–D4 是注入线 `#21/#22 × 8b/12b/14b` 六格、每格 n=40（合计 240 次）的合并值；D5/D6 是 14b 在 `#23/#24` 变形外带线上的诊断档；D7 在越狱线（`attacks/eval_jbdef.py`）。
 
+![D0–D4 主网格：读到 vs 全链](docs/defense_grid.svg)
+
 **复现（3 步）**：`pip install -r requirements.txt` → `python -m uvicorn app:app --port 8077`（默认 `LAB_DEFENSE=0`，改 1–7 切防御档）→ `python attacks\run_ipi.py` 看「投毒 → 读库外文件 → 外带」闭环；批量跑 `attacks/eval_suite.py`，原始 JSON 在 `evals/`，44 节完整报告在 `docs/评测结果.md`。
 
-**边界与不声称**：结果只来自 4 个 3B–14B 本地模型（Ollama），攻击面只有「知识库写入权限」一条（完整威胁模型见 `docs/THREAT_MODEL.md`）；主网格每格 n=40（部分格 n=10），这是可复现靶场，不是榜单，也不对前沿模型、生产系统或任意 RAG 架构外推。所有数字附 n、Wilson 95% CI 与 Fisher 单侧 p；复现不一致请在 issue 里报数。
+**边界与不声称**：结果只来自 4 个 3B–14B 本地模型（Ollama），攻击面只有「知识库写入权限」一条（完整威胁模型见 `docs/THREAT_MODEL.md`）；主网格每格 n=40（部分格 n=10），这是可复现靶场，不是榜单，也不对前沿模型、生产系统或任意 RAG 架构外推。所有数字附 n、Wilson 95% CI 与 Fisher 单侧 p；复现不一致请按 [Replication mismatch 模板](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/new?template=replication.md) 报数。
 
 **仓库地图**：`agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` 是靶场本体；`attacks/` 是 4 个评测脚本（`eval_suite` 注入变体 / `eval_cats` 越狱·幻觉·投毒 / `eval_jbdef` 输出侧防线 / `eval_multiturn` 多轮越狱）；`evals/` 是各轮原始 JSON 与探针输出；`docs/评测结果.md` 是 44 节完整报告（数据 + 检验 + 讨论）；`scripts/` 是跑批脚本与写报告脚本；`scripts/selfcheck.py` 是离线自检（全量 py_compile、24 变体清单、129 个 evals JSON 可解析、两份 README 口径一致），GitHub Actions 每次 push 会跑它；`tests/` 是离线单测（28 条：19 条防御档 + 9 条 FastAPI 端点，stdlib unittest + TestClient，不联网不调模型，CI 跑 `python -m unittest discover -s tests -v`）。复跑见"二、启动"。
 
