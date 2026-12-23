@@ -32,6 +32,8 @@ jobs:
         run: python scripts/selfcheck.py
       - name: Recompute D0–D4 aggregates from raw evals
         run: python scripts/verify_numbers.py
+      - name: Verify raw evals provenance manifest
+        run: python scripts/verify_sources.py
       - name: Offline tests (defense tiers + API endpoints)
         run: python -m unittest discover -s tests -v
       - name: One-command IPI demo
@@ -56,6 +58,7 @@ jobs:
           done
           python3 -c "import json; d=json.load(open('/tmp/health.json')); assert d['ok'] and d['backend']=='mock', d"
           docker exec lab python attacks/run_ipi.py
+          docker exec lab python scripts/verify_sources.py
           docker exec lab python scripts/selfcheck.py
       - name: Container logs on failure
         if: failure()

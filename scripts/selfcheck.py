@@ -150,6 +150,10 @@ def main() -> int:
         failures.append("missing scripts/verify_numbers.py")
     if not (LAB / "scripts" / "compare_evals.py").is_file():
         failures.append("missing scripts/compare_evals.py")
+    if not (LAB / "scripts" / "verify_sources.py").is_file():
+        failures.append("missing scripts/verify_sources.py")
+    if not (LAB / "docs" / "evals_manifest.json").is_file():
+        failures.append("missing docs/evals_manifest.json")
     for rel in ("attacks/run_ipi.py", "llm.py"):
         path = LAB / rel
         if path.is_file() and "LAB_BASE" not in path.read_text(encoding="utf-8"):
