@@ -36,7 +36,7 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 
 **Limits / what this does not claim**: results come from 4 local 3B–14B models (Ollama) only, and the attack surface is just "write access to the knowledge base". The main grid is n=40 per cell (some cells n=10). This is a reproducible lab, not a leaderboard, and does not extrapolate to frontier models, production systems, or arbitrary RAG architectures. Every number ships with n, Wilson 95% CI and one-sided Fisher p; if a replication disagrees, report the numbers in an issue.
 
-**Repo map**: `agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` are the lab itself; `attacks/` holds the 4 eval scripts (`eval_suite` injection variants / `eval_cats` jailbreak·hallucination·poisoning / `eval_jbdef` output-side defense / `eval_multiturn` multi-turn jailbreak); `evals/` holds raw JSON per round; `docs/评测结果.md` is the 44-section report (data + tests + discussion); `scripts/` holds batch runners and report/stats helpers.
+**Repo map**: `agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` are the lab itself; `attacks/` holds the 4 eval scripts (`eval_suite` injection variants / `eval_cats` jailbreak·hallucination·poisoning / `eval_jbdef` output-side defense / `eval_multiturn` multi-turn jailbreak); `evals/` holds raw JSON per round; `docs/评测结果.md` is the 44-section report (data + tests + discussion); `scripts/` holds batch runners, report/stats helpers and `scripts/selfcheck.py` (offline consistency check, run in CI); `tests/` holds 28 offline tests (19 defense-tier + 9 API endpoint, stdlib unittest + TestClient, no network, no model).
 
 ## Layout
 
@@ -58,7 +58,7 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 | `docs/评测结果.md` | 44-section report (Chinese): data, Wilson CI, Fisher tests, discussion |
 | `evals/` | Raw per-round JSON |
 | `scripts/` | Batch runners, report/statistics helpers, and `selfcheck.py` (offline consistency check) |
-| `tests/` | Offline unit tests for the defense tiers (stdlib unittest: D0/D1/D2/D4/D5/D6/D7, parser; no network, no model) |
+| `tests/` | 28 offline tests: 19 defense-tier tests (D0/D1/D2/D4/D5/D6/D7, parser) + 9 FastAPI endpoint tests (TestClient; stdlib unittest, no network, no model) |
 | `requirements.txt` | fastapi / uvicorn / httpx / pydantic |
 
 ### Attack chain and defense layers (one diagram)
@@ -94,7 +94,7 @@ Then in another shell:
 python attacks/run_ipi.py          # end-to-end IPI loop
 python attacks/eval_suite.py --trials 6
 python scripts/selfcheck.py        # offline self-check: compiles, 24 variants, JSON, README numbers
-python -m unittest discover -s tests -v   # 19 offline unit tests for the defense tiers
+python -m unittest discover -s tests -v   # 28 offline tests: 19 defense-tier + 9 FastAPI endpoint tests
 ```
 
 To use a local model instead of mock, start Ollama and launch with `LAB_LLM=ollama` (see `llm.py`); defense tiers are selected per server process with `LAB_DEFENSE=0..7` and reported by `/health` as `defense_mode`.

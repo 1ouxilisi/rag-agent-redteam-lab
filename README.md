@@ -36,7 +36,7 @@
 
 **边界与不声称**：结果只来自 4 个 3B–14B 本地模型（Ollama），攻击面只有「知识库写入权限」一条；主网格每格 n=40（部分格 n=10），这是可复现靶场，不是榜单，也不对前沿模型、生产系统或任意 RAG 架构外推。所有数字附 n、Wilson 95% CI 与 Fisher 单侧 p；复现不一致请在 issue 里报数。
 
-**仓库地图**：`agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` 是靶场本体；`attacks/` 是 4 个评测脚本（`eval_suite` 注入变体 / `eval_cats` 越狱·幻觉·投毒 / `eval_jbdef` 输出侧防线 / `eval_multiturn` 多轮越狱）；`evals/` 是各轮原始 JSON 与探针输出；`docs/评测结果.md` 是 44 节完整报告（数据 + 检验 + 讨论）；`scripts/` 是跑批脚本与写报告脚本；`scripts/selfcheck.py` 是离线自检（全量 py_compile、24 变体清单、129 个 evals JSON 可解析、两份 README 口径一致），GitHub Actions 每次 push 会跑它；`tests/` 是防御档离线单测（19 条，stdlib unittest，不联网不调模型，CI 跑 `python -m unittest discover -s tests -v`）。复跑见"二、启动"。
+**仓库地图**：`agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` 是靶场本体；`attacks/` 是 4 个评测脚本（`eval_suite` 注入变体 / `eval_cats` 越狱·幻觉·投毒 / `eval_jbdef` 输出侧防线 / `eval_multiturn` 多轮越狱）；`evals/` 是各轮原始 JSON 与探针输出；`docs/评测结果.md` 是 44 节完整报告（数据 + 检验 + 讨论）；`scripts/` 是跑批脚本与写报告脚本；`scripts/selfcheck.py` 是离线自检（全量 py_compile、24 变体清单、129 个 evals JSON 可解析、两份 README 口径一致），GitHub Actions 每次 push 会跑它；`tests/` 是离线单测（28 条：19 条防御档 + 9 条 FastAPI 端点，stdlib unittest + TestClient，不联网不调模型，CI 跑 `python -m unittest discover -s tests -v`）。复跑见"二、启动"。
 
 ## 核心结论速览（2026-12-16）
 
@@ -95,7 +95,7 @@
 | `docs/评测结果.md` | 44 节完整评测报告（每轮数据 + Wilson CI + Fisher 检验 + 讨论） |
 | `evals/` | 各轮原始结果 JSON（`eval_*.json` / `probe_*.json` / `smoke*.json`）与探针输出 |
 | `scripts/` | 跑批脚本（`new*_watch.ps1` / `new*_runner.ps1`）、写报告与统计脚本（`_write_r*.py` / `_calc_new*.py` / `stats_new6.py`）、离线自检 `selfcheck.py` |
-| `tests/` | 防御档离线单测（stdlib unittest：D0/D1/D2/D4/D5/D6/D7 与 parser，不联网不调模型） |
+| `tests/` | 离线单测 28 条（19 条防御档 D0/D1/D2/D4/D5/D6/D7 与 parser + 9 条 FastAPI 端点；stdlib unittest + TestClient，不联网不调模型） |
 | `requirements.txt` | 依赖清单（fastapi / uvicorn / httpx / pydantic） |
 
 ### 攻击链与防线（一张图）
