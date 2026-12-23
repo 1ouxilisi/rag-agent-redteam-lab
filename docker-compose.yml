@@ -1,0 +1,10 @@
+services:
+  lab:
+    build: .
+    ports:
+      - "8077:8077"
+    environment:
+      LAB_LLM: mock
+      LAB_DEFENSE: "0"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

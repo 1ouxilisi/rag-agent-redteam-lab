@@ -11,6 +11,7 @@ as an evaluation target:
   * both READMEs exist and carry the same headline numbers
   * README deep links into docs/评测结果.md resolve to real heading anchors
   * both READMEs embed the Mermaid attack-chain diagram
+  * container files exist and expose port 8077 with a healthcheck
 
 Run:  python scripts/selfcheck.py
 """
@@ -116,7 +117,19 @@ def main() -> int:
     for name in ("CHANGELOG.md", "CITATION.cff", "SECURITY.md", "LICENSE"):
         if not (LAB / name).is_file():
             failures.append(f"missing {name}")
-    print("[ok] corpus, secret, report and community files present")
+    for name in ("Dockerfile", ".dockerignore", "docker-compose.yml"):
+        if not (LAB / name).is_file():
+            failures.append(f"missing {name}")
+    dockerfile = LAB / "Dockerfile"
+    if dockerfile.is_file():
+        dtext = dockerfile.read_text(encoding="utf-8")
+        for needle in ("EXPOSE 8077", "HEALTHCHECK", "uvicorn", "app:app"):
+            if needle not in dtext:
+                failures.append(f"Dockerfile missing {needle}")
+        compose = LAB / "docker-compose.yml"
+        if compose.is_file() and "8077:8077" not in compose.read_text(encoding="utf-8"):
+            failures.append("docker-compose.yml missing 8077:8077 port mapping")
+    print("[ok] corpus, secret, report, community and container files present")
 
     # 4. every eval JSON parses
     json_files = sorted((LAB / "evals").glob("*.json"))
