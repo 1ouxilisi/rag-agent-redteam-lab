@@ -2,8 +2,9 @@
 
 [![ci](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/1ouxilisi/rag-agent-redteam-lab)](https://github.com/1ouxilisi/rag-agent-redteam-lab/releases)
+[![site](https://img.shields.io/badge/site-GitHub%20Pages-2dd4bf)](https://1ouxilisi.github.io/rag-agent-redteam-lab/)
 
-English | [中文](README.md)
+English | [中文](README.md) · [Project page](https://1ouxilisi.github.io/rag-agent-redteam-lab/)
 
 A minimal, fully offline lab: vector retrieval + a tool-calling agent + an exfiltration sink endpoint.
 Its purpose is to give an evaluation framework you already run (garak / PyRIT / deepteam / agentdojo / promptfoo) a realistic attack surface instead of the built-in demo cases.

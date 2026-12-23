@@ -9,12 +9,14 @@
 - `.dockerignore`：排除 `.git`、缓存与本地日志
 - `scripts/demo.py`：临时端口拉起 mock 服务并跑通 `attacks/run_ipi.py` 整条链，结束自动关闭；`llm.py` 与 `run_ipi.py` 支持 `LAB_BASE` 自定义地址
 - `scripts/verify_numbers.py`：从 `evals/` 的 30 份原始 JSON 重算 D0–D4 主网格（每档 n=240），逐项核对冻结口径与 Wilson 95% CI
+- `docs/index.html`：GitHub Pages 项目主页（单文件自包含，D0–D4 结果图、八档防御表、快速开始与复现链路）；`docs/.nojekyll` 关闭 Jekyll 处理
+- 中英文 README 顶部增加项目页徽章与链接
 
 ### 工程
 
 - CI 新增 `docker` job：构建镜像、启动容器、校验 `/health`，并在容器内跑通 `attacks/run_ipi.py` 与 `scripts/selfcheck.py`；`test` job 额外跑 `scripts/demo.py` 与 `scripts/verify_numbers.py`
 - 新增 1 条 `LAB_BASE` 单测，离线单测合计 29 条
-- `scripts/selfcheck.py` 新增容器文件检查（Dockerfile 暴露端口/健康检查、Compose 端口映射）
+- `scripts/selfcheck.py` 新增容器文件与项目页检查（Dockerfile 暴露端口/健康检查、Compose 端口映射、`docs/index.html` 引用结果图、README 含 Pages 链接）
 - 中英文 README 增加 Docker 启动方式与布局表条目
 
 ## v1.1.0 — 2026-12-23

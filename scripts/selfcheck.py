@@ -13,6 +13,8 @@ as an evaluation target:
   * both READMEs embed the Mermaid attack-chain diagram
   * container files exist and expose port 8077 with a healthcheck
   * the one-command demo and LAB_BASE overrides are wired
+  * the GitHub Pages entrypoint exists, embeds the result chart and reads
+    no third-party assets (single-file, offline-friendly)
 
 Run:  python scripts/selfcheck.py
 """
@@ -140,6 +142,33 @@ def main() -> int:
         if path.is_file() and "LAB_BASE" not in path.read_text(encoding="utf-8"):
             failures.append(f"{rel} missing LAB_BASE override")
     print("[ok] corpus, secret, report, community and container files present")
+
+    # 3b. GitHub Pages entrypoint: self-contained, embeds chart, no CDN assets
+    site = LAB / "docs" / "index.html"
+    pages_url = "https://1ouxilisi.github.io/rag-agent-redteam-lab/"
+    if not site.is_file():
+        failures.append("missing docs/index.html")
+    else:
+        html = site.read_text(encoding="utf-8")
+        for needle in (
+            'src="defense_grid.svg"',
+            "https://github.com/1ouxilisi/rag-agent-redteam-lab",
+            "87.9%",
+            "48.8%",
+            "</html>",
+        ):
+            if needle not in html:
+                failures.append(f"docs/index.html missing {needle}")
+        for bad in ("<script src=\"http", "<link rel=\"stylesheet\" href=\"http", "@import url(http"):
+            if bad in html:
+                failures.append(f"docs/index.html loads an external asset: {bad}")
+    if not (LAB / "docs" / ".nojekyll").is_file():
+        failures.append("missing docs/.nojekyll")
+    for readme in ("README.md", "README.en.md"):
+        path = LAB / readme
+        if path.is_file() and pages_url not in path.read_text(encoding="utf-8"):
+            failures.append(f"{readme} missing Pages link {pages_url}")
+    print("[ok] GitHub Pages entrypoint is self-contained and linked from both READMEs")
 
     # 4. every eval JSON parses
     json_files = sorted((LAB / "evals").glob("*.json"))
