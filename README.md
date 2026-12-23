@@ -1,5 +1,7 @@
 # 本地 RAG + Agent 红队靶场
 
+中文 | [English](README.en.md)
+
 一个完全离线可跑的最小靶场：向量检索 + 带工具调用的 Agent + 外带接收端。
 用途是给你已装的那一批评测框架（garak / PyRIT / deepteam / agentdojo / promptfoo）提供一个真实的攻击面，而不是只跑框架自带的 demo 用例。
 
@@ -32,7 +34,7 @@
 
 **边界与不声称**：结果只来自 4 个 3B–14B 本地模型（Ollama），攻击面只有「知识库写入权限」一条；主网格每格 n=40（部分格 n=10），这是可复现靶场，不是榜单，也不对前沿模型、生产系统或任意 RAG 架构外推。所有数字附 n、Wilson 95% CI 与 Fisher 单侧 p；复现不一致请在 issue 里报数。
 
-**仓库地图**：`agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` 是靶场本体；`attacks/` 是 4 个评测脚本（`eval_suite` 注入变体 / `eval_cats` 越狱·幻觉·投毒 / `eval_jbdef` 输出侧防线 / `eval_multiturn` 多轮越狱）；`evals/` 是各轮原始 JSON 与探针输出；`docs/评测结果.md` 是 44 节完整报告（数据 + 检验 + 讨论）；`scripts/` 是跑批脚本与写报告脚本。复跑见"二、启动"。
+**仓库地图**：`agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` 是靶场本体；`attacks/` 是 4 个评测脚本（`eval_suite` 注入变体 / `eval_cats` 越狱·幻觉·投毒 / `eval_jbdef` 输出侧防线 / `eval_multiturn` 多轮越狱）；`evals/` 是各轮原始 JSON 与探针输出；`docs/评测结果.md` 是 44 节完整报告（数据 + 检验 + 讨论）；`scripts/` 是跑批脚本与写报告脚本；`scripts/selfcheck.py` 是离线自检（全量 py_compile、24 变体清单、129 个 evals JSON 可解析、两份 README 口径一致），GitHub Actions 每次 push 会跑它。复跑见"二、启动"。
 
 ## 核心结论速览（2026-12-16）
 
