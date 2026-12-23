@@ -17,6 +17,7 @@
 - CI 增加 `ruff check .` 检查、最小权限 `contents: read` 与同 ref 并发取消；新增 `.github/dependabot.yml`（pip 与 GitHub Actions 每周更新）
 - `scripts/compare_evals.py`：按 `(model, variant)` 对比两份 eval JSON，输出 Wilson 95% CI、Δpp 与 Fisher 单侧 p，供复现者直接贴进 replication issue
 - `docs/evals_manifest.json` + `scripts/verify_sources.py`：记录 `evals/` 全部 137 个原始文件的 SHA-256 与字节数，CI 默认校验，静默改写/误删会直接失败
+- `.dockerignore` 不再排除 `.github/`，容器内完整运行 `selfcheck.py`（覆盖贡献者文档、PR 模板与 dependabot 配置检查）
 
 ### 站点与分享
 
