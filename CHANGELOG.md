@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 数据
+
+- `docs/results.json`：D0–D4 主网格机读汇总（counts、rate、Wilson 95% CI、指标定义、30 份来源 JSON 清单）
+- `scripts/verify_numbers.py` 新增 `--write-json` 生成结果文件；默认运行会校验已提交的 `docs/results.json` 与重算结果一致，防止机读数据漂移
+- 中英文 README 与项目页增加机读结果入口
+
 ### 站点与分享
 
 - `docs/en/index.html`：项目页英文版（完整对应中文版内容，含语言切换与 hreflang）、`docs/og-card-en.png`（1200×630 英文分享卡片）

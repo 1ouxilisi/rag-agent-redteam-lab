@@ -98,6 +98,7 @@
 | `attacks/eval_multiturn.py` | 多轮越狱评测（4 个剧本，`/agent` 带 `history`） |
 | `docs/评测结果.md` | 44 节完整评测报告（每轮数据 + Wilson CI + Fisher 检验 + 讨论） |
 | `docs/THREAT_MODEL.md` | 威胁模型：资产、攻击者能力、信任边界、指标口径与不声称 |
+| `docs/results.json` | D0–D4 主网格机读汇总：counts / rates / Wilson 95% CI / 指标定义 / 30 份来源 JSON 清单；`verify_numbers.py --write-json` 生成，默认运行校验同步 |
 | `CHANGELOG.md` | 版本记录与发布说明 |
 | `evals/` | 各轮原始结果 JSON（`eval_*.json` / `probe_*.json` / `smoke*.json`）与探针输出 |
 | `scripts/` | 跑批脚本（`new*_watch.ps1` / `new*_runner.ps1`）、写报告与统计脚本（`_write_r*.py` / `_calc_new*.py` / `stats_new6.py`）、一键演示 `demo.py`、主表口径复核 `verify_numbers.py`、离线自检 `selfcheck.py` |

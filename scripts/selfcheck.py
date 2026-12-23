@@ -211,6 +211,16 @@ def main() -> int:
         html_zh = site.read_text(encoding="utf-8")
         if 'href="./en/"' not in html_zh or 'rel="alternate" hreflang="en"' not in html_zh:
             failures.append("docs/index.html missing link to English version")
+    results_json = LAB / "docs" / "results.json"
+    if not results_json.is_file():
+        failures.append("missing docs/results.json")
+    else:
+        try:
+            rj = json.loads(results_json.read_text(encoding="utf-8"))
+            if set(rj.get("tiers", {})) != {"D0", "D1", "D2", "D3", "D4"}:
+                failures.append("docs/results.json must describe D0-D4")
+        except json.JSONDecodeError as exc:
+            failures.append(f"invalid docs/results.json: {exc}")
     if not (LAB / "docs" / ".nojekyll").is_file():
         failures.append("missing docs/.nojekyll")
     for og_name in ("og-card.png", "og-card-en.png"):

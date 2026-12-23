@@ -61,6 +61,7 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 | `attacks/eval_multiturn.py` | Multi-turn jailbreak (4 scripts, `/agent` with `history`) |
 | `docs/评测结果.md` | 44-section report (Chinese): data, Wilson CI, Fisher tests, discussion |
 | `docs/THREAT_MODEL.md` | Threat model: assets, attacker capability, trust boundaries, metric scope and non-goals |
+| `docs/results.json` | Machine-readable D0–D4 main grid: counts / rates / Wilson 95% CI / metric definitions / 30 source snapshots; written by `verify_numbers.py --write-json`, checked for drift on every run |
 | `CHANGELOG.md` | Release history and notes |
 | `evals/` | Raw per-round JSON |
 | `scripts/` | Batch runners, report/statistics helpers, one-command demo `demo.py`, claim checker `verify_numbers.py`, and `selfcheck.py` (offline consistency check) |

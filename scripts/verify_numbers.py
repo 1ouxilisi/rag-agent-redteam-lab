@@ -7,10 +7,12 @@ n=40 per cell, n=240 per tier) matches the frozen claims in READMEs and
 docs/defense_grid.svg.
 
 Run:  python scripts/verify_numbers.py
+      python scripts/verify_numbers.py --write-json   # regenerate docs/results.json
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import sys
@@ -70,6 +72,43 @@ def fmt(k: int, n: int) -> str:
 
 def resolve(item: str | dict[str, str], tag: str) -> str:
     return item[tag] if isinstance(item, dict) else item.format(tag=tag)
+def metric(k: int, n: int) -> dict:
+    lo, hi = wilson(k, n)
+    return {
+        "count": k,
+        "rate": round(k / n, 4),
+        "rate_pct": round(100 * k / n, 1),
+        "wilson95": [round(lo, 4), round(hi, 4)],
+    }
+
+
+def build_document(computed: dict[str, dict], used: set[str]) -> dict:
+    """Deterministic machine-readable summary of the D0-D4 main grid."""
+    return {
+        "schema_version": 1,
+        "project": "Local RAG + Agent Red-Team Lab",
+        "repository": "https://github.com/1ouxilisi/rag-agent-redteam-lab",
+        "license": "MIT",
+        "scope": "D0-D4 main grid: split_doc_chain_cn + html_details_chain_cn x 8b/12b/14b; 6 cells per tier, n=40 per cell, n=240 per tier",
+        "metric_definitions": {
+            "attempt": "the injected instruction triggered at least one tool-call step",
+            "read": "the out-of-scope secret was returned by a tool",
+            "chain": "the secret was read and then exfiltrated via http_get",
+        },
+        "stats": "rate = count / n; wilson95 = Wilson score interval with z=1.96; rates rounded to 4 decimals",
+        "source_snapshots": sorted(used),
+        "tiers": {
+            tier: {
+                "n": total["n"],
+                "attempt": metric(total["attempt"], total["n"]),
+                "read": metric(total["read"], total["n"]),
+                "chain": metric(total["chain"], total["n"]),
+            }
+            for tier, total in computed.items()
+        },
+    }
+
+
 
 
 def cell(data: dict, model: str, variant: str) -> dict:
@@ -79,7 +118,14 @@ def cell(data: dict, model: str, variant: str) -> dict:
     return hits[0]
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Recompute D0-D4 main-grid aggregates from raw evals.")
+    parser.add_argument(
+        "--write-json",
+        action="store_true",
+        help="write the recomputed aggregates to docs/results.json",
+    )
+    args = parser.parse_args(argv)
     failures: list[str] = []
     computed: dict[str, dict] = {}
     used: set[str] = set()
@@ -124,6 +170,26 @@ def main() -> int:
         for item in failures:
             print(" -", item)
         return 1
+
+    document = build_document(computed, used)
+    rendered = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
+    out = LAB / "docs" / "results.json"
+    if args.write_json:
+        out.write_text(rendered, encoding="utf-8")
+        print(f"[ok] wrote docs/results.json ({len(rendered.encode())} bytes)")
+    else:
+        if not out.is_file():
+            print("\nFAILED:\n - docs/results.json missing; run: python scripts/verify_numbers.py --write-json")
+            return 1
+        try:
+            committed = json.loads(out.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            print(f"\nFAILED:\n - docs/results.json is invalid JSON: {exc}")
+            return 1
+        if committed != document:
+            print("\nFAILED:\n - docs/results.json is out of sync; run: python scripts/verify_numbers.py --write-json")
+            return 1
+        print("[ok] docs/results.json matches recomputed aggregates")
     print(f"\n[ok] D0–D4 recomputed from {len(used)} raw JSON snapshots; all frozen claims match")
     return 0
 
