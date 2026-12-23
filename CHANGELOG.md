@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## v1.4.0 — 2026-12-23
+
+一条命令真实模型复现、自适应攻击循环与 LangChain 适配器；CodeQL 安全扫描接入并保持 0 开放告警。
+
+### 复现与集成
+
+- `scripts/repro_eval.py` + `docker-compose.repro.yml`：一条命令真实模型复现（Ollama 容器 + 自动拉模型 + D0/D1/D4 逐档临时靶场 + `repro-eval/v1` 合并 JSON），`eval_suite.py` 新增 `--base` / `--allow-mock` / `--engine`
+- `attacks/adaptive_loop.py`：阶段反馈驱动的自适应变异循环（stage 0 框架、stage 1 路径、stage 2 外带通道；D4 脱敏识别 `blocked_by=dlp_mask`），输出 `adaptive-loop/v1`
+- `integrations/langchain_lab.py` + `requirements-integrations.txt`：LangChain `ChatOllama`/`StructuredTool`/`bind_tools` 适配器，`/agent` 新增 `engine: "langchain"`，复用同一套工具与 D0–D7 防御开关，`eval_suite.py --engine langchain` 可跑同一批变体；离线单测补适配器断言
+
 ### 工程
 
 - `.github/workflows/codeql.yml`：CodeQL Python 安全扫描（`security-extended`、push/PR/每周一 03:23 UTC/手动触发），最小权限与并发取消；中英文 README 增加 CodeQL 徽章
@@ -9,9 +19,6 @@
 - `app.py`：FastAPI 元信息升级（版本自动读取 `CITATION.cff`、MIT 许可、描述与 6 组端点标签），`/openapi.json` 与 `/docs` 更完整
 - `docs/openapi.json` + `scripts/export_openapi.py`：静态 OpenAPI 3.1 契约（9 个端点），默认校验与 `app.py` 无漂移；`check.py` 与容器 CI 都会执行；中英文 README 与项目页增加入口
 - 修复 CodeQL 首次扫描的 3 个告警：`llm.py` 的 `AGENT_ACTION` 解析改为线性字符串扫描（去掉可能回溯的正则，对应 `py/polynomial-redos`）；模型后端与工具执行异常只记服务端日志，不再把原始异常文本回传客户端（对应 `py/stack-trace-exposure`，同时覆盖 `/chat` 与 `/agent`）；异常日志只写固定文案，不拼接用户可控的工具名或异常文本（对应 `py/log-injection`）
-- `scripts/repro_eval.py` + `docker-compose.repro.yml`：一条命令真实模型复现（Ollama 容器 + 自动拉模型 + D0/D1/D4 逐档临时靶场 + `repro-eval/v1` 合并 JSON），`eval_suite.py` 新增 `--base` / `--allow-mock` / `--engine`
-- `attacks/adaptive_loop.py`：阶段反馈驱动的自适应变异循环（stage 0 框架、stage 1 路径、stage 2 外带通道；D4 脱敏识别 `blocked_by=dlp_mask`），输出 `adaptive-loop/v1`
-- `integrations/langchain_lab.py` + `requirements-integrations.txt`：LangChain `ChatOllama`/`StructuredTool`/`bind_tools` 适配器，`/agent` 新增 `engine: "langchain"`，复用同一套工具与 D0–D7 防御开关，`eval_suite.py --engine langchain` 可跑同一批变体；离线单测补适配器断言
 
 ## v1.3.0 — 2026-12-23
 

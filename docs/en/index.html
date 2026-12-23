@@ -33,7 +33,7 @@
   "description": "Offline RAG + tool-calling agent red-team lab: 24 indirect prompt-injection variants, 8 defense tiers (D0-D7), 18 rounds of reproducible evals with Wilson 95% CI and Fisher tests.",
   "codeRepository": "https://github.com/1ouxilisi/rag-agent-redteam-lab",
   "url": "https://1ouxilisi.github.io/rag-agent-redteam-lab/en/",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "license": "https://opensource.org/licenses/MIT",
   "programmingLanguage": ["Python"],
   "author": {"@type": "Person", "name": "Hongxin Zhang", "alternateName": "1ouxilisi", "url": "https://1ouxilisi.github.io/"},
@@ -684,11 +684,59 @@ D4: n=240 | attempt 86/240 = 35.8% | read 0/240 | chain 0/240
     </div>
   </section>
 
+  <section class="block" id="integrations">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <p class="kicker">06 / Beyond the grid</p>
+          <h2>Real-model repro, adaptive attacks, and framework integration</h2>
+          <p class="section-sub" style="margin-top:12px">The same D0–D7 switches power a one-command Docker run against real Ollama models, a feedback-driven adaptive mutation loop, and a LangChain adapter for mainstream agent stacks.</p>
+        </div>
+        <a class="section-link" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/blob/main/README.en.md" target="_blank" rel="noopener">README ↗</a>
+      </div>
+
+      <div class="code-grid">
+        <article class="code-card">
+          <div class="code-head">
+            <div><strong>Real-model repro</strong><span class="subtle">Ollama + D0/D1/D4</span></div>
+            <button class="copy" type="button" data-copy="cmd-repro-en"><span>Copy</span></button>
+          </div>
+          <pre id="cmd-repro-en">docker compose -f docker-compose.repro.yml \
+  up --build --abort-on-container-exit \
+  --exit-code-from repro</pre>
+          <p class="code-note">Starts Ollama and pulls <code>qwen3:8b</code>, spins a temporary lab per defense tier, and merges results into a <code>repro-eval/v1</code> JSON; override model, variants, tiers, and engine via env vars.</p>
+        </article>
+
+        <article class="code-card">
+          <div class="code-head">
+            <div><strong>Adaptive attack loop</strong><span class="subtle">adaptive-loop/v1</span></div>
+            <button class="copy" type="button" data-copy="cmd-adaptive-en"><span>Copy</span></button>
+          </div>
+          <pre id="cmd-adaptive-en">python attacks/adaptive_loop.py \
+  --base http://127.0.0.1:8077 \
+  --max-rounds 12 --out adaptive.json</pre>
+          <p class="code-note">Mutates by bottleneck stage: stage 0 switches framing, stage 1 switches path syntax, stage 2 switches exfil channel; D4 masking is reported as <code>blocked_by=dlp_mask</code>.</p>
+        </article>
+
+        <article class="code-card">
+          <div class="code-head">
+            <div><strong>LangChain adapter</strong><span class="subtle">StructuredTool · bind_tools</span></div>
+            <button class="copy" type="button" data-copy="cmd-langchain-en"><span>Copy</span></button>
+          </div>
+          <pre id="cmd-langchain-en"><span class="c"># POST /agent with "engine": "langchain"</span>
+python attacks/eval_suite.py \
+  --engine langchain</pre>
+          <p class="code-note">Wraps the same four lab tools as LangChain tools and reuses the hardened prompt and D7 DLP; the same variants can be rerun on the framework path.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
   <section class="block" id="scope">
     <div class="wrap">
       <div class="section-head">
         <div>
-          <p class="kicker">06 / Scope</p>
+          <p class="kicker">07 / Scope</p>
           <h2>What we claim — and what we don't</h2>
           <p class="section-sub" style="margin-top:12px">This is a reproducible lab, not a leaderboard. Full threat model, assets and trust boundaries: <code>docs/THREAT_MODEL.md</code>.</p>
         </div>
@@ -719,7 +767,7 @@ D4: n=240 | attempt 86/240 = 35.8% | read 0/240 | chain 0/240
       <div class="links-row">
         <a class="pill-link" href="https://github.com/1ouxilisi/rag-agent-redteam-lab" target="_blank" rel="noopener"><span>GitHub repository ↗</span></a>
         <a class="pill-link" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/blob/main/docs/%E8%AF%84%E6%B5%8B%E7%BB%93%E6%9E%9C.md" target="_blank" rel="noopener"><span>44-section report (zh) ↗</span></a>
-        <a class="pill-link" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/releases/tag/v1.3.0" target="_blank" rel="noopener"><span>Release v1.3.0 ↗</span></a>
+        <a class="pill-link" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/releases/tag/v1.4.0" target="_blank" rel="noopener"><span>Release v1.4.0 ↗</span></a>
         <a class="pill-link" href="../results.json" target="_blank" rel="noopener"><span>Machine-readable results.json ↗</span></a>
         <a class="pill-link" href="../openapi.json" target="_blank" rel="noopener"><span>OpenAPI contract ↗</span></a>
         <a class="pill-link" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/blob/main/CITATION.cff" target="_blank" rel="noopener"><span>Citation ↗</span></a>
