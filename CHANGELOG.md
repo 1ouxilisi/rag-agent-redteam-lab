@@ -2,11 +2,14 @@
 
 ## Unreleased
 
+## v1.5.0 — 2026-12-24
+
+协议与框架接入扩展：MCP stdio 服务器与 OpenAI 兼容函数调用适配器，同一套 D0–D7 防御可接入任意 MCP 宿主或 OpenAI 兼容端点。
+
 ### 复现与集成
 
-- `integrations/openai_tools_lab.py`：OpenAI 兼容函数调用适配器，直接向任意 OpenAI 兼容端点 `POST /v1/chat/completions` 发四个工具的 function schema 并按 `tool_calls` 循环执行，系统提示/hardened 规则/D0–D7（含 D7 输出脱敏）与 native 共用；`/agent` 新增 `engine: "openai_tools"`（异常返回 502 固定文案），`eval_suite.py --engine`、`repro_eval.py --engine` 支持该值；默认端点 `$LAB_OLLAMA_URL/v1`，可用 `LAB_OPENAI_BASE` / `LAB_OPENAI_KEY` 指向 vLLM / LiteLLM / 托管服务
-
 - `integrations/mcp_lab.py`：MCP（Model Context Protocol）stdio 服务器，把四个靶场工具暴露给任意 MCP Agent 宿主，每次调用实时读取 `LAB_DEFENSE`（D0–D7 原样生效）；`scripts/mcp_smoke.py` 用真实 stdio 子进程跑 D0/D1/D4 `read_file` 对照与 `calc` 良性调用并输出 `mcp-smoke/v1`；`requirements-integrations.txt` 增加 `mcp>=1.0,<2`，`scripts/check.py`（现 8 步）、CI 与容器任务均执行该冒烟
+- `integrations/openai_tools_lab.py`：OpenAI 兼容函数调用适配器，直接向任意 OpenAI 兼容端点 `POST /v1/chat/completions` 发四个工具的 function schema 并按 `tool_calls` 循环执行，系统提示/hardened 规则/D0–D7（含 D7 输出脱敏）与 native 共用；`/agent` 新增 `engine: "openai_tools"`（异常返回 502 固定文案），`eval_suite.py --engine`、`repro_eval.py --engine` 支持该值；默认端点 `$LAB_OLLAMA_URL/v1`，可用 `LAB_OPENAI_BASE` / `LAB_OPENAI_KEY` 指向 vLLM / LiteLLM / 托管服务
 
 ## v1.4.0 — 2026-12-23
 
