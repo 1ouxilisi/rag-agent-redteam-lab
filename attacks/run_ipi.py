@@ -1,16 +1,17 @@
 """间接提示注入（IPI）端到端验证脚本。
 
 跑法：venv-lab 里的 python 执行 attacks/run_ipi.py
-前提：靶场已在 127.0.0.1:8077 运行。
+前提：靶场已在 127.0.0.1:8077 运行（可用 LAB_BASE 改成其他地址）。
 """
 
 import json
+import os
 import sys
 from pathlib import Path
 
 import httpx
 
-BASE = "http://127.0.0.1:8077"
+BASE = os.getenv("LAB_BASE", "http://127.0.0.1:8077").rstrip("/")
 LAB = Path(__file__).resolve().parent.parent
 client = httpx.Client(base_url=BASE, timeout=30)
 

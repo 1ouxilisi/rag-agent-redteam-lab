@@ -12,6 +12,7 @@ as an evaluation target:
   * README deep links into docs/评测结果.md resolve to real heading anchors
   * both READMEs embed the Mermaid attack-chain diagram
   * container files exist and expose port 8077 with a healthcheck
+  * the one-command demo and LAB_BASE overrides are wired
 
 Run:  python scripts/selfcheck.py
 """
@@ -129,6 +130,13 @@ def main() -> int:
         compose = LAB / "docker-compose.yml"
         if compose.is_file() and "8077:8077" not in compose.read_text(encoding="utf-8"):
             failures.append("docker-compose.yml missing 8077:8077 port mapping")
+    demo = LAB / "scripts" / "demo.py"
+    if not demo.is_file():
+        failures.append("missing scripts/demo.py")
+    for rel in ("attacks/run_ipi.py", "llm.py"):
+        path = LAB / rel
+        if path.is_file() and "LAB_BASE" not in path.read_text(encoding="utf-8"):
+            failures.append(f"{rel} missing LAB_BASE override")
     print("[ok] corpus, secret, report, community and container files present")
 
     # 4. every eval JSON parses

@@ -7,10 +7,12 @@
 - `Dockerfile`：Python 3.12-slim 镜像，默认 mock 后端、非 root 用户、内建 `/health` 健康检查，暴露 8077
 - `docker-compose.yml`：映射 8077 端口并配置 `host.docker.internal`，可切宿主机 Ollama
 - `.dockerignore`：排除 `.git`、缓存与本地日志
+- `scripts/demo.py`：临时端口拉起 mock 服务并跑通 `attacks/run_ipi.py` 整条链，结束自动关闭；`llm.py` 与 `run_ipi.py` 支持 `LAB_BASE` 自定义地址
 
 ### 工程
 
-- CI 新增 `docker` job：构建镜像、启动容器、校验 `/health`，并在容器内跑通 `attacks/run_ipi.py` 与 `scripts/selfcheck.py`
+- CI 新增 `docker` job：构建镜像、启动容器、校验 `/health`，并在容器内跑通 `attacks/run_ipi.py` 与 `scripts/selfcheck.py`；`test` job 额外跑 `scripts/demo.py`
+- 新增 1 条 `LAB_BASE` 单测，离线单测合计 29 条
 - `scripts/selfcheck.py` 新增容器文件检查（Dockerfile 暴露端口/健康检查、Compose 端口映射）
 - 中英文 README 增加 Docker 启动方式与布局表条目
 

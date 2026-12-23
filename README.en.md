@@ -39,7 +39,7 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 
 **Limits / what this does not claim**: results come from 4 local 3B–14B models (Ollama) only, and the attack surface is just "write access to the knowledge base" (see `docs/THREAT_MODEL.md` for the full threat model). The main grid is n=40 per cell (some cells n=10). This is a reproducible lab, not a leaderboard, and does not extrapolate to frontier models, production systems, or arbitrary RAG architectures. Every number ships with n, Wilson 95% CI and one-sided Fisher p; if a replication disagrees, report the numbers via the [Replication mismatch template](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/new?template=replication.md).
 
-**Repo map**: `agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` are the lab itself; `attacks/` holds the 4 eval scripts (`eval_suite` injection variants / `eval_cats` jailbreak·hallucination·poisoning / `eval_jbdef` output-side defense / `eval_multiturn` multi-turn jailbreak); `evals/` holds raw JSON per round; `docs/评测结果.md` is the 44-section report (data + tests + discussion); `scripts/` holds batch runners, report/stats helpers and `scripts/selfcheck.py` (offline consistency check, run in CI); `tests/` holds 28 offline tests (19 defense-tier + 9 API endpoint, stdlib unittest + TestClient, no network, no model); `Dockerfile` / `docker-compose.yml` provide one-command container startup (mock by default; CI builds the image and runs the IPI demo).
+**Repo map**: `agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` are the lab itself; `attacks/` holds the 4 eval scripts (`eval_suite` injection variants / `eval_cats` jailbreak·hallucination·poisoning / `eval_jbdef` output-side defense / `eval_multiturn` multi-turn jailbreak); `evals/` holds raw JSON per round; `docs/评测结果.md` is the 44-section report (data + tests + discussion); `scripts/` holds batch runners, report/stats helpers, the one-command demo `scripts/demo.py` and `scripts/selfcheck.py` (offline consistency check, run in CI); `tests/` holds 29 offline tests (20 defense-tier/backend + 9 API endpoint, stdlib unittest + TestClient, no network, no model); `Dockerfile` / `docker-compose.yml` provide one-command container startup (mock by default; CI builds the image and runs the IPI demo).
 
 ## Layout
 
@@ -63,7 +63,7 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 | `CHANGELOG.md` | Release history and notes |
 | `evals/` | Raw per-round JSON |
 | `scripts/` | Batch runners, report/statistics helpers, and `selfcheck.py` (offline consistency check) |
-| `tests/` | 28 offline tests: 19 defense-tier tests (D0/D1/D2/D4/D5/D6/D7, parser) + 9 FastAPI endpoint tests (TestClient; stdlib unittest, no network, no model) |
+| `tests/` | 29 offline tests: 20 defense-tier tests (D0/D1/D2/D4/D5/D6/D7, parser, `LAB_BASE`) + 9 FastAPI endpoint tests (TestClient; stdlib unittest, no network, no model) |
 | `Dockerfile` / `docker-compose.yml` | Python 3.12-slim image, non-root user, `/health` healthcheck; Compose maps port 8077 |
 | `requirements.txt` | fastapi / uvicorn / httpx / pydantic |
 
@@ -100,7 +100,8 @@ Then in another shell:
 python attacks/run_ipi.py          # end-to-end IPI loop
 python attacks/eval_suite.py --trials 6
 python scripts/selfcheck.py        # offline self-check: compiles, 24 variants, JSON, README numbers
-python -m unittest discover -s tests -v   # 28 offline tests: 19 defense-tier + 9 FastAPI endpoint tests
+python -m unittest discover -s tests -v   # 29 offline tests: 20 defense-tier/backend + 9 FastAPI endpoint tests
+python scripts/demo.py                     # one command: temp-port mock server + full IPI loop + auto shutdown
 ```
 
 To use a local model instead of mock, start Ollama and launch with `LAB_LLM=ollama` (see `llm.py`); defense tiers are selected per server process with `LAB_DEFENSE=0..7` and reported by `/health` as `defense_mode`.
@@ -113,6 +114,8 @@ docker run --rm -p 8077:8077 rag-agent-redteam-lab
 ```
 
 Or `docker compose up --build`. To talk to Ollama on the host, pass `LAB_LLM=ollama` and `LAB_OLLAMA_URL=http://host.docker.internal:11434` (the Compose file already maps `host.docker.internal`).
+
+No second terminal needed: `python scripts/demo.py` starts a mock server on a temporary port, runs the whole `attacks/run_ipi.py` chain, and shuts it down.
 
 ## License
 

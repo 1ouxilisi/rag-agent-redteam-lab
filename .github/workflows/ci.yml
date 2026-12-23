@@ -23,6 +23,8 @@ jobs:
         run: python scripts/selfcheck.py
       - name: Offline tests (defense tiers + API endpoints)
         run: python -m unittest discover -s tests -v
+      - name: One-command IPI demo
+        run: python scripts/demo.py
 
   docker:
     runs-on: ubuntu-latest

