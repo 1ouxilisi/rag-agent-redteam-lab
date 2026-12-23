@@ -1,5 +1,4 @@
 """诊断：LAB_DEFENSE=2 下 step0 提示词是否超出 Ollama 默认上下文而被截头。"""
-import json
 import os
 import sys
 from pathlib import Path

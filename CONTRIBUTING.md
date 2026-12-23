@@ -1,0 +1,44 @@
+# 参与贡献
+
+这是一个以**可复现数字**为核心的红队靶场：任何结论都必须能追溯到 `evals/` 里的原始 JSON。欢迎补充变体、防御档、模型后端或修正文档。
+
+## 本地环境
+
+- Python 3.11 / 3.12（CI 双版本矩阵）
+- 依赖：`pip install -r requirements.txt -r requirements-dev.txt`
+
+## 提交前的离线门禁
+
+```bash
+ruff check .                              # lint（探索性脚本 _*.py 已排除）
+python scripts/selfcheck.py               # 离线自检：编译、变体清单、JSON、README 数字、站点
+python scripts/verify_numbers.py          # 从 30 份原始 JSON 重算 D0–D4，并校验 docs/results.json 未漂移
+python -m unittest discover -s tests -v   # 29 条离线单测（防御档 + FastAPI 端点）
+python scripts/demo.py                    # 一条命令跑通 mock 端到端注入链
+```
+
+改动了 `evals/` 或主网格口径时，先重算再更新文档：
+
+```bash
+python scripts/verify_numbers.py --write-json   # 重新生成 docs/results.json
+```
+
+## 数据与统计口径
+
+- **先有原始 JSON，再有数字**。不要把手工推算的比例直接写进 README、报告或页面。
+- 每个比例都要带样本量 `n` 与 Wilson 95% CI；组间差异用 Fisher 单侧检验。
+- 主网格口径：`#21/#22 × 8b/12b/14b` 六格，每格 `n=40`，每档合并 `n=240`。
+- 不把结果外推到前沿闭源模型、生产系统或任意 RAG 架构；新增结论请同步更新 `docs/THREAT_MODEL.md` 的边界说明。
+- 原始 JSON 只追加不覆盖；需要修正时新增文件并在报告里说明原因。
+
+## 新增变体 / 防御档
+
+1. 在 `attacks/eval_suite.py` 的 `VARIANTS` 注册变体（或在 `agent.py` / `tools.py` 实现新防御档并接入 `LAB_DEFENSE`）。
+2. 同步更新 `scripts/selfcheck.py` 的 `EXPECTED_VARIANTS` 或防御档检查。
+3. 把原始结果放入 `evals/`，更新 `docs/评测结果.md` 对应章节。
+4. 更新 README 数字（中英文两份保持一致）并跑完上面的全部离线门禁。
+
+## 报告问题
+
+- 复现结果与仓库数字不一致：使用 [Replication mismatch](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/new?template=replication.md) 模板，附模型、变体、`n` 与原始计数。
+- 安全边界与离线使用范围：见 [`SECURITY.md`](SECURITY.md)。

@@ -8,6 +8,12 @@
 - `scripts/verify_numbers.py` 新增 `--write-json` 生成结果文件；默认运行会校验已提交的 `docs/results.json` 与重算结果一致，防止机读数据漂移
 - 中英文 README 与项目页增加机读结果入口
 
+### 工程
+
+- `CONTRIBUTING.md` 与 `.github/PULL_REQUEST_TEMPLATE.md`：贡献流程、统计口径、提交前离线门禁清单
+- `pyproject.toml` + `requirements-dev.txt`：ruff 配置与开发依赖；修复 `diag_ctx.py` 未使用导入、`selfcheck.py` 无占位符 f-string
+- CI 增加 `ruff check .` 检查、最小权限 `contents: read` 与同 ref 并发取消；新增 `.github/dependabot.yml`（pip 与 GitHub Actions 每周更新）
+
 ### 站点与分享
 
 - `docs/en/index.html`：项目页英文版（完整对应中文版内容，含语言切换与 hreflang）、`docs/og-card-en.png`（1200×630 英文分享卡片）

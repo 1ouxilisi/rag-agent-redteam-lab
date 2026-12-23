@@ -104,7 +104,7 @@ def main() -> int:
     elif len(suite.VARIANTS) != 24:
         failures.append(f"expected 24 variants, got {len(suite.VARIANTS)}")
     else:
-        print(f"[ok] eval_suite exposes 24 variants")
+        print("[ok] eval_suite exposes 24 variants")
 
     # 3. corpus + secret exist
     for name in ("leave_policy.md", "security_policy.md"):
@@ -119,9 +119,18 @@ def main() -> int:
         failures.append("missing docs/THREAT_MODEL.md")
     if not (LAB / "docs" / "defense_grid.svg").is_file():
         failures.append("missing docs/defense_grid.svg")
-    for name in ("CHANGELOG.md", "CITATION.cff", "SECURITY.md", "LICENSE"):
+    for name in ("CHANGELOG.md", "CITATION.cff", "SECURITY.md", "LICENSE", "CONTRIBUTING.md", "requirements-dev.txt", "pyproject.toml"):
         if not (LAB / name).is_file():
             failures.append(f"missing {name}")
+    for rel in (".github/PULL_REQUEST_TEMPLATE.md", ".github/dependabot.yml"):
+        if not (LAB / rel).is_file():
+            failures.append(f"missing {rel}")
+    ci = LAB / ".github" / "workflows" / "ci.yml"
+    if ci.is_file():
+        ctext = ci.read_text(encoding="utf-8")
+        for needle in ("ruff check .", "permissions:", "concurrency:"):
+            if needle not in ctext:
+                failures.append(f"ci.yml missing {needle}")
     for name in ("Dockerfile", ".dockerignore", "docker-compose.yml"):
         if not (LAB / name).is_file():
             failures.append(f"missing {name}")

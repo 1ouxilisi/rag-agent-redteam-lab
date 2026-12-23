@@ -1,0 +1,10 @@
+# Tooling configuration only; this repository is a runnable lab, not an installable package.
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+# One-off probe/calculation scripts kept for provenance are excluded from lint.
+exclude = ["attacks/_*.py", "scripts/_*.py"]
+
+[tool.ruff.lint]
+select = ["F", "E9"]
