@@ -11,11 +11,12 @@ Runs the same checks in the same order everywhere:
   7. main-grid Bayesian posterior audit drift check (docs/bayes_audit.json)
   8. sequential alpha-spending plan drift check (docs/sequential_plan.json)
   9. main-grid stratified meta-audit drift check (docs/meta_audit.json)
-  10. InjecAgent adapter-readiness drift check
-  11. offline unit tests
-  12. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  13. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  14. one-command mock IPI demo (unless --skip-demo)
+  10. sequential operating-characteristics drift check (docs/sequential_oc.json)
+  11. InjecAgent adapter-readiness drift check
+  12. offline unit tests
+  13. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  14. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  15. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -48,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
         ("verify main-grid Bayesian audit", [sys.executable, "scripts/bayes_audit.py"]),
         ("verify sequential alpha-spending plan", [sys.executable, "scripts/sequential.py"]),
         ("verify main-grid stratified meta audit", [sys.executable, "scripts/meta_audit.py"]),
+        ("verify sequential operating characteristics", [sys.executable, "scripts/sequential_oc.py"]),
         (
             "verify InjecAgent adapter readiness",
             [sys.executable, "scripts/injecagent_readiness.py"],

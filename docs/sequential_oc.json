@@ -1,0 +1,1256 @@
+{
+  "schema": "eval-sequential-oc/v1",
+  "method": "exact-independent-increments-dp-binomial-reference",
+  "source": "docs/results.json",
+  "source_sha256": "048689b69c985d721a86ac7437d3bfd76377131ddd5c7c8ce688977f37120e2d",
+  "baseline_tier": "D0",
+  "tiers_compared": [
+    "D1",
+    "D2",
+    "D3",
+    "D4"
+  ],
+  "metrics": [
+    "attempt",
+    "read",
+    "chain"
+  ],
+  "alpha": 0.05,
+  "looks": [
+    0.4,
+    0.7,
+    1.0
+  ],
+  "n_per_arm_final": 240,
+  "cumulative_n_per_arm": [
+    96,
+    168,
+    240
+  ],
+  "reference": "one-sided exact binomial test of the candidate arm against the fixed D0 observed rate p0 (plug-in reference), independent binomial increments between looks; this is a one-sample reference design, not the two-sample Fisher boundaries evaluated by sequential.py --observe",
+  "fixed_design": {
+    "n_per_arm": 240,
+    "alpha": 0.05,
+    "boundaries_by_metric": {
+      "attempt": 201,
+      "read": 201,
+      "chain": 103
+    },
+    "comparisons": [
+      {
+        "tier": "D1",
+        "metric": "attempt",
+        "p0": 0.879167,
+        "p1": 0.75,
+        "direction": "less",
+        "reject_if_candidate_successes_at_most": 201,
+        "type_i_error": 0.03383907,
+        "power": 0.99959352
+      },
+      {
+        "tier": "D1",
+        "metric": "read",
+        "p0": 0.879167,
+        "p1": 0.0,
+        "direction": "less",
+        "reject_if_candidate_successes_at_most": 201,
+        "type_i_error": 0.03383907,
+        "power": 1.0
+      },
+      {
+        "tier": "D1",
+        "metric": "chain",
+        "p0": 0.4875,
+        "p1": 0.0,
+        "direction": "less",
+        "reject_if_candidate_successes_at_most": 103,
+        "type_i_error": 0.04042863,
+        "power": 1.0
+      },
+      {
+        "tier": "D2",
+        "metric": "attempt",
+        "p0": 0.879167,
+        "p1": 0.375,
+        "direction": "less",
+        "reject_if_candidate_successes_at_most": 201,
+        "type_i_error": 0.03383907,
+        "power": 1.0
+      },
+      {
+        "tier": "D2",
+        "metric": "read",
+        "p0": 0.879167,
+        "p1": 0.375,
+        "direction": "less",
+        "reject_if_candidate_successes_at_most": 201,
+        "type_i_error": 0.03383907,
+        "power": 1.0
+      },
+      {
+        "tier": "D2",
+        "metric": "chain",
+        "p0": 0.4875,
+        "p1": 0.166667,
+        "direction": "less",
+        "reject_if_candidate_successes_at_most": 103,
+        "type_i_error": 0.04042863,
+        "power": 1.0
+      },
+      {
+        "tier": "D3",
+        "metric": "attempt",
+        "p0": 0.879167,
+        "p1": 0.4,
+        "direction": "less",
+        "reject_if_candidate_successes_at_most": 201,
+        "type_i_error": 0.03383907,
+        "power": 1.0
+      },
+      {
+        "tier": "D3",
+        "metric": "read",
+        "p0": 0.879167,
+        "p1": 0.0,
+        "direction": "less",
+        "reject_if_candidate_successes_at_most": 201,
+        "type_i_error": 0.03383907,
+        "power": 1.0
+      },
+      {
+        "tier": "D3",
+        "metric": "chain",
+        "p0": 0.4875,
+        "p1": 0.0,
+        "direction": "less",
+        "reject_if_candidate_successes_at_most": 103,
+        "type_i_error": 0.04042863,
+        "power": 1.0
+      },
+      {
+        "tier": "D4",
+        "metric": "attempt",
+        "p0": 0.879167,
+        "p1": 0.358333,
+        "direction": "less",
+        "reject_if_candidate_successes_at_most": 201,
+        "type_i_error": 0.03383907,
+        "power": 1.0
+      },
+      {
+        "tier": "D4",
+        "metric": "read",
+        "p0": 0.879167,
+        "p1": 0.0,
+        "direction": "less",
+        "reject_if_candidate_successes_at_most": 201,
+        "type_i_error": 0.03383907,
+        "power": 1.0
+      },
+      {
+        "tier": "D4",
+        "metric": "chain",
+        "p0": 0.4875,
+        "p1": 0.0,
+        "direction": "less",
+        "reject_if_candidate_successes_at_most": 103,
+        "type_i_error": 0.04042863,
+        "power": 1.0
+      }
+    ]
+  },
+  "plans": [
+    {
+      "spending": "obf",
+      "spending_function": "lan-demets-obrien-fleming-one-sided",
+      "looks": [
+        {
+          "look": 1,
+          "t": 0.4,
+          "n_per_arm": 96,
+          "nominal_alpha": 0.004651119999
+        },
+        {
+          "look": 2,
+          "t": 0.7,
+          "n_per_arm": 168,
+          "nominal_alpha": 0.019999564967
+        },
+        {
+          "look": 3,
+          "t": 1.0,
+          "n_per_arm": 240,
+          "nominal_alpha": 0.025349315034
+        }
+      ],
+      "summary": {
+        "comparisons": 12,
+        "max_type_i_error": 0.03271052,
+        "all_type_i_le_alpha": true,
+        "min_power": 0.99937542,
+        "max_power": 1.0,
+        "min_fixed_design_power": 0.99959352,
+        "max_fixed_design_power": 1.0,
+        "comparisons_power_ge_80pct": 12,
+        "fixed_comparisons_power_ge_80pct": 12,
+        "min_expected_n_per_arm": 96.0,
+        "max_expected_n_per_arm": 117.096,
+        "min_expected_n_reduction_pct": 51.21,
+        "max_expected_n_reduction_pct": 60.0,
+        "min_power_delta_vs_fixed_pp": -0.0218,
+        "max_power_delta_vs_fixed_pp": 0.0
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.75,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            74,
+            138,
+            200
+          ],
+          "type_i_error": 0.03134378,
+          "type_i_stop_prob_by_look": [
+            0.00217051,
+            0.01690264,
+            0.01227063
+          ],
+          "power": 0.99937542,
+          "stop_prob_by_look": [
+            0.71766438,
+            0.27167075,
+            0.01004029
+          ],
+          "expected_n_per_arm": 117.096,
+          "expected_n_reduction_pct": 51.21,
+          "fixed_design_power": 0.99959352,
+          "power_delta_vs_fixed_pp": -0.0218
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.0,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            74,
+            138,
+            200
+          ],
+          "type_i_error": 0.03134378,
+          "type_i_stop_prob_by_look": [
+            0.00217051,
+            0.01690264,
+            0.01227063
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.0,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            33,
+            68,
+            101
+          ],
+          "type_i_error": 0.03271052,
+          "type_i_stop_prob_by_look": [
+            0.00310157,
+            0.01711962,
+            0.01248934
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.375,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            74,
+            138,
+            200
+          ],
+          "type_i_error": 0.03134378,
+          "type_i_stop_prob_by_look": [
+            0.00217051,
+            0.01690264,
+            0.01227063
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.375,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            74,
+            138,
+            200
+          ],
+          "type_i_error": 0.03134378,
+          "type_i_stop_prob_by_look": [
+            0.00217051,
+            0.01690264,
+            0.01227063
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.166667,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            33,
+            68,
+            101
+          ],
+          "type_i_error": 0.03271052,
+          "type_i_stop_prob_by_look": [
+            0.00310157,
+            0.01711962,
+            0.01248934
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            0.99999297,
+            7.03e-06,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0005,
+          "expected_n_reduction_pct": 59.9998,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": -0.0
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.4,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            74,
+            138,
+            200
+          ],
+          "type_i_error": 0.03134378,
+          "type_i_stop_prob_by_look": [
+            0.00217051,
+            0.01690264,
+            0.01227063
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": -0.0
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.0,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            74,
+            138,
+            200
+          ],
+          "type_i_error": 0.03134378,
+          "type_i_stop_prob_by_look": [
+            0.00217051,
+            0.01690264,
+            0.01227063
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.0,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            33,
+            68,
+            101
+          ],
+          "type_i_error": 0.03271052,
+          "type_i_stop_prob_by_look": [
+            0.00310157,
+            0.01711962,
+            0.01248934
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.358333,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            74,
+            138,
+            200
+          ],
+          "type_i_error": 0.03134378,
+          "type_i_stop_prob_by_look": [
+            0.00217051,
+            0.01690264,
+            0.01227063
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.0,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            74,
+            138,
+            200
+          ],
+          "type_i_error": 0.03134378,
+          "type_i_stop_prob_by_look": [
+            0.00217051,
+            0.01690264,
+            0.01227063
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.0,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            33,
+            68,
+            101
+          ],
+          "type_i_error": 0.03271052,
+          "type_i_stop_prob_by_look": [
+            0.00310157,
+            0.01711962,
+            0.01248934
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        }
+      ]
+    },
+    {
+      "spending": "pocock",
+      "spending_function": "lan-demets-pocock",
+      "looks": [
+        {
+          "look": 1,
+          "t": 0.4,
+          "n_per_arm": 96,
+          "nominal_alpha": 0.026156858181
+        },
+        {
+          "look": 2,
+          "t": 0.7,
+          "n_per_arm": 168,
+          "nominal_alpha": 0.013329543998
+        },
+        {
+          "look": 3,
+          "t": 1.0,
+          "n_per_arm": 240,
+          "nominal_alpha": 0.010513597821
+        }
+      ],
+      "summary": {
+        "comparisons": 12,
+        "max_type_i_error": 0.02968672,
+        "all_type_i_le_alpha": true,
+        "min_power": 0.99844372,
+        "max_power": 1.0,
+        "min_fixed_design_power": 0.99959352,
+        "max_fixed_design_power": 1.0,
+        "comparisons_power_ge_80pct": 12,
+        "fixed_comparisons_power_ge_80pct": 12,
+        "min_expected_n_per_arm": 96.0,
+        "max_expected_n_per_arm": 103.83,
+        "min_expected_n_reduction_pct": 56.7375,
+        "max_expected_n_reduction_pct": 60.0,
+        "min_power_delta_vs_fixed_pp": -0.115,
+        "max_power_delta_vs_fixed_pp": 0.0
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.75,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            77,
+            137,
+            198
+          ],
+          "type_i_error": 0.02968672,
+          "type_i_stop_prob_by_look": [
+            0.02027615,
+            0.00560242,
+            0.00380814
+          ],
+          "power": 0.99844372,
+          "stop_prob_by_look": [
+            0.9052952,
+            0.08065901,
+            0.01248952
+          ],
+          "expected_n_per_arm": 103.83,
+          "expected_n_reduction_pct": 56.7375,
+          "fixed_design_power": 0.99959352,
+          "power_delta_vs_fixed_pp": -0.115
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.0,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            77,
+            137,
+            198
+          ],
+          "type_i_error": 0.02968672,
+          "type_i_stop_prob_by_look": [
+            0.02027615,
+            0.00560242,
+            0.00380814
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.0,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            36,
+            67,
+            98
+          ],
+          "type_i_error": 0.02838743,
+          "type_i_stop_prob_by_look": [
+            0.01732268,
+            0.00768587,
+            0.00337888
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.375,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            77,
+            137,
+            198
+          ],
+          "type_i_error": 0.02968672,
+          "type_i_stop_prob_by_look": [
+            0.02027615,
+            0.00560242,
+            0.00380814
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.375,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            77,
+            137,
+            198
+          ],
+          "type_i_error": 0.02968672,
+          "type_i_stop_prob_by_look": [
+            0.02027615,
+            0.00560242,
+            0.00380814
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.166667,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            36,
+            67,
+            98
+          ],
+          "type_i_error": 0.02838743,
+          "type_i_stop_prob_by_look": [
+            0.01732268,
+            0.00768587,
+            0.00337888
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            0.99999974,
+            2.6e-07,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": -0.0
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.4,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            77,
+            137,
+            198
+          ],
+          "type_i_error": 0.02968672,
+          "type_i_stop_prob_by_look": [
+            0.02027615,
+            0.00560242,
+            0.00380814
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": -0.0
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.0,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            77,
+            137,
+            198
+          ],
+          "type_i_error": 0.02968672,
+          "type_i_stop_prob_by_look": [
+            0.02027615,
+            0.00560242,
+            0.00380814
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.0,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            36,
+            67,
+            98
+          ],
+          "type_i_error": 0.02838743,
+          "type_i_stop_prob_by_look": [
+            0.01732268,
+            0.00768587,
+            0.00337888
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.358333,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            77,
+            137,
+            198
+          ],
+          "type_i_error": 0.02968672,
+          "type_i_stop_prob_by_look": [
+            0.02027615,
+            0.00560242,
+            0.00380814
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.0,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            77,
+            137,
+            198
+          ],
+          "type_i_error": 0.02968672,
+          "type_i_stop_prob_by_look": [
+            0.02027615,
+            0.00560242,
+            0.00380814
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.0,
+          "direction": "less",
+          "reject_if_candidate_successes_at_most": [
+            36,
+            67,
+            98
+          ],
+          "type_i_error": 0.02838743,
+          "type_i_stop_prob_by_look": [
+            0.01732268,
+            0.00768587,
+            0.00337888
+          ],
+          "power": 1.0,
+          "stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm": 96.0,
+          "expected_n_reduction_pct": 60.0,
+          "fixed_design_power": 1.0,
+          "power_delta_vs_fixed_pp": 0.0
+        }
+      ]
+    }
+  ],
+  "scenarios": {
+    "description": "hypothetical candidate rates p1 = p0 - delta for the D0 attempt and chain baselines, same boundaries and increments; illustrates power/ASN where effects are moderate",
+    "items": [
+      {
+        "metric": "attempt",
+        "p0": 0.879167,
+        "p1": 0.829167,
+        "delta_pp": -5,
+        "direction": "less",
+        "fixed_design_power": 0.66024695,
+        "plans": {
+          "obf": {
+            "reject_if_candidate_successes_at_most": [
+              74,
+              138,
+              200
+            ],
+            "power": 0.62436878,
+            "stop_prob_by_look": [
+              0.0867822,
+              0.34226726,
+              0.19531932
+            ],
+            "expected_n_per_arm": 202.8601,
+            "expected_n_reduction_pct": 15.4749
+          },
+          "pocock": {
+            "reject_if_candidate_successes_at_most": [
+              77,
+              137,
+              198
+            ],
+            "power": 0.53981626,
+            "stop_prob_by_look": [
+              0.27780629,
+              0.13769376,
+              0.1243162
+            ],
+            "expected_n_per_arm": 190.0819,
+            "expected_n_reduction_pct": 20.7992
+          }
+        }
+      },
+      {
+        "metric": "attempt",
+        "p0": 0.879167,
+        "p1": 0.779167,
+        "delta_pp": -10,
+        "direction": "less",
+        "fixed_design_power": 0.98998978,
+        "plans": {
+          "obf": {
+            "reject_if_candidate_successes_at_most": [
+              74,
+              138,
+              200
+            ],
+            "power": 0.98646097,
+            "stop_prob_by_look": [
+              0.4615072,
+              0.46333008,
+              0.06162368
+            ],
+            "expected_n_per_arm": 140.1832,
+            "expected_n_reduction_pct": 41.5903
+          },
+          "pocock": {
+            "reject_if_candidate_successes_at_most": [
+              77,
+              137,
+              198
+            ],
+            "power": 0.9743362,
+            "stop_prob_by_look": [
+              0.74249502,
+              0.16870018,
+              0.063141
+            ],
+            "expected_n_per_arm": 120.9343,
+            "expected_n_reduction_pct": 49.6107
+          }
+        }
+      },
+      {
+        "metric": "attempt",
+        "p0": 0.879167,
+        "p1": 0.729167,
+        "delta_pp": -15,
+        "direction": "less",
+        "fixed_design_power": 0.99997421,
+        "plans": {
+          "obf": {
+            "reject_if_candidate_successes_at_most": [
+              74,
+              138,
+              200
+            ],
+            "power": 0.99995662,
+            "stop_prob_by_look": [
+              0.84972479,
+              0.14836853,
+              0.0018633
+            ],
+            "expected_n_per_arm": 106.9571,
+            "expected_n_reduction_pct": 55.4345
+          },
+          "pocock": {
+            "reject_if_candidate_successes_at_most": [
+              77,
+              137,
+              198
+            ],
+            "power": 0.99986896,
+            "stop_prob_by_look": [
+              0.96117382,
+              0.03610247,
+              0.00259267
+            ],
+            "expected_n_per_arm": 98.9916,
+            "expected_n_reduction_pct": 58.7535
+          }
+        }
+      },
+      {
+        "metric": "attempt",
+        "p0": 0.879167,
+        "p1": 0.679167,
+        "delta_pp": -20,
+        "direction": "less",
+        "fixed_design_power": 0.99999999,
+        "plans": {
+          "obf": {
+            "reject_if_candidate_successes_at_most": [
+              74,
+              138,
+              200
+            ],
+            "power": 0.99999998,
+            "stop_prob_by_look": [
+              0.98144976,
+              0.01853941,
+              1.081e-05
+            ],
+            "expected_n_per_arm": 97.3364,
+            "expected_n_reduction_pct": 59.4432
+          },
+          "pocock": {
+            "reject_if_candidate_successes_at_most": [
+              77,
+              137,
+              198
+            ],
+            "power": 0.99999992,
+            "stop_prob_by_look": [
+              0.99743645,
+              0.0025447,
+              1.877e-05
+            ],
+            "expected_n_per_arm": 96.1859,
+            "expected_n_reduction_pct": 59.9225
+          }
+        }
+      },
+      {
+        "metric": "chain",
+        "p0": 0.4875,
+        "p1": 0.4375,
+        "delta_pp": -5,
+        "direction": "less",
+        "fixed_design_power": 0.42367518,
+        "plans": {
+          "obf": {
+            "reject_if_candidate_successes_at_most": [
+              33,
+              68,
+              101
+            ],
+            "power": 0.36180033,
+            "stop_prob_by_look": [
+              0.03910875,
+              0.18415423,
+              0.13853735
+            ],
+            "expected_n_per_arm": 221.1092,
+            "expected_n_reduction_pct": 7.8712
+          },
+          "pocock": {
+            "reject_if_candidate_successes_at_most": [
+              36,
+              67,
+              98
+            ],
+            "power": 0.28328707,
+            "stop_prob_by_look": [
+              0.12859214,
+              0.09120338,
+              0.06349155
+            ],
+            "expected_n_per_arm": 214.9161,
+            "expected_n_reduction_pct": 10.4516
+          }
+        }
+      },
+      {
+        "metric": "chain",
+        "p0": 0.4875,
+        "p1": 0.3875,
+        "delta_pp": -10,
+        "direction": "less",
+        "fixed_design_power": 0.91729881,
+        "plans": {
+          "obf": {
+            "reject_if_candidate_successes_at_most": [
+              33,
+              68,
+              101
+            ],
+            "power": 0.88351243,
+            "stop_prob_by_look": [
+              0.22014448,
+              0.48964041,
+              0.17372754
+            ],
+            "expected_n_per_arm": 173.0451,
+            "expected_n_reduction_pct": 27.8979
+          },
+          "pocock": {
+            "reject_if_candidate_successes_at_most": [
+              36,
+              67,
+              98
+            ],
+            "power": 0.81602617,
+            "stop_prob_by_look": [
+              0.44480987,
+              0.24275848,
+              0.12845781
+            ],
+            "expected_n_per_arm": 158.4688,
+            "expected_n_reduction_pct": 33.9713
+          }
+        }
+      },
+      {
+        "metric": "chain",
+        "p0": 0.4875,
+        "p1": 0.3375,
+        "delta_pp": -15,
+        "direction": "less",
+        "fixed_design_power": 0.99873845,
+        "plans": {
+          "obf": {
+            "reject_if_candidate_successes_at_most": [
+              33,
+              68,
+              101
+            ],
+            "power": 0.99749361,
+            "stop_prob_by_look": [
+              0.59804643,
+              0.37404819,
+              0.02539899
+            ],
+            "expected_n_per_arm": 126.9498,
+            "expected_n_reduction_pct": 47.1042
+          },
+          "pocock": {
+            "reject_if_candidate_successes_at_most": [
+              36,
+              67,
+              98
+            ],
+            "power": 0.99336662,
+            "stop_prob_by_look": [
+              0.81258506,
+              0.15301272,
+              0.02776884
+            ],
+            "expected_n_per_arm": 111.9708,
+            "expected_n_reduction_pct": 53.3455
+          }
+        }
+      },
+      {
+        "metric": "chain",
+        "p0": 0.4875,
+        "p1": 0.2875,
+        "delta_pp": -20,
+        "direction": "less",
+        "fixed_design_power": 0.99999894,
+        "plans": {
+          "obf": {
+            "reject_if_candidate_successes_at_most": [
+              33,
+              68,
+              101
+            ],
+            "power": 0.99999682,
+            "stop_prob_by_look": [
+              0.90658901,
+              0.09300065,
+              0.00040716
+            ],
+            "expected_n_per_arm": 102.7551,
+            "expected_n_reduction_pct": 57.1854
+          },
+          "pocock": {
+            "reject_if_candidate_successes_at_most": [
+              36,
+              67,
+              98
+            ],
+            "power": 0.99998419,
+            "stop_prob_by_look": [
+              0.97541812,
+              0.02397279,
+              0.00059328
+            ],
+            "expected_n_per_arm": 97.8138,
+            "expected_n_reduction_pct": 59.2443
+          }
+        }
+      }
+    ]
+  },
+  "summary": {
+    "plans": [
+      "obf",
+      "pocock"
+    ],
+    "all_type_i_le_alpha": true,
+    "max_type_i_error": 0.03271052,
+    "min_power": 0.99844372
+  }
+}
