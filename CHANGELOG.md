@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `scripts/compare_evals.py` 统计加固：每格与池化指标新增风险差（Δpp，候选 − 基线）的 **Newcombe–Wilson 95% CI**（Newcombe 1998 method 10 混合 Wilson 区间，实现为 `newcombe_rd()`），JSON 报告增加 `rd_ci95` 与 `rd_ci_method: newcombe-wilson-95`（回归条目同样带 `rd_ci95`），Markdown 与自包含 HTML 报告的 Δpp 列同步显示 `[lo, hi]` 区间；门禁判定仍按单侧 Fisher p / BH q，不改变既有回归结论；`tests/test_defenses.py` 在既有测试内补已知值（0/10 vs 10/10 → `[+60.7, +100.0]`、0/10 vs 0/10 对称 ±27.75pp、零分母返回 None）与 JSON/HTML 断言（单测合计仍 39 条），`scripts/selfcheck.py` 增加 `newcombe_rd` / `rd_ci95` 检查，中英文 README 与项目页同步说明
+
 ## v1.9.0 — 2026-12-24
 
 十一引擎与 HTML 回归报告：新增第十一个工具调用引擎 `engine=openai_assistants`（OpenAI Assistants API v2 的有状态 threads + runs 协议），离线 mock 下十一引擎 × D0–D7 全 88 格一致；`compare_evals.py` 新增 `--html-out` 自包含 HTML 报告，并随 `eval-gate` 工作流与 JSON / Markdown 一起存档。

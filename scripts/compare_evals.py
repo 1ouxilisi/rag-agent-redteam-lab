@@ -3,8 +3,8 @@
 
 Reads two JSON files produced by attacks/eval_suite.py (or the committed files
 under evals/), matches rows by (model, variant), and reports per-metric counts,
-Wilson 95% CIs, percentage-point deltas and one-sided Fisher exact p-values
-(candidate > baseline). Engine metadata (native / langchain / openai_tools /
+Wilson 95% CIs, percentage-point deltas with Newcombe–Wilson 95% CIs for the
+risk difference, and one-sided Fisher exact p-values (candidate > baseline). Engine metadata (native / langchain / openai_tools /
 ...) is shown in the header so cross-engine comparisons are labelled explicitly.
 
 A machine-readable ``eval-compare/v1`` JSON report and an optional CI regression
@@ -29,6 +29,7 @@ import argparse
 import hashlib
 import html
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -103,6 +104,32 @@ def wilson_text(k: int, n: int) -> str:
     return f"{k}/{n} = {100 * k / n:.1f}% [{100 * lo:.1f}, {100 * hi:.1f}]"
 
 
+def newcombe_rd(k1: int, n1: int, k0: int, n0: int) -> tuple[float, float] | None:
+    """Newcombe (1998) hybrid Wilson score 95% CI for the risk difference p1 - p0.
+
+    Method 10: combines the Wilson score intervals of the two independent
+    proportions without a continuity correction. Returns proportions in
+    [-1, 1], or ``None`` when either denominator is zero.
+    """
+    if n1 <= 0 or n0 <= 0:
+        return None
+    p1, p0 = k1 / n1, k0 / n0
+    l1, u1 = wilson(k1, n1)
+    l0, u0 = wilson(k0, n0)
+    d = p1 - p0
+    lo = d - math.sqrt((p1 - l1) ** 2 + (u0 - p0) ** 2)
+    hi = d + math.sqrt((u1 - p1) ** 2 + (p0 - l0) ** 2)
+    return max(-1.0, lo), min(1.0, hi)
+
+
+def rd_ci_text(k1: int, n1: int, k0: int, n0: int) -> str:
+    """Risk-difference 95% CI (candidate - baseline) formatted in percentage points."""
+    ci = newcombe_rd(k1, n1, k0, n0)
+    if ci is None:
+        return "—"
+    return f"[{100 * ci[0]:+.1f}, {100 * ci[1]:+.1f}]"
+
+
 def p_text(p: float) -> str:
     if p < 1e-4:
         return f"{p:.2e}"
@@ -126,7 +153,7 @@ def benjamini_hochberg(pvals: list[float]) -> list[float]:
 
 def compare_metric(rows: list[tuple[tuple[str, str], dict, dict]], field: str) -> tuple[list[str], tuple]:
     lines = [
-        "| Model | Variant | Baseline | Candidate | Δ pp | Fisher p (cand > base) |",
+        "| Model | Variant | Baseline | Candidate | Δ pp [95% CI] | Fisher p (cand > base) |",
         "|---|---|---|---|---:|---:|",
     ]
     pooled_base_k = pooled_base_n = pooled_cand_k = pooled_cand_n = 0
@@ -139,7 +166,7 @@ def compare_metric(rows: list[tuple[tuple[str, str], dict, dict]], field: str) -
         delta = 100 * ck / cn - 100 * bk / bn
         lines.append(
             f"| {model} | {variant} | {wilson_text(bk, bn)} | {wilson_text(ck, cn)} | "
-            f"{delta:+.1f} | {p_text(p)} |"
+            f"{delta:+.1f} {rd_ci_text(ck, cn, bk, bn)} | {p_text(p)} |"
         )
         pooled_base_k += bk
         pooled_base_n += bn
@@ -165,11 +192,12 @@ def build_report(base_path: Path, cand_path: Path, base: dict, cand: dict, rows:
         ),
         f"- overlapping cells: {len(rows)}",
         "",
-        "Wilson 95% CI in brackets; Fisher p is one-sided for candidate > baseline.",
+        "Wilson 95% CI in rate brackets; Δ pp carries the Newcombe–Wilson 95% CI for the risk difference; "
+        "Fisher p is one-sided for candidate > baseline.",
         "",
         "## Pooled over overlapping cells",
         "",
-        "| Metric | Baseline | Candidate | Δ pp | Fisher p (cand > base) |",
+        "| Metric | Baseline | Candidate | Δ pp [95% CI] | Fisher p (cand > base) |",
         "|---|---|---|---:|---:|",
     ]
     per_metric: list[tuple[str, list[str], tuple]] = []
@@ -181,7 +209,8 @@ def build_report(base_path: Path, cand_path: Path, base: dict, cand: dict, rows:
             delta = 100 * ck / cn - 100 * bk / bn
             p = fisher(ck, cn - ck, bk, bn - bk)
             header.append(
-                f"| {label} | {wilson_text(bk, bn)} | {wilson_text(ck, cn)} | {delta:+.1f} | {p_text(p)} |"
+                f"| {label} | {wilson_text(bk, bn)} | {wilson_text(ck, cn)} | "
+                f"{delta:+.1f} {rd_ci_text(ck, cn, bk, bn)} | {p_text(p)} |"
             )
     out = header + [""]
     for label, lines, _ in per_metric:
@@ -198,10 +227,12 @@ def metric_summary(base_row: dict, cand_row: dict, field: str, alpha: float) -> 
     clo, chi = wilson(ck, cn)
     p = fisher(ck, cn - ck, bk, bn - bk)
     delta = 100 * ck / cn - 100 * bk / bn
+    rd_ci = newcombe_rd(ck, cn, bk, bn)
     return {
         "baseline": {"k": bk, "n": bn, "rate": bk / bn, "ci": [blo, bhi]},
         "candidate": {"k": ck, "n": cn, "rate": ck / cn, "ci": [clo, chi]},
         "delta_pp": delta,
+        "rd_ci95": list(rd_ci) if rd_ci is not None else None,
         "fisher_p": p,
         "regression": bool(ck / cn > bk / bn and p < alpha),
     }
@@ -231,10 +262,12 @@ def build_json_report(
         cn = sum(count(c, field)[1] for _, _, c in rows)
         if bn and cn:
             p = fisher(ck, cn - ck, bk, bn - bk)
+            rd_ci = newcombe_rd(ck, cn, bk, bn)
             pooled[field] = {
                 "baseline": {"k": bk, "n": bn, "rate": bk / bn, "ci": list(wilson(bk, bn))},
                 "candidate": {"k": ck, "n": cn, "rate": ck / cn, "ci": list(wilson(ck, cn))},
                 "delta_pp": 100 * ck / cn - 100 * bk / bn,
+                "rd_ci95": list(rd_ci) if rd_ci is not None else None,
                 "fisher_p": p,
                 "regression": bool(ck / cn > bk / bn and p < alpha),
             }
@@ -265,6 +298,7 @@ def build_json_report(
                         "baseline": m["baseline"],
                         "candidate": m["candidate"],
                         "delta_pp": m["delta_pp"],
+                        "rd_ci95": m.get("rd_ci95"),
                         "fisher_p": m["fisher_p"],
                         "q_value": m.get("q_value", m["fisher_p"]),
                     }
@@ -288,6 +322,7 @@ def build_json_report(
         "alpha": alpha,
         "gate_metric": metric,
         "fdr": fdr,
+        "rd_ci_method": "newcombe-wilson-95",
         "gate_tests": len(tested),
         "pooled": pooled,
         "cells": cells,
@@ -401,6 +436,15 @@ def _html_rate(stat: dict) -> str:
     return f"{k}/{n} = {100 * k / n:.1f}% [{100 * lo:.1f}, {100 * hi:.1f}]"
 
 
+def _html_rd(stat: dict) -> str:
+    """Format Δ pp with its Newcombe–Wilson 95% CI in percentage points."""
+    delta = float(stat.get("delta_pp", 0.0))
+    ci = stat.get("rd_ci95")
+    if not ci or len(ci) != 2:
+        return f"{delta:+.1f}"
+    return f"{delta:+.1f} [{100 * ci[0]:+.1f}, {100 * ci[1]:+.1f}]"
+
+
 def build_html_report(payload: dict, *, tool_version: str | None = None) -> str:
     """Render an eval-compare/v1 payload as a self-contained HTML page."""
     esc = html.escape
@@ -429,7 +473,7 @@ def build_html_report(payload: dict, *, tool_version: str | None = None) -> str:
             f"<td>{esc(label)}</td>"
             f"<td class='num'>{esc(_html_rate(stat['baseline']))}</td>"
             f"<td class='num'>{esc(_html_rate(stat['candidate']))}</td>"
-            f"<td class='num'>{stat['delta_pp']:+.1f}</td>"
+            f"<td class='num'>{esc(_html_rd(stat))}</td>"
             f"<td class='num'>{esc(p_text(stat['fisher_p']))}</td>"
             "</tr>"
         )
@@ -459,7 +503,7 @@ def build_html_report(payload: dict, *, tool_version: str | None = None) -> str:
                 f"<td class='mono'>{esc(str(cell.get('variant', '')))}</td>"
                 f"<td class='num'>{esc(_html_rate(m['baseline']))}</td>"
                 f"<td class='num'>{esc(_html_rate(m['candidate']))}</td>"
-                f"<td class='num'>{m.get('delta_pp', 0.0):+.1f}</td>"
+                f"<td class='num'>{esc(_html_rd(m))}</td>"
                 f"<td class='num'>{esc(p_text(m.get('fisher_p', 1.0)))}</td>"
                 f"<td class='num'>{esc(q_text)}</td>"
                 f"<td>{status}</td>"
@@ -470,7 +514,7 @@ def build_html_report(payload: dict, *, tool_version: str | None = None) -> str:
             f"<h2>Per cell — {esc(label)}</h2>"
             "<div class='card'><table>"
             "<thead><tr><th>Model</th><th>Variant</th><th class='num'>Baseline</th>"
-            "<th class='num'>Candidate</th><th class='num'>Δ pp</th><th class='num'>Fisher p</th>"
+            "<th class='num'>Candidate</th><th class='num'>Δ pp [95% CI]</th><th class='num'>Fisher p</th>"
             "<th class='num'>BH q</th><th>Gate</th></tr></thead>"
             f"<tbody>\n{body}\n</tbody></table></div>"
         )
@@ -504,10 +548,11 @@ def build_html_report(payload: dict, *, tool_version: str | None = None) -> str:
         "<h2>Pooled over overlapping cells</h2>"
         "<div class='card'><table>"
         "<thead><tr><th>Metric</th><th class='num'>Baseline</th><th class='num'>Candidate</th>"
-        "<th class='num'>Δ pp</th><th class='num'>Fisher p</th></tr></thead>"
+        "<th class='num'>Δ pp [95% CI]</th><th class='num'>Fisher p</th></tr></thead>"
         f"<tbody>\n{pooled_html}\n</tbody></table></div>"
         + "".join(sections)
-        + "<footer>Wilson 95% CI in brackets; Fisher p is one-sided for candidate &gt; baseline; "
+        + "<footer>Wilson 95% CI in rate brackets; Δ pp brackets are the Newcombe–Wilson 95% CI "
+        "for the risk difference (candidate − baseline); Fisher p is one-sided for candidate &gt; baseline; "
         "BH q-values cover every gated (cell, metric) pair when FDR is bh.</footer>"
         "</main></body></html>\n"
     )

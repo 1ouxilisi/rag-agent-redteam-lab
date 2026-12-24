@@ -1336,6 +1336,18 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertEqual((reg["model"], reg["variant"], reg["metric"]), ("m", "v", "chain"))
         self.assertGreater(reg["delta_pp"], 0)
         self.assertLess(reg["fisher_p"], 0.05)
+        self.assertEqual(data["rd_ci_method"], "newcombe-wilson-95")
+        rd = reg["rd_ci95"]
+        self.assertIsNotNone(rd)
+        self.assertGreater(rd[0], 0.6)
+        self.assertGreater(rd[1], 0.99)
+        self.assertLessEqual(rd[1], 1.0)
+        self.assertEqual(data["cells"][0]["metrics"]["chain"]["rd_ci95"], rd)
+        self.assertEqual(data["pooled"]["chain"]["rd_ci95"], rd)
+        lo0, hi0 = compare_evals.newcombe_rd(0, 10, 0, 10)
+        self.assertAlmostEqual(lo0, -hi0, places=9)
+        self.assertAlmostEqual(hi0, 0.2775, places=3)
+        self.assertIsNone(compare_evals.newcombe_rd(0, 0, 0, 10))
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):
@@ -1516,6 +1528,9 @@ class TestCompareEvalsHtml(unittest.TestCase):
         self.assertEqual(doc.count("<span class='badge bad'>REGRESSION</span>"), 3)
         self.assertIn("BH q", doc)
         self.assertIn("10/10 = 100.0%", doc)
+        self.assertIn("Δ pp [95% CI]", doc)
+        self.assertIn("Newcombe–Wilson 95% CI", doc)
+        self.assertIn("+100.0 [+60.7, +100.0]", doc)
         self.assertIn("+100.0", doc)
 
     def test_html_report_pass_and_not_gated_metrics(self):
