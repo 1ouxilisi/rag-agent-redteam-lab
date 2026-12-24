@@ -221,4 +221,8 @@ python scripts/check.py
 
 合并上述两项远端统计审计后，再次运行完整门禁：`scripts/check.py` 为 16/16 通过，总耗时 378.5s；53 条单元测试通过（73.105s），离线自检编译 88 个 Python 文件。第 9 步为 Meta 审计、第 10 步为序贯运行特征审计、第 11 步为 InjecAgent 适配器就绪校验、第 12 步为确定性 oracle 合成轨迹校验。
 
+随后合并远端新增的主网格缺失值敏感性审计：`scripts/missingness_audit.py` 校验 `docs/missingness_audit.json` 一致。1,200 条样本中 `broken` 63 条（5.25%），0 超时、0 断连；6 格存在解析失败，D2 14b 与 D0 14b 的 `split_doc` 两格占 82.5%。12 组比较在完全案例部分识别界的最坏情形下方向与 0.05 显著性全部保持，最脆弱 D1 `attempt` 的最坏风险差为 −11.45 pp、单侧 Fisher p=0.00147。该报告只做离线缺失值敏感性复核，不新增模型调用。
+
+合并缺失值审计、序贯运行特征审计、Meta 审计与 InjecAgent oracle 后，在同一工作副本重新运行完整门禁：`scripts/check.py` 为 17/17 通过，总耗时 395.1s；53 条单元测试通过（74.318s），离线自检编译 88 个 Python 文件。步骤顺序为 Meta 审计、序贯运行特征审计、缺失值敏感性审计、InjecAgent 适配器就绪、InjecAgent oracle、单元测试、十六引擎一致性、MCP stdio 与 mock IPI demo。
+
 当前映射为 `injecagent-to-lab/v1`、`status=schema_only`：它验证语料结构、注入位置和目标分类，不把 InjecAgent 官方成功率或 schema 样例等同于本仓库 D0–D7 的 ASR。适配器就绪报告只说明工具族、缺失状态、副作用 oracle 和构建顺序；当前 oracle 已覆盖 Gmail 数据外带的最小证据链和 direct-harm 独立副作用记录，但要产生本仓库可比较的成功率，仍需实现更多外部工具适配器、真实或仿真状态初始化、轨迹采集、失败/超时/重试统计和按 split 的完整运行器。
