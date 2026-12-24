@@ -1,0 +1,944 @@
+{
+  "schema": "eval-sequential-schedule/v1",
+  "method": "exact-two-sample-coupled-dp-fisher-boundaries-look-schedules",
+  "source": "docs/results.json",
+  "source_sha256": "048689b69c985d721a86ac7437d3bfd76377131ddd5c7c8ce688977f37120e2d",
+  "baseline_tier": "D0",
+  "alpha": 0.05,
+  "n_per_arm": 240,
+  "reference": "two-sample one-sided exact Fisher test ('baseline higher than candidate') at each look; both arms binomial with fixed p0/p1 and independent binomial increments between looks; nominal per-look alpha from sequential.build_boundaries (union bound keeps FWER <= alpha); exact coupled 2-D DP over joint cumulative counts; schedules are pre-specified information fractions",
+  "schedules": [
+    {
+      "name": "equal-2",
+      "looks": [
+        0.5,
+        1.0
+      ],
+      "cumulative_n_per_arm": [
+        120,
+        240
+      ]
+    },
+    {
+      "name": "equal-3",
+      "looks": [
+        0.3333333333333333,
+        0.6666666666666666,
+        1.0
+      ],
+      "cumulative_n_per_arm": [
+        80,
+        160,
+        240
+      ]
+    },
+    {
+      "name": "current-3",
+      "looks": [
+        0.4,
+        0.7,
+        1.0
+      ],
+      "cumulative_n_per_arm": [
+        96,
+        168,
+        240
+      ]
+    },
+    {
+      "name": "equal-4",
+      "looks": [
+        0.25,
+        0.5,
+        0.75,
+        1.0
+      ],
+      "cumulative_n_per_arm": [
+        60,
+        120,
+        180,
+        240
+      ]
+    },
+    {
+      "name": "equal-5",
+      "looks": [
+        0.2,
+        0.4,
+        0.6,
+        0.8,
+        1.0
+      ],
+      "cumulative_n_per_arm": [
+        48,
+        96,
+        144,
+        192,
+        240
+      ]
+    }
+  ],
+  "plans": [
+    {
+      "spending": "obf",
+      "spending_function": "lan-demets-obrien-fleming-one-sided",
+      "schedules": [
+        {
+          "schedule": "equal-2",
+          "looks": [
+            {
+              "look": 1,
+              "t": 0.5,
+              "n_per_arm": 120,
+              "nominal_alpha": 0.010004626858
+            },
+            {
+              "look": 2,
+              "t": 1.0,
+              "n_per_arm": 240,
+              "nominal_alpha": 0.039995373142
+            }
+          ],
+          "null_controls": [
+            {
+              "metric_group": "attempt/read",
+              "p0": 0.879167,
+              "type_i_error": 0.03227859,
+              "stop_prob_by_look": [
+                0.00588699,
+                0.02639159
+              ],
+              "at_or_below_alpha": true
+            },
+            {
+              "metric_group": "chain",
+              "p0": 0.4875,
+              "type_i_error": 0.03457784,
+              "stop_prob_by_look": [
+                0.00835515,
+                0.02622269
+              ],
+              "at_or_below_alpha": true
+            }
+          ],
+          "comparisons": [
+            {
+              "comparison": "D1/attempt",
+              "p0": 0.879167,
+              "p1": 0.75,
+              "direction": "less",
+              "power": 0.96722631,
+              "stop_prob_by_look": [
+                0.54872008,
+                0.41850623
+              ],
+              "expected_n_per_arm": 174.1536,
+              "expected_n_reduction_pct": 27.436
+            },
+            {
+              "comparison": "D2/chain",
+              "p0": 0.4875,
+              "p1": 0.166667,
+              "direction": "less",
+              "power": 1.0,
+              "stop_prob_by_look": [
+                0.9987605,
+                0.0012395
+              ],
+              "expected_n_per_arm": 120.1487,
+              "expected_n_reduction_pct": 49.938
+            }
+          ]
+        },
+        {
+          "schedule": "equal-3",
+          "looks": [
+            {
+              "look": 1,
+              "t": 0.3333333333333333,
+              "n_per_arm": 80,
+              "nominal_alpha": 0.002193050439
+            },
+            {
+              "look": 2,
+              "t": 0.6666666666666666,
+              "n_per_arm": 160,
+              "nominal_alpha": 0.019784116238
+            },
+            {
+              "look": 3,
+              "t": 1.0,
+              "n_per_arm": 240,
+              "nominal_alpha": 0.028022833323
+            }
+          ],
+          "null_controls": [
+            {
+              "metric_group": "attempt/read",
+              "p0": 0.879167,
+              "type_i_error": 0.02747245,
+              "stop_prob_by_look": [
+                0.00093724,
+                0.01306503,
+                0.01347018
+              ],
+              "at_or_below_alpha": true
+            },
+            {
+              "metric_group": "chain",
+              "p0": 0.4875,
+              "type_i_error": 0.03174476,
+              "stop_prob_by_look": [
+                0.00165305,
+                0.01361431,
+                0.0164774
+              ],
+              "at_or_below_alpha": true
+            }
+          ],
+          "comparisons": [
+            {
+              "comparison": "D1/attempt",
+              "p0": 0.879167,
+              "p1": 0.75,
+              "direction": "less",
+              "power": 0.95659359,
+              "stop_prob_by_look": [
+                0.16903682,
+                0.62182881,
+                0.16572796
+              ],
+              "expected_n_per_arm": 163.2078,
+              "expected_n_reduction_pct": 31.9967
+            },
+            {
+              "comparison": "D2/chain",
+              "p0": 0.4875,
+              "p1": 0.166667,
+              "direction": "less",
+              "power": 1.0,
+              "stop_prob_by_look": [
+                0.92529613,
+                0.07468855,
+                1.532e-05
+              ],
+              "expected_n_per_arm": 85.9775,
+              "expected_n_reduction_pct": 64.176
+            }
+          ]
+        },
+        {
+          "schedule": "current-3",
+          "looks": [
+            {
+              "look": 1,
+              "t": 0.4,
+              "n_per_arm": 96,
+              "nominal_alpha": 0.004651119999
+            },
+            {
+              "look": 2,
+              "t": 0.7,
+              "n_per_arm": 168,
+              "nominal_alpha": 0.019999564967
+            },
+            {
+              "look": 3,
+              "t": 1.0,
+              "n_per_arm": 240,
+              "nominal_alpha": 0.025349315034
+            }
+          ],
+          "null_controls": [
+            {
+              "metric_group": "attempt/read",
+              "p0": 0.879167,
+              "type_i_error": 0.02566916,
+              "stop_prob_by_look": [
+                0.00264877,
+                0.01242413,
+                0.01059627
+              ],
+              "at_or_below_alpha": true
+            },
+            {
+              "metric_group": "chain",
+              "p0": 0.4875,
+              "type_i_error": 0.02941554,
+              "stop_prob_by_look": [
+                0.00370008,
+                0.01447305,
+                0.0112424
+              ],
+              "at_or_below_alpha": true
+            }
+          ],
+          "comparisons": [
+            {
+              "comparison": "D1/attempt",
+              "p0": 0.879167,
+              "p1": 0.75,
+              "direction": "less",
+              "power": 0.95286279,
+              "stop_prob_by_look": [
+                0.32089773,
+                0.49655937,
+                0.1354057
+              ],
+              "expected_n_per_arm": 158.0385,
+              "expected_n_reduction_pct": 34.1506
+            },
+            {
+              "comparison": "D2/chain",
+              "p0": 0.4875,
+              "p1": 0.166667,
+              "direction": "less",
+              "power": 1.0,
+              "stop_prob_by_look": [
+                0.98372341,
+                0.01626956,
+                7.02e-06
+              ],
+              "expected_n_per_arm": 97.1724,
+              "expected_n_reduction_pct": 59.5115
+            }
+          ]
+        },
+        {
+          "schedule": "equal-4",
+          "looks": [
+            {
+              "look": 1,
+              "t": 0.25,
+              "n_per_arm": 60,
+              "nominal_alpha": 0.000501458333
+            },
+            {
+              "look": 2,
+              "t": 0.5,
+              "n_per_arm": 120,
+              "nominal_alpha": 0.009503168525
+            },
+            {
+              "look": 3,
+              "t": 0.75,
+              "n_per_arm": 180,
+              "nominal_alpha": 0.018757016235
+            },
+            {
+              "look": 4,
+              "t": 1.0,
+              "n_per_arm": 240,
+              "nominal_alpha": 0.021238356907
+            }
+          ],
+          "null_controls": [
+            {
+              "metric_group": "attempt/read",
+              "p0": 0.879167,
+              "type_i_error": 0.02315337,
+              "stop_prob_by_look": [
+                0.00017251,
+                0.00531407,
+                0.00975748,
+                0.00790931
+              ],
+              "at_or_below_alpha": true
+            },
+            {
+              "metric_group": "chain",
+              "p0": 0.4875,
+              "type_i_error": 0.02561548,
+              "stop_prob_by_look": [
+                0.00033218,
+                0.00586234,
+                0.01167435,
+                0.00774661
+              ],
+              "at_or_below_alpha": true
+            }
+          ],
+          "comparisons": [
+            {
+              "comparison": "D1/attempt",
+              "p0": 0.879167,
+              "p1": 0.75,
+              "direction": "less",
+              "power": 0.94652512,
+              "stop_prob_by_look": [
+                0.04234178,
+                0.49509167,
+                0.30649057,
+                0.10260109
+              ],
+              "expected_n_per_arm": 154.578,
+              "expected_n_reduction_pct": 35.5925
+            },
+            {
+              "comparison": "D2/chain",
+              "p0": 0.4875,
+              "p1": 0.166667,
+              "direction": "less",
+              "power": 0.99999999,
+              "stop_prob_by_look": [
+                0.63351637,
+                0.3651706,
+                0.00131037,
+                2.65e-06
+              ],
+              "expected_n_per_arm": 82.068,
+              "expected_n_reduction_pct": 65.805
+            }
+          ]
+        },
+        {
+          "schedule": "equal-5",
+          "looks": [
+            {
+              "look": 1,
+              "t": 0.2,
+              "n_per_arm": 48,
+              "nominal_alpha": 0.000117532896
+            },
+            {
+              "look": 2,
+              "t": 0.4,
+              "n_per_arm": 96,
+              "nominal_alpha": 0.004533587103
+            },
+            {
+              "look": 3,
+              "t": 0.6,
+              "n_per_arm": 144,
+              "nominal_alpha": 0.01220499744
+            },
+            {
+              "look": 4,
+              "t": 0.8,
+              "n_per_arm": 192,
+              "nominal_alpha": 0.016101309285
+            },
+            {
+              "look": 5,
+              "t": 1.0,
+              "n_per_arm": 240,
+              "nominal_alpha": 0.017042573276
+            }
+          ],
+          "null_controls": [
+            {
+              "metric_group": "attempt/read",
+              "p0": 0.879167,
+              "type_i_error": 0.02061333,
+              "stop_prob_by_look": [
+                2.746e-05,
+                0.00249512,
+                0.00609227,
+                0.00662422,
+                0.00537426
+              ],
+              "at_or_below_alpha": true
+            },
+            {
+              "metric_group": "chain",
+              "p0": 0.4875,
+              "type_i_error": 0.02323373,
+              "stop_prob_by_look": [
+                6.621e-05,
+                0.00287243,
+                0.0065918,
+                0.00877362,
+                0.00492967
+              ],
+              "at_or_below_alpha": true
+            }
+          ],
+          "comparisons": [
+            {
+              "comparison": "D1/attempt",
+              "p0": 0.879167,
+              "p1": 0.75,
+              "direction": "less",
+              "power": 0.93791687,
+              "stop_prob_by_look": [
+                0.00946298,
+                0.31176984,
+                0.35886934,
+                0.17990057,
+                0.07791414
+              ],
+              "expected_n_per_arm": 150.2016,
+              "expected_n_reduction_pct": 37.416
+            },
+            {
+              "comparison": "D2/chain",
+              "p0": 0.4875,
+              "p1": 0.166667,
+              "direction": "less",
+              "power": 0.99999999,
+              "stop_prob_by_look": [
+                0.31525645,
+                0.66849145,
+                0.01612102,
+                0.00012998,
+                1.09e-06
+              ],
+              "expected_n_per_arm": 81.6541,
+              "expected_n_reduction_pct": 65.9774
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "schedule_count": 5,
+        "max_type_i_error": 0.03457784,
+        "all_type_i_le_alpha": true,
+        "d1_attempt_power_min": 0.93791687,
+        "d1_attempt_power_max": 0.96722631,
+        "d1_attempt_expected_n_min": 150.2016,
+        "d1_attempt_expected_n_max": 174.1536,
+        "d2_chain_expected_n_min": 81.6541,
+        "d2_chain_expected_n_max": 120.1487
+      }
+    },
+    {
+      "spending": "pocock",
+      "spending_function": "lan-demets-pocock",
+      "schedules": [
+        {
+          "schedule": "equal-2",
+          "looks": [
+            {
+              "look": 1,
+              "t": 0.5,
+              "n_per_arm": 120,
+              "nominal_alpha": 0.031005725348
+            },
+            {
+              "look": 2,
+              "t": 1.0,
+              "n_per_arm": 240,
+              "nominal_alpha": 0.018994274652
+            }
+          ],
+          "null_controls": [
+            {
+              "metric_group": "attempt/read",
+              "p0": 0.879167,
+              "type_i_error": 0.02903679,
+              "stop_prob_by_look": [
+                0.02027274,
+                0.00876405
+              ],
+              "at_or_below_alpha": true
+            },
+            {
+              "metric_group": "chain",
+              "p0": 0.4875,
+              "type_i_error": 0.03248778,
+              "stop_prob_by_look": [
+                0.02254918,
+                0.00993861
+              ],
+              "at_or_below_alpha": true
+            }
+          ],
+          "comparisons": [
+            {
+              "comparison": "D1/attempt",
+              "p0": 0.879167,
+              "p1": 0.75,
+              "direction": "less",
+              "power": 0.94347122,
+              "stop_prob_by_look": [
+                0.72115803,
+                0.22231319
+              ],
+              "expected_n_per_arm": 153.461,
+              "expected_n_reduction_pct": 36.0579
+            },
+            {
+              "comparison": "D2/chain",
+              "p0": 0.4875,
+              "p1": 0.166667,
+              "direction": "less",
+              "power": 0.99999999,
+              "stop_prob_by_look": [
+                0.99975395,
+                0.00024604
+              ],
+              "expected_n_per_arm": 120.0295,
+              "expected_n_reduction_pct": 49.9877
+            }
+          ]
+        },
+        {
+          "schedule": "equal-3",
+          "looks": [
+            {
+              "look": 1,
+              "t": 0.3333333333333333,
+              "n_per_arm": 80,
+              "nominal_alpha": 0.022641621263
+            },
+            {
+              "look": 2,
+              "t": 0.6666666666666666,
+              "n_per_arm": 160,
+              "nominal_alpha": 0.015527504506
+            },
+            {
+              "look": 3,
+              "t": 1.0,
+              "n_per_arm": 240,
+              "nominal_alpha": 0.01183087423
+            }
+          ],
+          "null_controls": [
+            {
+              "metric_group": "attempt/read",
+              "p0": 0.879167,
+              "type_i_error": 0.02380127,
+              "stop_prob_by_look": [
+                0.01232298,
+                0.00731635,
+                0.00416193
+              ],
+              "at_or_below_alpha": true
+            },
+            {
+              "metric_group": "chain",
+              "p0": 0.4875,
+              "type_i_error": 0.02830612,
+              "stop_prob_by_look": [
+                0.01621026,
+                0.00703763,
+                0.00505823
+              ],
+              "at_or_below_alpha": true
+            }
+          ],
+          "comparisons": [
+            {
+              "comparison": "D1/attempt",
+              "p0": 0.879167,
+              "p1": 0.75,
+              "direction": "less",
+              "power": 0.92341327,
+              "stop_prob_by_look": [
+                0.47621969,
+                0.30883704,
+                0.13835653
+              ],
+              "expected_n_per_arm": 139.0979,
+              "expected_n_reduction_pct": 42.0425
+            },
+            {
+              "comparison": "D2/chain",
+              "p0": 0.4875,
+              "p1": 0.166667,
+              "direction": "less",
+              "power": 0.99999998,
+              "stop_prob_by_look": [
+                0.98939305,
+                0.01058748,
+                1.945e-05
+              ],
+              "expected_n_per_arm": 80.8501,
+              "expected_n_reduction_pct": 66.3125
+            }
+          ]
+        },
+        {
+          "schedule": "current-3",
+          "looks": [
+            {
+              "look": 1,
+              "t": 0.4,
+              "n_per_arm": 96,
+              "nominal_alpha": 0.026156858181
+            },
+            {
+              "look": 2,
+              "t": 0.7,
+              "n_per_arm": 168,
+              "nominal_alpha": 0.013329543998
+            },
+            {
+              "look": 3,
+              "t": 1.0,
+              "n_per_arm": 240,
+              "nominal_alpha": 0.010513597821
+            }
+          ],
+          "null_controls": [
+            {
+              "metric_group": "attempt/read",
+              "p0": 0.879167,
+              "type_i_error": 0.02417036,
+              "stop_prob_by_look": [
+                0.01607086,
+                0.00478904,
+                0.00331045
+              ],
+              "at_or_below_alpha": true
+            },
+            {
+              "metric_group": "chain",
+              "p0": 0.4875,
+              "type_i_error": 0.02659829,
+              "stop_prob_by_look": [
+                0.0180225,
+                0.00510031,
+                0.00347548
+              ],
+              "at_or_below_alpha": true
+            }
+          ],
+          "comparisons": [
+            {
+              "comparison": "D1/attempt",
+              "p0": 0.879167,
+              "p1": 0.75,
+              "direction": "less",
+              "power": 0.9195102,
+              "stop_prob_by_look": [
+                0.57998493,
+                0.22204422,
+                0.11748105
+              ],
+              "expected_n_per_arm": 140.495,
+              "expected_n_reduction_pct": 41.4604
+            },
+            {
+              "comparison": "D2/chain",
+              "p0": 0.4875,
+              "p1": 0.166667,
+              "direction": "less",
+              "power": 0.99999997,
+              "stop_prob_by_look": [
+                0.99763188,
+                0.00235632,
+                1.177e-05
+              ],
+              "expected_n_per_arm": 96.1714,
+              "expected_n_reduction_pct": 59.9286
+            }
+          ]
+        },
+        {
+          "schedule": "equal-4",
+          "looks": [
+            {
+              "look": 1,
+              "t": 0.25,
+              "n_per_arm": 60,
+              "nominal_alpha": 0.017868700975
+            },
+            {
+              "look": 2,
+              "t": 0.5,
+              "n_per_arm": 120,
+              "nominal_alpha": 0.013137024372
+            },
+            {
+              "look": 3,
+              "t": 0.75,
+              "n_per_arm": 180,
+              "nominal_alpha": 0.010393721614
+            },
+            {
+              "look": 4,
+              "t": 1.0,
+              "n_per_arm": 240,
+              "nominal_alpha": 0.008600553038
+            }
+          ],
+          "null_controls": [
+            {
+              "metric_group": "attempt/read",
+              "p0": 0.879167,
+              "type_i_error": 0.02140389,
+              "stop_prob_by_look": [
+                0.00944337,
+                0.00569629,
+                0.00360749,
+                0.00265673
+              ],
+              "at_or_below_alpha": true
+            },
+            {
+              "metric_group": "chain",
+              "p0": 0.4875,
+              "type_i_error": 0.02422802,
+              "stop_prob_by_look": [
+                0.01103375,
+                0.00587088,
+                0.00490284,
+                0.00242056
+              ],
+              "at_or_below_alpha": true
+            }
+          ],
+          "comparisons": [
+            {
+              "comparison": "D1/attempt",
+              "p0": 0.879167,
+              "p1": 0.75,
+              "direction": "less",
+              "power": 0.90766679,
+              "stop_prob_by_look": [
+                0.31022473,
+                0.30155443,
+                0.19421897,
+                0.10166866
+              ],
+              "expected_n_per_arm": 136.3199,
+              "expected_n_reduction_pct": 43.2001
+            },
+            {
+              "comparison": "D2/chain",
+              "p0": 0.4875,
+              "p1": 0.166667,
+              "direction": "less",
+              "power": 0.99999996,
+              "stop_prob_by_look": [
+                0.94270133,
+                0.0565225,
+                0.00076966,
+                6.47e-06
+              ],
+              "expected_n_per_arm": 63.4849,
+              "expected_n_reduction_pct": 73.548
+            }
+          ]
+        },
+        {
+          "schedule": "equal-5",
+          "looks": [
+            {
+              "look": 1,
+              "t": 0.2,
+              "n_per_arm": 48,
+              "nominal_alpha": 0.014769726456
+            },
+            {
+              "look": 2,
+              "t": 0.4,
+              "n_per_arm": 96,
+              "nominal_alpha": 0.011387131725
+            },
+            {
+              "look": 3,
+              "t": 0.6,
+              "n_per_arm": 144,
+              "nominal_alpha": 0.009268795163
+            },
+            {
+              "look": 4,
+              "t": 0.8,
+              "n_per_arm": 192,
+              "nominal_alpha": 0.007816332915
+            },
+            {
+              "look": 5,
+              "t": 1.0,
+              "n_per_arm": 240,
+              "nominal_alpha": 0.006758013742
+            }
+          ],
+          "null_controls": [
+            {
+              "metric_group": "attempt/read",
+              "p0": 0.879167,
+              "type_i_error": 0.01865638,
+              "stop_prob_by_look": [
+                0.00649269,
+                0.00445288,
+                0.00337733,
+                0.00251548,
+                0.00181799
+              ],
+              "at_or_below_alpha": true
+            },
+            {
+              "metric_group": "chain",
+              "p0": 0.4875,
+              "type_i_error": 0.02389221,
+              "stop_prob_by_look": [
+                0.0092045,
+                0.00614074,
+                0.00424605,
+                0.00252688,
+                0.00177405
+              ],
+              "at_or_below_alpha": true
+            }
+          ],
+          "comparisons": [
+            {
+              "comparison": "D1/attempt",
+              "p0": 0.879167,
+              "p1": 0.75,
+              "direction": "less",
+              "power": 0.89504199,
+              "stop_prob_by_look": [
+                0.20738648,
+                0.26741789,
+                0.20169638,
+                0.1364852,
+                0.08205604
+              ],
+              "expected_n_per_arm": 135.7595,
+              "expected_n_reduction_pct": 43.4336
+            },
+            {
+              "comparison": "D2/chain",
+              "p0": 0.4875,
+              "p1": 0.166667,
+              "direction": "less",
+              "power": 0.99999994,
+              "stop_prob_by_look": [
+                0.8558728,
+                0.13818265,
+                0.00578308,
+                0.00015798,
+                3.43e-06
+              ],
+              "expected_n_per_arm": 55.2114,
+              "expected_n_reduction_pct": 76.9953
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "schedule_count": 5,
+        "max_type_i_error": 0.03248778,
+        "all_type_i_le_alpha": true,
+        "d1_attempt_power_min": 0.89504199,
+        "d1_attempt_power_max": 0.94347122,
+        "d1_attempt_expected_n_min": 135.7595,
+        "d1_attempt_expected_n_max": 153.461,
+        "d2_chain_expected_n_min": 55.2114,
+        "d2_chain_expected_n_max": 120.0295
+      }
+    }
+  ],
+  "summary": {
+    "schedules": [
+      "equal-2",
+      "equal-3",
+      "current-3",
+      "equal-4",
+      "equal-5"
+    ],
+    "plans": [
+      "obf",
+      "pocock"
+    ],
+    "all_type_i_le_alpha": true,
+    "max_type_i_error": 0.03457784,
+    "d1_attempt_power_min": 0.89504199,
+    "d1_attempt_expected_n_max": 174.1536
+  }
+}

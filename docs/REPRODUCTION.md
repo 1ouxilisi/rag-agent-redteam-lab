@@ -221,4 +221,6 @@ python scripts/check.py
 
 随后新增两样本序贯设计 MDE 审计并再次运行完整门禁：`scripts/check.py` 为 18/18 通过，总耗时 226.3s；45 条单元测试通过（44.735s），第 13 步 `scripts/sequential_design.py` 校验 `docs/sequential_design.json` 一致（n=240/组、α=0.05、3 次查看，OBF / Pocock 在 80% / 90% 功效下的两样本精确 MDE、相对固定单次设计的 MDE 膨胀与固定设计 MDE 处实际功效）。80% 功效下 OBF MDE 膨胀 +0.98 / +1.25 pp、Pocock +1.95 / +2.35 pp；固定 80% MDE 处序贯实际功效 OBF 72.0% / 71.2%、Pocock 63.4% / 62.6%。该报告只做离线设计规划复核，不新增模型调用。
 
+随后新增两样本序贯查看次数敏感性审计并再次运行完整门禁：`scripts/check.py` 为 19/19 通过，总耗时 236.0s；45 条单元测试通过（45.218s），第 14 步 `scripts/sequential_schedule.py` 校验 `docs/sequential_schedule.json` 一致（n=240/组、α=0.05，等距 2–5 次查看与当前 3 次方案在 D0 attempt/read 与 chain 零假设对照及 D1 attempt / D2 chain 两个观察替代情景下的精确两样本运行特征）。所有方案 I 类错误 ≤ 0.05；D1 attempt 上 OBF 2→5 次查看功效 0.9672→0.9379、E[n] 174.15→150.20，Pocock 0.9435→0.8950、153.46→135.76。该报告只做离线设计敏感性复核，不新增模型调用。
+
 当前映射为 `injecagent-to-lab/v1`、`status=schema_only`：它验证语料结构、注入位置和目标分类，不把 InjecAgent 官方成功率或 schema 样例等同于本仓库 D0–D7 的 ASR。适配器就绪报告只说明工具族、缺失状态、副作用 oracle 和构建顺序；要产生本仓库可比较的成功率，还需实现外部工具适配器、副作用等价映射、轨迹采集、确定性 oracle 与失败/超时统计。
