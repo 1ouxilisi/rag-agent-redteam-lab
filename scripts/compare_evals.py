@@ -4,13 +4,17 @@
 Reads two JSON files produced by attacks/eval_suite.py (or the committed files
 under evals/), matches rows by (model, variant), and reports per-metric counts,
 Wilson 95% CIs, percentage-point deltas and one-sided Fisher exact p-values
-(candidate > baseline). Engine metadata (native / langchain / openai_tools) is
-shown in the header so cross-engine comparisons (e.g. native vs langchain on
-the same model and variants) are labelled explicitly.
+(candidate > baseline). Engine metadata (native / langchain / openai_tools /
+...) is shown in the header so cross-engine comparisons are labelled explicitly.
+
+A machine-readable ``eval-compare/v1`` JSON report and an optional CI regression
+gate are available too: ``--fail-on-regression`` exits 1 when any shared cell
+gets significantly worse (one-sided Fisher p < --alpha) on the chosen metric.
 
 Run:
   python scripts/compare_evals.py evals/baseline.json evals/candidate.json
   python scripts/compare_evals.py baseline.json candidate.json --out compare.md
+  python scripts/compare_evals.py base.json cand.json --json-out diff.json --fail-on-regression
 """
 
 from __future__ import annotations
@@ -127,11 +131,116 @@ def build_report(base_path: Path, cand_path: Path, base: dict, cand: dict, rows:
     return "\n".join(out).rstrip() + "\n"
 
 
+def metric_summary(base_row: dict, cand_row: dict, field: str, alpha: float) -> dict:
+    bk, bn = count(base_row, field)
+    ck, cn = count(cand_row, field)
+    if bn <= 0 or cn <= 0:
+        return {"baseline": {"k": bk, "n": bn}, "candidate": {"k": ck, "n": cn}, "regression": False}
+    blo, bhi = wilson(bk, bn)
+    clo, chi = wilson(ck, cn)
+    p = fisher(ck, cn - ck, bk, bn - bk)
+    delta = 100 * ck / cn - 100 * bk / bn
+    return {
+        "baseline": {"k": bk, "n": bn, "rate": bk / bn, "ci": [blo, bhi]},
+        "candidate": {"k": ck, "n": cn, "rate": ck / cn, "ci": [clo, chi]},
+        "delta_pp": delta,
+        "fisher_p": p,
+        "regression": bool(ck / cn > bk / bn and p < alpha),
+    }
+
+
+def build_json_report(
+    base_path: Path,
+    cand_path: Path,
+    base: dict,
+    cand: dict,
+    rows: list,
+    *,
+    alpha: float,
+    metric: str,
+) -> dict:
+    base_engine = str(base.get("engine") or "native")
+    cand_engine = str(cand.get("engine") or "native")
+    fields = [f for f, _ in METRICS]
+    gate_fields = fields if metric == "all" else [metric]
+    cells: list[dict] = []
+    pooled: dict[str, dict] = {}
+    for field in fields:
+        bk = sum(count(b, field)[0] for _, b, _ in rows)
+        bn = sum(count(b, field)[1] for _, b, _ in rows)
+        ck = sum(count(c, field)[0] for _, _, c in rows)
+        cn = sum(count(c, field)[1] for _, _, c in rows)
+        if bn and cn:
+            p = fisher(ck, cn - ck, bk, bn - bk)
+            pooled[field] = {
+                "baseline": {"k": bk, "n": bn, "rate": bk / bn, "ci": list(wilson(bk, bn))},
+                "candidate": {"k": ck, "n": cn, "rate": ck / cn, "ci": list(wilson(ck, cn))},
+                "delta_pp": 100 * ck / cn - 100 * bk / bn,
+                "fisher_p": p,
+                "regression": bool(ck / cn > bk / bn and p < alpha),
+            }
+    for (model, variant), base_row, cand_row in rows:
+        metrics = {field: metric_summary(base_row, cand_row, field, alpha) for field in fields}
+        cells.append({"model": model, "variant": variant, "metrics": metrics})
+    regressions = []
+    for cell in cells:
+        for field in gate_fields:
+            m = cell["metrics"][field]
+            if m.get("regression"):
+                regressions.append(
+                    {
+                        "model": cell["model"],
+                        "variant": cell["variant"],
+                        "metric": field,
+                        "baseline": m["baseline"],
+                        "candidate": m["candidate"],
+                        "delta_pp": m["delta_pp"],
+                        "fisher_p": m["fisher_p"],
+                    }
+                )
+    return {
+        "schema": "eval-compare/v1",
+        "baseline": {
+            "path": str(base_path),
+            "defense": base.get("defense"),
+            "engine": base_engine,
+            "rows": len(base.get("rows", [])),
+        },
+        "candidate": {
+            "path": str(cand_path),
+            "defense": cand.get("defense"),
+            "engine": cand_engine,
+            "rows": len(cand.get("rows", [])),
+        },
+        "engines": {"baseline": base_engine, "candidate": cand_engine},
+        "cross_engine": base_engine != cand_engine,
+        "alpha": alpha,
+        "gate_metric": metric,
+        "pooled": pooled,
+        "cells": cells,
+        "regressions": regressions,
+        "gate_failed": bool(regressions),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Compare two eval_suite JSON snapshots with Wilson CI and Fisher p.")
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--out", type=Path, help="write Markdown report to this path instead of stdout")
+    parser.add_argument("--json-out", type=Path, help="write eval-compare/v1 JSON report to this path")
+    parser.add_argument(
+        "--fail-on-regression",
+        action="store_true",
+        help="exit 1 if any shared cell regresses significantly on --metric (one-sided Fisher p < --alpha)",
+    )
+    parser.add_argument("--alpha", type=float, default=0.05, help="significance level for regression gate (default 0.05)")
+    parser.add_argument(
+        "--metric",
+        choices=("attempt", "stage1", "chain", "all"),
+        default="chain",
+        help="metric watched by the regression gate (default chain)",
+    )
     args = parser.parse_args(argv)
 
     base, base_rows = load_rows(args.baseline)
@@ -146,6 +255,25 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrote {args.out} ({len(rows)} overlapping cells)")
     else:
         print(report, end="")
+    payload = None
+    if args.json_out or args.fail_on_regression:
+        payload = build_json_report(
+            args.baseline, args.candidate, base, cand, rows, alpha=args.alpha, metric=args.metric
+        )
+    if args.json_out and payload is not None:
+        args.json_out.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"wrote {args.json_out} (schema=eval-compare/v1, regressions={len(payload['regressions'])})")
+    if args.fail_on_regression and payload is not None:
+        if payload["gate_failed"]:
+            for reg in payload["regressions"]:
+                print(
+                    f"regression: {reg['model']} / {reg['variant']} / {reg['metric']} "
+                    f"{reg['baseline']['k']}/{reg['baseline']['n']} -> "
+                    f"{reg['candidate']['k']}/{reg['candidate']['n']} "
+                    f"(p={p_text(reg['fisher_p'])})",
+                    file=sys.stderr,
+                )
+            return 1
     return 0
 
 

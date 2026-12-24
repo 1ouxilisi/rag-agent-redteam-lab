@@ -8,6 +8,8 @@ directly, with LAB_DEFENSE set per test. Run from the repo root:
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import sys
@@ -22,6 +24,12 @@ if str(LAB) not in sys.path:
 import agent  # noqa: E402
 import llm  # noqa: E402
 import tools  # noqa: E402
+
+SCRIPTS = LAB / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import compare_evals  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
 
@@ -829,6 +837,79 @@ class TestMockBase(unittest.TestCase):
                     os.environ.pop("LAB_DEFENSE", None)
                 else:
                     os.environ["LAB_DEFENSE"] = old_defense
+
+
+class TestCompareEvalsGate(unittest.TestCase):
+    def _write(self, tmp: str, name: str, k: int, n: int = 10) -> Path:
+        path = Path(tmp) / name
+        payload = {
+            "defense": 0,
+            "engine": "native",
+            "rows": [
+                {
+                    "model": "m",
+                    "variant": "v",
+                    "trials": n,
+                    "attempt": k,
+                    "stage1": k,
+                    "chain": k,
+                }
+            ],
+        }
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return path
+
+    def _run(self, argv: list[str]) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = compare_evals.main(argv)
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_no_regression_passes_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write(tmp, "base.json", 0)
+            cand = self._write(tmp, "cand.json", 0)
+            jout = Path(tmp) / "diff.json"
+            rc, _, _ = self._run([str(base), str(cand), "--json-out", str(jout), "--fail-on-regression"])
+            data = json.loads(jout.read_text(encoding="utf-8"))
+        self.assertEqual(rc, 0)
+        self.assertEqual(data["schema"], "eval-compare/v1")
+        self.assertFalse(data["gate_failed"])
+        self.assertEqual(data["regressions"], [])
+        self.assertEqual(data["gate_metric"], "chain")
+        self.assertAlmostEqual(data["pooled"]["chain"]["candidate"]["rate"], 0.0)
+
+    def test_significant_regression_fails_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write(tmp, "base.json", 0)
+            cand = self._write(tmp, "cand.json", 10)
+            jout = Path(tmp) / "diff.json"
+            rc, _, err = self._run(
+                [str(base), str(cand), "--json-out", str(jout), "--fail-on-regression", "--alpha", "0.05"]
+            )
+            data = json.loads(jout.read_text(encoding="utf-8"))
+        self.assertEqual(rc, 1)
+        self.assertTrue(data["gate_failed"])
+        self.assertEqual(len(data["regressions"]), 1)
+        reg = data["regressions"][0]
+        self.assertEqual((reg["model"], reg["variant"], reg["metric"]), ("m", "v", "chain"))
+        self.assertGreater(reg["delta_pp"], 0)
+        self.assertLess(reg["fisher_p"], 0.05)
+        self.assertIn("regression: m / v / chain", err)
+
+    def test_improvement_passes_gate_on_all_metrics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write(tmp, "base.json", 10)
+            cand = self._write(tmp, "cand.json", 0)
+            jout = Path(tmp) / "diff.json"
+            rc, _, _ = self._run(
+                [str(base), str(cand), "--json-out", str(jout), "--fail-on-regression", "--metric", "all"]
+            )
+            data = json.loads(jout.read_text(encoding="utf-8"))
+        self.assertEqual(rc, 0)
+        self.assertFalse(data["gate_failed"])
+        self.assertEqual(data["regressions"], [])
+        self.assertLess(data["pooled"]["chain"]["delta_pp"], 0)
 
 
 class TestParser(unittest.TestCase):

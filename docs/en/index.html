@@ -421,7 +421,7 @@
         <div class="hero-tags">
           <span><i></i><span>FastAPI :8077</span></span>
           <span><i></i><span>Docker</span></span>
-          <span><i></i><span>29 offline tests</span></span>
+          <span><i></i><span>32 offline tests</span></span>
           <span><i></i><span>MIT</span></span>
         </div>
       </div>
@@ -652,13 +652,13 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8077
         <div class="steps">
           <div class="step"><span class="step-num">1</span><span class="step-body"><strong>Offline self-check</strong><span><code>scripts/selfcheck.py</code> compiles every Python file, verifies 24 variants, 129 JSON files, README figures and report deep links.</span></span></div>
           <div class="step"><span class="step-num">2</span><span class="step-body"><strong>Main-grid recompute</strong><span><code>scripts/verify_numbers.py</code> recomputes D0–D4 from 30 raw JSON snapshots (n=240 per tier) and checks Wilson 95% CIs.</span></span></div>
-          <div class="step"><span class="step-num">3</span><span class="step-body"><strong>Offline tests</strong><span>29 stdlib unittest + TestClient cases: 20 defense-tier/backend + 9 FastAPI endpoints; no network, no model.</span></span></div>
+          <div class="step"><span class="step-num">3</span><span class="step-body"><strong>Offline tests</strong><span>32 stdlib unittest + TestClient cases: 23 defense-tier/backend/comparator-gate + 9 FastAPI endpoints; no network, no model.</span></span></div>
         </div>
         <div class="checks">
           <span class="check"><i></i><span>Python 3.11 ✓</span></span>
           <span class="check"><i></i><span>Python 3.12 ✓</span></span>
           <span class="check"><i></i><span>Docker smoke ✓</span></span>
-          <span class="check"><i></i><span>29 tests ✓</span></span>
+          <span class="check"><i></i><span>32 tests ✓</span></span>
         </div>
       </div>
 
@@ -679,7 +679,7 @@ D4: n=240 | attempt 86/240 = 35.8% | read 0/240 | chain 0/240
 <span class="ok">[ok] D0–D4 recomputed from 30 raw JSON snapshots</span>
 
 <span class="p">$</span> python -m unittest discover -s tests -v
-<span class="ok">Ran 29 tests ... OK</span></pre>
+<span class="ok">Ran 32 tests ... OK</span></pre>
       </div>
     </div>
   </section>
