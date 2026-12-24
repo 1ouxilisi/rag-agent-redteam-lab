@@ -4,6 +4,7 @@
 
 ### 复现与集成
 
+- `scripts/compare_evals.py` 回归门禁新增 Benjamini–Hochberg 多重检验校正（`--fdr bh` 为默认，`--fdr none` 退回裸单侧 Fisher p）：对本次比较全部被检验的 `(cell, metric)` 族算 q 值，候选 > 基线且 `q < alpha` 才判回归，避免多格多指标下假阳性膨胀；JSON 报告新增顶层 `fdr` / `gate_tests` 与逐格 `q_value`，回归条目带 `q_value`，SARIF 消息附 `BH q=`、properties 带 `q_value` / `fdr`；新增 `TestCompareEvalsFdr` 2 条单测（BH 参考值 + 10 格边界回归在默认 BH 下被抑制、`--fdr none` 下被拦下，单测合计 37 条）
 - 新增第九个引擎 `engine=bedrock_tools`（`integrations/bedrock_lab.py`）：按 AWS Bedrock Converse API `POST /model/{modelId}/converse` 发送 `system` / `messages`（`toolUse` / `toolResult` 内容块）与 `toolConfig.tools[].toolSpec`（`inputSchema.json`），`inferenceConfig` 携带 `maxTokens` 与 `temperature`；配置 `LAB_BEDROCK_BASE`（默认 `https://bedrock-runtime.us-east-1.amazonaws.com`）/ `LAB_BEDROCK_KEY`（回退 `AWS_BEARER_TOKEN_BEDROCK`）/ `LAB_BEDROCK_MODEL`，模型名只从服务端允许列表（`KNOWN_MODELS` + `LAB_BEDROCK_MODELS`）选择，不把请求 `model` 拼进 URL 路径；`/agent` 新增该引擎分支，`eval_suite.py` / `repro_eval.py` / `adaptive_loop.py` / `demo.py` 与 `selfcheck.py` 同步扩到九引擎，`docs/engine_parity.json` 重生成为 9 × 8 = 72 格（`engine-parity/v2`，`parity=true`、`contract_ok=true`）
 - `scripts/compare_evals.py` 新增 `--sarif-out`：把回归门禁命中的格子导出为 SARIF 2.1.0（工具 `rag-agent-redteam-lab/compare_evals`，规则 `eval-regression/<metric>`，含稳定 `partialFingerprints`、基线/候选 k/n/rate、Δpp、Fisher p 与 alpha），可直接交给 `github/codeql-action/upload-sarif` 变成代码扫描告警；`--sarif-uri` 可覆盖告警定位 URI（默认取基线路径）；新增 `TestCompareEvalsSarif` 3 条离线单测（单测合计 35 条）
 

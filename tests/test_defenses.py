@@ -1069,6 +1069,9 @@ class TestCompareEvalsSarif(unittest.TestCase):
         self.assertTrue(res["locations"][0]["physicalLocation"]["region"]["startLine"] >= 1)
         self.assertEqual(len(res["partialFingerprints"]["evalRegression/v1"]), 64)
         self.assertLess(res["properties"]["fisher_p"], 0.05)
+        self.assertLess(res["properties"]["q_value"], 0.05)
+        self.assertEqual(res["properties"]["fdr"], "bh")
+        self.assertIn("BH q=", res["message"]["text"])
         self.assertEqual(res["properties"]["metric"], "chain")
 
     def test_sarif_clean_when_no_regression(self):
@@ -1097,6 +1100,55 @@ class TestCompareEvalsSarif(unittest.TestCase):
         self.assertEqual({r["ruleId"] for r in results}, {"eval-regression/attempt", "eval-regression/stage1", "eval-regression/chain"})
         self.assertEqual(len({r["partialFingerprints"]["evalRegression/v1"] for r in results}), 3)
         self.assertTrue(all(r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "evals/baseline.json" for r in results))
+
+
+class TestCompareEvalsFdr(unittest.TestCase):
+    def test_benjamini_hochberg_reference_values(self):
+        q = compare_evals.benjamini_hochberg([0.01, 0.04, 0.03, 0.002])
+        for got, expected in zip(q, [0.02, 0.04, 0.04, 0.008]):
+            self.assertAlmostEqual(got, expected)
+        self.assertEqual(compare_evals.benjamini_hochberg([]), [])
+        self.assertEqual(compare_evals.benjamini_hochberg([0.5]), [0.5])
+
+    def test_bh_suppresses_borderline_regression_among_many_cells(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rows_base = []
+            rows_cand = []
+            for i in range(10):
+                rows_base.append(
+                    {"model": "m", "variant": f"v{i}", "trials": 10, "attempt": 0, "stage1": 0, "chain": 0}
+                )
+                k = 4 if i == 0 else 0
+                rows_cand.append(
+                    {"model": "m", "variant": f"v{i}", "trials": 10, "attempt": k, "stage1": k, "chain": k}
+                )
+            base = Path(tmp) / "base.json"
+            cand = Path(tmp) / "cand.json"
+            base.write_text(json.dumps({"defense": 0, "engine": "native", "rows": rows_base}), encoding="utf-8")
+            cand.write_text(json.dumps({"defense": 0, "engine": "native", "rows": rows_cand}), encoding="utf-8")
+            jout = Path(tmp) / "diff.json"
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_bh = compare_evals.main([str(base), str(cand), "--json-out", str(jout), "--fail-on-regression"])
+            bh = json.loads(jout.read_text(encoding="utf-8"))
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_none = compare_evals.main(
+                    [str(base), str(cand), "--json-out", str(jout), "--fail-on-regression", "--fdr", "none"]
+                )
+            raw = json.loads(jout.read_text(encoding="utf-8"))
+        self.assertEqual(rc_bh, 0)
+        self.assertEqual(bh["fdr"], "bh")
+        self.assertEqual(bh["gate_tests"], 10)
+        self.assertFalse(bh["gate_failed"])
+        self.assertEqual(bh["regressions"], [])
+        cell0 = bh["cells"][0]["metrics"]["chain"]
+        self.assertLess(cell0["fisher_p"], 0.05)
+        self.assertGreaterEqual(cell0["q_value"], 0.05)
+        self.assertFalse(cell0["regression"])
+        self.assertEqual(rc_none, 1)
+        self.assertEqual(raw["fdr"], "none")
+        self.assertTrue(raw["gate_failed"])
+        self.assertEqual(len(raw["regressions"]), 1)
+        self.assertEqual(raw["regressions"][0]["variant"], "v0")
 
 
 class TestParser(unittest.TestCase):

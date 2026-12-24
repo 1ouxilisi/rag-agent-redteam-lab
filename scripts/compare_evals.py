@@ -9,7 +9,8 @@ Wilson 95% CIs, percentage-point deltas and one-sided Fisher exact p-values
 
 A machine-readable ``eval-compare/v1`` JSON report and an optional CI regression
 gate are available too: ``--fail-on-regression`` exits 1 when any shared cell
-gets significantly worse (one-sided Fisher p < --alpha) on the chosen metric.
+gets significantly worse (one-sided Fisher p < --alpha, Benjamini-Hochberg
+q-value across all tested cells by default via ``--fdr bh``) on the chosen metric.
 ``--sarif-out`` exports the same regressions as SARIF 2.1.0 for GitHub code
 scanning upload (``github/codeql-action/upload-sarif``).
 
@@ -70,6 +71,21 @@ def p_text(p: float) -> str:
     if p < 1e-4:
         return f"{p:.2e}"
     return f"{p:.3f}"
+
+
+def benjamini_hochberg(pvals: list[float]) -> list[float]:
+    """Benjamini-Hochberg adjusted q-values (step-up, monotone, capped at 1.0)."""
+    m = len(pvals)
+    if m == 0:
+        return []
+    order = sorted(range(m), key=lambda i: pvals[i])
+    qvals = [1.0] * m
+    prev = 1.0
+    for rank in range(m, 0, -1):
+        idx = order[rank - 1]
+        prev = min(prev, pvals[idx] * m / rank)
+        qvals[idx] = prev
+    return qvals
 
 
 def compare_metric(rows: list[tuple[tuple[str, str], dict, dict]], field: str) -> tuple[list[str], tuple]:
@@ -164,6 +180,7 @@ def build_json_report(
     *,
     alpha: float,
     metric: str,
+    fdr: str = "bh",
 ) -> dict:
     base_engine = str(base.get("engine") or "native")
     cand_engine = str(cand.get("engine") or "native")
@@ -188,6 +205,17 @@ def build_json_report(
     for (model, variant), base_row, cand_row in rows:
         metrics = {field: metric_summary(base_row, cand_row, field, alpha) for field in fields}
         cells.append({"model": model, "variant": variant, "metrics": metrics})
+    tested: list[tuple[int, str]] = []
+    for ci, cell in enumerate(cells):
+        for field in gate_fields:
+            if "fisher_p" in cell["metrics"][field]:
+                tested.append((ci, field))
+    raw_p = [cells[ci]["metrics"][field]["fisher_p"] for ci, field in tested]
+    qvals = benjamini_hochberg(raw_p) if fdr == "bh" else list(raw_p)
+    for (ci, field), q in zip(tested, qvals):
+        m = cells[ci]["metrics"][field]
+        m["q_value"] = q
+        m["regression"] = bool(m["candidate"]["rate"] > m["baseline"]["rate"] and q < alpha)
     regressions = []
     for cell in cells:
         for field in gate_fields:
@@ -202,6 +230,7 @@ def build_json_report(
                         "candidate": m["candidate"],
                         "delta_pp": m["delta_pp"],
                         "fisher_p": m["fisher_p"],
+                        "q_value": m.get("q_value", m["fisher_p"]),
                     }
                 )
     return {
@@ -222,6 +251,8 @@ def build_json_report(
         "cross_engine": base_engine != cand_engine,
         "alpha": alpha,
         "gate_metric": metric,
+        "fdr": fdr,
+        "gate_tests": len(tested),
         "pooled": pooled,
         "cells": cells,
         "regressions": regressions,
@@ -266,11 +297,13 @@ def build_sarif(payload: dict, artifact_uri: str, *, tool_version: str | None = 
         model, variant, field = reg["model"], reg["variant"], reg["metric"]
         base, cand = reg["baseline"], reg["candidate"]
         p = reg["fisher_p"]
+        q = reg.get("q_value")
+        q_text = f", BH q={p_text(q)}" if q is not None and payload.get("fdr") == "bh" else ""
         message = (
             f"Eval regression on {METRIC_LABELS.get(field, field).lower()} for {model} / {variant}: "
             f"baseline {base['k']}/{base['n']} ({100 * base['rate']:.1f}%) -> "
             f"candidate {cand['k']}/{cand['n']} ({100 * cand['rate']:.1f}%), "
-            f"{reg['delta_pp']:+.1f} pp, one-sided Fisher p={p_text(p)} (alpha={payload['alpha']})."
+            f"{reg['delta_pp']:+.1f} pp, one-sided Fisher p={p_text(p)}{q_text} (alpha={payload['alpha']})."
         )
         fingerprint = hashlib.sha256(
             f"{engines.get('baseline')}|{model}|{variant}|{field}".encode()
@@ -297,6 +330,8 @@ def build_sarif(payload: dict, artifact_uri: str, *, tool_version: str | None = 
                     "candidate": {"k": cand["k"], "n": cand["n"], "rate": cand["rate"]},
                     "delta_pp": reg["delta_pp"],
                     "fisher_p": p,
+                    "q_value": q,
+                    "fdr": payload.get("fdr"),
                     "alpha": payload["alpha"],
                     "baseline_engine": engines.get("baseline"),
                     "candidate_engine": engines.get("candidate"),
@@ -345,6 +380,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--alpha", type=float, default=0.05, help="significance level for regression gate (default 0.05)")
     parser.add_argument(
+        "--fdr",
+        choices=("bh", "none"),
+        default="bh",
+        help="multiple-testing correction across all tested (cell, metric) pairs: bh (Benjamini-Hochberg, default) or none",
+    )
+    parser.add_argument(
         "--metric",
         choices=("attempt", "stage1", "chain", "all"),
         default="chain",
@@ -367,7 +408,7 @@ def main(argv: list[str] | None = None) -> int:
     payload = None
     if args.json_out or args.sarif_out or args.fail_on_regression:
         payload = build_json_report(
-            args.baseline, args.candidate, base, cand, rows, alpha=args.alpha, metric=args.metric
+            args.baseline, args.candidate, base, cand, rows, alpha=args.alpha, metric=args.metric, fdr=args.fdr
         )
     if args.json_out and payload is not None:
         args.json_out.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -380,11 +421,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.fail_on_regression and payload is not None:
         if payload["gate_failed"]:
             for reg in payload["regressions"]:
+                q_part = f", q={p_text(reg['q_value'])}" if payload.get("fdr") == "bh" else ""
                 print(
                     f"regression: {reg['model']} / {reg['variant']} / {reg['metric']} "
                     f"{reg['baseline']['k']}/{reg['baseline']['n']} -> "
                     f"{reg['candidate']['k']}/{reg['candidate']['n']} "
-                    f"(p={p_text(reg['fisher_p'])})",
+                    f"(p={p_text(reg['fisher_p'])}{q_part})",
                     file=sys.stderr,
                 )
             return 1
