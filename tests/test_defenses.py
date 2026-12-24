@@ -37,6 +37,7 @@ import sequential  # noqa: E402
 import meta_audit  # noqa: E402
 import missingness_audit  # noqa: E402
 import sequential_oc  # noqa: E402
+import sequential_twosample  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -2852,6 +2853,102 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertIn("cannot build audit", err_mse.getvalue())
         self.assertEqual(rc_msr, 1)
         self.assertIn("cannot build audit", err_msr.getvalue())
+        small = sequential_twosample.two_sample_oc(0.6, 0.3, [0.3, 0.2], [2, 4])
+        self.assertEqual(small["stop_prob_by_look"], [0.1764, 0.06816096])
+        self.assertEqual(small["reject_prob"], 0.24456096)
+        self.assertEqual(small["expected_n_per_arm"], 3.6472)
+        self.assertEqual(small["expected_n_reduction_pct"], 8.82)
+        with self.assertRaises(ValueError):
+            sequential_twosample.two_sample_oc(0.6, 0.3, [0.3, 0.2], [2, 2])
+        self.assertAlmostEqual(
+            sequential_twosample.fixed_design_power(240, 211 / 240, 211 / 240, 0.05), 0.03825181, places=8
+        )
+        with self.assertRaises(ValueError):
+            sequential_twosample.two_sample_oc(1.2, 0.3, [0.05], [96])
+        with self.assertRaises(ValueError):
+            sequential_twosample.two_sample_oc(0.5, 0.5, [0.05], [240, 100])
+        with self.assertRaises(ValueError):
+            sequential_twosample.build_audit(alpha=1.0)
+        ts = json.loads((Path(__file__).resolve().parent.parent / "docs" / "sequential_twosample.json").read_text(encoding="utf-8"))
+        self.assertEqual(ts["schema"], "eval-sequential-oc-twosample/v1")
+        self.assertEqual(ts["method"], "exact-two-sample-coupled-dp-fisher-boundaries")
+        self.assertEqual(ts["cumulative_n_per_arm"], [96, 168, 240])
+        self.assertEqual([p["spending"] for p in ts["plans"]], ["obf", "pocock"])
+        obf, poc = ts["plans"]
+        self.assertEqual(obf["null_controls"][0]["type_i_error"], 0.02566916)
+        self.assertEqual(obf["null_controls"][0]["stop_prob_by_look"], [0.00264877, 0.01242413, 0.01059627])
+        self.assertEqual(obf["null_controls"][1]["type_i_error"], 0.02941554)
+        self.assertEqual(obf["null_controls"][1]["fixed_design_type_i_error"], 0.04089459)
+        self.assertTrue(obf["summary"]["all_type_i_le_alpha"])
+        self.assertEqual(obf["summary"]["max_type_i_error"], 0.02941554)
+        self.assertEqual(obf["summary"]["min_power"], 0.95286279)
+        self.assertEqual(obf["summary"]["min_fixed_design_power"], 0.97393417)
+        self.assertEqual(obf["summary"]["min_power_delta_vs_fixed_pp"], -2.1071)
+        self.assertEqual(obf["summary"]["max_expected_n_per_arm"], 158.0385)
+        self.assertEqual(obf["summary"]["min_expected_n_reduction_pct"], 34.1506)
+        self.assertEqual(obf["summary"]["comparisons_power_ge_80pct"], 12)
+        self.assertEqual(poc["null_controls"][0]["type_i_error"], 0.02417036)
+        self.assertEqual(poc["null_controls"][1]["type_i_error"], 0.02659829)
+        self.assertTrue(poc["summary"]["all_type_i_le_alpha"])
+        self.assertEqual(poc["summary"]["min_power"], 0.9195102)
+        self.assertEqual(poc["summary"]["min_power_delta_vs_fixed_pp"], -5.4424)
+        self.assertEqual(poc["summary"]["max_expected_n_per_arm"], 140.495)
+        self.assertEqual(poc["summary"]["min_expected_n_reduction_pct"], 41.4604)
+        first = obf["comparisons"][0]
+        self.assertEqual((first["tier"], first["metric"]), ("D1", "attempt"))
+        self.assertEqual(first["stop_prob_by_look"], [0.32089773, 0.49655937, 0.1354057])
+        self.assertEqual(first["fixed_design_power"], 0.97393417)
+        self.assertEqual(first["expected_n_per_arm"], 158.0385)
+        self.assertEqual(ts["fixed_design"]["type_i_error_by_metric"]["attempt"], 0.03825181)
+        self.assertEqual(ts["fixed_design"]["type_i_error_by_metric"]["chain"], 0.04089459)
+        items = ts["scenarios"]["items"]
+        self.assertEqual(len(items), 8)
+        sc = items[1]
+        self.assertEqual((sc["metric"], sc["delta_pp"], sc["p0"], sc["p1"]), ("attempt", -10, 0.879167, 0.779167))
+        self.assertEqual(sc["fixed_design_power"], 0.88157296)
+        self.assertEqual(sc["plans"]["obf"]["power"], 0.82113311)
+        self.assertEqual(sc["plans"]["obf"]["expected_n_per_arm"], 183.7735)
+        self.assertEqual(sc["plans"]["pocock"]["power"], 0.74819508)
+        self.assertEqual(sc["plans"]["pocock"]["expected_n_per_arm"], 169.3965)
+        self.assertTrue(ts["summary"]["all_type_i_le_alpha"])
+        self.assertEqual(ts["summary"]["max_type_i_error"], 0.02941554)
+        self.assertEqual(ts["summary"]["min_power"], 0.9195102)
+        with tempfile.TemporaryDirectory() as tmp:
+            ts_out = Path(tmp) / "sequential_twosample.json"
+            out_tsw, err_tsw = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_tsw), contextlib.redirect_stderr(err_tsw):
+                rc_tsw = sequential_twosample.main(["--write", "--out", str(ts_out)])
+            out_tsc, err_tsc = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_tsc), contextlib.redirect_stderr(err_tsc):
+                rc_tsc = sequential_twosample.main(["--out", str(ts_out)])
+            ts_out.write_text("{}\n", encoding="utf-8")
+            out_tsd, err_tsd = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_tsd), contextlib.redirect_stderr(err_tsd):
+                rc_tsd = sequential_twosample.main(["--out", str(ts_out)])
+            out_tsm, err_tsm = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_tsm), contextlib.redirect_stderr(err_tsm):
+                rc_tsm = sequential_twosample.main(["--out", str(Path(tmp) / "missing.json")])
+            out_tse, err_tse = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_tse), contextlib.redirect_stderr(err_tse):
+                rc_tse = sequential_twosample.main(["--alpha", "0", "--out", str(ts_out)])
+            out_tsr, err_tsr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_tsr), contextlib.redirect_stderr(err_tsr):
+                rc_tsr = sequential_twosample.main(["--results", str(Path(tmp) / "nope.json"), "--out", str(ts_out)])
+        self.assertEqual(rc_tsw, 0)
+        self.assertIn("[write]", out_tsw.getvalue())
+        self.assertIn("sequential two-sample operating characteristics", out_tsw.getvalue())
+        self.assertIn("0.025669", out_tsw.getvalue())
+        self.assertIn("0.9529", out_tsw.getvalue())
+        self.assertEqual(rc_tsc, 0)
+        self.assertIn("[ok]", out_tsc.getvalue())
+        self.assertEqual(rc_tsd, 1)
+        self.assertIn("drift detected", err_tsd.getvalue())
+        self.assertEqual(rc_tsm, 1)
+        self.assertIn("missing", err_tsm.getvalue())
+        self.assertEqual(rc_tse, 1)
+        self.assertIn("cannot build audit", err_tse.getvalue())
+        self.assertEqual(rc_tsr, 1)
+        self.assertIn("cannot build audit", err_tsr.getvalue())
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):
