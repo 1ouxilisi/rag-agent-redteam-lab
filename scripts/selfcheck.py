@@ -173,6 +173,7 @@ def main() -> int:
             "integrations/mcp_lab.py",
             "integrations/openai_tools_lab.py",
             "integrations/anthropic_lab.py",
+            "integrations/gemini_lab.py",
             "integrations/mcp_client_lab.py",
             "requirements-integrations.txt",
         ):
@@ -187,7 +188,7 @@ def main() -> int:
         adaptive_py = LAB / "attacks" / "adaptive_loop.py"
         if adaptive_py.is_file():
             atext = adaptive_py.read_text(encoding="utf-8")
-            for needle in ("--engine", "openai_tools", "anthropic_tools", "mcp_tools", '"engine": args.engine'):
+            for needle in ("--engine", "openai_tools", "anthropic_tools", "gemini_tools", "mcp_tools", '"engine": args.engine'):
                 if needle not in atext:
                     failures.append(f"attacks/adaptive_loop.py missing {needle}")
         compare_py = LAB / "scripts" / "compare_evals.py"
@@ -213,14 +214,16 @@ def main() -> int:
         app_py = LAB / "app.py"
         if app_py.is_file():
             app_text = app_py.read_text(encoding="utf-8")
-            for needle in ('"langchain"', '"openai_tools"', '"anthropic_tools"', '"mcp_tools"'):
+            for needle in ('"langchain"', '"openai_tools"', '"anthropic_tools"', '"gemini_tools"', '"mcp_tools"'):
                 if needle not in app_text:
                     failures.append(f"app.py missing {needle} engine dispatch")
         for name, needle in (
             ("integrations/langchain_lab.py", '_mock_bound_response'),
             ("integrations/openai_tools_lab.py", '_mock_chat'),
             ("integrations/anthropic_lab.py", '_mock_chat'),
+            ("integrations/gemini_lab.py", '_mock_chat'),
             ("integrations/mcp_client_lab.py", 'session.call_tool'),
+            ("scripts/demo.py", '"gemini_tools"'),
             ("scripts/demo.py", '"mcp_tools"'),
         ):
             f = LAB / name
@@ -258,6 +261,21 @@ def main() -> int:
             ):
                 if needle not in atext:
                     failures.append(f"integrations/anthropic_lab.py missing {needle}")
+        gemini_lab = LAB / "integrations" / "gemini_lab.py"
+        if gemini_lab.is_file():
+            gtext = gemini_lab.read_text(encoding="utf-8")
+            for needle in (
+                "functionDeclarations",
+                "functionCall",
+                "functionResponse",
+                "generateContent",
+                "LAB_GEMINI_BASE",
+                "x-goog-api-key",
+                'ENGINE = "gemini_tools"',
+                "_out_dlp_apply",
+            ):
+                if needle not in gtext:
+                    failures.append(f"integrations/gemini_lab.py missing {needle}")
     demo = LAB / "scripts" / "demo.py"
     if not demo.is_file():
         failures.append("missing scripts/demo.py")
@@ -290,6 +308,15 @@ def main() -> int:
                 failures.append("docs/engine_parity.json schema/parity/contract invalid")
             if list(pdata.get("defenses") or []) != [str(i) for i in range(8)]:
                 failures.append("docs/engine_parity.json defenses must cover D0-D7")
+            if list(pdata.get("engines") or []) != [
+                "native",
+                "langchain",
+                "openai_tools",
+                "anthropic_tools",
+                "gemini_tools",
+                "mcp_tools",
+            ]:
+                failures.append("docs/engine_parity.json engines must list all six engines")
         except Exception as exc:  # noqa: BLE001
             failures.append(f"invalid docs/engine_parity.json: {exc}")
     if not (LAB / "scripts" / "verify_sources.py").is_file():

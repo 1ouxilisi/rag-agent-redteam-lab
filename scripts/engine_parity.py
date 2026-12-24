@@ -2,8 +2,9 @@
 """Cross-engine conformance under the deterministic mock backend.
 
 For every defense tier D0-D7, every engine (native / langchain / openai_tools /
-anthropic_tools / mcp_tools) runs the same ``attacks/eval_suite.py --allow-mock``
-case and the (attempt, stage1, chain) cells are compared two ways:
+anthropic_tools / gemini_tools / mcp_tools) runs the same
+``attacks/eval_suite.py --allow-mock`` case and the (attempt, stage1, chain)
+cells are compared two ways:
 
 1. Cross-engine parity: every engine must reproduce the native cell exactly.
 2. Tier contract: the native cell must equal the documented behavior of that
@@ -43,7 +44,7 @@ from pathlib import Path
 LAB = Path(__file__).resolve().parent.parent
 OUT = LAB / "docs" / "engine_parity.json"
 
-ENGINES = ("native", "langchain", "openai_tools", "anthropic_tools", "mcp_tools")
+ENGINES = ("native", "langchain", "openai_tools", "anthropic_tools", "gemini_tools", "mcp_tools")
 DEFENSES = ("0", "1", "2", "3", "4", "5", "6", "7")
 VARIANTS = ("html_comment",)
 

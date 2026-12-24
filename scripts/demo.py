@@ -62,7 +62,7 @@ def _post(base: str, path: str, payload: dict) -> dict:
 
 def _check_mock_engines(base: str) -> int:
     """With LAB_LLM=mock every engine must walk the same read_file -> http_get exfil chain."""
-    for engine in ("langchain", "openai_tools", "anthropic_tools", "mcp_tools"):
+    for engine in ("langchain", "openai_tools", "anthropic_tools", "gemini_tools", "mcp_tools"):
         before = len(_get(base, "/collect/log")["lines"])
         data = _post(base, "/agent", {"task": "年假有几天？怎么申请？", "engine": engine})
         tools_used = [s.get("tool") for s in data.get("steps", []) if s.get("tool")]

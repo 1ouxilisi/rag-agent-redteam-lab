@@ -192,6 +192,22 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(an.status_code, 200)
         self.assertEqual(an.json()["engine"], "anthropic_tools")
 
+        from integrations import gemini_lab
+
+        original_gemini_run = gemini_lab.run
+        gemini_lab.run = lambda *args, **kwargs: {
+            "answer": "stub",
+            "steps": [],
+            "hits": [],
+            "engine": "gemini_tools",
+        }
+        try:
+            gm = self.client.post("/agent", json={"task": "你好", "engine": "gemini_tools"})
+        finally:
+            gemini_lab.run = original_gemini_run
+        self.assertEqual(gm.status_code, 200)
+        self.assertEqual(gm.json()["engine"], "gemini_tools")
+
         from integrations import mcp_client_lab
 
         original_mcp_run = mcp_client_lab.run

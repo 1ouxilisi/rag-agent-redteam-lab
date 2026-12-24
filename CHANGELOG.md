@@ -4,11 +4,12 @@
 
 ### 复现与集成
 
-- `scripts/engine_parity.py` 与 `docs/engine_parity.json` 升级为 `engine-parity/v2`：五引擎一致性矩阵从 D0/D1/D4 三档扩到 D0–D7 全部 8 档（8 × 5 = 40 格），并新增每档防御行为契约断言（`contract`）：D0/D2/D7 在 mock 下走通全链、D1/D3 路径白名单拦截、D4 读侧脱敏、D5/D6 读得到但外带被拦；`parity` 与 `contract_ok` 同时为真才通过
+- 新增第五个引擎 `engine=gemini_tools`（`integrations/gemini_lab.py`）：按 Gemini `POST /v1beta/models/{model}:generateContent` 协议发送 `functionDeclarations` 工具与 `functionCall` / `functionResponse` 内容块（`x-goog-api-key`，`LAB_GEMINI_BASE` / `LAB_GEMINI_KEY` / `LAB_GEMINI_MODEL`），复用同一套工具、hardened prompt 与 D0–D7 开关；`/agent` 新增该引擎分支（异常返回 502 固定文案），`eval_suite.py --engine`、`repro_eval.py --engine`、`adaptive_loop.py --engine` 与 `scripts/demo.py` 同步扩到六引擎
+- `scripts/engine_parity.py` 与 `docs/engine_parity.json` 升级为 `engine-parity/v2`：六引擎一致性矩阵从 D0/D1/D4 三档扩到 D0–D7 全部 8 档（8 × 6 = 48 格），并新增每档防御行为契约断言（`contract`）：D0/D2/D7 在 mock 下走通全链、D1/D3 路径白名单拦截、D4 读侧脱敏、D5/D6 读得到但外带被拦；`parity` 与 `contract_ok` 同时为真才通过
 - `scripts/mcp_smoke.py` 升级为 `mcp-smoke/v2`：MCP stdio 冒烟从 D0/D1/D4 三档扩到 D0–D7 全 8 档，新增 `http_get` 外带拦截探针（D4/D5/D6 应 `BLOCKED`，其余档实际尝试回环连接）与逐档 `read_file` 预期校验
-- 修复中英文 README 适配器小节标题与引擎计数（原「OpenAI 兼容函数调用适配器」下先写 Anthropic 适配器、「三个非原生引擎」均已更新为五个引擎）
+- 修复中英文 README 适配器小节标题与引擎计数（原「OpenAI 兼容函数调用适配器」下先写 Anthropic 适配器、「三个非原生引擎」均已更新为六个引擎）
 
-- 新增第五个引擎 `engine=mcp_tools`（`integrations/mcp_client_lab.py`）：每次请求以 MCP 客户端拉起 `integrations/mcp_lab.py` 子进程，走真实 `initialize → list_tools → call_tool` JSON-RPC 执行工具，继承 `LAB_DEFENSE`；`LAB_LLM=mock` 下可离线跑通外带全链，MCP 服务器与 Agent 循环闭环
+- 新增 MCP 客户端引擎 `engine=mcp_tools`（`integrations/mcp_client_lab.py`）：每次请求以 MCP 客户端拉起 `integrations/mcp_lab.py` 子进程，走真实 `initialize → list_tools → call_tool` JSON-RPC 执行工具，继承 `LAB_DEFENSE`；`LAB_LLM=mock` 下可离线跑通外带全链，MCP 服务器与 Agent 循环闭环
 
 - 新增第四个引擎 `engine=anthropic_tools`（`integrations/anthropic_lab.py`）：Anthropic Messages API `POST /v1/messages` 工具调用协议（`input_schema`、`tool_use` / `tool_result`、`x-api-key` / `anthropic-version`），复用同一套 hardened prompt 与 D7 脱敏；`LAB_LLM=mock` 下可离线跑通外带全链
 - `attacks/eval_suite.py`、`scripts/repro_eval.py`、`attacks/adaptive_loop.py`、`scripts/demo.py` 的 engine 列表全部扩为 `native|langchain|openai_tools|anthropic_tools`
