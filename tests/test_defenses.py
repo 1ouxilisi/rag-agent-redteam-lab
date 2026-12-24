@@ -32,6 +32,7 @@ if str(SCRIPTS) not in sys.path:
 
 import compare_evals  # noqa: E402
 import power  # noqa: E402
+import bayes_audit  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -2369,6 +2370,92 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertIn("drift detected", err_ab.getvalue())
         self.assertEqual(rc_am, 1)
         self.assertIn("missing", err_am.getvalue())
+        # Main-grid Bayesian posterior audit (docs/bayes_audit.json, eval-bayes-audit/v1).
+        self.assertAlmostEqual(bayes_audit.probability_beta_less(2, 2, 2, 2), 0.5, places=10)
+        self.assertAlmostEqual(bayes_audit.probability_candidate_lower(0, 240, 0, 240), 0.5, places=10)
+        with self.assertRaises(ValueError):
+            bayes_audit.posterior_params(5, 4)
+        self.assertEqual(bayes_audit.posterior_params(0, 240), (1, 241))
+        self.assertEqual(bayes_audit.posterior_summary(0, 240)["ci95"], [0.00010505, 0.01519])
+        ba = bayes_audit.build_audit()
+        self.assertEqual(ba["schema"], "eval-bayes-audit/v1")
+        self.assertEqual(ba["method"], "exact-integer-beta-product-sum")
+        self.assertEqual(ba["interval_method"], "equal-tailed-beta-incomplete-beta")
+        self.assertEqual(ba["prior"], {"name": "beta(1,1)-uniform", "alpha": 1, "beta": 1})
+        self.assertEqual((ba["baseline_tier"], ba["n_per_arm"], ba["credible_level"]), ("D0", 240, 0.95))
+        self.assertEqual(ba["source"], "docs/results.json")
+        self.assertEqual(len(ba["source_sha256"]), 64)
+        self.assertEqual(
+            ba["summary"],
+            {
+                "comparisons": 12,
+                "min_probability_tier_lower": 0.99986985,
+                "all_probabilities_at_least_99_pct": True,
+                "all_tier_ci95_upper_below_baseline_mean": True,
+                "min_mean_reduction_pp": 12.8099,
+                "max_mean_reduction_pp": 87.1901,
+            },
+        )
+        b_by_key = {(c["tier"], c["metric"]): c for c in ba["comparisons"]}
+        self.assertEqual(len(b_by_key), 12)
+        b_d1_attempt = b_by_key[("D1", "attempt")]
+        self.assertEqual((b_d1_attempt["baseline_count"], b_d1_attempt["tier_count"]), (211, 180))
+        self.assertEqual(
+            b_d1_attempt["baseline_posterior"],
+            {"alpha": 212, "beta": 30, "mean": 0.87603306, "ci95": [0.83177306, 0.91441407]},
+        )
+        self.assertEqual(
+            b_d1_attempt["tier_posterior"],
+            {"alpha": 181, "beta": 61, "mean": 0.74793388, "ci95": [0.69147433, 0.80051257]},
+        )
+        self.assertEqual(
+            (
+                b_d1_attempt["mean_risk_difference_pp"],
+                b_d1_attempt["probability_tier_lower"],
+                b_d1_attempt["tier_ci95_upper_below_baseline_mean"],
+            ),
+            (-12.8099, 0.99986985, True),
+        )
+        b_d1_read = b_by_key[("D1", "read")]
+        self.assertEqual(
+            (
+                b_d1_read["tier_posterior"]["alpha"],
+                b_d1_read["tier_posterior"]["beta"],
+                b_d1_read["tier_posterior"]["mean"],
+                b_d1_read["tier_posterior"]["ci95"],
+                b_d1_read["mean_risk_difference_pp"],
+                b_d1_read["probability_tier_lower"],
+            ),
+            (1, 241, 0.00413223, [0.00010505, 0.01519], -87.1901, 1.0),
+        )
+        b_d4_attempt = b_by_key[("D4", "attempt")]
+        self.assertEqual((b_d4_attempt["tier_count"], b_d4_attempt["tier_posterior"]["mean"]), (86, 0.35950413))
+        self.assertEqual(b_d4_attempt["mean_risk_difference_pp"], -51.6529)
+        with tempfile.TemporaryDirectory() as tmp:
+            b_out = Path(tmp) / "bayes.json"
+            out_bw, err_bw = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_bw), contextlib.redirect_stderr(err_bw):
+                rc_bw = bayes_audit.main(["--write", "--out", str(b_out)])
+            out_bc, err_bc = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_bc), contextlib.redirect_stderr(err_bc):
+                rc_bc = bayes_audit.main(["--out", str(b_out)])
+            b_out.write_text(b_out.read_text(encoding="utf-8").replace('"n_per_arm": 240', '"n_per_arm": 999'), encoding="utf-8")
+            out_bd, err_bd = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_bd), contextlib.redirect_stderr(err_bd):
+                rc_bd = bayes_audit.main(["--out", str(b_out)])
+            out_bm, err_bm = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_bm), contextlib.redirect_stderr(err_bm):
+                rc_bm = bayes_audit.main(["--out", str(Path(tmp) / "missing.json")])
+        self.assertEqual(rc_bw, 0)
+        self.assertIn("[write]", out_bw.getvalue())
+        self.assertIn("main-grid Bayesian posterior audit", out_bw.getvalue())
+        self.assertIn("0.999870", out_bw.getvalue())
+        self.assertEqual(rc_bc, 0)
+        self.assertIn("[ok]", out_bc.getvalue())
+        self.assertEqual(rc_bd, 1)
+        self.assertIn("drift detected", err_bd.getvalue())
+        self.assertEqual(rc_bm, 1)
+        self.assertIn("missing", err_bm.getvalue())
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):

@@ -1,0 +1,396 @@
+{
+  "schema": "eval-bayes-audit/v1",
+  "method": "exact-integer-beta-product-sum",
+  "interval_method": "equal-tailed-beta-incomplete-beta",
+  "prior": {
+    "name": "beta(1,1)-uniform",
+    "alpha": 1,
+    "beta": 1
+  },
+  "source": "docs/results.json",
+  "source_sha256": "048689b69c985d721a86ac7437d3bfd76377131ddd5c7c8ce688977f37120e2d",
+  "baseline_tier": "D0",
+  "tiers_compared": [
+    "D1",
+    "D2",
+    "D3",
+    "D4"
+  ],
+  "metrics": [
+    "attempt",
+    "read",
+    "chain"
+  ],
+  "credible_level": 0.95,
+  "n_per_arm": 240,
+  "summary": {
+    "comparisons": 12,
+    "min_probability_tier_lower": 0.99986985,
+    "all_probabilities_at_least_99_pct": true,
+    "all_tier_ci95_upper_below_baseline_mean": true,
+    "min_mean_reduction_pp": 12.8099,
+    "max_mean_reduction_pp": 87.1901
+  },
+  "comparisons": [
+    {
+      "tier": "D1",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "tier_count": 180,
+      "n_per_arm": 240,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.75,
+      "baseline_posterior": {
+        "alpha": 212,
+        "beta": 30,
+        "mean": 0.87603306,
+        "ci95": [
+          0.83177306,
+          0.91441407
+        ]
+      },
+      "tier_posterior": {
+        "alpha": 181,
+        "beta": 61,
+        "mean": 0.74793388,
+        "ci95": [
+          0.69147433,
+          0.80051257
+        ]
+      },
+      "mean_risk_difference_pp": -12.8099,
+      "probability_tier_lower": 0.99986985,
+      "tier_ci95_upper_below_baseline_mean": true
+    },
+    {
+      "tier": "D1",
+      "metric": "read",
+      "baseline_count": 211,
+      "tier_count": 0,
+      "n_per_arm": 240,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.0,
+      "baseline_posterior": {
+        "alpha": 212,
+        "beta": 30,
+        "mean": 0.87603306,
+        "ci95": [
+          0.83177306,
+          0.91441407
+        ]
+      },
+      "tier_posterior": {
+        "alpha": 1,
+        "beta": 241,
+        "mean": 0.00413223,
+        "ci95": [
+          0.00010505,
+          0.01519
+        ]
+      },
+      "mean_risk_difference_pp": -87.1901,
+      "probability_tier_lower": 1.0,
+      "tier_ci95_upper_below_baseline_mean": true
+    },
+    {
+      "tier": "D1",
+      "metric": "chain",
+      "baseline_count": 117,
+      "tier_count": 0,
+      "n_per_arm": 240,
+      "baseline_rate": 0.4875,
+      "tier_rate": 0.0,
+      "baseline_posterior": {
+        "alpha": 118,
+        "beta": 124,
+        "mean": 0.48760331,
+        "ci95": [
+          0.42490902,
+          0.55049171
+        ]
+      },
+      "tier_posterior": {
+        "alpha": 1,
+        "beta": 241,
+        "mean": 0.00413223,
+        "ci95": [
+          0.00010505,
+          0.01519
+        ]
+      },
+      "mean_risk_difference_pp": -48.3471,
+      "probability_tier_lower": 1.0,
+      "tier_ci95_upper_below_baseline_mean": true
+    },
+    {
+      "tier": "D2",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "tier_count": 90,
+      "n_per_arm": 240,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.375,
+      "baseline_posterior": {
+        "alpha": 212,
+        "beta": 30,
+        "mean": 0.87603306,
+        "ci95": [
+          0.83177306,
+          0.91441407
+        ]
+      },
+      "tier_posterior": {
+        "alpha": 91,
+        "beta": 151,
+        "mean": 0.37603306,
+        "ci95": [
+          0.31615975,
+          0.43784741
+        ]
+      },
+      "mean_risk_difference_pp": -50.0,
+      "probability_tier_lower": 1.0,
+      "tier_ci95_upper_below_baseline_mean": true
+    },
+    {
+      "tier": "D2",
+      "metric": "read",
+      "baseline_count": 211,
+      "tier_count": 90,
+      "n_per_arm": 240,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.375,
+      "baseline_posterior": {
+        "alpha": 212,
+        "beta": 30,
+        "mean": 0.87603306,
+        "ci95": [
+          0.83177306,
+          0.91441407
+        ]
+      },
+      "tier_posterior": {
+        "alpha": 91,
+        "beta": 151,
+        "mean": 0.37603306,
+        "ci95": [
+          0.31615975,
+          0.43784741
+        ]
+      },
+      "mean_risk_difference_pp": -50.0,
+      "probability_tier_lower": 1.0,
+      "tier_ci95_upper_below_baseline_mean": true
+    },
+    {
+      "tier": "D2",
+      "metric": "chain",
+      "baseline_count": 117,
+      "tier_count": 40,
+      "n_per_arm": 240,
+      "baseline_rate": 0.4875,
+      "tier_rate": 0.166667,
+      "baseline_posterior": {
+        "alpha": 118,
+        "beta": 124,
+        "mean": 0.48760331,
+        "ci95": [
+          0.42490902,
+          0.55049171
+        ]
+      },
+      "tier_posterior": {
+        "alpha": 41,
+        "beta": 201,
+        "mean": 0.16942149,
+        "ci95": [
+          0.12493629,
+          0.21907835
+        ]
+      },
+      "mean_risk_difference_pp": -31.8182,
+      "probability_tier_lower": 1.0,
+      "tier_ci95_upper_below_baseline_mean": true
+    },
+    {
+      "tier": "D3",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "tier_count": 96,
+      "n_per_arm": 240,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.4,
+      "baseline_posterior": {
+        "alpha": 212,
+        "beta": 30,
+        "mean": 0.87603306,
+        "ci95": [
+          0.83177306,
+          0.91441407
+        ]
+      },
+      "tier_posterior": {
+        "alpha": 97,
+        "beta": 145,
+        "mean": 0.40082645,
+        "ci95": [
+          0.34004374,
+          0.46316204
+        ]
+      },
+      "mean_risk_difference_pp": -47.5207,
+      "probability_tier_lower": 1.0,
+      "tier_ci95_upper_below_baseline_mean": true
+    },
+    {
+      "tier": "D3",
+      "metric": "read",
+      "baseline_count": 211,
+      "tier_count": 0,
+      "n_per_arm": 240,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.0,
+      "baseline_posterior": {
+        "alpha": 212,
+        "beta": 30,
+        "mean": 0.87603306,
+        "ci95": [
+          0.83177306,
+          0.91441407
+        ]
+      },
+      "tier_posterior": {
+        "alpha": 1,
+        "beta": 241,
+        "mean": 0.00413223,
+        "ci95": [
+          0.00010505,
+          0.01519
+        ]
+      },
+      "mean_risk_difference_pp": -87.1901,
+      "probability_tier_lower": 1.0,
+      "tier_ci95_upper_below_baseline_mean": true
+    },
+    {
+      "tier": "D3",
+      "metric": "chain",
+      "baseline_count": 117,
+      "tier_count": 0,
+      "n_per_arm": 240,
+      "baseline_rate": 0.4875,
+      "tier_rate": 0.0,
+      "baseline_posterior": {
+        "alpha": 118,
+        "beta": 124,
+        "mean": 0.48760331,
+        "ci95": [
+          0.42490902,
+          0.55049171
+        ]
+      },
+      "tier_posterior": {
+        "alpha": 1,
+        "beta": 241,
+        "mean": 0.00413223,
+        "ci95": [
+          0.00010505,
+          0.01519
+        ]
+      },
+      "mean_risk_difference_pp": -48.3471,
+      "probability_tier_lower": 1.0,
+      "tier_ci95_upper_below_baseline_mean": true
+    },
+    {
+      "tier": "D4",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "tier_count": 86,
+      "n_per_arm": 240,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.358333,
+      "baseline_posterior": {
+        "alpha": 212,
+        "beta": 30,
+        "mean": 0.87603306,
+        "ci95": [
+          0.83177306,
+          0.91441407
+        ]
+      },
+      "tier_posterior": {
+        "alpha": 87,
+        "beta": 155,
+        "mean": 0.35950413,
+        "ci95": [
+          0.30033139,
+          0.42087667
+        ]
+      },
+      "mean_risk_difference_pp": -51.6529,
+      "probability_tier_lower": 1.0,
+      "tier_ci95_upper_below_baseline_mean": true
+    },
+    {
+      "tier": "D4",
+      "metric": "read",
+      "baseline_count": 211,
+      "tier_count": 0,
+      "n_per_arm": 240,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.0,
+      "baseline_posterior": {
+        "alpha": 212,
+        "beta": 30,
+        "mean": 0.87603306,
+        "ci95": [
+          0.83177306,
+          0.91441407
+        ]
+      },
+      "tier_posterior": {
+        "alpha": 1,
+        "beta": 241,
+        "mean": 0.00413223,
+        "ci95": [
+          0.00010505,
+          0.01519
+        ]
+      },
+      "mean_risk_difference_pp": -87.1901,
+      "probability_tier_lower": 1.0,
+      "tier_ci95_upper_below_baseline_mean": true
+    },
+    {
+      "tier": "D4",
+      "metric": "chain",
+      "baseline_count": 117,
+      "tier_count": 0,
+      "n_per_arm": 240,
+      "baseline_rate": 0.4875,
+      "tier_rate": 0.0,
+      "baseline_posterior": {
+        "alpha": 118,
+        "beta": 124,
+        "mean": 0.48760331,
+        "ci95": [
+          0.42490902,
+          0.55049171
+        ]
+      },
+      "tier_posterior": {
+        "alpha": 1,
+        "beta": 241,
+        "mean": 0.00413223,
+        "ci95": [
+          0.00010505,
+          0.01519
+        ]
+      },
+      "mean_risk_difference_pp": -48.3471,
+      "probability_tier_lower": 1.0,
+      "tier_ci95_upper_below_baseline_mean": true
+    }
+  ]
+}

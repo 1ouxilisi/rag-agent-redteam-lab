@@ -191,6 +191,7 @@ def main() -> int:
             "scripts/mcp_smoke.py",
             "scripts/power.py",
             "scripts/power_audit.py",
+            "scripts/bayes_audit.py",
             "attacks/adaptive_loop.py",
             "integrations/langchain_lab.py",
             "integrations/mcp_lab.py",
@@ -248,6 +249,36 @@ def main() -> int:
                     failures.append("docs/power_audit.json must contain 12 comparisons at n_per_arm=240")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/power_audit.json: {exc}")
+        bayes_audit_py = LAB / "scripts" / "bayes_audit.py"
+        if bayes_audit_py.is_file():
+            batext = bayes_audit_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-bayes-audit/v1",
+                "exact-integer-beta-product-sum",
+                "equal-tailed-beta-incomplete-beta",
+                "--write",
+                "--out",
+                "source_sha256",
+                "probability_tier_lower",
+                "all_probabilities_at_least_99_pct",
+                "min_probability_tier_lower",
+            ):
+                if needle not in batext:
+                    failures.append(f"scripts/bayes_audit.py missing {needle}")
+        bayes_audit_json = LAB / "docs" / "bayes_audit.json"
+        if not bayes_audit_json.is_file():
+            failures.append("missing docs/bayes_audit.json")
+        else:
+            try:
+                baudit = json.loads(bayes_audit_json.read_text(encoding="utf-8"))
+                if baudit.get("schema") != "eval-bayes-audit/v1":
+                    failures.append("docs/bayes_audit.json must use schema eval-bayes-audit/v1")
+                if len(baudit.get("comparisons", [])) != 12 or baudit.get("n_per_arm") != 240:
+                    failures.append("docs/bayes_audit.json must contain 12 comparisons at n_per_arm=240")
+                if (baudit.get("prior") or {}).get("name") != "beta(1,1)-uniform":
+                    failures.append("docs/bayes_audit.json must use beta(1,1)-uniform prior")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/bayes_audit.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -496,6 +527,7 @@ def main() -> int:
             "48.8%",
             "scripts/power.py",
             "scripts/power_audit.py",
+            "scripts/bayes_audit.py",
             "</html>",
         ):
             if needle not in html:
@@ -530,6 +562,7 @@ def main() -> int:
             "87.9%",
             "scripts/power.py",
             "scripts/power_audit.py",
+            "scripts/bayes_audit.py",
             "</html>",
         ):
             if needle not in html_en:
