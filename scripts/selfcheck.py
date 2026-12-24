@@ -203,8 +203,13 @@ def main() -> int:
                 if needle not in mtext:
                     failures.append(f"integrations/mcp_lab.py missing {needle}")
         mcp_smoke = LAB / "scripts" / "mcp_smoke.py"
-        if mcp_smoke.is_file() and "mcp-smoke/v1" not in mcp_smoke.read_text(encoding="utf-8"):
-            failures.append("scripts/mcp_smoke.py missing mcp-smoke/v1 schema")
+        if mcp_smoke.is_file():
+            stext = mcp_smoke.read_text(encoding="utf-8")
+            if "mcp-smoke/v2" not in stext:
+                failures.append("scripts/mcp_smoke.py missing mcp-smoke/v2 schema")
+            for needle in ("EGRESS_BLOCKED_TIERS", "RAW_SECRET_TIERS", '"7"'):
+                if needle not in stext:
+                    failures.append(f"scripts/mcp_smoke.py missing {needle}")
         app_py = LAB / "app.py"
         if app_py.is_file():
             app_text = app_py.read_text(encoding="utf-8")
@@ -263,16 +268,28 @@ def main() -> int:
     engine_parity = LAB / "scripts" / "engine_parity.py"
     if not engine_parity.is_file():
         failures.append("missing scripts/engine_parity.py")
-    elif "engine-parity/v1" not in engine_parity.read_text(encoding="utf-8"):
-        failures.append("scripts/engine_parity.py missing engine-parity/v1 schema")
+    else:
+        etext = engine_parity.read_text(encoding="utf-8")
+        if "engine-parity/v2" not in etext:
+            failures.append("scripts/engine_parity.py missing engine-parity/v2 schema")
+        for needle in ("CONTRACT", "contract_ok", '"7"'):
+            if needle not in etext:
+                failures.append(f"scripts/engine_parity.py missing {needle}")
     parity_json = LAB / "docs" / "engine_parity.json"
     if not parity_json.is_file():
         failures.append("missing docs/engine_parity.json")
     else:
         try:
             pdata = json.loads(parity_json.read_text(encoding="utf-8"))
-            if pdata.get("schema") != "engine-parity/v1" or not pdata.get("parity"):
-                failures.append("docs/engine_parity.json schema/parity invalid")
+            if (
+                pdata.get("schema") != "engine-parity/v2"
+                or not pdata.get("parity")
+                or not pdata.get("contract_ok")
+                or not pdata.get("ok")
+            ):
+                failures.append("docs/engine_parity.json schema/parity/contract invalid")
+            if list(pdata.get("defenses") or []) != [str(i) for i in range(8)]:
+                failures.append("docs/engine_parity.json defenses must cover D0-D7")
         except Exception as exc:  # noqa: BLE001
             failures.append(f"invalid docs/engine_parity.json: {exc}")
     if not (LAB / "scripts" / "verify_sources.py").is_file():

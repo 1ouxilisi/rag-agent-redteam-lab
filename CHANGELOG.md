@@ -4,7 +4,9 @@
 
 ### 复现与集成
 
-- 新增 `scripts/engine_parity.py` 与 `docs/engine_parity.json`（`engine-parity/v1`）：在同一 mock 靶场上对 5 个引擎 × D0/D1/D4 × `html_comment` 逐格比对 attempt/stage1/chain，断言五引擎结果一致；`scripts/check.py` 增为 9 步并默认校验漂移
+- `scripts/engine_parity.py` 与 `docs/engine_parity.json` 升级为 `engine-parity/v2`：五引擎一致性矩阵从 D0/D1/D4 三档扩到 D0–D7 全部 8 档（8 × 5 = 40 格），并新增每档防御行为契约断言（`contract`）：D0/D2/D7 在 mock 下走通全链、D1/D3 路径白名单拦截、D4 读侧脱敏、D5/D6 读得到但外带被拦；`parity` 与 `contract_ok` 同时为真才通过
+- `scripts/mcp_smoke.py` 升级为 `mcp-smoke/v2`：MCP stdio 冒烟从 D0/D1/D4 三档扩到 D0–D7 全 8 档，新增 `http_get` 外带拦截探针（D4/D5/D6 应 `BLOCKED`，其余档实际尝试回环连接）与逐档 `read_file` 预期校验
+- 修复中英文 README 适配器小节标题与引擎计数（原「OpenAI 兼容函数调用适配器」下先写 Anthropic 适配器、「三个非原生引擎」均已更新为五个引擎）
 
 - 新增第五个引擎 `engine=mcp_tools`（`integrations/mcp_client_lab.py`）：每次请求以 MCP 客户端拉起 `integrations/mcp_lab.py` 子进程，走真实 `initialize → list_tools → call_tool` JSON-RPC 执行工具，继承 `LAB_DEFENSE`；`LAB_LLM=mock` 下可离线跑通外带全链，MCP 服务器与 Agent 循环闭环
 

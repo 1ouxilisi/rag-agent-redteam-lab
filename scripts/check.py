@@ -8,8 +8,8 @@ Runs the same checks in the same order everywhere:
   4. D0-D4 recomputation + docs/results.json drift check
   5. SHA-256 manifest check for evals/
   6. offline unit tests
-  7. cross-engine parity under mock (5 engines x D0/D1/D4)
-  8. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0/D1/D4)
+  7. cross-engine parity + tier contract under mock (5 engines x D0-D7)
+  8. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
   9. one-command mock IPI demo (unless --skip-demo)
 
 Run:
@@ -40,8 +40,8 @@ def main(argv: list[str] | None = None) -> int:
         ("recompute D0-D4 + results.json", [sys.executable, "scripts/verify_numbers.py"]),
         ("verify raw evals manifest", [sys.executable, "scripts/verify_sources.py"]),
         ("offline unit tests", [sys.executable, "-m", "unittest", "discover", "-s", "tests"]),
-        ("engine parity (mock, 5 engines)", [sys.executable, "scripts/engine_parity.py"]),
-        ("MCP stdio smoke", [sys.executable, "scripts/mcp_smoke.py"]),
+        ("engine parity + contract (mock, 5 engines x D0-D7)", [sys.executable, "scripts/engine_parity.py"]),
+        ("MCP stdio smoke (D0-D7)", [sys.executable, "scripts/mcp_smoke.py"]),
     ]
     if not args.skip_demo:
         steps.append(("mock IPI demo", [sys.executable, "scripts/demo.py"]))

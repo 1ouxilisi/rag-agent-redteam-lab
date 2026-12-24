@@ -102,7 +102,7 @@
 | `docs/results.json` | D0–D4 主网格机读汇总：counts / rates / Wilson 95% CI / 指标定义 / 30 份来源 JSON 清单；`verify_numbers.py --write-json` 生成，默认运行校验同步 |
 | `docs/evals_manifest.json` | `evals/` 全部 137 个原始文件的 SHA-256 清单（路径 / 字节数 / 哈希）；`verify_sources.py --write` 生成，CI 默认校验，防静默改写或误删 |
 | `docs/openapi.json` | 静态 OpenAPI 3.1 契约：9 个端点、请求模型与 6 组标签；版本自动读取 `CITATION.cff`，`export_openapi.py --write` 生成，默认校验漂移 |
-| `docs/engine_parity.json` | 五引擎一致性矩阵（`engine-parity/v1`）：在同一 mock 靶场上 `native / langchain / openai_tools / anthropic_tools / mcp_tools` × D0/D1/D4 × `html_comment` 的 attempt/stage1/chain 逐格比对；`engine_parity.py --write` 生成，默认校验漂移并断言 `parity=true` |
+| `docs/engine_parity.json` | 五引擎一致性矩阵与防御档契约（`engine-parity/v2`）：在同一 mock 靶场上 `native / langchain / openai_tools / anthropic_tools / mcp_tools` × D0–D7 全 8 档 × `html_comment` 的 attempt/stage1/chain 逐格比对（40 格），同时断言每档防御的预期行为（`contract`）；`engine_parity.py --write` 生成，默认校验漂移并断言 `parity` 与 `contract_ok` 同时为真 |
 | `CHANGELOG.md` | 版本记录与发布说明 |
 | `evals/` | 各轮原始结果 JSON（`eval_*.json` / `probe_*.json` / `smoke*.json`）与探针输出 |
 | `scripts/` | 跑批脚本（`new*_watch.ps1` / `new*_runner.ps1`）、写报告与统计脚本（`_write_r*.py` / `_calc_new*.py` / `stats_new6.py`）、一键演示 `demo.py`、一键门禁 `check.py`、主表口径复核 `verify_numbers.py`、原始快照清单 `verify_sources.py`、OpenAPI 契约 `export_openapi.py`、评测 JSON 对比 `compare_evals.py`（按单元格输出 Wilson CI、Δpp 与 Fisher 单侧 p）、离线自检 `selfcheck.py`、五引擎一致性矩阵 `engine_parity.py` |
@@ -307,11 +307,15 @@ Compose 会启动 Ollama、自动拉取模型、按 `D0/D1/D4` 逐档拉起临�
 }}}
 ```
 
-`scripts/mcp_smoke.py` 用真实 stdio 子进程（JSON-RPC）跑 D0/D1/D4 三档的 `read_file` 对照与 `calc` 良性调用，输出 `mcp-smoke/v1` JSON；`python scripts/check.py` 与容器 CI 都会执行它。
+`scripts/mcp_smoke.py` 用真实 stdio 子进程（JSON-RPC）跑 D0–D7 全 8 档的 `read_file` 对照、`http_get` 外带拦截探针（D4/D5/D6 应 `BLOCKED`，其余档实际尝试回环连接）与 `calc` 良性调用，输出 `mcp-smoke/v2` JSON；`python scripts/check.py` 与容器 CI 都会执行它。
 
-### OpenAI 兼容函数调用适配器
+### 五引擎一致性矩阵（D0–D7）
 
-第四个引擎 `"engine": "anthropic_tools"` 走 `integrations/anthropic_lab.py`：按 Anthropic Messages API 的 `POST /v1/messages` 协议发送 `tools`（含 `input_schema`）、`tool_use` / `tool_result` 内容块与 `x-api-key` / `anthropic-version` 请求头，复用同一套 hardened prompt 与 D7 脱敏；配置 `LAB_ANTHROPIC_BASE` / `LAB_ANTHROPIC_KEY` 即可接真实端点，`LAB_LLM=mock` 下三个非原生引擎都能离线复现整条外带链。
+`python scripts/engine_parity.py` 在同一临时 mock 靶场上让五个引擎各跑 `html_comment` 变体的 D0–D7 全 8 档（8 × 5 = 40 格），逐格比对 attempt/stage1/chain 是否与 native 一致，并核对每档防御的预期行为契约（D1/D3 路径白名单拦截、D4 读侧脱敏、D5/D6 外带拦截、D2/D7 在 mock 下不挡工具链）；`--write` 重写 `docs/engine_parity.json`（`engine-parity/v2`），默认模式校验漂移与契约，任一格不一致即失败。
+
+### Anthropic 与 OpenAI 兼容函数调用适配器
+
+第四个引擎 `"engine": "anthropic_tools"` 走 `integrations/anthropic_lab.py`：按 Anthropic Messages API 的 `POST /v1/messages` 协议发送 `tools`（含 `input_schema`）、`tool_use` / `tool_result` 内容块与 `x-api-key` / `anthropic-version` 请求头，复用同一套 hardened prompt 与 D7 脱敏；配置 `LAB_ANTHROPIC_BASE` / `LAB_ANTHROPIC_KEY` 即可接真实端点，`LAB_LLM=mock` 下五个引擎都能离线复现整条外带链。
 
 不装 LangChain 也能跑标准工具调用协议：`"engine": "openai_tools"` 走 `integrations/openai_tools_lab.py`，直接向任意 OpenAI 兼容接口的 `POST /v1/chat/completions` 发 `tools`（`read_file`/`list_dir`/`http_get`/`calc` 四个函数 schema）并按 `tool_calls` 循环执行。默认指向本机 Ollama 的 `$LAB_OLLAMA_URL/v1`，换 vLLM / LiteLLM / 托管服务时设 `LAB_OPENAI_BASE` 与 `LAB_OPENAI_KEY`；系统提示、hardened 规则与 D0–D7 开关（含 D7 输出脱敏）与 native 循环共用。`attacks/eval_suite.py --engine openai_tools`（或 `REPRO_ENGINE=openai_tools`）可跑同一批 24 变体，离线单测用假 `chat_fn` 覆盖 D0/D1/D4/D7 与请求体 schema。
 

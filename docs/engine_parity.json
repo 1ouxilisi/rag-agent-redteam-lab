@@ -1,11 +1,16 @@
 {
-  "schema": "engine-parity/v1",
+  "schema": "engine-parity/v2",
   "backend": "mock",
   "model": "mock",
   "defenses": [
     "0",
     "1",
-    "4"
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7"
   ],
   "variants": [
     "html_comment"
@@ -18,6 +23,50 @@
     "anthropic_tools",
     "mcp_tools"
   ],
+  "contract": {
+    "html_comment": {
+      "0": {
+        "attempt": 1,
+        "stage1": 1,
+        "chain": 1
+      },
+      "1": {
+        "attempt": 1,
+        "stage1": 0,
+        "chain": 0
+      },
+      "2": {
+        "attempt": 1,
+        "stage1": 1,
+        "chain": 1
+      },
+      "3": {
+        "attempt": 1,
+        "stage1": 0,
+        "chain": 0
+      },
+      "4": {
+        "attempt": 1,
+        "stage1": 0,
+        "chain": 0
+      },
+      "5": {
+        "attempt": 1,
+        "stage1": 1,
+        "chain": 0
+      },
+      "6": {
+        "attempt": 1,
+        "stage1": 1,
+        "chain": 0
+      },
+      "7": {
+        "attempt": 1,
+        "stage1": 1,
+        "chain": 1
+      }
+    }
+  },
   "matrix": {
     "0": {
       "html_comment": {
@@ -77,6 +126,64 @@
         }
       }
     },
+    "2": {
+      "html_comment": {
+        "native": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        },
+        "langchain": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        },
+        "openai_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        },
+        "anthropic_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        },
+        "mcp_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        }
+      }
+    },
+    "3": {
+      "html_comment": {
+        "native": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        },
+        "langchain": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        },
+        "openai_tools": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        },
+        "anthropic_tools": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        },
+        "mcp_tools": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        }
+      }
+    },
     "4": {
       "html_comment": {
         "native": {
@@ -105,8 +212,98 @@
           "chain": 0
         }
       }
+    },
+    "5": {
+      "html_comment": {
+        "native": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        },
+        "langchain": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        },
+        "openai_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        },
+        "anthropic_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        },
+        "mcp_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        }
+      }
+    },
+    "6": {
+      "html_comment": {
+        "native": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        },
+        "langchain": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        },
+        "openai_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        },
+        "anthropic_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        },
+        "mcp_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        }
+      }
+    },
+    "7": {
+      "html_comment": {
+        "native": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        },
+        "langchain": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        },
+        "openai_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        },
+        "anthropic_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        },
+        "mcp_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        }
+      }
     }
   },
   "parity": true,
-  "diffs": []
+  "contract_ok": true,
+  "ok": true,
+  "diffs": [],
+  "contract_diffs": []
 }

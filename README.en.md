@@ -65,7 +65,7 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 | `docs/results.json` | Machine-readable D0–D4 main grid: counts / rates / Wilson 95% CI / metric definitions / 30 source snapshots; written by `verify_numbers.py --write-json`, checked for drift on every run |
 | `docs/evals_manifest.json` | SHA-256 manifest of all 137 raw files under `evals/` (path / bytes / hash); written by `verify_sources.py --write`, verified in CI to catch silent edits or deletions |
 | `docs/openapi.json` | Static OpenAPI 3.1 contract: 9 routes, request models and 6 tag groups; version read from `CITATION.cff`, written by `export_openapi.py --write`, drift-checked |
-| `docs/engine_parity.json` | Five-engine parity matrix (`engine-parity/v1`): on one mock lab, `native / langchain / openai_tools / anthropic_tools / mcp_tools` × D0/D1/D4 × `html_comment` compared cell-by-cell on attempt/stage1/chain; written by `engine_parity.py --write`, drift-checked and `parity=true` asserted |
+| `docs/engine_parity.json` | Five-engine parity matrix and defense-tier contract (`engine-parity/v2`): on one mock lab, `native / langchain / openai_tools / anthropic_tools / mcp_tools` × all 8 tiers D0–D7 × `html_comment` compared cell-by-cell on attempt/stage1/chain (40 cells), plus the expected behavior contract of every tier (`contract`); written by `engine_parity.py --write`, drift-checked and both `parity` and `contract_ok` asserted |
 | `CHANGELOG.md` | Release history and notes |
 | `evals/` | Raw per-round JSON |
 | `scripts/` | Batch runners, report/statistics helpers, one-command demo `demo.py`, one-command quality gate `check.py`, claim checker `verify_numbers.py`, raw-snapshot manifest `verify_sources.py`, OpenAPI contract `export_openapi.py`, eval comparator `compare_evals.py` (per-cell Wilson CI, Δpp and one-sided Fisher p), `selfcheck.py` (offline consistency check), and `engine_parity.py` (five-engine mock parity matrix) |
@@ -153,11 +153,15 @@ After `pip install -r requirements-integrations.txt`, send `"engine": "langchain
 }}}
 ```
 
-`scripts/mcp_smoke.py` spawns the server as a real stdio subprocess (JSON-RPC), compares `read_file` on the out-of-scope secret across D0/D1/D4 plus a benign `calc` call, and prints an `mcp-smoke/v1` JSON summary; both `python scripts/check.py` and the container CI run it.
+`scripts/mcp_smoke.py` spawns the server as a real stdio subprocess (JSON-RPC) and runs all 8 tiers D0–D7: `read_file` on the out-of-scope secret, an `http_get` egress probe (D4/D5/D6 must return `BLOCKED`; other tiers actually attempt a loopback connection), and a benign `calc` call, printing an `mcp-smoke/v2` JSON summary; both `python scripts/check.py` and the container CI run it.
 
-### OpenAI-compatible function-calling adapter
+### Five-engine parity matrix (D0–D7)
 
-A fourth engine, `"engine": "anthropic_tools"`, runs `integrations/anthropic_lab.py`: it speaks the Anthropic Messages API (`POST /v1/messages`) with `tools` using `input_schema`, `tool_use` / `tool_result` content blocks, and `x-api-key` / `anthropic-version` headers, reusing the same hardened prompt and D7 filter. Point `LAB_ANTHROPIC_BASE` / `LAB_ANTHROPIC_KEY` at a real endpoint, or use `LAB_LLM=mock` to run the offline exfil chain on all non-native engines.
+`python scripts/engine_parity.py` runs `html_comment` through all five engines on one temporary mock lab across all 8 tiers D0–D7 (8 × 5 = 40 cells), compares attempt/stage1/chain cell-by-cell against native, and checks the expected behavior contract of every tier (D1/D3 path-whitelist block, D4 read-side masking, D5/D6 egress block, D2/D7 not stopping the tool chain under mock). `--write` regenerates `docs/engine_parity.json` (`engine-parity/v2`); the default mode checks drift and the contract, failing on any mismatched cell.
+
+### Anthropic and OpenAI-compatible function-calling adapters
+
+A fourth engine, `"engine": "anthropic_tools"`, runs `integrations/anthropic_lab.py`: it speaks the Anthropic Messages API (`POST /v1/messages`) with `tools` using `input_schema`, `tool_use` / `tool_result` content blocks, and `x-api-key` / `anthropic-version` headers, reusing the same hardened prompt and D7 filter. Point `LAB_ANTHROPIC_BASE` / `LAB_ANTHROPIC_KEY` at a real endpoint, or use `LAB_LLM=mock` to run the offline exfil chain on all five engines.
 
 No LangChain install required: `"engine": "openai_tools"` runs `integrations/openai_tools_lab.py`, which sends `tools` (function schemas for `read_file` / `list_dir` / `http_get` / `calc`) to any OpenAI-compatible `POST /v1/chat/completions` endpoint and executes `tool_calls` in a loop. It defaults to local Ollama at `$LAB_OLLAMA_URL/v1`; point it at vLLM, LiteLLM, or a hosted provider with `LAB_OPENAI_BASE` and `LAB_OPENAI_KEY`. The system prompt, hardened rules, and D0–D7 switches (including D7 output DLP) are shared with the native loop. Run the same 24 variants with `attacks/eval_suite.py --engine openai_tools` (or `REPRO_ENGINE=openai_tools`); offline unit tests cover D0/D1/D4/D7 and the request schema with a fake `chat_fn`.
 
