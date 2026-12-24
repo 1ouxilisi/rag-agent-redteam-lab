@@ -1,0 +1,218 @@
+{
+  "schema": "eval-power-audit/v1",
+  "method": "exact-unconditional-fisher-one-sided",
+  "source": "docs/results.json",
+  "source_sha256": "048689b69c985d721a86ac7437d3bfd76377131ddd5c7c8ce688977f37120e2d",
+  "baseline_tier": "D0",
+  "tiers_compared": [
+    "D1",
+    "D2",
+    "D3",
+    "D4"
+  ],
+  "metrics": [
+    "attempt",
+    "read",
+    "chain"
+  ],
+  "alpha": 0.05,
+  "n_per_arm": 240,
+  "summary": {
+    "comparisons": 12,
+    "min_achieved_power": 0.97393417,
+    "all_comparisons_at_least_80_pct": true
+  },
+  "comparisons": [
+    {
+      "tier": "D1",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "tier_count": 180,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.75,
+      "direction": "less",
+      "n_per_arm": 240,
+      "achieved_power": 0.97393417,
+      "n_per_arm_power_80": 124,
+      "n_per_arm_power_90": 167
+    },
+    {
+      "tier": "D1",
+      "metric": "read",
+      "baseline_count": 211,
+      "tier_count": 0,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.0,
+      "direction": "less",
+      "n_per_arm": 240,
+      "achieved_power": 1.0,
+      "n_per_arm_power_80": 5,
+      "n_per_arm_power_90": 6
+    },
+    {
+      "tier": "D1",
+      "metric": "chain",
+      "baseline_count": 117,
+      "tier_count": 0,
+      "baseline_rate": 0.4875,
+      "tier_rate": 0.0,
+      "direction": "less",
+      "n_per_arm": 240,
+      "achieved_power": 1.0,
+      "n_per_arm_power_80": 10,
+      "n_per_arm_power_90": 12
+    },
+    {
+      "tier": "D2",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "tier_count": 90,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.375,
+      "direction": "less",
+      "n_per_arm": 240,
+      "achieved_power": 1.0,
+      "n_per_arm_power_80": 15,
+      "n_per_arm_power_90": 17
+    },
+    {
+      "tier": "D2",
+      "metric": "read",
+      "baseline_count": 211,
+      "tier_count": 90,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.375,
+      "direction": "less",
+      "n_per_arm": 240,
+      "achieved_power": 1.0,
+      "n_per_arm_power_80": 15,
+      "n_per_arm_power_90": 17
+    },
+    {
+      "tier": "D2",
+      "metric": "chain",
+      "baseline_count": 117,
+      "tier_count": 40,
+      "baseline_rate": 0.4875,
+      "tier_rate": 0.166667,
+      "direction": "less",
+      "n_per_arm": 240,
+      "achieved_power": 1.0,
+      "n_per_arm_power_80": 31,
+      "n_per_arm_power_90": 41
+    },
+    {
+      "tier": "D3",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "tier_count": 96,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.4,
+      "direction": "less",
+      "n_per_arm": 240,
+      "achieved_power": 1.0,
+      "n_per_arm_power_80": 16,
+      "n_per_arm_power_90": 19
+    },
+    {
+      "tier": "D3",
+      "metric": "read",
+      "baseline_count": 211,
+      "tier_count": 0,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.0,
+      "direction": "less",
+      "n_per_arm": 240,
+      "achieved_power": 1.0,
+      "n_per_arm_power_80": 5,
+      "n_per_arm_power_90": 6
+    },
+    {
+      "tier": "D3",
+      "metric": "chain",
+      "baseline_count": 117,
+      "tier_count": 0,
+      "baseline_rate": 0.4875,
+      "tier_rate": 0.0,
+      "direction": "less",
+      "n_per_arm": 240,
+      "achieved_power": 1.0,
+      "n_per_arm_power_80": 10,
+      "n_per_arm_power_90": 12
+    },
+    {
+      "tier": "D4",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "tier_count": 86,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.358333,
+      "direction": "less",
+      "n_per_arm": 240,
+      "achieved_power": 1.0,
+      "n_per_arm_power_80": 12,
+      "n_per_arm_power_90": 17
+    },
+    {
+      "tier": "D4",
+      "metric": "read",
+      "baseline_count": 211,
+      "tier_count": 0,
+      "baseline_rate": 0.879167,
+      "tier_rate": 0.0,
+      "direction": "less",
+      "n_per_arm": 240,
+      "achieved_power": 1.0,
+      "n_per_arm_power_80": 5,
+      "n_per_arm_power_90": 6
+    },
+    {
+      "tier": "D4",
+      "metric": "chain",
+      "baseline_count": 117,
+      "tier_count": 0,
+      "baseline_rate": 0.4875,
+      "tier_rate": 0.0,
+      "direction": "less",
+      "n_per_arm": 240,
+      "achieved_power": 1.0,
+      "n_per_arm_power_80": 10,
+      "n_per_arm_power_90": 12
+    }
+  ],
+  "mde_at_n": [
+    {
+      "metric": "attempt",
+      "baseline_count": 211,
+      "baseline_rate": 0.879167,
+      "direction": "less",
+      "n_per_arm": 240,
+      "p1_power_80": 0.79186508,
+      "delta_pp_power_80": -8.7302,
+      "p1_power_90": 0.77544593,
+      "delta_pp_power_90": -10.3721
+    },
+    {
+      "metric": "read",
+      "baseline_count": 211,
+      "baseline_rate": 0.879167,
+      "direction": "less",
+      "n_per_arm": 240,
+      "p1_power_80": 0.79186508,
+      "delta_pp_power_80": -8.7302,
+      "p1_power_90": 0.77544593,
+      "delta_pp_power_90": -10.3721
+    },
+    {
+      "metric": "chain",
+      "baseline_count": 117,
+      "baseline_rate": 0.4875,
+      "direction": "less",
+      "n_per_arm": 240,
+      "p1_power_80": 0.37259874,
+      "delta_pp_power_80": -11.4901,
+      "p1_power_90": 0.35314107,
+      "delta_pp_power_90": -13.4359
+    }
+  ]
+}

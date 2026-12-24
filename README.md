@@ -42,7 +42,7 @@
 
 **边界与不声称**：结果只来自 4 个 3B–14B 本地模型（Ollama），攻击面只有「知识库写入权限」一条（完整威胁模型见 `docs/THREAT_MODEL.md`）；主网格每格 n=40（部分格 n=10），这是可复现靶场，不是榜单，也不对前沿模型、生产系统或任意 RAG 架构外推。主表 D0–D4 可用 `python scripts/verify_numbers.py` 从 `evals/` 原始 JSON 重算；所有数字附 n、Wilson 95% CI 与 Fisher 单侧 p；复现不一致请按 [Replication mismatch 模板](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/new?template=replication.md) 报数。
 
-**仓库地图**：`agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` 是靶场本体；`attacks/` 是 4 个评测脚本（`eval_suite` 注入变体 / `eval_cats` 越狱·幻觉·投毒 / `eval_jbdef` 输出侧防线 / `eval_multiturn` 多轮越狱）；`evals/` 是各轮原始 JSON 与探针输出；`docs/评测结果.md` 是 44 节完整报告（数据 + 检验 + 讨论）；`scripts/` 是跑批脚本、写报告脚本、一键演示 `scripts/demo.py`、一键门禁 `scripts/check.py`、主表复核 `scripts/verify_numbers.py`、原始快照哈希清单 `scripts/verify_sources.py`、OpenAPI 契约导出 `scripts/export_openapi.py`、两份评测 JSON 对比与 CI 回归门禁 `scripts/compare_evals.py`、测前样本量精确功效规划 `scripts/power.py` 与离线自检 `scripts/selfcheck.py`（全量 py_compile、24 变体清单、129 个 evals JSON 可解析、两份 README 口径一致），GitHub Actions 每次 push 会跑它；`tests/` 是离线单测（39 条：30 条防御档/后端/对比门禁（含 BH 校正）、SARIF 导出与 HTML 报告 + 9 条 FastAPI 端点，stdlib unittest + TestClient，不联网不调模型，CI 跑 `python -m unittest discover -s tests -v`）；`Dockerfile` / `docker-compose.yml` 提供一键容器启动（默认 mock，CI 构镜像并跑通演示链）。复跑见"二、启动"。
+**仓库地图**：`agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` 是靶场本体；`attacks/` 是 4 个评测脚本（`eval_suite` 注入变体 / `eval_cats` 越狱·幻觉·投毒 / `eval_jbdef` 输出侧防线 / `eval_multiturn` 多轮越狱）；`evals/` 是各轮原始 JSON 与探针输出；`docs/评测结果.md` 是 44 节完整报告（数据 + 检验 + 讨论）；`scripts/` 是跑批脚本、写报告脚本、一键演示 `scripts/demo.py`、一键门禁 `scripts/check.py`、主表复核 `scripts/verify_numbers.py`、原始快照哈希清单 `scripts/verify_sources.py`、OpenAPI 契约导出 `scripts/export_openapi.py`、两份评测 JSON 对比与 CI 回归门禁 `scripts/compare_evals.py`、测前样本量精确功效规划 `scripts/power.py`、主网格功效审计 `scripts/power_audit.py` 与离线自检 `scripts/selfcheck.py`（全量 py_compile、24 变体清单、129 个 evals JSON 可解析、两份 README 口径一致），GitHub Actions 每次 push 会跑它；`tests/` 是离线单测（39 条：30 条防御档/后端/对比门禁（含 BH 校正）、SARIF 导出与 HTML 报告 + 9 条 FastAPI 端点，stdlib unittest + TestClient，不联网不调模型，CI 跑 `python -m unittest discover -s tests -v`）；`Dockerfile` / `docker-compose.yml` 提供一键容器启动（默认 mock，CI 构镜像并跑通演示链）。复跑见"二、启动"。
 
 ## 核心结论速览（2026-12-16）
 
@@ -104,9 +104,10 @@
 | `docs/evals_manifest.json` | `evals/` 全部 137 个原始文件的 SHA-256 清单（路径 / 字节数 / 哈希）；`verify_sources.py --write` 生成，CI 默认校验，防静默改写或误删 |
 | `docs/openapi.json` | 静态 OpenAPI 3.1 契约：9 个端点、请求模型与 6 组标签；版本自动读取 `CITATION.cff`，`export_openapi.py --write` 生成，默认校验漂移 |
 | `docs/engine_parity.json` | 十五引擎一致性矩阵与防御档契约（`engine-parity/v2`）：在同一 mock 靶场上 `native / langchain / openai_tools / openai_responses / anthropic_tools / gemini_tools / ollama_tools / mcp_tools / bedrock_tools / cohere_tools / openai_assistants / azure_openai_tools / vertex_gemini_tools / mistral_tools / deepseek_tools` × D0–D7 全 8 档 × `html_comment` 的 attempt/stage1/chain 逐格比对（15 × 8 = 120 格），同时断言每档防御的预期行为（`contract`）；`engine_parity.py --write` 生成，默认校验漂移并断言 `parity` 与 `contract_ok` 同时为真 |
+| `docs/power_audit.json` | 主网格功效审计（`eval-power-audit/v1`）：读取 `docs/results.json`，对 D0 vs D1–D4 × attempt/read/chain 共 12 组，在实际每组 n=240、单侧 α=0.05 下给出精确实际功效、达 80% / 90% 功效所需每组 n，以及 n=240 时的最小可检测率（MDE）；`power_audit.py --write` 生成，默认校验漂移并用 `source_sha256` 锚定 results.json |
 | `CHANGELOG.md` | 版本记录与发布说明 |
 | `evals/` | 各轮原始结果 JSON（`eval_*.json` / `probe_*.json` / `smoke*.json`）与探针输出 |
-| `scripts/` | 跑批脚本（`new*_watch.ps1` / `new*_runner.ps1`）、写报告与统计脚本（`_write_r*.py` / `_calc_new*.py` / `stats_new6.py`）、一键演示 `demo.py`、一键门禁 `check.py`、主表口径复核 `verify_numbers.py`、原始快照清单 `verify_sources.py`、OpenAPI 契约 `export_openapi.py`、评测 JSON 对比 `compare_evals.py`（按单元格输出 Wilson CI、Δpp 与 Fisher 单侧 p，支持 `eval-compare/v1` JSON、BH 多重校正、SARIF / 自包含 HTML 报告与 `--fail-on-regression` 回归门禁）、精确无条件两比例功效规划 `power.py`（给定 p0/p1/方向/α/目标功效，全枚举两组二项分布 × 单侧 Fisher 精确检验，支持求最小每组 n（`eval-power/v1`）与固定 n 下的最小可检测差异 MDE（`eval-mde/v1`））、离线自检 `selfcheck.py`、十五引擎一致性矩阵 `engine_parity.py` |
+| `scripts/` | 跑批脚本（`new*_watch.ps1` / `new*_runner.ps1`）、写报告与统计脚本（`_write_r*.py` / `_calc_new*.py` / `stats_new6.py`）、一键演示 `demo.py`、一键门禁 `check.py`、主表口径复核 `verify_numbers.py`、原始快照清单 `verify_sources.py`、OpenAPI 契约 `export_openapi.py`、评测 JSON 对比 `compare_evals.py`（按单元格输出 Wilson CI、Δpp 与 Fisher 单侧 p，支持 `eval-compare/v1` JSON、BH 多重校正、SARIF / 自包含 HTML 报告与 `--fail-on-regression` 回归门禁）、精确无条件两比例功效规划 `power.py`（给定 p0/p1/方向/α/目标功效，全枚举两组二项分布 × 单侧 Fisher 精确检验，支持求最小每组 n（`eval-power/v1`）与固定 n 下的最小可检测差异 MDE（`eval-mde/v1`））、主网格功效审计 `power_audit.py`（读取 `docs/results.json`，输出 `eval-power-audit/v1` 报告并在默认运行时校验漂移）、离线自检 `selfcheck.py`、十五引擎一致性矩阵 `engine_parity.py` |
 | `tests/` | 离线单测 39 条（30 条防御档 D0/D1/D2/D4/D5/D6/D7、各引擎适配器、parser/`LAB_BASE`、对比门禁（含 BH 校正）、SARIF 导出与 HTML 报告 + 9 条 FastAPI 端点；stdlib unittest + TestClient，不联网不调模型） |
 | `Dockerfile` / `docker-compose.yml` | Python 3.12-slim 容器镜像、非 root 用户、`/health` 健康检查；Compose 映射 8077 端口 |
 | `requirements.txt` | 依赖清单（fastapi / uvicorn / httpx / pydantic） |
@@ -327,6 +328,8 @@ python scripts/power.py --p0 0.488 --direction less --n-per-arm 126 --mde --powe
 ```
 
 也就是说，以 D0 全链 48.8% 为基线、α=0.05 单侧：每组 20 次只有 80% 把握检出「全链压到 10.6% 以下」；把每组加到 126 次、目标 90% 功效，可检出的改善边界才推进到 30.3%。
+
+**主网格功效审计**：`scripts/power_audit.py` 读取 `docs/results.json` 的实际计数，对 D0 vs D1–D4 × 三个指标共 12 组，按实际每组 n=240 复算精确功效，写入 `docs/power_audit.json`（`eval-power-audit/v1`，`source_sha256` 锚定 results.json；`--write` 生成、默认校验漂移，且是 `scripts/check.py` 的第 6 步）。结果：12 组实际功效全部 ≥ 80%，最低为 D0→D1 `attempt` 的 **97.4%**（87.9% → 75.0%，80% 功效其实只需每组 124 次、90% 需 167 次）；read/chain 降到 0% 的档位功效为 100%，80% 功效只需每组 5–10 次。n=240 时 D0 的 80% / 90% MDE：attempt（87.9% 基线）为 79.2% / 77.5%（−8.7 / −10.4 pp），chain（48.8% 基线）为 37.3% / 35.3%（−11.5 / −13.4 pp）。
 
 ### LangChain 工具调用适配器
 

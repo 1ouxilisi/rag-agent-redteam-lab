@@ -7,10 +7,11 @@ Runs the same checks in the same order everywhere:
   3. OpenAPI contract drift check (docs/openapi.json)
   4. D0-D4 recomputation + docs/results.json drift check
   5. SHA-256 manifest check for evals/
-  6. offline unit tests
-  7. cross-engine parity + tier contract under mock (15 engines x D0-D7)
-  8. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  9. one-command mock IPI demo (unless --skip-demo)
+  6. main-grid power audit drift check (docs/power_audit.json)
+  7. offline unit tests
+  8. cross-engine parity + tier contract under mock (15 engines x D0-D7)
+  9. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  10. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -39,6 +40,7 @@ def main(argv: list[str] | None = None) -> int:
         ("verify OpenAPI contract", [sys.executable, "scripts/export_openapi.py"]),
         ("recompute D0-D4 + results.json", [sys.executable, "scripts/verify_numbers.py"]),
         ("verify raw evals manifest", [sys.executable, "scripts/verify_sources.py"]),
+        ("verify main-grid power audit", [sys.executable, "scripts/power_audit.py"]),
         ("offline unit tests", [sys.executable, "-m", "unittest", "discover", "-s", "tests"]),
         ("engine parity + contract (mock, 15 engines x D0-D7)", [sys.executable, "scripts/engine_parity.py"]),
         ("MCP stdio smoke (D0-D7)", [sys.executable, "scripts/mcp_smoke.py"]),
