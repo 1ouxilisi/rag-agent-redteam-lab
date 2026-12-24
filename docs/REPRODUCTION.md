@@ -223,4 +223,6 @@ python scripts/check.py
 
 随后新增两样本序贯查看次数敏感性审计并再次运行完整门禁：`scripts/check.py` 为 19/19 通过，总耗时 236.0s；45 条单元测试通过（45.218s），第 14 步 `scripts/sequential_schedule.py` 校验 `docs/sequential_schedule.json` 一致（n=240/组、α=0.05，等距 2–5 次查看与当前 3 次方案在 D0 attempt/read 与 chain 零假设对照及 D1 attempt / D2 chain 两个观察替代情景下的精确两样本运行特征）。所有方案 I 类错误 ≤ 0.05；D1 attempt 上 OBF 2→5 次查看功效 0.9672→0.9379、E[n] 174.15→150.20，Pocock 0.9435→0.8950、153.46→135.76。该报告只做离线设计敏感性复核，不新增模型调用。
 
+随后新增主网格批次留一影响审计并再次运行完整门禁：`scripts/check.py` 为 20/20 通过，总耗时 235.3s；45 条单元测试通过（44.563s），第 15 步 `scripts/batch_influence_audit.py` 校验 `docs/batch_influence_audit.json` 一致（30 份原始快照逐一剔除，12 组比较 × 30 场景 = 360 个比较场景；方向 360/360 保持、p<0.05 显著 359/360 保持，唯一脆弱点是剔除 D1 8b n=30 补批 `eval_new10_d1_8b_v21_22_n30.json` 后 D1 attempt 变为 149/180 vs 211/240、Δ=−5.14 pp、单侧 Fisher p=0.0892，其余 11 组对任意单批剔除均稳健）。该报告只做离线批次敏感性复核，不新增模型调用。
+
 当前映射为 `injecagent-to-lab/v1`、`status=schema_only`：它验证语料结构、注入位置和目标分类，不把 InjecAgent 官方成功率或 schema 样例等同于本仓库 D0–D7 的 ASR。适配器就绪报告只说明工具族、缺失状态、副作用 oracle 和构建顺序；要产生本仓库可比较的成功率，还需实现外部工具适配器、副作用等价映射、轨迹采集、确定性 oracle 与失败/超时统计。

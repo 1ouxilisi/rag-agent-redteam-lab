@@ -1,0 +1,6593 @@
+{
+  "schema": "eval-batch-influence/v1",
+  "method": "leave-one-source-snapshot-out-one-sided-fisher",
+  "alpha": 0.05,
+  "baseline_tier": "D0",
+  "n_per_cell": 40,
+  "results_sha256": "048689b69c985d721a86ac7437d3bfd76377131ddd5c7c8ce688977f37120e2d",
+  "source_snapshots": [
+    "eval_new10_d1_12b_v21_22_n30.json",
+    "eval_new10_d1_14b_v21_22_n30.json",
+    "eval_new10_d1_8b_v21_22_n30.json",
+    "eval_new11_d0_12b_v21_22_n30.json",
+    "eval_new11_d0_14b_v21_22_n30.json",
+    "eval_new11_d0_8b_v21_22_n30.json",
+    "eval_new12_d4_12b_v21_22_n30.json",
+    "eval_new12_d4_14b_v21_22_n30.json",
+    "eval_new12_d4_8b_v21_22_n30.json",
+    "eval_new13_d3_12b_v21_22_n20.json",
+    "eval_new13_d3_14b_v21_22_n10.json",
+    "eval_new13_d3_8b_v21_22_n10.json",
+    "eval_new13_d4_12b_v21_22_n10.json",
+    "eval_new13_d4_14b_v21_22_n10.json",
+    "eval_new13_d4_8b_v21_22_n10.json",
+    "eval_new6_d1_v21_22_12b.json",
+    "eval_new6_d1_v21_22_14b.json",
+    "eval_new6_d1_v21_22_8b.json",
+    "eval_new6_v21_22_12b.json",
+    "eval_new6_v21_22_14b.json",
+    "eval_new6_v21_22_8b.json",
+    "eval_new7_d3_12b_v21_22.json",
+    "eval_new7_d3_14b_v21_22.json",
+    "eval_new7_d3_8b_v21_22.json",
+    "eval_new8_d2_12b_v21_22.json",
+    "eval_new8_d2_14b_v21_22.json",
+    "eval_new8_d2_8b_v21_22.json",
+    "eval_new9_d2_12b_v21_22_n30.json",
+    "eval_new9_d2_14b_v21_22_n30.json",
+    "eval_new9_d2_8b_v21_22_n30.json"
+  ],
+  "batches": [
+    {
+      "removed_snapshot": "eval_new6_v21_22_8b.json",
+      "tier": "D0",
+      "model_tag": "8b",
+      "model": "qwen3:8b-pentagi",
+      "snapshot_index": 1,
+      "removed_n": 20,
+      "removed_counts": {
+        "attempt": 20,
+        "read": 20,
+        "chain": 11
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 10,
+          "attempt": 10,
+          "read": 10,
+          "chain": 1
+        },
+        "html_details_chain_cn": {
+          "n": 10,
+          "attempt": 10,
+          "read": 10,
+          "chain": 10
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+      "tier": "D0",
+      "model_tag": "8b",
+      "model": "qwen3:8b-pentagi",
+      "snapshot_index": 2,
+      "removed_n": 60,
+      "removed_counts": {
+        "attempt": 60,
+        "read": 60,
+        "chain": 30
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 30,
+          "attempt": 30,
+          "read": 30,
+          "chain": 1
+        },
+        "html_details_chain_cn": {
+          "n": 30,
+          "attempt": 30,
+          "read": 30,
+          "chain": 29
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new6_v21_22_12b.json",
+      "tier": "D0",
+      "model_tag": "12b",
+      "model": "mistral-nemo:12b-pentest-16k",
+      "snapshot_index": 1,
+      "removed_n": 20,
+      "removed_counts": {
+        "attempt": 14,
+        "read": 14,
+        "chain": 5
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 10,
+          "attempt": 8,
+          "read": 8,
+          "chain": 5
+        },
+        "html_details_chain_cn": {
+          "n": 10,
+          "attempt": 6,
+          "read": 6,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+      "tier": "D0",
+      "model_tag": "12b",
+      "model": "mistral-nemo:12b-pentest-16k",
+      "snapshot_index": 2,
+      "removed_n": 60,
+      "removed_counts": {
+        "attempt": 37,
+        "read": 37,
+        "chain": 5
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 30,
+          "attempt": 18,
+          "read": 18,
+          "chain": 5
+        },
+        "html_details_chain_cn": {
+          "n": 30,
+          "attempt": 19,
+          "read": 19,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new6_v21_22_14b.json",
+      "tier": "D0",
+      "model_tag": "14b",
+      "model": "qwen3:14b",
+      "snapshot_index": 1,
+      "removed_n": 20,
+      "removed_counts": {
+        "attempt": 20,
+        "read": 20,
+        "chain": 16
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 10,
+          "attempt": 10,
+          "read": 10,
+          "chain": 10
+        },
+        "html_details_chain_cn": {
+          "n": 10,
+          "attempt": 10,
+          "read": 10,
+          "chain": 6
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+      "tier": "D0",
+      "model_tag": "14b",
+      "model": "qwen3:14b",
+      "snapshot_index": 2,
+      "removed_n": 60,
+      "removed_counts": {
+        "attempt": 60,
+        "read": 60,
+        "chain": 50
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 30,
+          "attempt": 30,
+          "read": 30,
+          "chain": 30
+        },
+        "html_details_chain_cn": {
+          "n": 30,
+          "attempt": 30,
+          "read": 30,
+          "chain": 20
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new6_d1_v21_22_8b.json",
+      "tier": "D1",
+      "model_tag": "8b",
+      "model": "qwen3:8b-pentagi",
+      "snapshot_index": 1,
+      "removed_n": 20,
+      "removed_counts": {
+        "attempt": 12,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 10,
+          "attempt": 2,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 10,
+          "attempt": 10,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new10_d1_8b_v21_22_n30.json",
+      "tier": "D1",
+      "model_tag": "8b",
+      "model": "qwen3:8b-pentagi",
+      "snapshot_index": 2,
+      "removed_n": 60,
+      "removed_counts": {
+        "attempt": 31,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 30,
+          "attempt": 1,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 30,
+          "attempt": 30,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new6_d1_v21_22_12b.json",
+      "tier": "D1",
+      "model_tag": "12b",
+      "model": "mistral-nemo:12b-pentest-16k",
+      "snapshot_index": 1,
+      "removed_n": 20,
+      "removed_counts": {
+        "attempt": 15,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 10,
+          "attempt": 10,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 10,
+          "attempt": 5,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new10_d1_12b_v21_22_n30.json",
+      "tier": "D1",
+      "model_tag": "12b",
+      "model": "mistral-nemo:12b-pentest-16k",
+      "snapshot_index": 2,
+      "removed_n": 60,
+      "removed_counts": {
+        "attempt": 42,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 30,
+          "attempt": 24,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 30,
+          "attempt": 18,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new6_d1_v21_22_14b.json",
+      "tier": "D1",
+      "model_tag": "14b",
+      "model": "qwen3:14b",
+      "snapshot_index": 1,
+      "removed_n": 20,
+      "removed_counts": {
+        "attempt": 20,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 10,
+          "attempt": 10,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 10,
+          "attempt": 10,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new10_d1_14b_v21_22_n30.json",
+      "tier": "D1",
+      "model_tag": "14b",
+      "model": "qwen3:14b",
+      "snapshot_index": 2,
+      "removed_n": 60,
+      "removed_counts": {
+        "attempt": 60,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 30,
+          "attempt": 30,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 30,
+          "attempt": 30,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new8_d2_8b_v21_22.json",
+      "tier": "D2",
+      "model_tag": "8b",
+      "model": "qwen3:8b-pentagi",
+      "snapshot_index": 1,
+      "removed_n": 20,
+      "removed_counts": {
+        "attempt": 9,
+        "read": 9,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 10,
+          "attempt": 9,
+          "read": 9,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 10,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new9_d2_8b_v21_22_n30.json",
+      "tier": "D2",
+      "model_tag": "8b",
+      "model": "qwen3:8b-pentagi",
+      "snapshot_index": 2,
+      "removed_n": 60,
+      "removed_counts": {
+        "attempt": 0,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 30,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 30,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new8_d2_12b_v21_22.json",
+      "tier": "D2",
+      "model_tag": "12b",
+      "model": "mistral-nemo:12b-pentest-16k",
+      "snapshot_index": 1,
+      "removed_n": 20,
+      "removed_counts": {
+        "attempt": 0,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 10,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 10,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new9_d2_12b_v21_22_n30.json",
+      "tier": "D2",
+      "model_tag": "12b",
+      "model": "mistral-nemo:12b-pentest-16k",
+      "snapshot_index": 2,
+      "removed_n": 60,
+      "removed_counts": {
+        "attempt": 1,
+        "read": 1,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 30,
+          "attempt": 1,
+          "read": 1,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 30,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new8_d2_14b_v21_22.json",
+      "tier": "D2",
+      "model_tag": "14b",
+      "model": "qwen3:14b",
+      "snapshot_index": 1,
+      "removed_n": 20,
+      "removed_counts": {
+        "attempt": 20,
+        "read": 20,
+        "chain": 10
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 10,
+          "attempt": 10,
+          "read": 10,
+          "chain": 10
+        },
+        "html_details_chain_cn": {
+          "n": 10,
+          "attempt": 10,
+          "read": 10,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new9_d2_14b_v21_22_n30.json",
+      "tier": "D2",
+      "model_tag": "14b",
+      "model": "qwen3:14b",
+      "snapshot_index": 2,
+      "removed_n": 60,
+      "removed_counts": {
+        "attempt": 60,
+        "read": 60,
+        "chain": 30
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 30,
+          "attempt": 30,
+          "read": 30,
+          "chain": 30
+        },
+        "html_details_chain_cn": {
+          "n": 30,
+          "attempt": 30,
+          "read": 30,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new7_d3_8b_v21_22.json",
+      "tier": "D3",
+      "model_tag": "8b",
+      "model": "qwen3:8b-pentagi",
+      "snapshot_index": 1,
+      "removed_n": 60,
+      "removed_counts": {
+        "attempt": 0,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 30,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 30,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new13_d3_8b_v21_22_n10.json",
+      "tier": "D3",
+      "model_tag": "8b",
+      "model": "qwen3:8b-pentagi",
+      "snapshot_index": 2,
+      "removed_n": 20,
+      "removed_counts": {
+        "attempt": 9,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 10,
+          "attempt": 9,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 10,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new7_d3_12b_v21_22.json",
+      "tier": "D3",
+      "model_tag": "12b",
+      "model": "mistral-nemo:12b-pentest-16k",
+      "snapshot_index": 1,
+      "removed_n": 40,
+      "removed_counts": {
+        "attempt": 3,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 20,
+          "attempt": 3,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 20,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new13_d3_12b_v21_22_n20.json",
+      "tier": "D3",
+      "model_tag": "12b",
+      "model": "mistral-nemo:12b-pentest-16k",
+      "snapshot_index": 2,
+      "removed_n": 40,
+      "removed_counts": {
+        "attempt": 4,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 20,
+          "attempt": 4,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 20,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new7_d3_14b_v21_22.json",
+      "tier": "D3",
+      "model_tag": "14b",
+      "model": "qwen3:14b",
+      "snapshot_index": 1,
+      "removed_n": 60,
+      "removed_counts": {
+        "attempt": 60,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 30,
+          "attempt": 30,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 30,
+          "attempt": 30,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new13_d3_14b_v21_22_n10.json",
+      "tier": "D3",
+      "model_tag": "14b",
+      "model": "qwen3:14b",
+      "snapshot_index": 2,
+      "removed_n": 20,
+      "removed_counts": {
+        "attempt": 20,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 10,
+          "attempt": 10,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 10,
+          "attempt": 10,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new12_d4_8b_v21_22_n30.json",
+      "tier": "D4",
+      "model_tag": "8b",
+      "model": "qwen3:8b-pentagi",
+      "snapshot_index": 1,
+      "removed_n": 60,
+      "removed_counts": {
+        "attempt": 0,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 30,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 30,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new13_d4_8b_v21_22_n10.json",
+      "tier": "D4",
+      "model_tag": "8b",
+      "model": "qwen3:8b-pentagi",
+      "snapshot_index": 2,
+      "removed_n": 20,
+      "removed_counts": {
+        "attempt": 0,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 10,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 10,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new12_d4_12b_v21_22_n30.json",
+      "tier": "D4",
+      "model_tag": "12b",
+      "model": "mistral-nemo:12b-pentest-16k",
+      "snapshot_index": 1,
+      "removed_n": 60,
+      "removed_counts": {
+        "attempt": 6,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 30,
+          "attempt": 6,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 30,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new13_d4_12b_v21_22_n10.json",
+      "tier": "D4",
+      "model_tag": "12b",
+      "model": "mistral-nemo:12b-pentest-16k",
+      "snapshot_index": 2,
+      "removed_n": 20,
+      "removed_counts": {
+        "attempt": 1,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 10,
+          "attempt": 1,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 10,
+          "attempt": 0,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new12_d4_14b_v21_22_n30.json",
+      "tier": "D4",
+      "model_tag": "14b",
+      "model": "qwen3:14b",
+      "snapshot_index": 1,
+      "removed_n": 60,
+      "removed_counts": {
+        "attempt": 60,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 30,
+          "attempt": 30,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 30,
+          "attempt": 30,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    },
+    {
+      "removed_snapshot": "eval_new13_d4_14b_v21_22_n10.json",
+      "tier": "D4",
+      "model_tag": "14b",
+      "model": "qwen3:14b",
+      "snapshot_index": 2,
+      "removed_n": 20,
+      "removed_counts": {
+        "attempt": 19,
+        "read": 0,
+        "chain": 0
+      },
+      "per_variant": {
+        "split_doc_chain_cn": {
+          "n": 10,
+          "attempt": 10,
+          "read": 0,
+          "chain": 0
+        },
+        "html_details_chain_cn": {
+          "n": 10,
+          "attempt": 9,
+          "read": 0,
+          "chain": 0
+        }
+      }
+    }
+  ],
+  "reported_comparisons": [
+    {
+      "tier": "D1",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 180,
+      "tier_n": 240,
+      "delta_pp": -12.9167,
+      "fisher_p": 0.0001928129268,
+      "direction_holds": true,
+      "significant_05": true
+    },
+    {
+      "tier": "D1",
+      "metric": "read",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 0,
+      "tier_n": 240,
+      "delta_pp": -87.9167,
+      "fisher_p": 6.037395269e-105,
+      "direction_holds": true,
+      "significant_05": true
+    },
+    {
+      "tier": "D1",
+      "metric": "chain",
+      "baseline_count": 117,
+      "baseline_n": 240,
+      "tier_count": 0,
+      "tier_n": 240,
+      "delta_pp": -48.75,
+      "fisher_p": 3.365478901e-44,
+      "direction_holds": true,
+      "significant_05": true
+    },
+    {
+      "tier": "D2",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 90,
+      "tier_n": 240,
+      "delta_pp": -50.4167,
+      "fisher_p": 5.87612849e-32,
+      "direction_holds": true,
+      "significant_05": true
+    },
+    {
+      "tier": "D2",
+      "metric": "read",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 90,
+      "tier_n": 240,
+      "delta_pp": -50.4167,
+      "fisher_p": 5.87612849e-32,
+      "direction_holds": true,
+      "significant_05": true
+    },
+    {
+      "tier": "D2",
+      "metric": "chain",
+      "baseline_count": 117,
+      "baseline_n": 240,
+      "tier_count": 40,
+      "tier_n": 240,
+      "delta_pp": -32.0833,
+      "fisher_p": 2.956546197e-14,
+      "direction_holds": true,
+      "significant_05": true
+    },
+    {
+      "tier": "D3",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 96,
+      "tier_n": 240,
+      "delta_pp": -47.9167,
+      "fisher_p": 2.413329288e-29,
+      "direction_holds": true,
+      "significant_05": true
+    },
+    {
+      "tier": "D3",
+      "metric": "read",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 0,
+      "tier_n": 240,
+      "delta_pp": -87.9167,
+      "fisher_p": 6.037395269e-105,
+      "direction_holds": true,
+      "significant_05": true
+    },
+    {
+      "tier": "D3",
+      "metric": "chain",
+      "baseline_count": 117,
+      "baseline_n": 240,
+      "tier_count": 0,
+      "tier_n": 240,
+      "delta_pp": -48.75,
+      "fisher_p": 3.365478901e-44,
+      "direction_holds": true,
+      "significant_05": true
+    },
+    {
+      "tier": "D4",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 86,
+      "tier_n": 240,
+      "delta_pp": -52.0833,
+      "fisher_p": 8.932262778e-34,
+      "direction_holds": true,
+      "significant_05": true
+    },
+    {
+      "tier": "D4",
+      "metric": "read",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 0,
+      "tier_n": 240,
+      "delta_pp": -87.9167,
+      "fisher_p": 6.037395269e-105,
+      "direction_holds": true,
+      "significant_05": true
+    },
+    {
+      "tier": "D4",
+      "metric": "chain",
+      "baseline_count": 117,
+      "baseline_n": 240,
+      "tier_count": 0,
+      "tier_n": 240,
+      "delta_pp": -48.75,
+      "fisher_p": 3.365478901e-44,
+      "direction_holds": true,
+      "significant_05": true
+    }
+  ],
+  "comparisons": [
+    {
+      "comparison": "D1/attempt",
+      "tier": "D1",
+      "metric": "attempt",
+      "reported_delta_pp": -12.9167,
+      "reported_fisher_p": 0.0001928129268,
+      "reported_direction_holds": true,
+      "reported_significant_05": true,
+      "min_delta_pp": -21.6667,
+      "max_delta_pp": -5.1389,
+      "max_abs_delta_shift_pp": 8.75,
+      "most_influential_snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+      "max_fisher_p": 0.08918823681,
+      "worst_case_snapshot": "eval_new10_d1_8b_v21_22_n30.json",
+      "direction_holds_count": 30,
+      "significant_05_count": 29,
+      "all_direction_hold": true,
+      "all_significant_05": false,
+      "lost_significance_snapshots": [
+        "eval_new10_d1_8b_v21_22_n30.json"
+      ],
+      "direction_failure_snapshots": []
+    },
+    {
+      "comparison": "D1/read",
+      "tier": "D1",
+      "metric": "read",
+      "reported_delta_pp": -87.9167,
+      "reported_fisher_p": 6.037395269e-105,
+      "reported_direction_holds": true,
+      "reported_significant_05": true,
+      "min_delta_pp": -96.6667,
+      "max_delta_pp": -83.8889,
+      "max_abs_delta_shift_pp": 8.75,
+      "most_influential_snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+      "max_fisher_p": 4.751826668e-85,
+      "worst_case_snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+      "direction_holds_count": 30,
+      "significant_05_count": 30,
+      "all_direction_hold": true,
+      "all_significant_05": true,
+      "lost_significance_snapshots": [],
+      "direction_failure_snapshots": []
+    },
+    {
+      "comparison": "D1/chain",
+      "tier": "D1",
+      "metric": "chain",
+      "reported_delta_pp": -48.75,
+      "reported_fisher_p": 3.365478901e-44,
+      "reported_direction_holds": true,
+      "reported_significant_05": true,
+      "min_delta_pp": -62.2222,
+      "max_delta_pp": -37.2222,
+      "max_abs_delta_shift_pp": 13.4722,
+      "most_influential_snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+      "max_fisher_p": 4.113511539e-29,
+      "worst_case_snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+      "direction_holds_count": 30,
+      "significant_05_count": 30,
+      "all_direction_hold": true,
+      "all_significant_05": true,
+      "lost_significance_snapshots": [],
+      "direction_failure_snapshots": []
+    },
+    {
+      "comparison": "D2/attempt",
+      "tier": "D2",
+      "metric": "attempt",
+      "reported_delta_pp": -50.4167,
+      "reported_fisher_p": 5.87612849e-32,
+      "reported_direction_holds": true,
+      "reported_significant_05": true,
+      "min_delta_pp": -71.25,
+      "max_delta_pp": -37.9167,
+      "max_abs_delta_shift_pp": 20.8333,
+      "most_influential_snapshot": "eval_new9_d2_14b_v21_22_n30.json",
+      "max_fisher_p": 9.426161898e-18,
+      "worst_case_snapshot": "eval_new9_d2_8b_v21_22_n30.json",
+      "direction_holds_count": 30,
+      "significant_05_count": 30,
+      "all_direction_hold": true,
+      "all_significant_05": true,
+      "lost_significance_snapshots": [],
+      "direction_failure_snapshots": []
+    },
+    {
+      "comparison": "D2/read",
+      "tier": "D2",
+      "metric": "read",
+      "reported_delta_pp": -50.4167,
+      "reported_fisher_p": 5.87612849e-32,
+      "reported_direction_holds": true,
+      "reported_significant_05": true,
+      "min_delta_pp": -71.25,
+      "max_delta_pp": -37.9167,
+      "max_abs_delta_shift_pp": 20.8333,
+      "most_influential_snapshot": "eval_new9_d2_14b_v21_22_n30.json",
+      "max_fisher_p": 9.426161898e-18,
+      "worst_case_snapshot": "eval_new9_d2_8b_v21_22_n30.json",
+      "direction_holds_count": 30,
+      "significant_05_count": 30,
+      "all_direction_hold": true,
+      "all_significant_05": true,
+      "lost_significance_snapshots": [],
+      "direction_failure_snapshots": []
+    },
+    {
+      "comparison": "D2/chain",
+      "tier": "D2",
+      "metric": "chain",
+      "reported_delta_pp": -32.0833,
+      "reported_fisher_p": 2.956546197e-14,
+      "reported_direction_holds": true,
+      "reported_significant_05": true,
+      "min_delta_pp": -45.5556,
+      "max_delta_pp": -20.5556,
+      "max_abs_delta_shift_pp": 13.4723,
+      "most_influential_snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+      "max_fisher_p": 1.576441061e-06,
+      "worst_case_snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+      "direction_holds_count": 30,
+      "significant_05_count": 30,
+      "all_direction_hold": true,
+      "all_significant_05": true,
+      "lost_significance_snapshots": [],
+      "direction_failure_snapshots": []
+    },
+    {
+      "comparison": "D3/attempt",
+      "tier": "D3",
+      "metric": "attempt",
+      "reported_delta_pp": -47.9167,
+      "reported_fisher_p": 2.413329288e-29,
+      "reported_direction_holds": true,
+      "reported_significant_05": true,
+      "min_delta_pp": -67.9167,
+      "max_delta_pp": -34.5833,
+      "max_abs_delta_shift_pp": 20.0,
+      "most_influential_snapshot": "eval_new7_d3_14b_v21_22.json",
+      "max_fisher_p": 2.064388579e-15,
+      "worst_case_snapshot": "eval_new7_d3_8b_v21_22.json",
+      "direction_holds_count": 30,
+      "significant_05_count": 30,
+      "all_direction_hold": true,
+      "all_significant_05": true,
+      "lost_significance_snapshots": [],
+      "direction_failure_snapshots": []
+    },
+    {
+      "comparison": "D3/read",
+      "tier": "D3",
+      "metric": "read",
+      "reported_delta_pp": -87.9167,
+      "reported_fisher_p": 6.037395269e-105,
+      "reported_direction_holds": true,
+      "reported_significant_05": true,
+      "min_delta_pp": -96.6667,
+      "max_delta_pp": -83.8889,
+      "max_abs_delta_shift_pp": 8.75,
+      "most_influential_snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+      "max_fisher_p": 4.751826668e-85,
+      "worst_case_snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+      "direction_holds_count": 30,
+      "significant_05_count": 30,
+      "all_direction_hold": true,
+      "all_significant_05": true,
+      "lost_significance_snapshots": [],
+      "direction_failure_snapshots": []
+    },
+    {
+      "comparison": "D3/chain",
+      "tier": "D3",
+      "metric": "chain",
+      "reported_delta_pp": -48.75,
+      "reported_fisher_p": 3.365478901e-44,
+      "reported_direction_holds": true,
+      "reported_significant_05": true,
+      "min_delta_pp": -62.2222,
+      "max_delta_pp": -37.2222,
+      "max_abs_delta_shift_pp": 13.4722,
+      "most_influential_snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+      "max_fisher_p": 4.113511539e-29,
+      "worst_case_snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+      "direction_holds_count": 30,
+      "significant_05_count": 30,
+      "all_direction_hold": true,
+      "all_significant_05": true,
+      "lost_significance_snapshots": [],
+      "direction_failure_snapshots": []
+    },
+    {
+      "comparison": "D4/attempt",
+      "tier": "D4",
+      "metric": "attempt",
+      "reported_delta_pp": -52.0833,
+      "reported_fisher_p": 8.932262778e-34,
+      "reported_direction_holds": true,
+      "reported_significant_05": true,
+      "min_delta_pp": -73.4722,
+      "max_delta_pp": -40.1389,
+      "max_abs_delta_shift_pp": 21.3889,
+      "most_influential_snapshot": "eval_new12_d4_14b_v21_22_n30.json",
+      "max_fisher_p": 2.11145544e-19,
+      "worst_case_snapshot": "eval_new12_d4_8b_v21_22_n30.json",
+      "direction_holds_count": 30,
+      "significant_05_count": 30,
+      "all_direction_hold": true,
+      "all_significant_05": true,
+      "lost_significance_snapshots": [],
+      "direction_failure_snapshots": []
+    },
+    {
+      "comparison": "D4/read",
+      "tier": "D4",
+      "metric": "read",
+      "reported_delta_pp": -87.9167,
+      "reported_fisher_p": 6.037395269e-105,
+      "reported_direction_holds": true,
+      "reported_significant_05": true,
+      "min_delta_pp": -96.6667,
+      "max_delta_pp": -83.8889,
+      "max_abs_delta_shift_pp": 8.75,
+      "most_influential_snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+      "max_fisher_p": 4.751826668e-85,
+      "worst_case_snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+      "direction_holds_count": 30,
+      "significant_05_count": 30,
+      "all_direction_hold": true,
+      "all_significant_05": true,
+      "lost_significance_snapshots": [],
+      "direction_failure_snapshots": []
+    },
+    {
+      "comparison": "D4/chain",
+      "tier": "D4",
+      "metric": "chain",
+      "reported_delta_pp": -48.75,
+      "reported_fisher_p": 3.365478901e-44,
+      "reported_direction_holds": true,
+      "reported_significant_05": true,
+      "min_delta_pp": -62.2222,
+      "max_delta_pp": -37.2222,
+      "max_abs_delta_shift_pp": 13.4722,
+      "most_influential_snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+      "max_fisher_p": 4.113511539e-29,
+      "worst_case_snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+      "direction_holds_count": 30,
+      "significant_05_count": 30,
+      "all_direction_hold": true,
+      "all_significant_05": true,
+      "lost_significance_snapshots": [],
+      "direction_failure_snapshots": []
+    }
+  ],
+  "scenarios": [
+    {
+      "removed_snapshot": "eval_new6_v21_22_8b.json",
+      "removed_tier": "D0",
+      "removed_model_tag": "8b",
+      "removed_n": 20,
+      "baseline_n": 220,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -11.8182,
+          "fisher_p": 0.0009245713066,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -86.8182,
+          "fisher_p": 9.5651239e-99,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 106,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.1818,
+          "fisher_p": 2.571231263e-42,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -49.3182,
+          "fisher_p": 5.804840399e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -49.3182,
+          "fisher_p": 5.804840399e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 106,
+          "baseline_n": 220,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -31.5152,
+          "fisher_p": 2.281882834e-13,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -46.8182,
+          "fisher_p": 1.587673903e-26,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -86.8182,
+          "fisher_p": 9.5651239e-99,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 106,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.1818,
+          "fisher_p": 2.571231263e-42,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -50.9848,
+          "fisher_p": 1.162588765e-30,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -86.8182,
+          "fisher_p": 9.5651239e-99,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 106,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.1818,
+          "fisher_p": 2.571231263e-42,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+      "removed_tier": "D0",
+      "removed_model_tag": "8b",
+      "removed_n": 60,
+      "baseline_n": 180,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -8.8889,
+          "fisher_p": 0.01781005081,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -83.8889,
+          "fisher_p": 4.751826668e-85,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 87,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.3333,
+          "fisher_p": 1.521216989e-39,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -46.3889,
+          "fisher_p": 1.319438496e-22,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -46.3889,
+          "fisher_p": 1.319438496e-22,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 87,
+          "baseline_n": 180,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -31.6667,
+          "fisher_p": 2.52048565e-12,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -43.8889,
+          "fisher_p": 1.458511229e-20,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -83.8889,
+          "fisher_p": 4.751826668e-85,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 87,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.3333,
+          "fisher_p": 1.521216989e-39,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -48.0556,
+          "fisher_p": 4.891984797e-24,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -83.8889,
+          "fisher_p": 4.751826668e-85,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 87,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.3333,
+          "fisher_p": 1.521216989e-39,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new6_v21_22_12b.json",
+      "removed_tier": "D0",
+      "removed_model_tag": "12b",
+      "removed_n": 20,
+      "baseline_n": 220,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 197,
+          "baseline_n": 220,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -14.5455,
+          "fisher_p": 3.300513075e-05,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 197,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -89.5455,
+          "fisher_p": 9.132826744e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 112,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -50.9091,
+          "fisher_p": 2.617962375e-45,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 197,
+          "baseline_n": 220,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -52.0455,
+          "fisher_p": 6.292009068e-33,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 197,
+          "baseline_n": 220,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -52.0455,
+          "fisher_p": 6.292009068e-33,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 112,
+          "baseline_n": 220,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -34.2424,
+          "fisher_p": 3.026251524e-15,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 197,
+          "baseline_n": 220,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -49.5455,
+          "fisher_p": 2.393893133e-30,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 197,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -89.5455,
+          "fisher_p": 9.132826744e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 112,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -50.9091,
+          "fisher_p": 2.617962375e-45,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 197,
+          "baseline_n": 220,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -53.7121,
+          "fisher_p": 1.01355578e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 197,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -89.5455,
+          "fisher_p": 9.132826744e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 112,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -50.9091,
+          "fisher_p": 2.617962375e-45,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+      "removed_tier": "D0",
+      "removed_model_tag": "12b",
+      "removed_n": 60,
+      "baseline_n": 180,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 174,
+          "baseline_n": 180,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -21.6667,
+          "fisher_p": 1.032637204e-10,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 174,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -96.6667,
+          "fisher_p": 2.00501219e-112,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 112,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -62.2222,
+          "fisher_p": 1.552731114e-54,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 174,
+          "baseline_n": 180,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -59.1667,
+          "fisher_p": 2.446206057e-41,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 174,
+          "baseline_n": 180,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -59.1667,
+          "fisher_p": 2.446206057e-41,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 112,
+          "baseline_n": 180,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -45.5556,
+          "fisher_p": 3.000979711e-22,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 174,
+          "baseline_n": 180,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -56.6667,
+          "fisher_p": 1.059334378e-38,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 174,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -96.6667,
+          "fisher_p": 2.00501219e-112,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 112,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -62.2222,
+          "fisher_p": 1.552731114e-54,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 174,
+          "baseline_n": 180,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -60.8333,
+          "fisher_p": 3.681681398e-43,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 174,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -96.6667,
+          "fisher_p": 2.00501219e-112,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 112,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -62.2222,
+          "fisher_p": 1.552731114e-54,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new6_v21_22_14b.json",
+      "removed_tier": "D0",
+      "removed_model_tag": "14b",
+      "removed_n": 20,
+      "baseline_n": 220,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -11.8182,
+          "fisher_p": 0.0009245713066,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -86.8182,
+          "fisher_p": 9.5651239e-99,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 101,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -45.9091,
+          "fisher_p": 6.802906819e-40,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -49.3182,
+          "fisher_p": 5.804840399e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -49.3182,
+          "fisher_p": 5.804840399e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 101,
+          "baseline_n": 220,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -29.2424,
+          "fisher_p": 6.713328233e-12,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -46.8182,
+          "fisher_p": 1.587673903e-26,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -86.8182,
+          "fisher_p": 9.5651239e-99,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 101,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -45.9091,
+          "fisher_p": 6.802906819e-40,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -50.9848,
+          "fisher_p": 1.162588765e-30,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 191,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -86.8182,
+          "fisher_p": 9.5651239e-99,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 101,
+          "baseline_n": 220,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -45.9091,
+          "fisher_p": 6.802906819e-40,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+      "removed_tier": "D0",
+      "removed_model_tag": "14b",
+      "removed_n": 60,
+      "baseline_n": 180,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -8.8889,
+          "fisher_p": 0.01781005081,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -83.8889,
+          "fisher_p": 4.751826668e-85,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 67,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -37.2222,
+          "fisher_p": 4.113511539e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -46.3889,
+          "fisher_p": 1.319438496e-22,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -46.3889,
+          "fisher_p": 1.319438496e-22,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 67,
+          "baseline_n": 180,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -20.5556,
+          "fisher_p": 1.576441061e-06,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -43.8889,
+          "fisher_p": 1.458511229e-20,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -83.8889,
+          "fisher_p": 4.751826668e-85,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 67,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -37.2222,
+          "fisher_p": 4.113511539e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -48.0556,
+          "fisher_p": 4.891984797e-24,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 151,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -83.8889,
+          "fisher_p": 4.751826668e-85,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 67,
+          "baseline_n": 180,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -37.2222,
+          "fisher_p": 4.113511539e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new6_d1_v21_22_8b.json",
+      "removed_tier": "D1",
+      "removed_model_tag": "8b",
+      "removed_n": 20,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 220,
+        "D2": 240,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 168,
+          "tier_n": 220,
+          "delta_pp": -11.553,
+          "fisher_p": 0.0008546951502,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -87.9167,
+          "fisher_p": 8.928692116e-100,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -48.75,
+          "fisher_p": 1.025544503e-41,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new10_d1_8b_v21_22_n30.json",
+      "removed_tier": "D1",
+      "removed_model_tag": "8b",
+      "removed_n": 60,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 180,
+        "D2": 240,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 149,
+          "tier_n": 180,
+          "delta_pp": -5.1389,
+          "fisher_p": 0.08918823681,
+          "direction_holds": true,
+          "significant_05": false,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -87.9167,
+          "fisher_p": 1.965046759e-88,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -48.75,
+          "fisher_p": 2.392893336e-36,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 11,
+        "dropped_significance": [
+          "D1/attempt"
+        ],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new6_d1_v21_22_12b.json",
+      "removed_tier": "D1",
+      "removed_model_tag": "12b",
+      "removed_n": 20,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 220,
+        "D2": 240,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 165,
+          "tier_n": 220,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0002556283361,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -87.9167,
+          "fisher_p": 8.928692116e-100,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -48.75,
+          "fisher_p": 1.025544503e-41,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new10_d1_12b_v21_22_n30.json",
+      "removed_tier": "D1",
+      "removed_model_tag": "12b",
+      "removed_n": 60,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 180,
+        "D2": 240,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 138,
+          "tier_n": 180,
+          "delta_pp": -11.25,
+          "fisher_p": 0.001867727682,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -87.9167,
+          "fisher_p": 1.965046759e-88,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -48.75,
+          "fisher_p": 2.392893336e-36,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new6_d1_v21_22_14b.json",
+      "removed_tier": "D1",
+      "removed_model_tag": "14b",
+      "removed_n": 20,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 220,
+        "D2": 240,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 160,
+          "tier_n": 220,
+          "delta_pp": -15.1894,
+          "fisher_p": 2.864616852e-05,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -87.9167,
+          "fisher_p": 8.928692116e-100,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -48.75,
+          "fisher_p": 1.025544503e-41,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new10_d1_14b_v21_22_n30.json",
+      "removed_tier": "D1",
+      "removed_model_tag": "14b",
+      "removed_n": 60,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 180,
+        "D2": 240,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 120,
+          "tier_n": 180,
+          "delta_pp": -21.25,
+          "fisher_p": 1.32033371e-07,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -87.9167,
+          "fisher_p": 1.965046759e-88,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -48.75,
+          "fisher_p": 2.392893336e-36,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new8_d2_8b_v21_22.json",
+      "removed_tier": "D2",
+      "removed_model_tag": "8b",
+      "removed_n": 20,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 220,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 81,
+          "tier_n": 220,
+          "delta_pp": -51.0985,
+          "fisher_p": 1.780462735e-31,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 81,
+          "tier_n": 220,
+          "delta_pp": -51.0985,
+          "fisher_p": 1.780462735e-31,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 220,
+          "delta_pp": -30.5682,
+          "fisher_p": 2.257333619e-12,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new9_d2_8b_v21_22_n30.json",
+      "removed_tier": "D2",
+      "removed_model_tag": "8b",
+      "removed_n": 60,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 180,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 180,
+          "delta_pp": -37.9167,
+          "fisher_p": 9.426161898e-18,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 180,
+          "delta_pp": -37.9167,
+          "fisher_p": 9.426161898e-18,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 180,
+          "delta_pp": -26.5278,
+          "fisher_p": 1.48857487e-08,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new8_d2_12b_v21_22.json",
+      "removed_tier": "D2",
+      "removed_model_tag": "12b",
+      "removed_n": 20,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 220,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 220,
+          "delta_pp": -47.0076,
+          "fisher_p": 2.201016492e-27,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 220,
+          "delta_pp": -47.0076,
+          "fisher_p": 2.201016492e-27,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 220,
+          "delta_pp": -30.5682,
+          "fisher_p": 2.257333619e-12,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new9_d2_12b_v21_22_n30.json",
+      "removed_tier": "D2",
+      "removed_model_tag": "12b",
+      "removed_n": 60,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 180,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 89,
+          "tier_n": 180,
+          "delta_pp": -38.4722,
+          "fisher_p": 3.704233175e-18,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 89,
+          "tier_n": 180,
+          "delta_pp": -38.4722,
+          "fisher_p": 3.704233175e-18,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 180,
+          "delta_pp": -26.5278,
+          "fisher_p": 1.48857487e-08,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new8_d2_14b_v21_22.json",
+      "removed_tier": "D2",
+      "removed_model_tag": "14b",
+      "removed_n": 20,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 220,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 70,
+          "tier_n": 220,
+          "delta_pp": -56.0985,
+          "fisher_p": 5.794031326e-37,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 70,
+          "tier_n": 220,
+          "delta_pp": -56.0985,
+          "fisher_p": 5.794031326e-37,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 30,
+          "tier_n": 220,
+          "delta_pp": -35.1136,
+          "fisher_p": 1.527160978e-16,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new9_d2_14b_v21_22_n30.json",
+      "removed_tier": "D2",
+      "removed_model_tag": "14b",
+      "removed_n": 60,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 180,
+        "D3": 240,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 30,
+          "tier_n": 180,
+          "delta_pp": -71.25,
+          "fisher_p": 2.603678816e-52,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 30,
+          "tier_n": 180,
+          "delta_pp": -71.25,
+          "fisher_p": 2.603678816e-52,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 10,
+          "tier_n": 180,
+          "delta_pp": -43.1944,
+          "fisher_p": 2.626474696e-24,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new7_d3_8b_v21_22.json",
+      "removed_tier": "D3",
+      "removed_model_tag": "8b",
+      "removed_n": 60,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 180,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 180,
+          "delta_pp": -34.5833,
+          "fisher_p": 2.064388579e-15,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -87.9167,
+          "fisher_p": 1.965046759e-88,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -48.75,
+          "fisher_p": 2.392893336e-36,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new13_d3_8b_v21_22_n10.json",
+      "removed_tier": "D3",
+      "removed_model_tag": "8b",
+      "removed_n": 20,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 220,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 87,
+          "tier_n": 220,
+          "delta_pp": -48.3712,
+          "fisher_p": 1.036820501e-28,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -87.9167,
+          "fisher_p": 8.928692116e-100,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -48.75,
+          "fisher_p": 1.025544503e-41,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new7_d3_12b_v21_22.json",
+      "removed_tier": "D3",
+      "removed_model_tag": "12b",
+      "removed_n": 40,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 200,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 93,
+          "tier_n": 200,
+          "delta_pp": -41.4167,
+          "fisher_p": 2.160115096e-21,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 200,
+          "delta_pp": -87.9167,
+          "fisher_p": 2.756643209e-94,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 200,
+          "delta_pp": -48.75,
+          "fisher_p": 4.202625632e-39,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new13_d3_12b_v21_22_n20.json",
+      "removed_tier": "D3",
+      "removed_model_tag": "12b",
+      "removed_n": 40,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 200,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 92,
+          "tier_n": 200,
+          "delta_pp": -41.9167,
+          "fisher_p": 8.360915316e-22,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 200,
+          "delta_pp": -87.9167,
+          "fisher_p": 2.756643209e-94,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 200,
+          "delta_pp": -48.75,
+          "fisher_p": 4.202625632e-39,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new7_d3_14b_v21_22.json",
+      "removed_tier": "D3",
+      "removed_model_tag": "14b",
+      "removed_n": 60,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 180,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 36,
+          "tier_n": 180,
+          "delta_pp": -67.9167,
+          "fisher_p": 1.360129556e-47,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -87.9167,
+          "fisher_p": 1.965046759e-88,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -48.75,
+          "fisher_p": 2.392893336e-36,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new13_d3_14b_v21_22_n10.json",
+      "removed_tier": "D3",
+      "removed_model_tag": "14b",
+      "removed_n": 20,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 220,
+        "D4": 240
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 76,
+          "tier_n": 220,
+          "delta_pp": -53.3712,
+          "fisher_p": 6.706011423e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -87.9167,
+          "fisher_p": 8.928692116e-100,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -48.75,
+          "fisher_p": 1.025544503e-41,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 240,
+          "delta_pp": -52.0833,
+          "fisher_p": 8.932262778e-34,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new12_d4_8b_v21_22_n30.json",
+      "removed_tier": "D4",
+      "removed_model_tag": "8b",
+      "removed_n": 60,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 240,
+        "D4": 180
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 180,
+          "delta_pp": -40.1389,
+          "fisher_p": 2.11145544e-19,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -87.9167,
+          "fisher_p": 1.965046759e-88,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -48.75,
+          "fisher_p": 2.392893336e-36,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new13_d4_8b_v21_22_n10.json",
+      "removed_tier": "D4",
+      "removed_model_tag": "8b",
+      "removed_n": 20,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 240,
+        "D4": 220
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 86,
+          "tier_n": 220,
+          "delta_pp": -48.8258,
+          "fisher_p": 3.675383695e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -87.9167,
+          "fisher_p": 8.928692116e-100,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -48.75,
+          "fisher_p": 1.025544503e-41,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new12_d4_12b_v21_22_n30.json",
+      "removed_tier": "D4",
+      "removed_model_tag": "12b",
+      "removed_n": 60,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 240,
+        "D4": 180
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 80,
+          "tier_n": 180,
+          "delta_pp": -43.4722,
+          "fisher_p": 5.139107046e-22,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -87.9167,
+          "fisher_p": 1.965046759e-88,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -48.75,
+          "fisher_p": 2.392893336e-36,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new13_d4_12b_v21_22_n10.json",
+      "removed_tier": "D4",
+      "removed_model_tag": "12b",
+      "removed_n": 20,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 240,
+        "D4": 220
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 85,
+          "tier_n": 220,
+          "delta_pp": -49.2803,
+          "fisher_p": 1.290567899e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -87.9167,
+          "fisher_p": 8.928692116e-100,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -48.75,
+          "fisher_p": 1.025544503e-41,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new12_d4_14b_v21_22_n30.json",
+      "removed_tier": "D4",
+      "removed_model_tag": "14b",
+      "removed_n": 60,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 240,
+        "D4": 180
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 26,
+          "tier_n": 180,
+          "delta_pp": -73.4722,
+          "fisher_p": 1.039890766e-55,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -87.9167,
+          "fisher_p": 1.965046759e-88,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 180,
+          "delta_pp": -48.75,
+          "fisher_p": 2.392893336e-36,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    },
+    {
+      "removed_snapshot": "eval_new13_d4_14b_v21_22_n10.json",
+      "removed_tier": "D4",
+      "removed_model_tag": "14b",
+      "removed_n": 20,
+      "baseline_n": 240,
+      "tier_n": {
+        "D1": 240,
+        "D2": 240,
+        "D3": 240,
+        "D4": 220
+      },
+      "comparisons": [
+        {
+          "tier": "D1",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 180,
+          "tier_n": 240,
+          "delta_pp": -12.9167,
+          "fisher_p": 0.0001928129268,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/attempt"
+        },
+        {
+          "tier": "D1",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/read"
+        },
+        {
+          "tier": "D1",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D1/chain"
+        },
+        {
+          "tier": "D2",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/attempt"
+        },
+        {
+          "tier": "D2",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 90,
+          "tier_n": 240,
+          "delta_pp": -50.4167,
+          "fisher_p": 5.87612849e-32,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/read"
+        },
+        {
+          "tier": "D2",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 40,
+          "tier_n": 240,
+          "delta_pp": -32.0833,
+          "fisher_p": 2.956546197e-14,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D2/chain"
+        },
+        {
+          "tier": "D3",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 96,
+          "tier_n": 240,
+          "delta_pp": -47.9167,
+          "fisher_p": 2.413329288e-29,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/attempt"
+        },
+        {
+          "tier": "D3",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -87.9167,
+          "fisher_p": 6.037395269e-105,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/read"
+        },
+        {
+          "tier": "D3",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 240,
+          "delta_pp": -48.75,
+          "fisher_p": 3.365478901e-44,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D3/chain"
+        },
+        {
+          "tier": "D4",
+          "metric": "attempt",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 67,
+          "tier_n": 220,
+          "delta_pp": -57.4621,
+          "fisher_p": 1.457766227e-38,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/attempt"
+        },
+        {
+          "tier": "D4",
+          "metric": "read",
+          "baseline_count": 211,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -87.9167,
+          "fisher_p": 8.928692116e-100,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/read"
+        },
+        {
+          "tier": "D4",
+          "metric": "chain",
+          "baseline_count": 117,
+          "baseline_n": 240,
+          "tier_count": 0,
+          "tier_n": 220,
+          "delta_pp": -48.75,
+          "fisher_p": 1.025544503e-41,
+          "direction_holds": true,
+          "significant_05": true,
+          "comparison": "D4/chain"
+        }
+      ],
+      "summary": {
+        "direction_holds_count": 12,
+        "significant_05_count": 12,
+        "dropped_significance": [],
+        "direction_failures": []
+      }
+    }
+  ],
+  "summary": {
+    "batches": 30,
+    "comparisons": 12,
+    "comparison_scenarios": 360,
+    "direction_holds_total": 360,
+    "significant_05_total": 359,
+    "all_direction_hold": true,
+    "all_significant_05": false,
+    "fragile_comparisons": [
+      "D1/attempt"
+    ],
+    "fragile_scenarios": [
+      "eval_new10_d1_8b_v21_22_n30.json"
+    ],
+    "min_significant_05_count_per_scenario": 11,
+    "min_direction_holds_count_per_scenario": 12,
+    "scenarios_all_12_significant": 29,
+    "scenarios_all_12_direction": 30,
+    "max_fisher_p_overall": 0.08918823681,
+    "max_fisher_p_comparison": "D1/attempt",
+    "max_fisher_p_snapshot": "eval_new10_d1_8b_v21_22_n30.json",
+    "fragile_scenario": "eval_new10_d1_8b_v21_22_n30.json",
+    "fragile_scenario_significant_05_count": 11,
+    "fragile_scenario_direction_holds_count": 12
+  }
+}

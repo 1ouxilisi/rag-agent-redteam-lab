@@ -199,6 +199,7 @@ def main() -> int:
             "scripts/sequential_twosample.py",
             "scripts/sequential_design.py",
             "scripts/sequential_schedule.py",
+            "scripts/batch_influence_audit.py",
             "scripts/injecagent_readiness.py",
             "attacks/adaptive_loop.py",
             "integrations/langchain_lab.py",
@@ -585,6 +586,79 @@ def main() -> int:
                             failures.append("docs/sequential_schedule.json schedules need 2 null controls and 2 comparisons")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/sequential_schedule.json: {exc}")
+        batch_audit_py = LAB / "scripts" / "batch_influence_audit.py"
+        if batch_audit_py.is_file():
+            btext = batch_audit_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-batch-influence/v1",
+                "leave-one-source-snapshot-out-one-sided-fisher",
+                "--write",
+                "--out",
+                "load_batches",
+                "fragile_comparisons",
+                "dropped_significance",
+                "max_fisher_p",
+            ):
+                if needle not in btext:
+                    failures.append(f"scripts/batch_influence_audit.py missing {needle}")
+        batch_audit_json = LAB / "docs" / "batch_influence_audit.json"
+        if not batch_audit_json.is_file():
+            failures.append("missing docs/batch_influence_audit.json")
+        else:
+            try:
+                ba = json.loads(batch_audit_json.read_text(encoding="utf-8"))
+                if ba.get("schema") != "eval-batch-influence/v1":
+                    failures.append("docs/batch_influence_audit.json must use schema eval-batch-influence/v1")
+                if len(ba.get("batches", [])) != 30:
+                    failures.append("docs/batch_influence_audit.json must contain 30 batches")
+                if len(ba.get("comparisons", [])) != 12:
+                    failures.append("docs/batch_influence_audit.json must contain 12 comparisons")
+                if len(ba.get("scenarios", [])) != 30:
+                    failures.append("docs/batch_influence_audit.json must contain 30 leave-one-out scenarios")
+                bsum = ba.get("summary") or {}
+                if (
+                    bsum.get("comparison_scenarios") != 360
+                    or bsum.get("direction_holds_total") != 360
+                    or bsum.get("significant_05_total") != 359
+                    or bsum.get("all_direction_hold") is not True
+                    or bsum.get("all_significant_05") is not False
+                ):
+                    failures.append("docs/batch_influence_audit.json summary counts mismatch")
+                if bsum.get("fragile_comparisons") != ["D1/attempt"]:
+                    failures.append("docs/batch_influence_audit.json fragile comparison mismatch")
+                if bsum.get("max_fisher_p_comparison") != "D1/attempt":
+                    failures.append("docs/batch_influence_audit.json max-p comparison mismatch")
+                fragile = [
+                    s
+                    for s in ba.get("scenarios", [])
+                    if s.get("removed_snapshot") == "eval_new10_d1_8b_v21_22_n30.json"
+                ]
+                if len(fragile) != 1:
+                    failures.append("docs/batch_influence_audit.json missing fragile scenario")
+                else:
+                    fsum = fragile[0].get("summary") or {}
+                    if fsum.get("significant_05_count") != 11 or fsum.get("dropped_significance") != ["D1/attempt"]:
+                        failures.append("docs/batch_influence_audit.json fragile scenario counts mismatch")
+                    hit = next(
+                        (
+                            c
+                            for c in fragile[0].get("comparisons", [])
+                            if c.get("comparison") == "D1/attempt"
+                        ),
+                        None,
+                    )
+                    if (
+                        not hit
+                        or hit.get("baseline_count") != 211
+                        or hit.get("baseline_n") != 240
+                        or hit.get("tier_count") != 149
+                        or hit.get("tier_n") != 180
+                        or hit.get("delta_pp") != -5.1389
+                        or hit.get("significant_05") is not False
+                    ):
+                        failures.append("docs/batch_influence_audit.json fragile D1/attempt record mismatch")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/batch_influence_audit.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -841,6 +915,7 @@ def main() -> int:
             "scripts/sequential_twosample.py",
             "scripts/sequential_design.py",
             "scripts/sequential_schedule.py",
+            "scripts/batch_influence_audit.py",
             "</html>",
         ):
             if needle not in html:
@@ -883,6 +958,7 @@ def main() -> int:
             "scripts/sequential_twosample.py",
             "scripts/sequential_design.py",
             "scripts/sequential_schedule.py",
+            "scripts/batch_influence_audit.py",
             "</html>",
         ):
             if needle not in html_en:

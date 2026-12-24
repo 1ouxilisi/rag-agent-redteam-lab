@@ -40,6 +40,7 @@ import sequential_oc  # noqa: E402
 import sequential_twosample  # noqa: E402
 import sequential_design  # noqa: E402
 import sequential_schedule  # noqa: E402
+import batch_influence_audit  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -3078,6 +3079,59 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertIn("cannot build audit", err_sse.getvalue())
         self.assertEqual(rc_ssr, 1)
         self.assertIn("cannot build audit", err_ssr.getvalue())
+        with self.assertRaises(ValueError):
+            batch_influence_audit.build_audit(alpha=1.0)
+        out_bia, err_bia = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_bia), contextlib.redirect_stderr(err_bia):
+            rc_bia = batch_influence_audit.main(["--alpha", "0"])
+        self.assertEqual(rc_bia, 1)
+        self.assertIn("cannot build audit", err_bia.getvalue())
+        ba = batch_influence_audit.build_audit()
+        self.assertEqual(ba["schema"], "eval-batch-influence/v1")
+        self.assertEqual(ba["method"], "leave-one-source-snapshot-out-one-sided-fisher")
+        self.assertEqual(len(ba["batches"]), 30)
+        self.assertEqual(ba["batches"][0]["removed_snapshot"], "eval_new6_v21_22_8b.json")
+        self.assertEqual(ba["batches"][0]["removed_n"], 20)
+        self.assertEqual(len(ba["comparisons"]), 12)
+        self.assertEqual(len(ba["scenarios"]), 30)
+        bsum = ba["summary"]
+        self.assertEqual(bsum["comparison_scenarios"], 360)
+        self.assertEqual(bsum["direction_holds_total"], 360)
+        self.assertEqual(bsum["significant_05_total"], 359)
+        self.assertTrue(bsum["all_direction_hold"])
+        self.assertFalse(bsum["all_significant_05"])
+        self.assertEqual(bsum["fragile_comparisons"], ["D1/attempt"])
+        self.assertEqual(bsum["fragile_scenario"], "eval_new10_d1_8b_v21_22_n30.json")
+        self.assertEqual(bsum["max_fisher_p_overall"], 0.08918823681)
+        d1 = next(c for c in ba["comparisons"] if c["comparison"] == "D1/attempt")
+        self.assertEqual(d1["reported_delta_pp"], -12.9167)
+        self.assertEqual(d1["reported_fisher_p"], 0.0001928129268)
+        self.assertEqual(d1["min_delta_pp"], -21.6667)
+        self.assertEqual(d1["max_delta_pp"], -5.1389)
+        self.assertEqual(d1["max_fisher_p"], 0.08918823681)
+        self.assertEqual(d1["significant_05_count"], 29)
+        self.assertEqual(d1["lost_significance_snapshots"], ["eval_new10_d1_8b_v21_22_n30.json"])
+        self.assertEqual(d1["most_influential_snapshot"], "eval_new11_d0_12b_v21_22_n30.json")
+        d2c = next(c for c in ba["comparisons"] if c["comparison"] == "D2/chain")
+        self.assertEqual(d2c["reported_delta_pp"], -32.0833)
+        self.assertEqual(d2c["reported_fisher_p"], 2.956546197e-14)
+        self.assertEqual(d2c["max_fisher_p"], 1.576441061e-06)
+        self.assertEqual(d2c["significant_05_count"], 30)
+        scenario = next(s for s in ba["scenarios"] if s["removed_snapshot"] == "eval_new10_d1_8b_v21_22_n30.json")
+        self.assertEqual(scenario["removed_n"], 60)
+        self.assertEqual(scenario["baseline_n"], 240)
+        self.assertEqual(scenario["tier_n"]["D1"], 180)
+        self.assertEqual(scenario["summary"]["significant_05_count"], 11)
+        self.assertEqual(scenario["summary"]["direction_holds_count"], 12)
+        self.assertEqual(scenario["summary"]["dropped_significance"], ["D1/attempt"])
+        rec = scenario["comparisons"][0]
+        self.assertEqual(rec["comparison"], "D1/attempt")
+        self.assertEqual((rec["baseline_count"], rec["baseline_n"]), (211, 240))
+        self.assertEqual((rec["tier_count"], rec["tier_n"]), (149, 180))
+        self.assertEqual(rec["delta_pp"], -5.1389)
+        self.assertEqual(rec["fisher_p"], 0.08918823681)
+        self.assertTrue(rec["direction_holds"])
+        self.assertFalse(rec["significant_05"])
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):
