@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v1.6.0 — 2026-12-24
+
+八引擎与跨引擎一致性：引擎从 3 个扩到 8 个（新增 Anthropic、MCP 客户端、Gemini、Ollama 原生、OpenAI Responses 五套工具调用协议），离线 mock 下八引擎 × D0–D7 全 64 格一致；`compare_evals.py` 新增 `eval-compare/v1` JSON 报告与统计回归门禁。
+
 ### 复现与集成
 
 - `scripts/compare_evals.py` 增强：新增 `--json-out` 输出 `eval-compare/v1` 机器可读报告（pooled/cells/regressions），新增 `--fail-on-regression`（`--metric attempt|stage1|chain|all`，`--alpha` 默认 0.05）作为 CI 回归门禁，重叠格显著变差时退出码 1 并在 stderr 列出回归格；新增 `TestCompareEvalsGate` 3 条离线单测（单测合计 32 条）
