@@ -1,0 +1,76 @@
+name: eval-gate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "evals/eval_new12_d4_*.json"
+      - "evals/eval_new13_d4_*.json"
+      - "scripts/compare_evals.py"
+      - "scripts/stats_new6.py"
+      - ".github/workflows/eval-gate.yml"
+  pull_request:
+    paths:
+      - "scripts/compare_evals.py"
+      - "scripts/stats_new6.py"
+      - ".github/workflows/eval-gate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: eval-gate (${{ matrix.model }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # 第 12 轮 D4 基线（n=30）→ 第 13 轮 D4 补测（n=10），三模型各一对
+        model: ["8b", "12b", "14b"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run regression gate (D4 n=30 baseline → n=10 rerun)
+        id: gate
+        continue-on-error: true
+        run: |
+          python scripts/compare_evals.py \
+            "evals/eval_new12_d4_${{ matrix.model }}_v21_22_n30.json" \
+            "evals/eval_new13_d4_${{ matrix.model }}_v21_22_n10.json" \
+            --metric all --alpha 0.05 --fdr bh \
+            --out "eval-gate-${{ matrix.model }}.md" \
+            --json-out "eval-gate-${{ matrix.model }}.json" \
+            --sarif-out "eval-gate-${{ matrix.model }}.sarif" \
+            --fail-on-regression
+      - name: Publish markdown report to the job summary
+        if: always()
+        run: cat "eval-gate-${{ matrix.model }}.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload SARIF to code scanning
+        if: always() && hashFiles('eval-gate-*.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: eval-gate-${{ matrix.model }}.sarif
+          category: eval-gate/${{ matrix.model }}
+      - name: Upload JSON + markdown reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-gate-${{ matrix.model }}
+          path: |
+            eval-gate-${{ matrix.model }}.json
+            eval-gate-${{ matrix.model }}.md
+          if-no-files-found: error
+      - name: Fail the job when the gate detected a regression
+        if: steps.gate.outcome == 'failure'
+        run: exit 1

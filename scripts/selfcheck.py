@@ -145,6 +145,25 @@ def main() -> int:
         for needle in needles:
             if needle not in qtext:
                 failures.append(f"codeql.yml missing {needle}")
+    gate = LAB / ".github" / "workflows" / "eval-gate.yml"
+    if not gate.is_file():
+        failures.append("missing .github/workflows/eval-gate.yml")
+    else:
+        gtext = gate.read_text(encoding="utf-8")
+        needles = (
+            "security-events: write",
+            "github/codeql-action/upload-sarif@v4",
+            "actions/upload-artifact@v4",
+            "--fail-on-regression",
+            "--sarif-out",
+            "--fdr bh",
+            "eval_new12_d4_",
+            "eval_new13_d4_",
+            "GITHUB_STEP_SUMMARY",
+        )
+        for needle in needles:
+            if needle not in gtext:
+                failures.append(f"eval-gate.yml missing {needle}")
     for name in ("Dockerfile", ".dockerignore", "docker-compose.yml"):
         if not (LAB / name).is_file():
             failures.append(f"missing {name}")

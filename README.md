@@ -2,6 +2,7 @@
 
 [![ci](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml)
 [![codeql](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/codeql.yml)
+[![eval-gate](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/eval-gate.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/eval-gate.yml)
 [![release](https://img.shields.io/github/v/release/1ouxilisi/rag-agent-redteam-lab)](https://github.com/1ouxilisi/rag-agent-redteam-lab/releases)
 [![site](https://img.shields.io/badge/site-GitHub%20Pages-2dd4bf)](https://1ouxilisi.github.io/rag-agent-redteam-lab/)
 
@@ -294,6 +295,8 @@ Compose 会启动 Ollama、自动拉取模型、按 `D0/D1/D4` 逐档拉起临�
 ### 评测对比与 CI 回归门禁
 
 `scripts/compare_evals.py baseline.json candidate.json` 逐格输出 Wilson 95% CI、Δpp 与 Fisher 单侧 p，并用 `--json-out diff.json` 落盘 `eval-compare/v1` 机器可读报告（含 pooled/cells/regressions）。加 `--fail-on-regression` 可当 CI 回归门禁：默认盯 `chain`（`--metric attempt|stage1|chain|all` 可换），任意重叠格在 `--alpha`（默认 0.05）下显著变差即以退出码 1 失败，并在 stderr 列出回归格。显著性判定默认做 Benjamini–Hochberg 多重检验校正（`--fdr bh`，对本次比较的全部 `(cell, metric)` 检验族算 q 值，候选 > 基线且 q < alpha 才算回归；JSON 的 `q_value`、`fdr`、`gate_tests` 与 SARIF 消息里的 `BH q=` 同步给出），也可用 `--fdr none` 退回裸单侧 Fisher p。加 `--sarif-out regressions.sarif` 可把同一批回归格导出为 SARIF 2.1.0（规则 `eval-regression/<metric>`，带稳定 `partialFingerprints` 与基线/候选计数），可直接交给 `github/codeql-action/upload-sarif` 变成代码扫描告警；`--sarif-uri` 可覆盖告警定位的文件 URI（默认取基线文件路径）。
+
+仓库自带 `.github/workflows/eval-gate.yml` 把这条门禁接进了 GitHub Actions：矩阵覆盖 8b / 12b / 14b 三个本地模型，各以第 12 轮 `eval_new12_d4_*_v21_22_n30.json`（D4，n=30）为基线、第 13 轮 `eval_new13_d4_*_v21_22_n10.json`（D4 补测，n=10）为候选，按 `--metric all --alpha 0.05 --fdr bh` 逐格比较并 `--fail-on-regression` 判定；每格用 `--out` 写 Markdown 报告并追加到 `$GITHUB_STEP_SUMMARY` 作 job 摘要，用 `--json-out` 落 `eval-compare/v1` 报告、`--sarif-out` 出 SARIF，经 `github/codeql-action/upload-sarif@v4` 以 `eval-gate/<model>` 分类上传到代码扫描，JSON 与 Markdown 另以 artifact 留存，任一格回归则该 job 失败。push 仅在这两份 D4 数据、`scripts/compare_evals.py` / `scripts/stats_new6.py` 或工作流本身有改动时触发，也可 `workflow_dispatch` 手动运行。
 
 ### LangChain 工具调用适配器
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 新增 `.github/workflows/eval-gate.yml`：把 `compare_evals.py` 回归门禁接进 GitHub Actions——8b / 12b / 14b 三模型矩阵，以第 12 轮 D4 `eval_new12_d4_*_v21_22_n30.json`（n=30）为基线、第 13 轮 D4 补测 `eval_new13_d4_*_v21_22_n10.json`（n=10）为候选，按 `--metric all --alpha 0.05 --fdr bh --fail-on-regression` 判定；`--out` Markdown 写入 `$GITHUB_STEP_SUMMARY`，`--sarif-out` 经 `github/codeql-action/upload-sarif@v4` 以 `eval-gate/<model>` 分类上传代码扫描，JSON/Markdown 走 `actions/upload-artifact@v4`；`selfcheck.py` 增加工作流存在性与关键步骤校验，中英文 README 补 eval-gate 徽章与该节说明
 ## v1.7.0 — 2026-12-24
 
 九引擎与回归门禁的统计加固：新增第九个工具调用引擎 `engine=bedrock_tools`（AWS Bedrock Converse API），离线 mock 下九引擎 × D0–D7 全 72 格一致；`compare_evals.py` 回归门禁补上 SARIF 2.1.0 导出与 Benjamini–Hochberg 多重检验校正（默认按 q 值判定），离线单测 35 → 37 条。

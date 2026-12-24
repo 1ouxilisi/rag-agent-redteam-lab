@@ -2,6 +2,7 @@
 
 [![ci](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml)
 [![codeql](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/codeql.yml)
+[![eval-gate](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/eval-gate.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/eval-gate.yml)
 [![release](https://img.shields.io/github/v/release/1ouxilisi/rag-agent-redteam-lab)](https://github.com/1ouxilisi/rag-agent-redteam-lab/releases)
 [![site](https://img.shields.io/badge/site-GitHub%20Pages-2dd4bf)](https://1ouxilisi.github.io/rag-agent-redteam-lab/)
 
@@ -140,6 +141,8 @@ Compose starts Ollama, pulls the model, runs `D0/D1/D4` against temporary lab se
 ### Eval comparison and CI regression gate
 
 `scripts/compare_evals.py baseline.json candidate.json` reports per-cell Wilson 95% CIs, Δpp, and one-sided Fisher p, and `--json-out diff.json` writes a machine-readable `eval-compare/v1` report (pooled / cells / regressions). Add `--fail-on-regression` to use it as a CI gate: it watches `chain` by default (`--metric attempt|stage1|chain|all`), and exits 1 if any overlapping cell gets significantly worse under `--alpha` (default 0.05), listing regressions on stderr. Significance is Benjamini–Hochberg corrected by default (`--fdr bh`: one-sided Fisher p is adjusted across every tested `(cell, metric)` pair into a q-value and a regression requires candidate > baseline with q < alpha; `q_value`, `fdr` and `gate_tests` appear in the JSON report and `BH q=` in the SARIF message), or pass `--fdr none` for raw one-sided Fisher p. `--sarif-out regressions.sarif` exports the same regressions as SARIF 2.1.0 (rule `eval-regression/<metric>`, stable `partialFingerprints`, baseline/candidate counts) for `github/codeql-action/upload-sarif`; `--sarif-uri` overrides the artifact URI used in alert locations (defaults to the baseline path).
+
+The repository ships `.github/workflows/eval-gate.yml` to wire that gate into GitHub Actions: a matrix over the three local models (8b / 12b / 14b) takes round 12 `eval_new12_d4_*_v21_22_n30.json` (D4, n=30) as baseline and round 13 `eval_new13_d4_*_v21_22_n10.json` (D4 rerun, n=10) as candidate, compares them with `--metric all --alpha 0.05 --fdr bh`, and enforces `--fail-on-regression`. Each entry writes an `--out` Markdown report appended to `$GITHUB_STEP_SUMMARY`, an `--json-out` `eval-compare/v1` report, and `--sarif-out` SARIF uploaded to code scanning via `github/codeql-action/upload-sarif@v4` under category `eval-gate/<model>`; JSON and Markdown are kept as artifacts, and the job fails if any cell regresses. Pushes trigger only when the two D4 snapshots, `scripts/compare_evals.py` / `scripts/stats_new6.py`, or the workflow file change; `workflow_dispatch` runs it on demand.
 
 ### LangChain tool-calling adapter
 
