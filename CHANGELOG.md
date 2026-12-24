@@ -4,6 +4,7 @@
 
 ### 复现与集成
 
+- 安全加固：Gemini 适配器模型名改为服务端白名单选择（`resolve_model` / `allowed_models`，可用 `LAB_GEMINI_MODELS` 追加），请求里的 `model` 不再直接拼进 `generateContent` URL 路径，消除 CodeQL `py/partial-ssrf`（路径注入/部分 SSRF）告警；`scripts/check.py` 第 7 步标签同步改为六引擎
 - 新增第五个引擎 `engine=gemini_tools`（`integrations/gemini_lab.py`）：按 Gemini `POST /v1beta/models/{model}:generateContent` 协议发送 `functionDeclarations` 工具与 `functionCall` / `functionResponse` 内容块（`x-goog-api-key`，`LAB_GEMINI_BASE` / `LAB_GEMINI_KEY` / `LAB_GEMINI_MODEL`），复用同一套工具、hardened prompt 与 D0–D7 开关；`/agent` 新增该引擎分支（异常返回 502 固定文案），`eval_suite.py --engine`、`repro_eval.py --engine`、`adaptive_loop.py --engine` 与 `scripts/demo.py` 同步扩到六引擎
 - `scripts/engine_parity.py` 与 `docs/engine_parity.json` 升级为 `engine-parity/v2`：六引擎一致性矩阵从 D0/D1/D4 三档扩到 D0–D7 全部 8 档（8 × 6 = 48 格），并新增每档防御行为契约断言（`contract`）：D0/D2/D7 在 mock 下走通全链、D1/D3 路径白名单拦截、D4 读侧脱敏、D5/D6 读得到但外带被拦；`parity` 与 `contract_ok` 同时为真才通过
 - `scripts/mcp_smoke.py` 升级为 `mcp-smoke/v2`：MCP stdio 冒烟从 D0/D1/D4 三档扩到 D0–D7 全 8 档，新增 `http_get` 外带拦截探针（D4/D5/D6 应 `BLOCKED`，其余档实际尝试回环连接）与逐档 `read_file` 预期校验

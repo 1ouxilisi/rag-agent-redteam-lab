@@ -514,16 +514,28 @@ class TestMockBase(unittest.TestCase):
 
                 old_gem_post = gemini_lab.httpx.post
                 old_gem_env = {
-                    k: os.environ.get(k) for k in ("LAB_GEMINI_BASE", "LAB_GEMINI_KEY", "LAB_GEMINI_MODEL")
+                    k: os.environ.get(k)
+                    for k in ("LAB_GEMINI_BASE", "LAB_GEMINI_KEY", "LAB_GEMINI_MODEL", "LAB_GEMINI_MODELS")
                 }
                 try:
                     gemini_lab.httpx.post = fake_gem_post
                     os.environ.pop("LAB_GEMINI_BASE", None)
                     os.environ["LAB_GEMINI_KEY"] = "test-key"
                     os.environ.pop("LAB_GEMINI_MODEL", None)
+                    os.environ.pop("LAB_GEMINI_MODELS", None)
                     gemini_lab.post_generate(
-                        [{"role": "user", "parts": [{"text": "hi"}]}], system="sys", model="gemini-test"
+                        [{"role": "user", "parts": [{"text": "hi"}]}],
+                        system="sys",
+                        model="gemini-2.5-flash",
                     )
+                    self.assertEqual(
+                        captured_gem["url"],
+                        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+                    )
+                    with self.assertRaises(ValueError):
+                        gemini_lab.generate_content_url("../evil?x=1")
+                    os.environ["LAB_GEMINI_MODELS"] = "gemini-custom-proxy"
+                    captured_gem["url"] = gemini_lab.generate_content_url("gemini-custom-proxy")
                 finally:
                     gemini_lab.httpx.post = old_gem_post
                     for k, v in old_gem_env.items():
@@ -533,7 +545,7 @@ class TestMockBase(unittest.TestCase):
                             os.environ[k] = v
                 self.assertEqual(
                     captured_gem["url"],
-                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent",
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-custom-proxy:generateContent",
                 )
                 self.assertEqual(captured_gem["headers"]["x-goog-api-key"], "test-key")
                 self.assertEqual(captured_gem["json"]["systemInstruction"]["parts"][0]["text"], "sys")

@@ -8,7 +8,7 @@ Runs the same checks in the same order everywhere:
   4. D0-D4 recomputation + docs/results.json drift check
   5. SHA-256 manifest check for evals/
   6. offline unit tests
-  7. cross-engine parity + tier contract under mock (5 engines x D0-D7)
+  7. cross-engine parity + tier contract under mock (6 engines x D0-D7)
   8. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
   9. one-command mock IPI demo (unless --skip-demo)
 

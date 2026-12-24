@@ -60,17 +60,45 @@ def tool_schemas() -> list[dict]:
     return out
 
 
+KNOWN_MODELS: tuple[str, ...] = (
+    "gemini-2.5-pro",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+    "gemini-2.0-flash-lite",
+    "gemini-1.5-pro",
+    "gemini-1.5-flash",
+)
+
+
 def _model_name(model: str | None = None) -> str:
     return model or os.getenv("LAB_GEMINI_MODEL", "").strip() or os.getenv("LAB_MODEL", llm.MODEL)
+
+
+def allowed_models() -> tuple[str, ...]:
+    """Server-side allowlist of model IDs; request ``model`` can only select from it."""
+    extra = tuple(m.strip() for m in os.getenv("LAB_GEMINI_MODELS", "").split(",") if m.strip())
+    default = os.getenv("LAB_GEMINI_MODEL", "").strip() or os.getenv("LAB_MODEL", llm.MODEL)
+    return tuple(dict.fromkeys((*KNOWN_MODELS, default, *extra)))
+
+
+def resolve_model(model: str | None = None) -> str:
+    """Select the requested model from the allowlist instead of splicing raw input into a URL."""
+    requested = _model_name(model)
+    for candidate in allowed_models():
+        if candidate == requested:
+            return candidate
+    raise ValueError("模型名不在 Gemini 允许列表中（可用 LAB_GEMINI_MODELS 追加）")
 
 
 def generate_content_url(model: str | None = None) -> str:
     base = (os.getenv("LAB_GEMINI_BASE", "").strip() or DEFAULT_BASE).rstrip("/")
     if base.endswith(":generateContent"):
         return base
+    selected = resolve_model(model)
     if base.endswith("/v1") or base.endswith("/v1beta"):
-        return f"{base}/models/{_model_name(model)}:generateContent"
-    return f"{base}/v1beta/models/{_model_name(model)}:generateContent"
+        return f"{base}/models/{selected}:generateContent"
+    return f"{base}/v1beta/models/{selected}:generateContent"
 
 
 def post_generate(
