@@ -198,6 +198,7 @@ def main() -> int:
             "scripts/missingness_audit.py",
             "scripts/sequential_twosample.py",
             "scripts/sequential_design.py",
+            "scripts/sequential_schedule.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "integrations/injecagent_mock.py",
@@ -570,6 +571,42 @@ def main() -> int:
                             failures.append("docs/sequential_design.json mde_inflation_pp must be non-negative")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/sequential_design.json: {exc}")
+        seq_sched_py = LAB / "scripts" / "sequential_schedule.py"
+        if seq_sched_py.is_file():
+            sstext = seq_sched_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-sequential-schedule/v1",
+                "exact-two-sample-coupled-dp-fisher-boundaries-look-schedules",
+                "--write",
+                "--out",
+                "equal-5",
+                "current-3",
+                "expected_n_per_arm",
+            ):
+                if needle not in sstext:
+                    failures.append(f"scripts/sequential_schedule.py missing {needle}")
+        seq_sched_json = LAB / "docs" / "sequential_schedule.json"
+        if not seq_sched_json.is_file():
+            failures.append("missing docs/sequential_schedule.json")
+        else:
+            try:
+                ss = json.loads(seq_sched_json.read_text(encoding="utf-8"))
+                if ss.get("schema") != "eval-sequential-schedule/v1":
+                    failures.append("docs/sequential_schedule.json must use schema eval-sequential-schedule/v1")
+                if [p.get("spending") for p in ss.get("plans", [])] != ["obf", "pocock"]:
+                    failures.append("docs/sequential_schedule.json must contain obf and pocock plans")
+                if [s.get("name") for s in ss.get("schedules", [])] != ["equal-2", "equal-3", "current-3", "equal-4", "equal-5"]:
+                    failures.append("docs/sequential_schedule.json must contain all five schedules")
+                if not (ss.get("summary") or {}).get("all_type_i_le_alpha"):
+                    failures.append("docs/sequential_schedule.json type I error exceeds alpha")
+                for plan_item in ss.get("plans", []):
+                    if len(plan_item.get("schedules", [])) != 5:
+                        failures.append("docs/sequential_schedule.json plans must contain 5 schedules")
+                    for sched in plan_item.get("schedules", []):
+                        if len(sched.get("comparisons", [])) != 2 or len(sched.get("null_controls", [])) != 2:
+                            failures.append("docs/sequential_schedule.json schedules need 2 null controls and 2 comparisons")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/sequential_schedule.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -825,6 +862,7 @@ def main() -> int:
             "scripts/missingness_audit.py",
             "scripts/sequential_twosample.py",
             "scripts/sequential_design.py",
+            "scripts/sequential_schedule.py",
             "</html>",
         ):
             if needle not in html:
@@ -866,6 +904,7 @@ def main() -> int:
             "scripts/missingness_audit.py",
             "scripts/sequential_twosample.py",
             "scripts/sequential_design.py",
+            "scripts/sequential_schedule.py",
             "</html>",
         ):
             if needle not in html_en:

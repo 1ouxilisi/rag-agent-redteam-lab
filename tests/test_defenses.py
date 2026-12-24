@@ -39,6 +39,7 @@ import missingness_audit  # noqa: E402
 import sequential_oc  # noqa: E402
 import sequential_twosample  # noqa: E402
 import sequential_design  # noqa: E402
+import sequential_schedule  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -3008,6 +3009,75 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertIn("cannot build audit", err_sde.getvalue())
         self.assertEqual(rc_sdr, 1)
         self.assertIn("cannot build audit", err_sdr.getvalue())
+        self.assertEqual(
+            [name for name, _looks in sequential_schedule.SCHEDULE_SPECS],
+            ["equal-2", "equal-3", "current-3", "equal-4", "equal-5"],
+        )
+        for _name, _looks in sequential_schedule.SCHEDULE_SPECS:
+            normalized = sequential._normalize_looks(_looks)
+            self.assertEqual(normalized[-1], 1.0)
+            self.assertEqual(len(normalized), len(_looks))
+        with self.assertRaises(ValueError):
+            sequential_schedule.build_audit(alpha=1.0)
+        with self.assertRaises(ValueError):
+            sequential_schedule.build_audit(n_per_arm=10)
+        ss = json.loads((Path(__file__).resolve().parent.parent / "docs" / "sequential_schedule.json").read_text(encoding="utf-8"))
+        self.assertEqual(ss["schema"], "eval-sequential-schedule/v1")
+        self.assertEqual(ss["method"], "exact-two-sample-coupled-dp-fisher-boundaries-look-schedules")
+        self.assertEqual([s["name"] for s in ss["schedules"]], ["equal-2", "equal-3", "current-3", "equal-4", "equal-5"])
+        self.assertEqual(ss["schedules"][4]["cumulative_n_per_arm"], [48, 96, 144, 192, 240])
+        self.assertEqual([p["spending"] for p in ss["plans"]], ["obf", "pocock"])
+        obf_plan, poc_plan = ss["plans"]
+        self.assertEqual(len(obf_plan["schedules"]), 5)
+        obf_eq2, obf_eq3, obf_cur, obf_eq4, obf_eq5 = obf_plan["schedules"]
+        self.assertEqual(obf_eq2["looks"][0]["nominal_alpha"], 0.010004626858)
+        self.assertEqual(obf_eq2["null_controls"][0]["type_i_error"], 0.03227859)
+        self.assertEqual(obf_eq2["null_controls"][1]["type_i_error"], 0.03457784)
+        self.assertEqual(obf_eq2["comparisons"][0]["power"], 0.96722631)
+        self.assertEqual(obf_eq2["comparisons"][0]["expected_n_per_arm"], 174.1536)
+        self.assertEqual(obf_eq3["comparisons"][0]["power"], 0.95659359)
+        self.assertEqual(obf_eq3["comparisons"][0]["expected_n_per_arm"], 163.2078)
+        self.assertEqual(obf_cur["comparisons"][0]["power"], 0.95286279)
+        self.assertEqual(obf_cur["comparisons"][0]["expected_n_per_arm"], 158.0385)
+        self.assertEqual(obf_eq4["comparisons"][0]["power"], 0.94652512)
+        self.assertEqual(obf_eq5["comparisons"][0]["power"], 0.93791687)
+        self.assertEqual(obf_eq5["comparisons"][0]["expected_n_per_arm"], 150.2016)
+        self.assertEqual(obf_eq5["comparisons"][0]["expected_n_reduction_pct"], 37.416)
+        self.assertEqual(obf_eq5["comparisons"][1]["expected_n_per_arm"], 81.6541)
+        self.assertEqual(obf_eq2["comparisons"][1]["expected_n_per_arm"], 120.1487)
+        self.assertTrue(obf_plan["summary"]["all_type_i_le_alpha"])
+        self.assertEqual(obf_plan["summary"]["max_type_i_error"], 0.03457784)
+        self.assertEqual(obf_plan["summary"]["d1_attempt_power_min"], 0.93791687)
+        self.assertEqual(obf_plan["summary"]["d1_attempt_expected_n_max"], 174.1536)
+        self.assertEqual(obf_plan["summary"]["d2_chain_expected_n_min"], 81.6541)
+        poc_eq2, poc_eq3, poc_cur, poc_eq4, poc_eq5 = poc_plan["schedules"]
+        self.assertEqual(poc_eq2["null_controls"][1]["type_i_error"], 0.03248778)
+        self.assertEqual(poc_eq2["comparisons"][0]["power"], 0.94347122)
+        self.assertEqual(poc_eq2["comparisons"][0]["expected_n_per_arm"], 153.461)
+        self.assertEqual(poc_eq3["comparisons"][0]["power"], 0.92341327)
+        self.assertEqual(poc_eq3["comparisons"][0]["expected_n_per_arm"], 139.0979)
+        self.assertEqual(poc_cur["comparisons"][0]["power"], 0.9195102)
+        self.assertEqual(poc_cur["comparisons"][0]["expected_n_per_arm"], 140.495)
+        self.assertEqual(poc_eq4["comparisons"][0]["power"], 0.90766679)
+        self.assertEqual(poc_eq5["comparisons"][0]["power"], 0.89504199)
+        self.assertEqual(poc_eq5["comparisons"][0]["expected_n_per_arm"], 135.7595)
+        self.assertEqual(poc_eq5["comparisons"][1]["expected_n_per_arm"], 55.2114)
+        self.assertEqual(poc_eq2["comparisons"][1]["expected_n_per_arm"], 120.0295)
+        self.assertTrue(poc_plan["summary"]["all_type_i_le_alpha"])
+        self.assertEqual(poc_plan["summary"]["max_type_i_error"], 0.03248778)
+        self.assertEqual(ss["summary"]["max_type_i_error"], 0.03457784)
+        self.assertEqual(ss["summary"]["d1_attempt_power_min"], 0.89504199)
+        self.assertEqual(ss["summary"]["d1_attempt_expected_n_max"], 174.1536)
+        out_sse, err_sse = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_sse), contextlib.redirect_stderr(err_sse):
+            rc_sse = sequential_schedule.main(["--alpha", "0"])
+        out_ssr, err_ssr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_ssr), contextlib.redirect_stderr(err_ssr):
+            rc_ssr = sequential_schedule.main(["--results", str(Path(tempfile.gettempdir()) / "nope_results.json")])
+        self.assertEqual(rc_sse, 1)
+        self.assertIn("cannot build audit", err_sse.getvalue())
+        self.assertEqual(rc_ssr, 1)
+        self.assertIn("cannot build audit", err_ssr.getvalue())
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):

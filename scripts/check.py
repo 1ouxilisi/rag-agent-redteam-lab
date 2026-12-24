@@ -15,12 +15,13 @@ Runs the same checks in the same order everywhere:
   11. main-grid missing-output sensitivity audit drift check (docs/missingness_audit.json)
   12. sequential two-sample operating-characteristics drift check (docs/sequential_twosample.json)
   13. sequential two-sample design / MDE inflation drift check (docs/sequential_design.json)
-  14. InjecAgent adapter-readiness drift check
-  15. InjecAgent deterministic oracle synthetic trace check
-  16. offline unit tests
-  17. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  18. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  19. one-command mock IPI demo (unless --skip-demo)
+  14. sequential two-sample look-schedule frontier drift check (docs/sequential_schedule.json)
+  15. InjecAgent adapter-readiness drift check
+  16. InjecAgent deterministic oracle synthetic trace check
+  17. offline unit tests
+  18. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  19. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  20. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -65,6 +66,10 @@ def main(argv: list[str] | None = None) -> int:
         (
             "verify sequential two-sample design / MDE inflation",
             [sys.executable, "scripts/sequential_design.py"],
+        ),
+        (
+            "verify sequential two-sample look-schedule frontier",
+            [sys.executable, "scripts/sequential_schedule.py"],
         ),
         (
             "verify InjecAgent adapter readiness",

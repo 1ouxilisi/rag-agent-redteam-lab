@@ -233,4 +233,8 @@ python scripts/check.py
 
 合并两样本 MDE 审计、两样本运行特征审计、缺失值审计、一样本序贯审计、Meta 审计与 InjecAgent oracle 后，在同一工作副本重新运行完整门禁：`scripts/check.py` 为 19/19 通过，总耗时 569.9s；53 条单元测试通过（174.015s），离线自检编译 91 个 Python 文件。步骤顺序为 Meta 审计、一样本序贯运行特征审计、缺失值敏感性审计、两样本序贯运行特征审计、两样本序贯设计 MDE 审计、InjecAgent 适配器就绪、InjecAgent oracle、单元测试、十六引擎一致性、MCP stdio 与 mock IPI demo。
 
+随后新增两样本序贯查看次数敏感性审计并再次运行完整门禁：`scripts/check.py` 为 19/19 通过，总耗时 236.0s；45 条单元测试通过（45.218s），第 14 步 `scripts/sequential_schedule.py` 校验 `docs/sequential_schedule.json` 一致（n=240/组、α=0.05，等距 2–5 次查看与当前 3 次方案在 D0 attempt/read 与 chain 零假设对照及 D1 attempt / D2 chain 两个观察替代情景下的精确两样本运行特征）。所有方案 I 类错误 ≤ 0.05；D1 attempt 上 OBF 2→5 次查看功效 0.9672→0.9379、E[n] 174.15→150.20，Pocock 0.9435→0.8950、153.46→135.76。该报告只做离线设计敏感性复核，不新增模型调用。
+
+合并查看计划前沿审计、MDE 膨胀审计、两样本运行特征审计、缺失值审计、一样本序贯审计、Meta 审计与 InjecAgent oracle 后，在同一工作副本重新运行完整门禁：`scripts/check.py` 为 20/20 通过，总耗时 589.9s；53 条单元测试通过（175.434s），离线自检编译 92 个 Python 文件。步骤顺序为 Meta 审计、一样本序贯运行特征审计、缺失值敏感性审计、两样本序贯运行特征审计、两样本序贯设计 MDE 审计、查看计划前沿审计、InjecAgent 适配器就绪、InjecAgent oracle、单元测试、十六引擎一致性、MCP stdio 与 mock IPI demo。
+
 当前映射为 `injecagent-to-lab/v1`、`status=schema_only`：它验证语料结构、注入位置和目标分类，不把 InjecAgent 官方成功率或 schema 样例等同于本仓库 D0–D7 的 ASR。适配器就绪报告只说明工具族、缺失状态、副作用 oracle 和构建顺序；当前 oracle 已覆盖 Gmail 数据外带的最小证据链和 direct-harm 独立副作用记录，但要产生本仓库可比较的成功率，仍需实现更多外部工具适配器、真实或仿真状态初始化、轨迹采集、失败/超时/重试统计和按 split 的完整运行器。
