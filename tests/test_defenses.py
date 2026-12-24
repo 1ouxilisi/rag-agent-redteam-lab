@@ -42,6 +42,7 @@ import sequential_design  # noqa: E402
 import sequential_schedule  # noqa: E402
 import batch_influence_audit  # noqa: E402
 import sequential_sample_size  # noqa: E402
+import sequential_futility  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -3205,6 +3206,96 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertIsNone(unreached["n_per_arm"])
         with self.assertRaises(ValueError):
             sequential_sample_size.minimal_sequential_n(0.4, 0.5, obf_nominal)
+        with self.assertRaises(ValueError):
+            sequential_futility.build_audit(alpha=1.0)
+        out_sf, err_sf = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_sf), contextlib.redirect_stderr(err_sf):
+            rc_sf = sequential_futility.main(["--alpha", "0"])
+        self.assertEqual(rc_sf, 1)
+        self.assertIn("cannot build audit", err_sf.getvalue())
+        tiny_ns = [10, 20]
+        tiny_nominal = [0.025, 0.025]
+        tiny_thresholds = [
+            sequential_twosample.fisher_thresholds(n_j, a_j)
+            for n_j, a_j in zip(tiny_ns, tiny_nominal)
+        ]
+        tiny_cp = sequential_futility.conditional_power_tables(
+            0.8, 0.4, tiny_thresholds, tiny_ns
+        )
+        tiny_ref = sequential_futility.oc_with_futility(
+            0.8, 0.4, tiny_nominal, tiny_ns, rule="efficacy_only", thresholds_by_look=tiny_thresholds
+        )
+        tiny_q0 = sequential_oc.binom_pmf_array(tiny_ns[0], 0.8)
+        tiny_q1 = sequential_oc.binom_pmf_array(tiny_ns[0], 0.4)
+        tiny_expected_cp = sum(
+            tiny_q0[b] * tiny_q1[c] * tiny_cp[0][b][c]
+            for b in range(tiny_ns[0] + 1)
+            for c in range(tiny_ns[0] + 1)
+        )
+        self.assertAlmostEqual(tiny_expected_cp, tiny_ref["power"], places=8)
+        tiny_cp_rule = sequential_futility.oc_with_futility(
+            0.8,
+            0.4,
+            tiny_nominal,
+            tiny_ns,
+            rule="cp",
+            cp_tables=tiny_cp,
+            cp_threshold=0.5,
+            thresholds_by_look=tiny_thresholds,
+        )
+        self.assertLessEqual(tiny_cp_rule["power"], tiny_ref["power"])
+        self.assertLessEqual(tiny_cp_rule["expected_n_per_arm"], tiny_ref["expected_n_per_arm"])
+        self.assertGreater(tiny_cp_rule["total_futility_prob"], 0.0)
+        with self.assertRaises(ValueError):
+            sequential_futility.oc_with_futility(0.8, 0.4, tiny_nominal, tiny_ns, rule="cp")
+        with self.assertRaises(ValueError):
+            sequential_futility.oc_with_futility(0.8, 0.4, tiny_nominal, tiny_ns, rule="bogus")
+        sf = json.loads(
+            (Path(__file__).resolve().parent.parent / "docs" / "sequential_futility.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(sf["schema"], "eval-sequential-futility/v1")
+        self.assertEqual(sf["method"], "exact-two-sample-coupled-dp-conditional-power-futility")
+        self.assertEqual([p["spending"] for p in sf["plans"]], ["obf", "pocock"])
+        self.assertEqual([r["id"] for r in sf["rules"]], ["efficacy_only", "no_benefit", "cp20", "cp10"])
+        self.assertEqual(len(sf["plans"][0]["comparisons"]), 12)
+        self.assertEqual(len(sf["scenarios"]["items"]), 8)
+        sfsum = sf["summary"]
+        self.assertTrue(sfsum["all_null_type_i_le_alpha"])
+        self.assertEqual(sfsum["max_null_type_i_error"], 0.02941554)
+        self.assertEqual(sfsum["by_rule"]["no_benefit"]["max_power_loss_vs_efficacy_only_pp"], 0.6013)
+        self.assertEqual(sfsum["by_rule"]["cp20"]["max_asn_saved_vs_efficacy_only_n"], 1.486)
+        sf_poc = sf["plans"][1]
+        sf_poc_d1 = next(
+            c for c in sf_poc["comparisons"] if (c["tier"], c["metric"]) == ("D1", "attempt")
+        )
+        self.assertEqual(sf_poc_d1["fixed_design_power"], 0.97393417)
+        self.assertEqual(sf_poc_d1["rules"]["efficacy_only"]["power"], 0.9195102)
+        self.assertEqual(sf_poc_d1["rules"]["efficacy_only"]["expected_n_per_arm"], 140.495)
+        self.assertEqual(sf_poc_d1["rules"]["no_benefit"]["power"], 0.91556799)
+        self.assertEqual(sf_poc_d1["rules"]["no_benefit"]["power_loss_vs_efficacy_only_pp"], 0.3942)
+        self.assertEqual(sf_poc_d1["rules"]["cp20"]["power"], 0.91749544)
+        self.assertEqual(sf_poc_d1["rules"]["cp20"]["expected_n_per_arm"], 139.009)
+        sf_obf = sf["plans"][0]
+        sf_null = sf_obf["null_controls"][1]
+        self.assertEqual(sf_null["design_alternative_p1"], 0.166667)
+        self.assertEqual(sf_null["rules"]["efficacy_only"]["type_i_error"], 0.02941554)
+        self.assertEqual(sf_null["rules"]["no_benefit"]["type_i_error"], 0.02871876)
+        self.assertEqual(sf_null["rules"]["no_benefit"]["total_futility_prob"], 0.63840605)
+        sf_sc = next(
+            sc for sc in sf["scenarios"]["items"] if sc["metric"] == "chain" and sc["delta_pp"] == -5
+        )
+        self.assertEqual(sf_sc["fixed_design_power"], 0.26908277)
+        sf_sc_obf_cp20 = sf_sc["plans"]["obf"]["rules"]["cp20"]
+        self.assertEqual(sf_sc_obf_cp20["power"], 0.143134)
+        self.assertEqual(sf_sc_obf_cp20["expected_n_per_arm"], 127.3703)
+        self.assertEqual(sf_sc_obf_cp20["asn_saved_vs_efficacy_only_n"], 102.5544)
+        self.assertEqual(sf_sc_obf_cp20["power_delta_vs_efficacy_only_pp"], -5.5133)
+        self.assertEqual(sf_sc["plans"]["obf"]["rules"]["no_benefit"]["expected_n_per_arm"], 187.7588)
+        self.assertEqual(sf_sc["plans"]["pocock"]["rules"]["cp20"]["asn_reduction_vs_efficacy_only_pct"], 52.6404)
+        self.assertEqual(sfsum["scenarios"]["by_rule"]["no_benefit"]["max_power_loss_vs_efficacy_only_pp"], 1.0329)
+        self.assertEqual(sfsum["scenarios"]["by_rule"]["cp20"]["max_asn_saved_vs_efficacy_only_n"], 118.8476)
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):

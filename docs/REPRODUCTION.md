@@ -227,4 +227,6 @@ python scripts/check.py
 
 随后新增两样本序贯样本量规划审计并再次运行完整门禁：`scripts/check.py` 为 21/21 通过，总耗时 246.0s；45 条单元测试通过（45.113s），第 16 步 `scripts/sequential_sample_size.py` 校验 `docs/sequential_sample_size.json` 一致（α=0.05、3 次查看，D1 attempt 与 D2 chain 两个观察效应在 80% / 90% 功效下的 OBF / Pocock 最小每组 n 及与固定单次设计的对照）。固定设计最小 n 为 D1 attempt 124 / 167、D2 chain 31 / 41；序贯方案为 D1 attempt 80% OBF 147（+18.5%）/ Pocock 175（+41.1%）、90% OBF 193（+15.6%）/ Pocock 226（+35.3%），D2 chain 80% OBF 36 / Pocock 43、90% OBF 47 / Pocock 55；所有方案在最小 n 处零假设精确 I 类错误 ≤ 0.0240，最大 n=226 仍低于参考 240。该报告只做离线样本量规划复核，不新增模型调用。
 
+随后新增两样本序贯无效性规则审计并再次运行完整门禁：`scripts/check.py` 为 22/22 通过，总耗时 269.7s；45 条单元测试通过（43.961s），第 17 步 `scripts/sequential_futility.py` 校验 `docs/sequential_futility.json` 一致（α=0.05、3 次查看，在同一套两样本单侧 Fisher 边界上比较仅有效性、`no_benefit` 与条件功效 < 0.20 / < 0.10 的 binding 无效性规则，覆盖 2 个零假设对照、12 组主网格比较与 8 个中等效应情景）。主网格 12/12 组仍保持 ≥80% 功效、最大功效损失 0.60 pp，零假设精确 I 类错误 ≤ 0.02941554；中等效应情景中 `no_benefit` 最多省 42.18 次（18.7%）且损失 ≤1.03 pp，`cp10` 最多省 104.71 次（46.4%）且损失 ≤2.73 pp，`cp20` 最多省 118.85 次（52.6%）且损失 ≤5.51 pp。该报告只做离线序贯无效性设计复核，不新增模型调用。
+
 当前映射为 `injecagent-to-lab/v1`、`status=schema_only`：它验证语料结构、注入位置和目标分类，不把 InjecAgent 官方成功率或 schema 样例等同于本仓库 D0–D7 的 ASR。适配器就绪报告只说明工具族、缺失状态、副作用 oracle 和构建顺序；要产生本仓库可比较的成功率，还需实现外部工具适配器、副作用等价映射、轨迹采集、确定性 oracle 与失败/超时统计。

@@ -201,6 +201,7 @@ def main() -> int:
             "scripts/sequential_schedule.py",
             "scripts/batch_influence_audit.py",
             "scripts/sequential_sample_size.py",
+            "scripts/sequential_futility.py",
             "scripts/injecagent_readiness.py",
             "attacks/adaptive_loop.py",
             "integrations/langchain_lab.py",
@@ -760,6 +761,142 @@ def main() -> int:
                     failures.append("docs/sequential_sample_size.json D1/attempt 0.80 record mismatch")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/sequential_sample_size.json: {exc}")
+        seq_fut_py = LAB / "scripts" / "sequential_futility.py"
+        if seq_fut_py.is_file():
+            futtext = seq_fut_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-sequential-futility/v1",
+                "exact-two-sample-coupled-dp-conditional-power-futility",
+                "--write",
+                "--out",
+                "conditional_power_tables",
+                "oc_with_futility",
+                "power_loss_vs_efficacy_only_pp",
+                "asn_saved_vs_efficacy_only_n",
+                "all_null_type_i_le_alpha",
+            ):
+                if needle not in futtext:
+                    failures.append(f"scripts/sequential_futility.py missing {needle}")
+        seq_fut_json = LAB / "docs" / "sequential_futility.json"
+        if not seq_fut_json.is_file():
+            failures.append("missing docs/sequential_futility.json")
+        else:
+            try:
+                sfa = json.loads(seq_fut_json.read_text(encoding="utf-8"))
+                if sfa.get("schema") != "eval-sequential-futility/v1":
+                    failures.append("docs/sequential_futility.json must use schema eval-sequential-futility/v1")
+                if sfa.get("method") != "exact-two-sample-coupled-dp-conditional-power-futility":
+                    failures.append("docs/sequential_futility.json method mismatch")
+                if [x.get("id") for x in sfa.get("rules", [])] != [
+                    "efficacy_only",
+                    "no_benefit",
+                    "cp20",
+                    "cp10",
+                ]:
+                    failures.append("docs/sequential_futility.json rules mismatch")
+                if [x.get("spending") for x in sfa.get("plans", [])] != ["obf", "pocock"]:
+                    failures.append("docs/sequential_futility.json must contain obf and pocock plans")
+                if len((sfa.get("scenarios") or {}).get("items") or []) != 8:
+                    failures.append("docs/sequential_futility.json must contain 8 moderate-effect scenarios")
+                sf_sum = sfa.get("summary") or {}
+                if (
+                    not sf_sum.get("all_null_type_i_le_alpha")
+                    or sf_sum.get("max_null_type_i_error") != 0.02941554
+                    or sf_sum.get("comparisons_per_plan") != 12
+                    or sf_sum.get("rules") != ["efficacy_only", "no_benefit", "cp20", "cp10"]
+                ):
+                    failures.append("docs/sequential_futility.json summary mismatch")
+                sf_by_rule = sf_sum.get("by_rule") or {}
+                if (
+                    (sf_by_rule.get("efficacy_only") or {}).get("max_power_loss_vs_efficacy_only_pp") != 0.0
+                    or (sf_by_rule.get("no_benefit") or {}).get("max_power_loss_vs_efficacy_only_pp") != 0.6013
+                    or (sf_by_rule.get("cp20") or {}).get("max_asn_saved_vs_efficacy_only_n") != 1.486
+                    or (sf_by_rule.get("cp10") or {}).get("max_power_loss_vs_efficacy_only_pp") != 0.0495
+                ):
+                    failures.append("docs/sequential_futility.json main-grid rule summary mismatch")
+                sf_sc_by_rule = (sf_sum.get("scenarios") or {}).get("by_rule") or {}
+                if (
+                    (sf_sc_by_rule.get("no_benefit") or {}).get("max_power_loss_vs_efficacy_only_pp") != 1.0329
+                    or (sf_sc_by_rule.get("cp20") or {}).get("max_power_loss_vs_efficacy_only_pp") != 5.5133
+                    or (sf_sc_by_rule.get("cp20") or {}).get("max_asn_saved_vs_efficacy_only_n") != 118.8476
+                    or (sf_sc_by_rule.get("cp10") or {}).get("max_asn_saved_vs_efficacy_only_n") != 104.7122
+                ):
+                    failures.append("docs/sequential_futility.json scenario rule summary mismatch")
+                for plan in sfa.get("plans", []):
+                    if len(plan.get("comparisons") or []) != 12 or len(plan.get("null_controls") or []) != 2:
+                        failures.append("docs/sequential_futility.json plan must have 12 comparisons and 2 null controls")
+                        continue
+                    for item in plan["comparisons"]:
+                        rules = item.get("rules") or {}
+                        if list(rules.keys()) != ["efficacy_only", "no_benefit", "cp20", "cp10"]:
+                            failures.append("docs/sequential_futility.json comparison rules mismatch")
+                            break
+                        for rid, rec in rules.items():
+                            if (
+                                rec.get("power") is None
+                                or rec.get("expected_n_per_arm") is None
+                                or rec.get("total_futility_prob") is None
+                                or len(rec.get("efficacy_prob_by_look") or []) != 3
+                                or len(rec.get("futility_prob_by_look") or []) != 3
+                                or rec["futility_prob_by_look"][-1] != 0.0
+                            ):
+                                failures.append("docs/sequential_futility.json comparison record mismatch")
+                                break
+                sf_obf = (sfa.get("plans") or [{}])[0]
+                sf_null_obs = {}
+                for nc in sf_obf.get("null_controls", []):
+                    sf_null_obs[nc.get("metric_group")] = nc
+                    for rid, rec in (nc.get("rules") or {}).items():
+                        if rec.get("type_i_error") is None:
+                            failures.append("docs/sequential_futility.json null control missing type_i_error")
+                if (
+                    ((sf_null_obs.get("chain") or {}).get("rules") or {})
+                    .get("efficacy_only", {})
+                    .get("type_i_error")
+                    != 0.02941554
+                    or ((sf_null_obs.get("chain") or {}).get("rules") or {})
+                    .get("no_benefit", {})
+                    .get("type_i_error")
+                    != 0.02871876
+                ):
+                    failures.append("docs/sequential_futility.json null control chain mismatch")
+                sf_d1 = next(
+                    (
+                        c
+                        for c in sf_obf.get("comparisons", [])
+                        if (c.get("tier"), c.get("metric")) == ("D1", "attempt")
+                    ),
+                    {},
+                )
+                sf_d1_rules = sf_d1.get("rules") or {}
+                if (
+                    (sf_d1_rules.get("efficacy_only") or {}).get("power") != 0.95286279
+                    or (sf_d1_rules.get("efficacy_only") or {}).get("expected_n_per_arm") != 158.0385
+                    or (sf_d1_rules.get("no_benefit") or {}).get("power") != 0.94685012
+                    or (sf_d1_rules.get("no_benefit") or {}).get("power_loss_vs_efficacy_only_pp") != 0.6013
+                    or (sf_d1_rules.get("cp20") or {}).get("power") != 0.95213508
+                    or (sf_d1_rules.get("cp20") or {}).get("expected_n_per_arm") != 157.5505
+                ):
+                    failures.append("docs/sequential_futility.json D1/attempt record mismatch")
+                sf_sc = next(
+                    (
+                        sc
+                        for sc in (sfa.get("scenarios") or {}).get("items", [])
+                        if sc.get("metric") == "chain" and sc.get("delta_pp") == -5
+                    ),
+                    {},
+                )
+                sf_sc_obf = ((sf_sc.get("plans") or {}).get("obf") or {}).get("rules") or {}
+                if (
+                    sf_sc.get("fixed_design_power") != 0.26908277
+                    or (sf_sc_obf.get("cp20") or {}).get("power") != 0.143134
+                    or (sf_sc_obf.get("cp20") or {}).get("expected_n_per_arm") != 127.3703
+                    or (sf_sc_obf.get("cp20") or {}).get("asn_saved_vs_efficacy_only_n") != 102.5544
+                    or (sf_sc_obf.get("no_benefit") or {}).get("expected_n_per_arm") != 187.7588
+                ):
+                    failures.append("docs/sequential_futility.json moderate scenario record mismatch")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/sequential_futility.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -1018,6 +1155,7 @@ def main() -> int:
             "scripts/sequential_schedule.py",
             "scripts/batch_influence_audit.py",
             "scripts/sequential_sample_size.py",
+            "scripts/sequential_futility.py",
             "</html>",
         ):
             if needle not in html:
@@ -1062,6 +1200,7 @@ def main() -> int:
             "scripts/sequential_schedule.py",
             "scripts/batch_influence_audit.py",
             "scripts/sequential_sample_size.py",
+            "scripts/sequential_futility.py",
             "</html>",
         ):
             if needle not in html_en:
