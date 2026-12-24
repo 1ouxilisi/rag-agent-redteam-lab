@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## v1.12.0 — 2026-12-24
+
+十五引擎、优势比 Woolf 置信区间与 Mistral / DeepSeek 适配器：新增第十四引擎 `engine=mistral_tools` 与第十五引擎 `engine=deepseek_tools`（DeepSeek 记录推理响应 `reasoning_content`），离线 mock 下十五引擎 × D0–D7 全 120 格一致；`compare_evals.py` 新增优势比 OR + Woolf 对数 95% CI；`/agent` 的 `engine` 在 OpenAPI 契约中扩为 15 值枚举。
+
+### 复现与集成
 
 - 新增第十五个工具调用引擎 `engine=deepseek_tools`（`integrations/deepseek_lab.py`）：按 DeepSeek Chat Completions 协议向 `POST {base}/chat/completions` 发送 OpenAI 风格四个函数 schema 与 `tool_calls` / `tool_call_id` 消息，`Authorization: Bearer`（`LAB_DEEPSEEK_KEY` 回退 `DEEPSEEK_API_KEY`，缺失抛错）；记录推理模型响应的 `reasoning_content` 到步骤 `reasoning`；`LAB_DEEPSEEK_BASE` 默认 `https://api.deepseek.com`（须 http(s)，自动补 `/chat/completions`），`LAB_DEEPSEEK_MODEL` 回退 `LAB_MODEL`、默认 `deepseek-chat` 并按 `[A-Za-z0-9._:-]+` 校验；离线 mock 下十五引擎 × D0–D7 全 120 格一致（`docs/engine_parity.json` 重生），OpenAPI `/agent` 的 `engine` 枚举扩为 15 值，单测覆盖 D0/D1/D4/D7、推理字段、请求 URL/Bearer/请求体与配置校验，README/README.en、Pages 两页同步。
 - `scripts/compare_evals.py` 效应量增强：每格、池化与 regression 条目新增优势比 OR（候选/基线 odds ratio）及 Woolf 对数 95% CI（`or` / `or_ci95` / `or_zero_corrected`；2×2 任一方格为 0 时四格同加 0.5 作 Haldane–Anscombe 校正并标 †）；JSON 顶层新增 `or_ci_method: woolf-log-95` 与 `or_zero_correction: haldane-anscombe-0.5`，Markdown 与自包含 HTML 报告在 RR 与 Δpp 之间新增 `OR [95% CI]` 列并更新脚注；单测覆盖无校正/零事件/零非事件/零分母与 JSON/HTML/Markdown 输出，门禁判定不变。
