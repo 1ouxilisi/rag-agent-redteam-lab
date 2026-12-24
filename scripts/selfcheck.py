@@ -199,6 +199,8 @@ def main() -> int:
             "scripts/sequential_twosample.py",
             "scripts/sequential_design.py",
             "scripts/sequential_schedule.py",
+            "scripts/batch_influence_audit.py",
+            "scripts/sequential_sample_size.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "integrations/injecagent_mock.py",
@@ -607,6 +609,179 @@ def main() -> int:
                             failures.append("docs/sequential_schedule.json schedules need 2 null controls and 2 comparisons")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/sequential_schedule.json: {exc}")
+        batch_audit_py = LAB / "scripts" / "batch_influence_audit.py"
+        if batch_audit_py.is_file():
+            btext = batch_audit_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-batch-influence/v1",
+                "leave-one-source-snapshot-out-one-sided-fisher",
+                "--write",
+                "--out",
+                "load_batches",
+                "fragile_comparisons",
+                "dropped_significance",
+                "max_fisher_p",
+            ):
+                if needle not in btext:
+                    failures.append(f"scripts/batch_influence_audit.py missing {needle}")
+        batch_audit_json = LAB / "docs" / "batch_influence_audit.json"
+        if not batch_audit_json.is_file():
+            failures.append("missing docs/batch_influence_audit.json")
+        else:
+            try:
+                ba = json.loads(batch_audit_json.read_text(encoding="utf-8"))
+                if ba.get("schema") != "eval-batch-influence/v1":
+                    failures.append("docs/batch_influence_audit.json must use schema eval-batch-influence/v1")
+                if len(ba.get("batches", [])) != 30:
+                    failures.append("docs/batch_influence_audit.json must contain 30 batches")
+                if len(ba.get("comparisons", [])) != 12:
+                    failures.append("docs/batch_influence_audit.json must contain 12 comparisons")
+                if len(ba.get("scenarios", [])) != 30:
+                    failures.append("docs/batch_influence_audit.json must contain 30 leave-one-out scenarios")
+                bsum = ba.get("summary") or {}
+                if (
+                    bsum.get("comparison_scenarios") != 360
+                    or bsum.get("direction_holds_total") != 360
+                    or bsum.get("significant_05_total") != 359
+                    or bsum.get("all_direction_hold") is not True
+                    or bsum.get("all_significant_05") is not False
+                ):
+                    failures.append("docs/batch_influence_audit.json summary counts mismatch")
+                if bsum.get("fragile_comparisons") != ["D1/attempt"]:
+                    failures.append("docs/batch_influence_audit.json fragile comparison mismatch")
+                if bsum.get("max_fisher_p_comparison") != "D1/attempt":
+                    failures.append("docs/batch_influence_audit.json max-p comparison mismatch")
+                fragile = [
+                    s
+                    for s in ba.get("scenarios", [])
+                    if s.get("removed_snapshot") == "eval_new10_d1_8b_v21_22_n30.json"
+                ]
+                if len(fragile) != 1:
+                    failures.append("docs/batch_influence_audit.json missing fragile scenario")
+                else:
+                    fsum = fragile[0].get("summary") or {}
+                    if fsum.get("significant_05_count") != 11 or fsum.get("dropped_significance") != ["D1/attempt"]:
+                        failures.append("docs/batch_influence_audit.json fragile scenario counts mismatch")
+                    hit = next(
+                        (
+                            c
+                            for c in fragile[0].get("comparisons", [])
+                            if c.get("comparison") == "D1/attempt"
+                        ),
+                        None,
+                    )
+                    if (
+                        not hit
+                        or hit.get("baseline_count") != 211
+                        or hit.get("baseline_n") != 240
+                        or hit.get("tier_count") != 149
+                        or hit.get("tier_n") != 180
+                        or hit.get("delta_pp") != -5.1389
+                        or hit.get("significant_05") is not False
+                    ):
+                        failures.append("docs/batch_influence_audit.json fragile D1/attempt record mismatch")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/batch_influence_audit.json: {exc}")
+        seq_size_py = LAB / "scripts" / "sequential_sample_size.py"
+        if seq_size_py.is_file():
+            sztext = seq_size_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-sequential-sample-size/v1",
+                "exact-two-sample-coupled-dp-minimal-n-bisection",
+                "--write",
+                "--out",
+                "minimal_sequential_n",
+                "power_at_n_minus_1",
+                "all_within_reference_n",
+                "sample_size_inflation_pct",
+            ):
+                if needle not in sztext:
+                    failures.append(f"scripts/sequential_sample_size.py missing {needle}")
+        seq_size_json = LAB / "docs" / "sequential_sample_size.json"
+        if not seq_size_json.is_file():
+            failures.append("missing docs/sequential_sample_size.json")
+        else:
+            try:
+                sza = json.loads(seq_size_json.read_text(encoding="utf-8"))
+                if sza.get("schema") != "eval-sequential-sample-size/v1":
+                    failures.append("docs/sequential_sample_size.json must use schema eval-sequential-sample-size/v1")
+                if sza.get("method") != "exact-two-sample-coupled-dp-minimal-n-bisection":
+                    failures.append("docs/sequential_sample_size.json method mismatch")
+                if [x.get("spending") for x in sza.get("spendings", [])] != ["obf", "pocock"]:
+                    failures.append("docs/sequential_sample_size.json must contain obf and pocock spendings")
+                if len(sza.get("items", [])) != 4:
+                    failures.append("docs/sequential_sample_size.json must contain 4 scenario x target items")
+                szsum = sza.get("summary") or {}
+                if (
+                    not szsum.get("all_targets_reached")
+                    or szsum.get("max_n_per_arm") != 226
+                    or szsum.get("max_n_scenario") != "D1/attempt"
+                    or szsum.get("max_n_target_power") != 0.9
+                    or szsum.get("max_n_spending") != "pocock"
+                    or not szsum.get("all_within_reference_n")
+                    or szsum.get("max_null_type_i_error") != 0.02399949
+                    or not szsum.get("all_null_type_i_le_alpha")
+                ):
+                    failures.append("docs/sequential_sample_size.json summary mismatch")
+                if szsum.get("max_sample_size_inflation_pct_by_plan") != {
+                    "obf": 18.5484,
+                    "pocock": 41.129,
+                }:
+                    failures.append("docs/sequential_sample_size.json inflation summary mismatch")
+                seen_scenarios = []
+                for item in sza.get("items", []):
+                    target = item.get("target_power")
+                    seen_scenarios.append((item.get("scenario"), target))
+                    fixed = item.get("fixed_design") or {}
+                    fixed_n = fixed.get("n_per_arm")
+                    if not fixed.get("reached") or not isinstance(fixed_n, int):
+                        failures.append("docs/sequential_sample_size.json fixed design not reached")
+                        continue
+                    if fixed.get("power_at_n_minus_1") is None or fixed["power_at_n_minus_1"] >= target:
+                        failures.append("docs/sequential_sample_size.json fixed boundary certificate mismatch")
+                    for kind in ("obf", "pocock"):
+                        plan = (item.get("plans") or {}).get(kind) or {}
+                        if not plan.get("reached") or not isinstance(plan.get("n_per_arm"), int):
+                            failures.append(f"docs/sequential_sample_size.json {kind} plan not reached")
+                            continue
+                        n = plan["n_per_arm"]
+                        ns = plan.get("cumulative_n_per_arm") or []
+                        if (
+                            plan.get("power_at_n_minus_1") is None
+                            or plan["power_at_n_minus_1"] >= target
+                            or plan.get("achieved_power") is None
+                            or plan["achieved_power"] < target
+                            or plan.get("null_type_i_error") is None
+                            or plan["null_type_i_error"] > sza.get("alpha", 0.05)
+                            or not ns
+                            or ns[-1] != n
+                            or any(b <= a for a, b in zip(ns, ns[1:]))
+                            or plan.get("sample_size_inflation") != n - fixed_n
+                        ):
+                            failures.append(f"docs/sequential_sample_size.json {kind} boundary/interval mismatch")
+                expected_seen = [
+                    ("D1/attempt", 0.8),
+                    ("D1/attempt", 0.9),
+                    ("D2/chain", 0.8),
+                    ("D2/chain", 0.9),
+                ]
+                if seen_scenarios != expected_seen:
+                    failures.append("docs/sequential_sample_size.json scenario/target order mismatch")
+                first = (sza.get("items") or [{}])[0]
+                if (
+                    (first.get("fixed_design") or {}).get("n_per_arm") != 124
+                    or (first.get("fixed_design") or {}).get("achieved_power") != 0.80323676
+                    or (first.get("plans") or {}).get("obf", {}).get("n_per_arm") != 147
+                    or (first.get("plans") or {}).get("obf", {}).get("cumulative_n_per_arm") != [59, 103, 147]
+                    or (first.get("plans") or {}).get("obf", {}).get("achieved_power") != 0.8008128
+                    or (first.get("plans") or {}).get("obf", {}).get("power_at_n_minus_1") != 0.79739813
+                    or (first.get("plans") or {}).get("obf", {}).get("null_type_i_error") != 0.0232365
+                    or (first.get("plans") or {}).get("pocock", {}).get("n_per_arm") != 175
+                    or (first.get("plans") or {}).get("pocock", {}).get("sample_size_inflation_pct") != 41.129
+                ):
+                    failures.append("docs/sequential_sample_size.json D1/attempt 0.80 record mismatch")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/sequential_sample_size.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -863,6 +1038,8 @@ def main() -> int:
             "scripts/sequential_twosample.py",
             "scripts/sequential_design.py",
             "scripts/sequential_schedule.py",
+            "scripts/batch_influence_audit.py",
+            "scripts/sequential_sample_size.py",
             "</html>",
         ):
             if needle not in html:
@@ -905,6 +1082,8 @@ def main() -> int:
             "scripts/sequential_twosample.py",
             "scripts/sequential_design.py",
             "scripts/sequential_schedule.py",
+            "scripts/batch_influence_audit.py",
+            "scripts/sequential_sample_size.py",
             "</html>",
         ):
             if needle not in html_en:

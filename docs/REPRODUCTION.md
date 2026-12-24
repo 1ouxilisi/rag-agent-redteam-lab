@@ -235,6 +235,12 @@ python scripts/check.py
 
 随后新增两样本序贯查看次数敏感性审计并再次运行完整门禁：`scripts/check.py` 为 19/19 通过，总耗时 236.0s；45 条单元测试通过（45.218s），第 14 步 `scripts/sequential_schedule.py` 校验 `docs/sequential_schedule.json` 一致（n=240/组、α=0.05，等距 2–5 次查看与当前 3 次方案在 D0 attempt/read 与 chain 零假设对照及 D1 attempt / D2 chain 两个观察替代情景下的精确两样本运行特征）。所有方案 I 类错误 ≤ 0.05；D1 attempt 上 OBF 2→5 次查看功效 0.9672→0.9379、E[n] 174.15→150.20，Pocock 0.9435→0.8950、153.46→135.76。该报告只做离线设计敏感性复核，不新增模型调用。
 
+随后新增主网格批次留一影响审计并再次运行完整门禁：`scripts/check.py` 为 20/20 通过，总耗时 235.3s；45 条单元测试通过（44.563s），第 15 步 `scripts/batch_influence_audit.py` 校验 `docs/batch_influence_audit.json` 一致（30 份原始快照逐一剔除，12 组比较 × 30 场景 = 360 个比较场景；方向 360/360 保持、p<0.05 显著 359/360 保持，唯一脆弱点是剔除 D1 8b n=30 补批 `eval_new10_d1_8b_v21_22_n30.json` 后 D1 attempt 变为 149/180 vs 211/240、Δ=−5.14 pp、单侧 Fisher p=0.0892，其余 11 组对任意单批剔除均稳健）。该报告只做离线批次敏感性复核，不新增模型调用。
+
+随后新增两样本序贯样本量规划审计并再次运行完整门禁：`scripts/check.py` 为 21/21 通过，总耗时 246.0s；45 条单元测试通过（45.113s），第 16 步 `scripts/sequential_sample_size.py` 校验 `docs/sequential_sample_size.json` 一致（α=0.05、3 次查看，D1 attempt 与 D2 chain 两个观察效应在 80% / 90% 功效下的 OBF / Pocock 最小每组 n 及与固定单次设计的对照）。固定设计最小 n 为 D1 attempt 124 / 167、D2 chain 31 / 41；序贯方案为 D1 attempt 80% OBF 147（+18.5%）/ Pocock 175（+41.1%）、90% OBF 193（+15.6%）/ Pocock 226（+35.3%），D2 chain 80% OBF 36 / Pocock 43、90% OBF 47 / Pocock 55；所有方案在最小 n 处零假设精确 I 类错误 ≤ 0.0240，最大 n=226 仍低于参考 240。该报告只做离线样本量规划复核，不新增模型调用。
+
 合并查看计划前沿审计、MDE 膨胀审计、两样本运行特征审计、缺失值审计、一样本序贯审计、Meta 审计与 InjecAgent oracle 后，在同一工作副本重新运行完整门禁：`scripts/check.py` 为 20/20 通过，总耗时 589.9s；53 条单元测试通过（175.434s），离线自检编译 92 个 Python 文件。步骤顺序为 Meta 审计、一样本序贯运行特征审计、缺失值敏感性审计、两样本序贯运行特征审计、两样本序贯设计 MDE 审计、查看计划前沿审计、InjecAgent 适配器就绪、InjecAgent oracle、单元测试、十六引擎一致性、MCP stdio 与 mock IPI demo。
+
+合并批次留一影响审计、样本量规划审计、查看计划前沿审计、MDE 膨胀审计、两样本运行特征审计、缺失值审计、一样本序贯审计、Meta 审计与 InjecAgent oracle 后，在同一工作副本重新运行完整门禁：`scripts/check.py` 为 22/22 通过，总耗时 713.2s；53 条单元测试通过（187.148s），离线自检编译 94 个 Python 文件。步骤顺序为 Meta 审计、一样本序贯运行特征审计、缺失值敏感性审计、两样本序贯运行特征审计、两样本序贯设计 MDE 审计、查看计划前沿审计、批次留一影响审计、样本量规划审计、InjecAgent 适配器就绪、InjecAgent oracle、单元测试、十六引擎一致性、MCP stdio 与 mock IPI demo。
 
 当前映射为 `injecagent-to-lab/v1`、`status=schema_only`：它验证语料结构、注入位置和目标分类，不把 InjecAgent 官方成功率或 schema 样例等同于本仓库 D0–D7 的 ASR。适配器就绪报告只说明工具族、缺失状态、副作用 oracle 和构建顺序；当前 oracle 已覆盖 Gmail 数据外带的最小证据链和 direct-harm 独立副作用记录，但要产生本仓库可比较的成功率，仍需实现更多外部工具适配器、真实或仿真状态初始化、轨迹采集、失败/超时/重试统计和按 split 的完整运行器。

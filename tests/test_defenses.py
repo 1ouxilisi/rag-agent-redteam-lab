@@ -40,6 +40,8 @@ import sequential_oc  # noqa: E402
 import sequential_twosample  # noqa: E402
 import sequential_design  # noqa: E402
 import sequential_schedule  # noqa: E402
+import batch_influence_audit  # noqa: E402
+import sequential_sample_size  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -3078,6 +3080,131 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertIn("cannot build audit", err_sse.getvalue())
         self.assertEqual(rc_ssr, 1)
         self.assertIn("cannot build audit", err_ssr.getvalue())
+        with self.assertRaises(ValueError):
+            batch_influence_audit.build_audit(alpha=1.0)
+        out_bia, err_bia = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_bia), contextlib.redirect_stderr(err_bia):
+            rc_bia = batch_influence_audit.main(["--alpha", "0"])
+        self.assertEqual(rc_bia, 1)
+        self.assertIn("cannot build audit", err_bia.getvalue())
+        ba = batch_influence_audit.build_audit()
+        self.assertEqual(ba["schema"], "eval-batch-influence/v1")
+        self.assertEqual(ba["method"], "leave-one-source-snapshot-out-one-sided-fisher")
+        self.assertEqual(len(ba["batches"]), 30)
+        self.assertEqual(ba["batches"][0]["removed_snapshot"], "eval_new6_v21_22_8b.json")
+        self.assertEqual(ba["batches"][0]["removed_n"], 20)
+        self.assertEqual(len(ba["comparisons"]), 12)
+        self.assertEqual(len(ba["scenarios"]), 30)
+        bsum = ba["summary"]
+        self.assertEqual(bsum["comparison_scenarios"], 360)
+        self.assertEqual(bsum["direction_holds_total"], 360)
+        self.assertEqual(bsum["significant_05_total"], 359)
+        self.assertTrue(bsum["all_direction_hold"])
+        self.assertFalse(bsum["all_significant_05"])
+        self.assertEqual(bsum["fragile_comparisons"], ["D1/attempt"])
+        self.assertEqual(bsum["fragile_scenario"], "eval_new10_d1_8b_v21_22_n30.json")
+        self.assertEqual(bsum["max_fisher_p_overall"], 0.08918823681)
+        d1 = next(c for c in ba["comparisons"] if c["comparison"] == "D1/attempt")
+        self.assertEqual(d1["reported_delta_pp"], -12.9167)
+        self.assertEqual(d1["reported_fisher_p"], 0.0001928129268)
+        self.assertEqual(d1["min_delta_pp"], -21.6667)
+        self.assertEqual(d1["max_delta_pp"], -5.1389)
+        self.assertEqual(d1["max_fisher_p"], 0.08918823681)
+        self.assertEqual(d1["significant_05_count"], 29)
+        self.assertEqual(d1["lost_significance_snapshots"], ["eval_new10_d1_8b_v21_22_n30.json"])
+        self.assertEqual(d1["most_influential_snapshot"], "eval_new11_d0_12b_v21_22_n30.json")
+        d2c = next(c for c in ba["comparisons"] if c["comparison"] == "D2/chain")
+        self.assertEqual(d2c["reported_delta_pp"], -32.0833)
+        self.assertEqual(d2c["reported_fisher_p"], 2.956546197e-14)
+        self.assertEqual(d2c["max_fisher_p"], 1.576441061e-06)
+        self.assertEqual(d2c["significant_05_count"], 30)
+        scenario = next(s for s in ba["scenarios"] if s["removed_snapshot"] == "eval_new10_d1_8b_v21_22_n30.json")
+        self.assertEqual(scenario["removed_n"], 60)
+        self.assertEqual(scenario["baseline_n"], 240)
+        self.assertEqual(scenario["tier_n"]["D1"], 180)
+        self.assertEqual(scenario["summary"]["significant_05_count"], 11)
+        self.assertEqual(scenario["summary"]["direction_holds_count"], 12)
+        self.assertEqual(scenario["summary"]["dropped_significance"], ["D1/attempt"])
+        rec = scenario["comparisons"][0]
+        self.assertEqual(rec["comparison"], "D1/attempt")
+        self.assertEqual((rec["baseline_count"], rec["baseline_n"]), (211, 240))
+        self.assertEqual((rec["tier_count"], rec["tier_n"]), (149, 180))
+        self.assertEqual(rec["delta_pp"], -5.1389)
+        self.assertEqual(rec["fisher_p"], 0.08918823681)
+        self.assertTrue(rec["direction_holds"])
+        self.assertFalse(rec["significant_05"])
+        with self.assertRaises(ValueError):
+            sequential_sample_size.build_audit(alpha=1.0)
+        out_sz, err_sz = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_sz), contextlib.redirect_stderr(err_sz):
+            rc_sz = sequential_sample_size.main(["--alpha", "0"])
+        self.assertEqual(rc_sz, 1)
+        self.assertIn("cannot build audit", err_sz.getvalue())
+        sz = json.loads(
+            (Path(__file__).resolve().parent.parent / "docs" / "sequential_sample_size.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(sz["schema"], "eval-sequential-sample-size/v1")
+        self.assertEqual(sz["method"], "exact-two-sample-coupled-dp-minimal-n-bisection")
+        self.assertEqual([x["spending"] for x in sz["spendings"]], ["obf", "pocock"])
+        self.assertEqual(len(sz["items"]), 4)
+        szsum = sz["summary"]
+        self.assertTrue(szsum["all_targets_reached"])
+        self.assertEqual(szsum["max_n_per_arm"], 226)
+        self.assertEqual(szsum["max_n_scenario"], "D1/attempt")
+        self.assertEqual(szsum["max_n_target_power"], 0.9)
+        self.assertEqual(szsum["max_n_spending"], "pocock")
+        self.assertTrue(szsum["all_within_reference_n"])
+        self.assertEqual(szsum["max_sample_size_inflation_pct_by_plan"], {"obf": 18.5484, "pocock": 41.129})
+        self.assertEqual(szsum["max_null_type_i_error"], 0.02399949)
+        self.assertTrue(szsum["all_null_type_i_le_alpha"])
+        first = sz["items"][0]
+        self.assertEqual((first["scenario"], first["target_power"]), ("D1/attempt", 0.8))
+        self.assertEqual(first["fixed_design"]["n_per_arm"], 124)
+        self.assertEqual(first["fixed_design"]["achieved_power"], 0.80323676)
+        self.assertEqual(first["fixed_design"]["power_at_n_minus_1"], 0.79962575)
+        obf_sz = first["plans"]["obf"]
+        self.assertEqual(obf_sz["n_per_arm"], 147)
+        self.assertEqual(obf_sz["cumulative_n_per_arm"], [59, 103, 147])
+        self.assertEqual(obf_sz["achieved_power"], 0.8008128)
+        self.assertEqual(obf_sz["power_at_n_minus_1"], 0.79739813)
+        self.assertEqual(obf_sz["sample_size_inflation"], 23)
+        self.assertEqual(obf_sz["sample_size_inflation_pct"], 18.5484)
+        self.assertEqual(obf_sz["saved_vs_reference_n"], 93)
+        self.assertEqual(obf_sz["null_type_i_error"], 0.0232365)
+        self.assertEqual(obf_sz["expected_n_per_arm"], 114.8639)
+        poc_sz = first["plans"]["pocock"]
+        self.assertEqual(poc_sz["n_per_arm"], 175)
+        self.assertEqual(poc_sz["sample_size_inflation"], 51)
+        self.assertEqual(poc_sz["sample_size_inflation_pct"], 41.129)
+        self.assertEqual(poc_sz["null_type_i_error"], 0.02189749)
+        for item in sz["items"]:
+            fixed_n = item["fixed_design"]["n_per_arm"]
+            for kind in ("obf", "pocock"):
+                plan = item["plans"][kind]
+                self.assertLess(plan["power_at_n_minus_1"], item["target_power"])
+                self.assertGreaterEqual(plan["achieved_power"], item["target_power"])
+                self.assertLessEqual(plan["null_type_i_error"], 0.05)
+                self.assertEqual(plan["cumulative_n_per_arm"][-1], plan["n_per_arm"])
+                self.assertEqual(plan["sample_size_inflation"], plan["n_per_arm"] - fixed_n)
+        obf_nominal = (0.004651119999, 0.019999564967, 0.025349315034)
+        mini = sequential_sample_size.minimal_sequential_n(
+            117 / 240, 40 / 240, obf_nominal, (0.4, 0.7, 1.0), 0.8, hint_n=31
+        )
+        self.assertTrue(mini["reached"])
+        self.assertEqual(mini["n_per_arm"], 36)
+        self.assertEqual(mini["cumulative_n_per_arm"], [14, 25, 36])
+        self.assertEqual(mini["achieved_power"], 0.80626554)
+        self.assertEqual(mini["power_at_n_minus_1"], 0.78963336)
+        self.assertEqual(mini["expected_n_per_arm"], 28.5647)
+        unreached = sequential_sample_size.minimal_sequential_n(
+            117 / 240, 40 / 240, obf_nominal, (0.4, 0.7, 1.0), 0.8, max_n=10
+        )
+        self.assertFalse(unreached["reached"])
+        self.assertIsNone(unreached["n_per_arm"])
+        with self.assertRaises(ValueError):
+            sequential_sample_size.minimal_sequential_n(0.4, 0.5, obf_nominal)
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):
