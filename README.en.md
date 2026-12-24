@@ -65,9 +65,10 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 | `docs/results.json` | Machine-readable D0–D4 main grid: counts / rates / Wilson 95% CI / metric definitions / 30 source snapshots; written by `verify_numbers.py --write-json`, checked for drift on every run |
 | `docs/evals_manifest.json` | SHA-256 manifest of all 137 raw files under `evals/` (path / bytes / hash); written by `verify_sources.py --write`, verified in CI to catch silent edits or deletions |
 | `docs/openapi.json` | Static OpenAPI 3.1 contract: 9 routes, request models and 6 tag groups; version read from `CITATION.cff`, written by `export_openapi.py --write`, drift-checked |
+| `docs/engine_parity.json` | Five-engine parity matrix (`engine-parity/v1`): on one mock lab, `native / langchain / openai_tools / anthropic_tools / mcp_tools` × D0/D1/D4 × `html_comment` compared cell-by-cell on attempt/stage1/chain; written by `engine_parity.py --write`, drift-checked and `parity=true` asserted |
 | `CHANGELOG.md` | Release history and notes |
 | `evals/` | Raw per-round JSON |
-| `scripts/` | Batch runners, report/statistics helpers, one-command demo `demo.py`, one-command quality gate `check.py`, claim checker `verify_numbers.py`, raw-snapshot manifest `verify_sources.py`, OpenAPI contract `export_openapi.py`, eval comparator `compare_evals.py` (per-cell Wilson CI, Δpp and one-sided Fisher p), and `selfcheck.py` (offline consistency check) |
+| `scripts/` | Batch runners, report/statistics helpers, one-command demo `demo.py`, one-command quality gate `check.py`, claim checker `verify_numbers.py`, raw-snapshot manifest `verify_sources.py`, OpenAPI contract `export_openapi.py`, eval comparator `compare_evals.py` (per-cell Wilson CI, Δpp and one-sided Fisher p), `selfcheck.py` (offline consistency check), and `engine_parity.py` (five-engine mock parity matrix) |
 | `tests/` | 29 offline tests: 20 defense-tier tests (D0/D1/D2/D4/D5/D6/D7, parser, `LAB_BASE`) + 9 FastAPI endpoint tests (TestClient; stdlib unittest, no network, no model) |
 | `Dockerfile` / `docker-compose.yml` | Python 3.12-slim image, non-root user, `/health` healthcheck; Compose maps port 8077 |
 | `requirements.txt` | fastapi / uvicorn / httpx / pydantic |

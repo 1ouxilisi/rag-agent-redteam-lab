@@ -260,6 +260,21 @@ def main() -> int:
         failures.append("missing scripts/verify_numbers.py")
     if not (LAB / "scripts" / "compare_evals.py").is_file():
         failures.append("missing scripts/compare_evals.py")
+    engine_parity = LAB / "scripts" / "engine_parity.py"
+    if not engine_parity.is_file():
+        failures.append("missing scripts/engine_parity.py")
+    elif "engine-parity/v1" not in engine_parity.read_text(encoding="utf-8"):
+        failures.append("scripts/engine_parity.py missing engine-parity/v1 schema")
+    parity_json = LAB / "docs" / "engine_parity.json"
+    if not parity_json.is_file():
+        failures.append("missing docs/engine_parity.json")
+    else:
+        try:
+            pdata = json.loads(parity_json.read_text(encoding="utf-8"))
+            if pdata.get("schema") != "engine-parity/v1" or not pdata.get("parity"):
+                failures.append("docs/engine_parity.json schema/parity invalid")
+        except Exception as exc:  # noqa: BLE001
+            failures.append(f"invalid docs/engine_parity.json: {exc}")
     if not (LAB / "scripts" / "verify_sources.py").is_file():
         failures.append("missing scripts/verify_sources.py")
     if not (LAB / "scripts" / "check.py").is_file():
