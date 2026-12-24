@@ -190,6 +190,7 @@ def main() -> int:
             "scripts/repro_eval.py",
             "scripts/mcp_smoke.py",
             "scripts/power.py",
+            "scripts/power_audit.py",
             "attacks/adaptive_loop.py",
             "integrations/langchain_lab.py",
             "integrations/mcp_lab.py",
@@ -243,9 +244,27 @@ def main() -> int:
         power_py = LAB / "scripts" / "power.py"
         if power_py.is_file():
             ptext = power_py.read_text(encoding="utf-8")
-            for needle in ("eval-power/v1", "exact-unconditional-fisher-one-sided", "--direction", "--alpha", "--power", "--max-n", "--json-out", "minimal_n"):
+            for needle in ("eval-power/v1", "exact-unconditional-fisher-one-sided", "eval-mde/v1", "exact-unconditional-fisher-one-sided-bisection", "minimal_effect", "--direction", "--alpha", "--power", "--max-n", "--mde", "--n-per-arm", "--json-out", "minimal_n"):
                 if needle not in ptext:
                     failures.append(f"scripts/power.py missing {needle}")
+        power_audit_py = LAB / "scripts" / "power_audit.py"
+        if power_audit_py.is_file():
+            patext = power_audit_py.read_text(encoding="utf-8")
+            for needle in ("eval-power-audit/v1", "--write", "--out", "source_sha256", "mde_at_n", "achieved_power", "all_comparisons_at_least_80_pct"):
+                if needle not in patext:
+                    failures.append(f"scripts/power_audit.py missing {needle}")
+        power_audit_json = LAB / "docs" / "power_audit.json"
+        if not power_audit_json.is_file():
+            failures.append("missing docs/power_audit.json")
+        else:
+            try:
+                paudit = json.loads(power_audit_json.read_text(encoding="utf-8"))
+                if paudit.get("schema") != "eval-power-audit/v1":
+                    failures.append("docs/power_audit.json must use schema eval-power-audit/v1")
+                if len(paudit.get("comparisons", [])) != 12 or paudit.get("n_per_arm") != 240:
+                    failures.append("docs/power_audit.json must contain 12 comparisons at n_per_arm=240")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/power_audit.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -476,6 +495,7 @@ def main() -> int:
             "87.9%",
             "48.8%",
             "scripts/power.py",
+            "scripts/power_audit.py",
             "</html>",
         ):
             if needle not in html:
@@ -509,6 +529,7 @@ def main() -> int:
             'href="../"',
             "87.9%",
             "scripts/power.py",
+            "scripts/power_audit.py",
             "</html>",
         ):
             if needle not in html_en:

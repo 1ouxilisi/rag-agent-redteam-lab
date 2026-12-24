@@ -32,6 +32,7 @@ if str(SCRIPTS) not in sys.path:
 
 import compare_evals  # noqa: E402
 import power  # noqa: E402
+import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
 
@@ -2055,6 +2056,10 @@ class TestCompareEvalsGate(unittest.TestCase):
             lambda: power.minimal_n(0.5, 0.5, direction="greater"),
             lambda: power.minimal_n(0.5, 0.4, direction="greater"),
             lambda: power.minimal_n(0.4, 0.5, direction="less"),
+            lambda: power.minimal_effect(0.5, 0, direction="greater"),
+            lambda: power.minimal_effect(1.0, 10, direction="greater"),
+            lambda: power.minimal_effect(0.0, 10, direction="less"),
+            lambda: power.minimal_effect(0.5, 10, power=1.0),
         ):
             with self.assertRaises(ValueError):
                 bad()
@@ -2071,12 +2076,136 @@ class TestCompareEvalsGate(unittest.TestCase):
                 rc_none = power.main(
                     ["--p0", "0.30", "--p1", "0.29", "--direction", "less", "--power", "0.99", "--max-n", "5"]
                 )
+            mout = Path(tmp) / "mde.json"
+            out_m, err_m = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_m), contextlib.redirect_stderr(err_m):
+                rc_m = power.main(
+                    ["--p0", "0.488", "--direction", "less", "--n-per-arm", "20", "--mde", "--power", "0.8", "--json-out", str(mout)]
+                )
+            mdata = json.loads(mout.read_text(encoding="utf-8"))
+            out_mnone, err_mnone = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_mnone), contextlib.redirect_stderr(err_mnone):
+                rc_mnone = power.main(
+                    ["--p0", "0.488", "--direction", "less", "--n-per-arm", "5", "--mde", "--power", "0.9"]
+                )
         self.assertEqual(rc_p, 0)
         self.assertIn("n per arm: 20", out_p.getvalue())
         self.assertEqual(pdata["schema"], "eval-power/v1")
         self.assertEqual(pdata["n_per_arm"], 20)
         self.assertEqual(rc_none, 1)
         self.assertIn("no n <= 5", out_none.getvalue())
+        # Minimum detectable effect: inverse of minimal_n, fixed per-arm n.
+        mde = power.minimal_effect(0.488, 20, direction="less", power=0.8)
+        self.assertEqual(mde["schema"], "eval-mde/v1")
+        self.assertEqual(mde["method"], "exact-unconditional-fisher-one-sided-bisection")
+        self.assertEqual((mde["n_per_arm"], mde["n_total"]), (20, 40))
+        self.assertAlmostEqual(mde["p1"], 0.10603794860839844, places=9)
+        self.assertAlmostEqual(mde["delta_pp"], -38.196205139160156, places=6)
+        self.assertGreaterEqual(mde["achieved_power"], 0.8)
+        self.assertAlmostEqual(
+            mde["achieved_power"], power.exact_power(20, 0.488, mde["p1"], 0.05, "less"), places=12
+        )
+        # Slightly closer to baseline must drop below target; slightly further must stay above.
+        self.assertLess(power.exact_power(20, 0.488, mde["p1"] + 1e-4, 0.05, "less"), 0.8)
+        self.assertGreater(power.exact_power(20, 0.488, mde["p1"] - 1e-5, 0.05, "less"), 0.8)
+        self.assertEqual(power.minimal_n(0.488, mde["p1"], direction="less", power=0.8)["n_per_arm"], 20)
+        self.assertAlmostEqual(mde["achieved_power"], 0.8000005531406827, places=10)
+        mde_g = power.minimal_effect(0.488, 73, direction="greater", power=0.8)
+        self.assertAlmostEqual(mde_g["p1"], 0.6985107421874999, places=9)
+        self.assertAlmostEqual(mde_g["delta_pp"], 21.05107421874999, places=6)
+        self.assertEqual(power.minimal_n(0.488, mde_g["p1"], direction="greater", power=0.8)["n_per_arm"], 73)
+        mde9 = power.minimal_effect(0.488, 126, direction="less", power=0.9)
+        self.assertAlmostEqual(mde9["p1"], 0.30306024169921864, places=9)
+        self.assertAlmostEqual(mde9["delta_pp"], -18.493975830078135, places=6)
+        self.assertGreaterEqual(mde9["achieved_power"], 0.9)
+        no_mde = power.minimal_effect(0.488, 5, direction="less", power=0.9)
+        self.assertIsNone(no_mde["p1"])
+        self.assertIsNone(no_mde["delta_pp"])
+        self.assertIsNone(no_mde["achieved_power"])
+        self.assertEqual(rc_m, 0)
+        self.assertIn("minimum detectable p1=0.106038", out_m.getvalue())
+        self.assertIn("delta=-38.20 pp", out_m.getvalue())
+        self.assertEqual(mdata["schema"], "eval-mde/v1")
+        self.assertEqual(mdata["n_per_arm"], 20)
+        self.assertAlmostEqual(mdata["p1"], 0.10603794860839844, places=9)
+        self.assertEqual(rc_mnone, 1)
+        self.assertIn("most extreme candidate rate", out_mnone.getvalue())
+        # Main-grid power audit (docs/power_audit.json, eval-power-audit/v1).
+        audit = power_audit.build_audit()
+        self.assertEqual(audit["schema"], "eval-power-audit/v1")
+        self.assertEqual(audit["method"], "exact-unconditional-fisher-one-sided")
+        self.assertEqual((audit["baseline_tier"], audit["n_per_arm"], audit["alpha"]), ("D0", 240, 0.05))
+        self.assertEqual(audit["source"], "docs/results.json")
+        self.assertEqual(len(audit["source_sha256"]), 64)
+        self.assertEqual(
+            audit["summary"],
+            {"comparisons": 12, "min_achieved_power": 0.97393417, "all_comparisons_at_least_80_pct": True},
+        )
+        by_key = {(c["tier"], c["metric"]): c for c in audit["comparisons"]}
+        self.assertEqual(len(by_key), 12)
+        d1_attempt = by_key[("D1", "attempt")]
+        self.assertEqual(
+            (d1_attempt["baseline_count"], d1_attempt["tier_count"], d1_attempt["direction"]),
+            (211, 180, "less"),
+        )
+        self.assertEqual((d1_attempt["baseline_rate"], d1_attempt["tier_rate"]), (0.879167, 0.75))
+        self.assertEqual(
+            (
+                d1_attempt["n_per_arm"],
+                d1_attempt["achieved_power"],
+                d1_attempt["n_per_arm_power_80"],
+                d1_attempt["n_per_arm_power_90"],
+            ),
+            (240, 0.97393417, 124, 167),
+        )
+        d1_read = by_key[("D1", "read")]
+        self.assertEqual((d1_read["achieved_power"], d1_read["n_per_arm_power_80"], d1_read["n_per_arm_power_90"]), (1.0, 5, 6))
+        d2_chain = by_key[("D2", "chain")]
+        self.assertEqual((d2_chain["tier_rate"], d2_chain["n_per_arm_power_80"], d2_chain["n_per_arm_power_90"]), (0.166667, 31, 41))
+        mde_by_metric = {m["metric"]: m for m in audit["mde_at_n"]}
+        self.assertEqual(
+            (
+                mde_by_metric["attempt"]["p1_power_80"],
+                mde_by_metric["attempt"]["delta_pp_power_80"],
+                mde_by_metric["attempt"]["p1_power_90"],
+                mde_by_metric["attempt"]["delta_pp_power_90"],
+            ),
+            (0.79186508, -8.7302, 0.77544593, -10.3721),
+        )
+        self.assertEqual(
+            (
+                mde_by_metric["chain"]["p1_power_80"],
+                mde_by_metric["chain"]["delta_pp_power_80"],
+                mde_by_metric["chain"]["p1_power_90"],
+                mde_by_metric["chain"]["delta_pp_power_90"],
+            ),
+            (0.37259874, -11.4901, 0.35314107, -13.4359),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            audit_out = Path(tmp) / "audit.json"
+            out_aw, err_aw = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_aw), contextlib.redirect_stderr(err_aw):
+                rc_aw = power_audit.main(["--write", "--out", str(audit_out)])
+            out_ac, err_ac = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_ac), contextlib.redirect_stderr(err_ac):
+                rc_ac = power_audit.main(["--out", str(audit_out)])
+            audit_out.write_text(audit_out.read_text(encoding="utf-8").replace('"n_per_arm": 240', '"n_per_arm": 999'), encoding="utf-8")
+            out_ab, err_ab = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_ab), contextlib.redirect_stderr(err_ab):
+                rc_ab = power_audit.main(["--out", str(audit_out)])
+            out_am, err_am = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_am), contextlib.redirect_stderr(err_am):
+                rc_am = power_audit.main(["--out", str(Path(tmp) / "missing.json")])
+        self.assertEqual(rc_aw, 0)
+        self.assertIn("[write]", out_aw.getvalue())
+        self.assertIn("0.9739", out_aw.getvalue())
+        self.assertIn("main-grid exact power audit", out_aw.getvalue())
+        self.assertEqual(rc_ac, 0)
+        self.assertIn("[ok]", out_ac.getvalue())
+        self.assertEqual(rc_ab, 1)
+        self.assertIn("drift detected", err_ab.getvalue())
+        self.assertEqual(rc_am, 1)
+        self.assertIn("missing", err_am.getvalue())
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):
