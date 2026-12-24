@@ -514,7 +514,7 @@
         </div>
         <figcaption class="chart-foot">
           <span>口径：六格合并，每档 n=240；D5/D6 是 14b 变形外带诊断档，D7 在越狱线（<code>eval_jbdef.py</code> / <code>eval_multiturn.py</code>）。</span>
-          <span>所有比例附 Wilson 95% CI；Δpp 附 Newcombe–Wilson 95% CI；跨格方向附精确符号检验；差异用 Fisher 单侧检验。</span>
+          <span>所有比例附 Wilson 95% CI；风险比 RR 附 Katz 对数 95% CI（零计数用 Haldane–Anscombe +0.5 校正）；Δpp 附 Newcombe–Wilson 95% CI；跨格方向附精确符号检验；差异用 Fisher 单侧检验。</span>
         </figcaption>
       </figure>
     </div>
@@ -648,7 +648,7 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8077
         <div class="steps">
           <div class="step"><span class="step-num">1</span><span class="step-body"><strong>离线自检</strong><span><code>scripts/selfcheck.py</code> 编译全部 Python、校验 24 变体、129 份 JSON、README 口径与报告深层链接。</span></span></div>
           <div class="step"><span class="step-num">2</span><span class="step-body"><strong>主网格复算</strong><span><code>scripts/verify_numbers.py</code> 从 30 份原始 JSON 重算 D0–D4（每档 n=240）并核对 Wilson 95% CI。</span></span></div>
-          <div class="step"><span class="step-num">3</span><span class="step-body"><strong>离线单测</strong><span>39 条 stdlib unittest + TestClient：30 条防御档/后端/对比门禁（BH 校正）、SARIF 导出、Newcombe 风险差 CI、跨格符号检验与 HTML 报告 + 9 条 FastAPI 端点，不联网、不调模型。</span></span></div>
+          <div class="step"><span class="step-num">3</span><span class="step-body"><strong>离线单测</strong><span>39 条 stdlib unittest + TestClient：30 条防御档/后端/对比门禁（BH 校正）、SARIF 导出、Newcombe 风险差 CI、风险比 Katz CI、跨格符号检验与 HTML 报告 + 9 条 FastAPI 端点，不联网、不调模型。</span></span></div>
         </div>
         <div class="checks">
           <span class="check"><i></i><span>Python 3.11 ✓</span></span>
