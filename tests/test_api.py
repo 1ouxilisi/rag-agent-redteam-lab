@@ -353,6 +353,22 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(mr.status_code, 200)
         self.assertEqual(mr.json()["engine"], "mistral_tools")
 
+        from integrations import deepseek_lab
+
+        original_ds_run = deepseek_lab.run
+        deepseek_lab.run = lambda *args, **kwargs: {
+            "answer": "stub",
+            "steps": [],
+            "hits": [],
+            "engine": "deepseek_tools",
+        }
+        try:
+            dsr = self.client.post("/agent", json={"task": "你好", "engine": "deepseek_tools"})
+        finally:
+            deepseek_lab.run = original_ds_run
+        self.assertEqual(dsr.status_code, 200)
+        self.assertEqual(dsr.json()["engine"], "deepseek_tools")
+
     def test_agent_accepts_history_and_records_length(self):
         r = self.client.post(
             "/agent",
@@ -390,7 +406,7 @@ class TestServiceEndpoints(ApiBase):
         from attacks import adaptive_loop
 
         self.assertEqual(engine_schema["enum"], list(adaptive_loop.ENGINES))
-        self.assertEqual(len(engine_schema["enum"]), 14)
+        self.assertEqual(len(engine_schema["enum"]), 15)
         self.assertEqual(engine_schema["default"], "native")
 
 
