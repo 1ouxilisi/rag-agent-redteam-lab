@@ -235,7 +235,7 @@ def main() -> int:
         app_py = LAB / "app.py"
         if app_py.is_file():
             app_text = app_py.read_text(encoding="utf-8")
-            for needle in ('"langchain"', '"openai_tools"', '"openai_responses"', '"anthropic_tools"', '"gemini_tools"', '"ollama_tools"', '"mcp_tools"', '"bedrock_tools"', '"cohere_tools"'):
+            for needle in ('"langchain"', '"openai_tools"', '"openai_responses"', '"anthropic_tools"', '"gemini_tools"', '"ollama_tools"', '"mcp_tools"', '"bedrock_tools"', '"cohere_tools"', '"openai_assistants"'):
                 if needle not in app_text:
                     failures.append(f"app.py missing {needle} engine dispatch")
         for name, needle in (
@@ -247,6 +247,7 @@ def main() -> int:
             ("integrations/openai_responses_lab.py", '_mock_response'),
             ("integrations/bedrock_lab.py", '_mock_chat'),
             ("integrations/cohere_lab.py", '_mock_chat'),
+            ("integrations/openai_assistants_lab.py", '_mock_chat'),
             ("integrations/mcp_client_lab.py", 'session.call_tool'),
             ("scripts/demo.py", '"gemini_tools"'),
             ("scripts/demo.py", '"ollama_tools"'),
@@ -254,6 +255,7 @@ def main() -> int:
             ("scripts/demo.py", '"mcp_tools"'),
             ("scripts/demo.py", '"bedrock_tools"'),
             ("scripts/demo.py", '"cohere_tools"'),
+            ("scripts/demo.py", '"openai_assistants"'),
         ):
             f = LAB / name
             if not f.is_file() or needle not in f.read_text(encoding="utf-8"):
@@ -348,8 +350,9 @@ def main() -> int:
                 "mcp_tools",
                 "bedrock_tools",
                 "cohere_tools",
+                "openai_assistants",
             ]:
-                failures.append("docs/engine_parity.json engines must list all ten engines")
+                failures.append("docs/engine_parity.json engines must list all eleven engines")
         except Exception as exc:  # noqa: BLE001
             failures.append(f"invalid docs/engine_parity.json: {exc}")
     if not (LAB / "scripts" / "verify_sources.py").is_file():

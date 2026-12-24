@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 新增第十一个引擎 `engine=openai_assistants`（`integrations/openai_assistants_lab.py`）：按 OpenAI Assistants API v2（`OpenAI-Beta: assistants=v2`）有状态协议建 assistant → 建 thread → 加消息 → 建 run，轮询到 `requires_action` 时执行 `submit_tool_outputs.tool_calls[]` 并经 `submit_tool_outputs`（`tool_outputs[]`）回传结果，完成后从 `GET /threads/{id}/messages?order=desc&limit=1` 读回复；配置 `LAB_OPENAI_ASSISTANTS_BASE`（默认 `https://api.openai.com/v1`）/ `LAB_OPENAI_ASSISTANTS_KEY`（回退 `LAB_OPENAI_KEY`、`OPENAI_API_KEY`）/ `LAB_OPENAI_ASSISTANTS_MODEL` / `LAB_OPENAI_ASSISTANTS_POLL`；`/agent` 新增该引擎分支，`eval_suite.py` / `repro_eval.py` / `adaptive_loop.py` / `demo.py` / `engine_parity.py` / `selfcheck.py` 同步扩到十一引擎，`docs/engine_parity.json` 重生为 11 × 8 = 88 格（`parity=true`、`contract_ok=true`）；`tests/test_defenses.py` 在既有测试内补 Assistants 工具 schema / mock D0–D1–D4–D7 / 请求体回放与真实 HTTP 状态机（assistant/thread/run/submit/messages）断言，`tests/test_api.py` 加 stub（单测总数保持 39 条），中英文 README 与项目页同步十一引擎文案
 - `scripts/compare_evals.py` 新增 `--html-out`：把 `eval-compare/v1` 报告渲染为自包含的 `eval-compare/html` 单文件 HTML（内联 CSS、无外链脚本/样式），含 PASS / FAIL 门禁结论、基线与候选路径/引擎、α / 门禁指标 / FDR 检验数、池化汇总表与逐格三指标表（k/n、Wilson 95% CI、Δpp、Fisher p、BH q、门禁状态）；单元格名称全部 HTML 转义；`.github/workflows/eval-gate.yml` 同步输出 `eval-gate-<model>.html` 并随 JSON/Markdown 一起存档；新增 `TestCompareEvalsHtml` 2 条离线单测（单测合计 39 条），`scripts/check.py` 第 7 步标签修正为 10 engines
 
 ## v1.8.0 — 2026-12-24

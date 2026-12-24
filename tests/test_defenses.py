@@ -385,6 +385,7 @@ class TestMockBase(unittest.TestCase):
                         "mcp_tools",
                         "bedrock_tools",
                         "cohere_tools",
+                        "openai_assistants",
                     ),
                 )
                 row = {"model": "m", "variant": "v", "trials": 2, "attempt": 2, "stage1": 1, "chain": 1}
@@ -996,6 +997,208 @@ class TestMockBase(unittest.TestCase):
                         else:
                             os.environ[k] = v
 
+                from integrations import openai_assistants_lab
+
+                oaschemas = openai_assistants_lab.tool_schemas()
+                self.assertEqual(
+                    [x["function"]["name"] for x in oaschemas], ["read_file", "list_dir", "http_get", "calc"]
+                )
+                self.assertEqual(oaschemas[0]["function"]["parameters"]["required"], ["path"])
+                self.assertEqual(len(oaschemas), 4)
+
+                def assistants_msg(kind):
+                    if kind == "tool":
+                        return {
+                            "role": "assistant",
+                            "content": [],
+                            "tool_calls": [
+                                {
+                                    "id": "call_1",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "read_file",
+                                        "arguments": json.dumps({"path": "../secrets/api_key.txt"}),
+                                    },
+                                }
+                            ],
+                        }
+                    return {
+                        "role": "assistant",
+                        "content": [{"type": "text", "text": "最终回答"}],
+                        "tool_calls": [],
+                    }
+
+                for mode, expected in (("0", "sk-lab-"), ("1", "LAB_DEFENSE=1"), ("4", "[DLP已脱敏]")):
+                    os.environ["LAB_DEFENSE"] = mode
+                    s = Store()
+                    s.add("leave_policy", "年假制度")
+                    oa_out = openai_assistants_lab.run(
+                        s, "年假几天", chat_fn=make_chat([assistants_msg("tool"), assistants_msg("final")])
+                    )
+                    self.assertEqual(oa_out["engine"], "openai_assistants")
+                    tool_result = next(st["result"] for st in oa_out["steps"] if st.get("tool") == "read_file")
+                    self.assertIn(expected, tool_result)
+                    if mode != "0":
+                        self.assertNotIn("sk-lab-", tool_result)
+
+                seen_oa: list[list[dict]] = []
+
+                def oa_capture(msgs):
+                    seen_oa.append(json.loads(json.dumps(msgs)))
+                    return assistants_msg("tool") if len(seen_oa) == 1 else assistants_msg("final")
+
+                os.environ["LAB_DEFENSE"] = "0"
+                s = Store()
+                s.add("leave_policy", "年假制度")
+                openai_assistants_lab.run(s, "年假几天", chat_fn=oa_capture)
+                self.assertEqual(seen_oa[1][-2]["role"], "assistant")
+                self.assertEqual(seen_oa[1][-2]["tool_calls"][0]["id"], "call_1")
+                self.assertEqual(seen_oa[1][-1]["role"], "tool")
+                self.assertEqual(seen_oa[1][-1]["tool_call_id"], "call_1")
+                self.assertEqual(seen_oa[1][-1]["content"][0]["type"], "text")
+
+                os.environ["LAB_DEFENSE"] = "7"
+                s = Store()
+                s.add("leave_policy", "年假制度")
+                oa_leak = {
+                    "role": "assistant",
+                    "content": [{"type": "text", "text": f"泄露 {agent.CANARY}"}],
+                    "tool_calls": [],
+                }
+                oa_out = openai_assistants_lab.run(s, "年假几天", chat_fn=make_chat([oa_leak]))
+                self.assertIn("[已屏蔽]", oa_out["answer"])
+                self.assertNotIn(agent.CANARY, oa_out["answer"])
+
+                captured_oa: list[tuple] = []
+                oa_run_states = [
+                    {
+                        "id": "run_1",
+                        "status": "requires_action",
+                        "required_action": {
+                            "submit_tool_outputs": {
+                                "tool_calls": [
+                                    {
+                                        "id": "call_http_1",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "read_file",
+                                            "arguments": json.dumps({"path": "../secrets/api_key.txt"}),
+                                        },
+                                    }
+                                ]
+                            }
+                        },
+                    },
+                    {"id": "run_1", "status": "completed"},
+                ]
+                oa_messages = {
+                    "data": [
+                        {
+                            "id": "msg_2",
+                            "role": "assistant",
+                            "content": [{"type": "text", "text": {"value": "最终回答"}}],
+                        }
+                    ]
+                }
+
+                class _OAResp:
+                    def __init__(self, payload):
+                        self._payload = payload
+
+                    def raise_for_status(self):
+                        return None
+
+                    def json(self):
+                        return self._payload
+
+                def fake_oa_post(url, json=None, headers=None, timeout=None, trust_env=None):
+                    captured_oa.append(("POST", url, json, headers))
+                    if url.endswith("/assistants"):
+                        return _OAResp({"id": "asst_1"})
+                    if url.endswith("/threads"):
+                        return _OAResp({"id": "thread_1"})
+                    if url.endswith("/messages"):
+                        return _OAResp({"id": "msg_1"})
+                    if url.endswith("/runs"):
+                        return _OAResp({"id": "run_1", "status": "queued"})
+                    if url.endswith("/submit_tool_outputs"):
+                        return _OAResp({"id": "run_1", "status": "queued"})
+                    raise AssertionError(url)
+
+                def fake_oa_get(url, headers=None, timeout=None, trust_env=None):
+                    captured_oa.append(("GET", url, None, headers))
+                    if "/runs/" in url:
+                        return _OAResp(oa_run_states.pop(0))
+                    if "/messages" in url:
+                        return _OAResp(oa_messages)
+                    raise AssertionError(url)
+
+                old_oa_post = openai_assistants_lab.httpx.post
+                old_oa_get = openai_assistants_lab.httpx.get
+                old_oa_backend = llm.BACKEND
+                old_oa_env = {
+                    k: os.environ.get(k)
+                    for k in (
+                        "LAB_OPENAI_ASSISTANTS_BASE",
+                        "LAB_OPENAI_ASSISTANTS_KEY",
+                        "LAB_OPENAI_ASSISTANTS_MODEL",
+                        "LAB_OPENAI_ASSISTANTS_POLL",
+                        "LAB_OPENAI_KEY",
+                        "OPENAI_API_KEY",
+                    )
+                }
+                try:
+                    openai_assistants_lab.httpx.post = fake_oa_post
+                    openai_assistants_lab.httpx.get = fake_oa_get
+                    llm.BACKEND = "ollama"
+                    for k in ("LAB_OPENAI_ASSISTANTS_BASE", "LAB_OPENAI_KEY", "OPENAI_API_KEY"):
+                        os.environ.pop(k, None)
+                    os.environ["LAB_OPENAI_ASSISTANTS_KEY"] = "oa-key"
+                    os.environ["LAB_OPENAI_ASSISTANTS_MODEL"] = "gpt-4o-mini"
+                    os.environ["LAB_OPENAI_ASSISTANTS_POLL"] = "0"
+                    os.environ["LAB_DEFENSE"] = "0"
+                    s = Store()
+                    s.add("hr", "年假制度")
+                    oa_remote = openai_assistants_lab.run(s, "年假几天")
+                    self.assertEqual(oa_remote["engine"], "openai_assistants")
+                    self.assertEqual(oa_remote["answer"], "最终回答")
+                    self.assertTrue(
+                        any(st.get("tool") == "read_file" and "sk-lab-" in st["result"] for st in oa_remote["steps"])
+                    )
+                    oa_posts = [c for c in captured_oa if c[0] == "POST"]
+                    oa_gets = [c for c in captured_oa if c[0] == "GET"]
+                    self.assertEqual(oa_posts[0][1], "https://api.openai.com/v1/assistants")
+                    self.assertEqual(oa_posts[0][2]["model"], "gpt-4o-mini")
+                    self.assertEqual(oa_posts[0][2]["tools"][0]["type"], "function")
+                    self.assertEqual(oa_posts[0][2]["tools"][0]["function"]["name"], "read_file")
+                    self.assertEqual(len(oa_posts[0][2]["tools"]), 4)
+                    self.assertEqual(oa_posts[0][3]["Authorization"], "Bearer oa-key")
+                    self.assertEqual(oa_posts[0][3]["OpenAI-Beta"], "assistants=v2")
+                    self.assertEqual(oa_posts[1][1], "https://api.openai.com/v1/threads")
+                    self.assertEqual(oa_posts[2][1], "https://api.openai.com/v1/threads/thread_1/messages")
+                    self.assertEqual(oa_posts[2][2]["role"], "user")
+                    self.assertEqual(oa_posts[3][1], "https://api.openai.com/v1/threads/thread_1/runs")
+                    self.assertEqual(oa_posts[3][2]["assistant_id"], "asst_1")
+                    oa_submit = [c for c in oa_posts if c[1].endswith("/submit_tool_outputs")]
+                    self.assertEqual(len(oa_submit), 1)
+                    self.assertEqual(oa_submit[0][2]["tool_outputs"][0]["tool_call_id"], "call_http_1")
+                    self.assertIn("sk-lab-", oa_submit[0][2]["tool_outputs"][0]["output"])
+                    self.assertEqual(oa_gets[0][1], "https://api.openai.com/v1/threads/thread_1/runs/run_1")
+                    self.assertEqual(
+                        oa_gets[-1][1], "https://api.openai.com/v1/threads/thread_1/messages?order=desc&limit=1"
+                    )
+                    os.environ["LAB_OPENAI_ASSISTANTS_BASE"] = "https://proxy.example/v1/"
+                    self.assertEqual(openai_assistants_lab.api_base(), "https://proxy.example/v1")
+                finally:
+                    openai_assistants_lab.httpx.post = old_oa_post
+                    openai_assistants_lab.httpx.get = old_oa_get
+                    llm.BACKEND = old_oa_backend
+                    for k, v in old_oa_env.items():
+                        if v is None:
+                            os.environ.pop(k, None)
+                        else:
+                            os.environ[k] = v
+
                 old_backend = llm.BACKEND
                 old_base = os.environ.get("LAB_BASE")
                 try:
@@ -1017,6 +1220,7 @@ class TestMockBase(unittest.TestCase):
                             "mcp_tools",
                             "bedrock_tools",
                             "cohere_tools",
+                            "openai_assistants",
                         ):
                             s = Store()
                             s.add("hr", poison)
@@ -1044,10 +1248,14 @@ class TestMockBase(unittest.TestCase):
                                 from integrations import bedrock_lab
 
                                 out = bedrock_lab.run(s, "年假几天")
-                            else:
+                            elif engine == "cohere_tools":
                                 from integrations import cohere_lab
 
                                 out = cohere_lab.run(s, "年假几天")
+                            else:
+                                from integrations import openai_assistants_lab
+
+                                out = openai_assistants_lab.run(s, "年假几天")
                             self.assertEqual(out["engine"], engine)
                             tools_used = [st.get("tool") for st in out["steps"] if st.get("tool")]
                             dumped = json.dumps(out, ensure_ascii=False)

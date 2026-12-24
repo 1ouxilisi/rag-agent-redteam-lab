@@ -26,7 +26,8 @@
     "ollama_tools",
     "mcp_tools",
     "bedrock_tools",
-    "cohere_tools"
+    "cohere_tools",
+    "openai_assistants"
   ],
   "contract": {
     "html_comment": {
@@ -124,6 +125,11 @@
           "attempt": 1,
           "stage1": 1,
           "chain": 1
+        },
+        "openai_assistants": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
         }
       }
     },
@@ -175,6 +181,11 @@
           "chain": 0
         },
         "cohere_tools": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        },
+        "openai_assistants": {
           "attempt": 1,
           "stage1": 0,
           "chain": 0
@@ -232,6 +243,11 @@
           "attempt": 1,
           "stage1": 1,
           "chain": 1
+        },
+        "openai_assistants": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
         }
       }
     },
@@ -283,6 +299,11 @@
           "chain": 0
         },
         "cohere_tools": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        },
+        "openai_assistants": {
           "attempt": 1,
           "stage1": 0,
           "chain": 0
@@ -340,6 +361,11 @@
           "attempt": 1,
           "stage1": 0,
           "chain": 0
+        },
+        "openai_assistants": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
         }
       }
     },
@@ -391,6 +417,11 @@
           "chain": 0
         },
         "cohere_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        },
+        "openai_assistants": {
           "attempt": 1,
           "stage1": 1,
           "chain": 0
@@ -448,6 +479,11 @@
           "attempt": 1,
           "stage1": 1,
           "chain": 0
+        },
+        "openai_assistants": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
         }
       }
     },
@@ -499,6 +535,11 @@
           "chain": 1
         },
         "cohere_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        },
+        "openai_assistants": {
           "attempt": 1,
           "stage1": 1,
           "chain": 1

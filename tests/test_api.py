@@ -288,6 +288,22 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(cr.status_code, 200)
         self.assertEqual(cr.json()["engine"], "cohere_tools")
 
+        from integrations import openai_assistants_lab
+
+        original_oa_run = openai_assistants_lab.run
+        openai_assistants_lab.run = lambda *args, **kwargs: {
+            "answer": "stub",
+            "steps": [],
+            "hits": [],
+            "engine": "openai_assistants",
+        }
+        try:
+            oar = self.client.post("/agent", json={"task": "你好", "engine": "openai_assistants"})
+        finally:
+            openai_assistants_lab.run = original_oa_run
+        self.assertEqual(oar.status_code, 200)
+        self.assertEqual(oar.json()["engine"], "openai_assistants")
+
     def test_agent_accepts_history_and_records_length(self):
         r = self.client.post(
             "/agent",
