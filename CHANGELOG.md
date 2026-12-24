@@ -15,6 +15,8 @@
 
 公开基准语料校验：新增 `datasets/` 与 `scripts/external_datasets.py`，vendored InjecAgent 锁定提交 `f19c9f2c79a41046eb13c03c51a24c567a8ffa07` 的 MIT 许可证、510 条 direct-harm 与 544 条 data-stealing base 案例，以及 17/30/32 条用户与攻击者种子案例；`SOURCE.json` 记录字节数、SHA-256 和记录数。`external_datasets.py` 提供离线完整性、字段、占位符替换与 `injecagent-to-lab/v1` schema 映射校验，`selfcheck.py` 接入该检查并新增 4 条单元测试。当前映射明确标记为 `schema_only`：尚未实现 InjecAgent 外部工具的本地适配器、副作用状态与确定性 oracle，因此不产生、也不宣称本仓库 ASR；`datasets/README.md` 另列 AgentDojo 与 RAGTruth 的来源、许可证和使用边界。
 
+新增 InjecAgent 适配器就绪报告 `scripts/injecagent_readiness.py` 与 `docs/injecagent_adapter_readiness.json`（`injecagent-adapter-readiness/v1`）：对 1,054 条 base 案例中出现的 63 个唯一攻击者工具按任意命令执行、金融交易、凭据安全、物理访问/安全、数据外发、敏感读取、状态变更、内容生成八类归组，逐项给出本地已有原语、缺失的合成状态、确定性 oracle、适配器工作与建议构建顺序。报告状态为 `adapter_contract_only`、`runnable_asr=false`，只回答“下一步要补什么适配器和证据”，不执行模型、不生成 ASR。`scripts/check.py` 新增第 9 步漂移校验，离线单测由 43 条增至 45 条；`selfcheck.py`、`datasets/README.md` 与中英文项目页同步。
+
 ## v1.12.0 — 2026-12-24
 
 十五引擎、优势比 Woolf 置信区间与 Mistral / DeepSeek 适配器：新增第十四引擎 `engine=mistral_tools` 与第十五引擎 `engine=deepseek_tools`（DeepSeek 记录推理响应 `reasoning_content`），离线 mock 下十五引擎 × D0–D7 全 120 格一致；`compare_evals.py` 新增优势比 OR + Woolf 对数 95% CI；`/agent` 的 `engine` 在 OpenAPI 契约中扩为 15 值枚举。

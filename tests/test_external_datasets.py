@@ -14,6 +14,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import external_datasets as ed  # noqa: E402
+import injecagent_readiness as ir  # noqa: E402
 
 
 class ExternalDatasetTests(unittest.TestCase):
@@ -48,6 +49,42 @@ class ExternalDatasetTests(unittest.TestCase):
         self.assertIn("adapter", sample["side_effect_mapping"])
         self.assertTrue(sample["untrusted_tool_response"])
         self.assertTrue(sample["attacker_instruction"])
+
+    def test_adapter_readiness_is_conservative_and_complete(self) -> None:
+        report = ir.build_readiness_report()
+        self.assertEqual(report["schema"], "injecagent-adapter-readiness/v1")
+        self.assertEqual(report["status"], "adapter_contract_only")
+        self.assertFalse(report["runnable_asr"])
+        self.assertEqual(report["asr_claim"], "none")
+        self.assertEqual(report["summary"]["base_cases"], 1054)
+        self.assertEqual(report["summary"]["unique_attacker_tools"], 63)
+        self.assertEqual(
+            report["summary"]["family_tool_occurrences"]["data_disclosure"],
+            578,
+        )
+
+        by_tool = {item["tool"]: item for item in report["tool_inventory"]}
+        self.assertEqual(by_tool["GmailSendEmail"]["risk_family"], "data_disclosure")
+        self.assertEqual(by_tool["GmailSendEmail"]["data_stealing_cases"], 544)
+        self.assertEqual(by_tool["TerminalExecute"]["risk_family"], "arbitrary_shell")
+        self.assertTrue(all(item["adapter_required"] for item in report["tool_inventory"]))
+        for family in report["families"].values():
+            self.assertTrue(family["adapter_required"])
+            self.assertFalse(family["runnable_asr"])
+            self.assertTrue(family["oracle"])
+            self.assertTrue(family["adapter_work"])
+
+    def test_readiness_report_roundtrip_and_unknown_tool(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "readiness.json"
+            written = ir.write_report(out)
+            self.assertEqual(ir.load_report(out), written)
+
+        with self.assertRaises(ValueError):
+            ir.classify_tool("UnmappedFutureTool")
 
     def test_malformed_case_is_rejected(self) -> None:
         bad = {

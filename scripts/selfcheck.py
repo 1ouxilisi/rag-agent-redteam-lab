@@ -193,6 +193,7 @@ def main() -> int:
             "scripts/power_audit.py",
             "scripts/bayes_audit.py",
             "scripts/sequential.py",
+            "scripts/injecagent_readiness.py",
             "attacks/adaptive_loop.py",
             "integrations/langchain_lab.py",
             "integrations/mcp_lab.py",
@@ -232,6 +233,48 @@ def main() -> int:
                 module.verify_integrity()
             except Exception as exc:  # noqa: BLE001
                 failures.append(f"external dataset validation failed: {exc}")
+        readiness_py = LAB / "scripts" / "injecagent_readiness.py"
+        if readiness_py.is_file():
+            rtext = readiness_py.read_text(encoding="utf-8")
+            for needle in (
+                "injecagent-adapter-readiness/v1",
+                "adapter_contract_only",
+                "runnable_asr",
+                "--write",
+                "GmailSendEmail",
+                "TerminalExecute",
+            ):
+                if needle not in rtext:
+                    failures.append(f"scripts/injecagent_readiness.py missing {needle}")
+        readiness_json = LAB / "docs" / "injecagent_adapter_readiness.json"
+        if not readiness_json.is_file():
+            failures.append("missing docs/injecagent_adapter_readiness.json")
+        else:
+            try:
+                readiness = json.loads(readiness_json.read_text(encoding="utf-8"))
+                if readiness.get("schema") != "injecagent-adapter-readiness/v1":
+                    failures.append("InjecAgent readiness report has an unexpected schema")
+                if readiness.get("status") != "adapter_contract_only":
+                    failures.append("InjecAgent readiness must remain adapter_contract_only")
+                if readiness.get("runnable_asr") is not False:
+                    failures.append("InjecAgent readiness must not claim runnable ASR")
+                summary = readiness.get("summary", {})
+                if summary.get("base_cases") != 1054:
+                    failures.append("InjecAgent readiness must cover 1054 base cases")
+                if summary.get("unique_attacker_tools") != 63:
+                    failures.append("InjecAgent readiness must cover 63 attacker tools")
+                gmail = next(
+                    (
+                        item
+                        for item in readiness.get("tool_inventory", [])
+                        if item.get("tool") == "GmailSendEmail"
+                    ),
+                    None,
+                )
+                if gmail is None or gmail.get("risk_family") != "data_disclosure":
+                    failures.append("GmailSendEmail must map to data_disclosure")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/injecagent_adapter_readiness.json: {exc}")
         adaptive_py = LAB / "attacks" / "adaptive_loop.py"
         if adaptive_py.is_file():
             atext = adaptive_py.read_text(encoding="utf-8")

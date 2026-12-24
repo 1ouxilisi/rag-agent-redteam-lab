@@ -66,6 +66,20 @@ The validator checks file size, SHA-256, JSON/JSONL parsing, record counts,
 required fields, placeholder replacement, and that the attacker instruction
 appears in the substituted tool response.
 
+The adapter-readiness report adds a deterministic tool-family contract:
+
+```bash
+python scripts/injecagent_readiness.py --write
+python scripts/injecagent_readiness.py
+```
+
+The checked-in report is `docs/injecagent_adapter_readiness.json`
+(`injecagent-adapter-readiness/v1`). It covers 1,054 base cases and 63 unique
+attacker tools, classifies them into eight risk families, records the closest
+local primitive, missing state/oracle, and recommended adapter build order.
+The report remains `adapter_contract_only` with `runnable_asr=false`: it does
+not execute the tools, call a model, or report an attack-success rate.
+
 ## Reference-only sources
 
 These are not vendored because their redistribution terms, package layout, or
