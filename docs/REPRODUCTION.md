@@ -211,4 +211,6 @@ python scripts/check.py
 
 随后新增 InjecAgent 适配器就绪报告并再次运行完整门禁：`scripts/check.py` 为 13/13 通过，总耗时 401.9s；45 条单元测试通过（76.652s），离线自检编译 83 个 Python 文件，第 9 步 `scripts/injecagent_readiness.py` 校验 `docs/injecagent_adapter_readiness.json` 一致。报告覆盖 1,054 条 base 案例、63 个唯一攻击者工具和 8 类风险族；仍为 `adapter_contract_only`、`runnable_asr=false`。
 
+随后新增主网格分层 Meta 审计并再次运行完整门禁：`scripts/check.py` 为 14/14 通过，总耗时 170.2s；45 条单元测试通过（20.502s），第 9 步 `scripts/meta_audit.py` 校验 `docs/meta_audit.json` 一致（6 格 × 12 组比较，30 份原始快照重算与 `docs/results.json` 对齐）。该报告只做离线统计复核，不新增模型调用或外部数据集成功率宣称。
+
 当前映射为 `injecagent-to-lab/v1`、`status=schema_only`：它验证语料结构、注入位置和目标分类，不把 InjecAgent 官方成功率或 schema 样例等同于本仓库 D0–D7 的 ASR。适配器就绪报告只说明工具族、缺失状态、副作用 oracle 和构建顺序；要产生本仓库可比较的成功率，还需实现外部工具适配器、副作用等价映射、轨迹采集、确定性 oracle 与失败/超时统计。

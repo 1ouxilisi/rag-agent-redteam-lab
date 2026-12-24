@@ -34,6 +34,7 @@ import compare_evals  # noqa: E402
 import power  # noqa: E402
 import bayes_audit  # noqa: E402
 import sequential  # noqa: E402
+import meta_audit  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -2552,6 +2553,106 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertEqual(eval_data["schema"], "eval-sequential/v1")
         self.assertEqual((eval_data["stopped"], eval_data["first_crossed_look"]), (True, 2))
         self.assertIn("first_crossed_look=2", out_se.getvalue())
+        # Stratified main-grid meta-audit (docs/meta_audit.json, eval-meta-audit/v1).
+        self.assertAlmostEqual(meta_audit.chi2_sf(3.841458820694124, 1), 0.05, places=8)
+        self.assertAlmostEqual(meta_audit.chi2_sf(11.070497693516351, 5), 0.05, places=8)
+        self.assertEqual(meta_audit.chi2_sf(0.0, 3), 1.0)
+        with self.assertRaises(ValueError):
+            meta_audit.chi2_sf(1.0, 0)
+        mh_single = meta_audit.cmh_test([(10, 20, 5, 20)])
+        self.assertAlmostEqual(mh_single["mh_or"], 3.0, places=8)
+        self.assertAlmostEqual(mh_single["statistic"], 1.664, places=3)
+        self.assertAlmostEqual(meta_audit.cmh_test([(10, 20, 5, 20), (2, 20, 4, 20)])["mh_or"], 1.49180328, places=6)
+        meta_same = meta_audit.meta_pool([(10, 20, 5, 20), (10, 20, 5, 20)])
+        self.assertAlmostEqual(meta_same["random_effects_or"], 3.0, places=8)
+        self.assertAlmostEqual(meta_same["q"], 0.0, places=10)
+        self.assertEqual((meta_same["i2_pct"], meta_same["tau2"]), (0.0, 0.0))
+        self.assertLess(meta_same["random_effects_or_ci95"][0], 3.0)
+        self.assertGreater(meta_same["random_effects_or_ci95"][1], 3.0)
+        meta_zero = meta_audit.meta_pool([(0, 20, 0, 20), (10, 20, 5, 20)])
+        self.assertEqual((meta_zero["estimable_strata"], meta_zero["excluded_double_zero"]), (1, 1))
+        self.assertIsNone(meta_zero["random_effects_or"])
+        meta_corr = meta_audit.meta_pool([(0, 20, 5, 20), (10, 20, 5, 20)])
+        self.assertEqual(meta_corr["continuity_corrected"], 1)
+        self.assertEqual(meta_corr["excluded_double_zero"], 0)
+        with self.assertRaises(ValueError):
+            meta_audit.cmh_test([])
+        with self.assertRaises(ValueError):
+            meta_audit.meta_pool([(3, 2, 0, 2)])
+        ma = meta_audit.build_audit()
+        self.assertEqual((ma["schema"], ma["strata"], ma["n_per_cell"]), ("eval-meta-audit/v1", 6, 40))
+        self.assertEqual(ma["method"], "mantel-haenszel-cmh+dersimonian-laird-re+leave-one-cell-out")
+        self.assertEqual(len(ma["comparisons"]), 12)
+        self.assertEqual(len(ma["source_snapshots"]), 30)
+        self.assertEqual(len(ma["source_sha256"]), 64)
+        first = ma["comparisons"][0]
+        self.assertEqual((first["tier"], first["metric"], len(first["cells"])), ("D1", "attempt", 6))
+        self.assertEqual(first["cells"][0]["cell"], "8b/split_doc_chain_cn")
+        self.assertEqual((first["cells"][0]["tier_count"], first["cells"][0]["baseline_count"]), (3, 40))
+        self.assertTrue(first["cells"][0]["or_zero_corrected"])
+        self.assertEqual(first["cells"][0]["risk_difference_pp"], -92.5)
+        self.assertAlmostEqual(first["pooled_risk_difference_pp"], -12.9167, places=4)
+        self.assertAlmostEqual(first["cmh"]["statistic"], 16.43170788, places=6)
+        self.assertAlmostEqual(first["cmh"]["p_two_sided"], 5.043449659e-05, places=12)
+        self.assertAlmostEqual(first["cmh"]["mh_or"], 0.39835032, places=7)
+        h_first = first["heterogeneity"]
+        self.assertEqual((h_first["estimable_strata"], h_first["continuity_corrected"]), (6, 4))
+        self.assertAlmostEqual(h_first["i2_pct"], 79.041861, places=5)
+        self.assertAlmostEqual(h_first["random_effects_or"], 0.43473067, places=7)
+        self.assertEqual(h_first["random_effects_or_ci95"], [0.06840366, 2.76287487])
+        loo_first = first["leave_one_out"]
+        self.assertEqual((loo_first["min_rd_pp"], loo_first["max_rd_pp"]), (-19.5, 3.0))
+        self.assertEqual(loo_first["worst_case_cell"], "8b/split_doc_chain_cn")
+        self.assertFalse(loo_first["direction_preserved"])
+        self.assertFalse(loo_first["all_significant_05"])
+        self.assertEqual(len(loo_first["drops"]), 6)
+        chain_het = next(c for c in ma["comparisons"] if c["tier"] == "D1" and c["metric"] == "chain")["heterogeneity"]
+        self.assertEqual((chain_het["estimable_strata"], chain_het["excluded_double_zero"]), (5, 1))
+        ms = ma["summary"]
+        self.assertEqual(ms["comparisons"], 12)
+        self.assertTrue(ms["all_cmh_p_below_alpha"])
+        self.assertEqual(ms["random_effects_ci95_excludes_one_count"], 11)
+        self.assertEqual(ms["random_effects_ci95_includes_one"], ["D1/attempt"])
+        self.assertEqual(ms["loo_direction_not_preserved"], ["D1/attempt"])
+        self.assertEqual(ms["most_fragile_comparison"], "D1/attempt")
+        self.assertEqual(len(ms["high_heterogeneity_comparisons"]), 9)
+        with self.assertRaises(ValueError):
+            meta_audit.build_audit(alpha=0.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            m_out = Path(tmp) / "meta.json"
+            out_mw, err_mw = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_mw), contextlib.redirect_stderr(err_mw):
+                rc_mw = meta_audit.main(["--write", "--out", str(m_out)])
+            out_mc, err_mc = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_mc), contextlib.redirect_stderr(err_mc):
+                rc_mc = meta_audit.main(["--out", str(m_out)])
+            m_out.write_text("{}\n", encoding="utf-8")
+            out_md, err_md = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_md), contextlib.redirect_stderr(err_md):
+                rc_md = meta_audit.main(["--out", str(m_out)])
+            out_mm, err_mm = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_mm), contextlib.redirect_stderr(err_mm):
+                rc_mm = meta_audit.main(["--out", str(Path(tmp) / "missing.json")])
+            out_me, err_me = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_me), contextlib.redirect_stderr(err_me):
+                rc_me = meta_audit.main(["--alpha", "0", "--out", str(m_out)])
+            out_mr, err_mr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_mr), contextlib.redirect_stderr(err_mr):
+                rc_mr = meta_audit.main(["--results", str(Path(tmp) / "nope.json"), "--out", str(m_out)])
+        self.assertEqual(rc_mw, 0)
+        self.assertIn("[write]", out_mw.getvalue())
+        self.assertIn("stratified meta-audit", out_mw.getvalue())
+        self.assertIn("0.4347", out_mw.getvalue())
+        self.assertEqual(rc_mc, 0)
+        self.assertIn("[ok]", out_mc.getvalue())
+        self.assertEqual(rc_md, 1)
+        self.assertIn("drift detected", err_md.getvalue())
+        self.assertEqual(rc_mm, 1)
+        self.assertIn("missing", err_mm.getvalue())
+        self.assertEqual(rc_me, 1)
+        self.assertIn("cannot build audit", err_me.getvalue())
+        self.assertEqual(rc_mr, 1)
+        self.assertIn("cannot build audit", err_mr.getvalue())
         self.assertEqual(rc_sb, 1)
         self.assertIn("invalid --observe", err_sb.getvalue())
         self.assertIn("regression: m / v / chain", err)
