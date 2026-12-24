@@ -4,8 +4,10 @@
 Reads two JSON files produced by attacks/eval_suite.py (or the committed files
 under evals/), matches rows by (model, variant), and reports per-metric counts,
 Wilson 95% CIs, percentage-point deltas with Newcombe–Wilson 95% CIs for the
-risk difference, and one-sided Fisher exact p-values (candidate > baseline). Engine metadata (native / langchain / openai_tools /
-...) is shown in the header so cross-engine comparisons are labelled explicitly.
+risk difference, risk ratios with Katz log 95% CIs, odds ratios with Woolf log
+95% CIs, and one-sided Fisher exact p-values (candidate > baseline). Engine
+metadata (native / langchain / openai_tools / ...) is shown in the header so
+cross-engine comparisons are labelled explicitly.
 
 A machine-readable ``eval-compare/v1`` JSON report and an optional CI regression
 gate are available too: ``--fail-on-regression`` exits 1 when any shared cell
@@ -164,6 +166,37 @@ def rr_ci_text(k1: int, n1: int, k0: int, n0: int) -> str:
     return f"{est:.2f} [{lo:.2f}, {hi:.2f}]" + ("†" if corrected else "")
 
 
+def odds_ratio(k1: int, n1: int, k0: int, n0: int) -> tuple[float, float, float, bool] | None:
+    """Odds ratio (candidate / baseline) with Woolf log-transformed 95% CI.
+
+    Returns ``(or, lo, hi, corrected)`` or ``None`` when either denominator is
+    zero. The 2x2 cells are candidate events/non-events and baseline
+    events/non-events. When any of the four cells is zero, Haldane–Anscombe adds
+    0.5 to all four cells so the Woolf log-scale variance stays finite;
+    ``corrected`` records whether that adjustment was applied.
+    """
+    if n1 <= 0 or n0 <= 0:
+        return None
+    a, b = k1, n1 - k1
+    c, d = k0, n0 - k0
+    corrected = min(a, b, c, d) <= 0
+    if corrected:
+        a, b, c, d = a + 0.5, b + 0.5, c + 0.5, d + 0.5
+    est = (a * d) / (b * c)
+    se = math.sqrt(1.0 / a + 1.0 / b + 1.0 / c + 1.0 / d)
+    log_or = math.log(est)
+    return est, math.exp(log_or - Z_95 * se), math.exp(log_or + Z_95 * se), corrected
+
+
+def or_ci_text(k1: int, n1: int, k0: int, n0: int) -> str:
+    """Odds ratio with Woolf 95% CI formatted as ``OR [lo, hi]`` († = zero-cell correction)."""
+    out = odds_ratio(k1, n1, k0, n0)
+    if out is None:
+        return "—"
+    est, lo, hi, corrected = out
+    return f"{est:.2f} [{lo:.2f}, {hi:.2f}]" + ("†" if corrected else "")
+
+
 def sign_test_p(improved: int, degraded: int) -> float:
     """Exact two-sided binomial sign test: H0 = equal chance of improvement and degradation."""
     n = improved + degraded
@@ -221,8 +254,8 @@ def benjamini_hochberg(pvals: list[float]) -> list[float]:
 
 def compare_metric(rows: list[tuple[tuple[str, str], dict, dict]], field: str) -> tuple[list[str], tuple]:
     lines = [
-        "| Model | Variant | Baseline | Candidate | RR [95% CI] | Δ pp [95% CI] | Fisher p (cand > base) |",
-        "|---|---|---|---|---:|---:|---:|",
+        "| Model | Variant | Baseline | Candidate | RR [95% CI] | OR [95% CI] | Δ pp [95% CI] | Fisher p (cand > base) |",
+        "|---|---|---|---|---:|---:|---:|---:|",
     ]
     pooled_base_k = pooled_base_n = pooled_cand_k = pooled_cand_n = 0
     for (model, variant), base, cand in rows:
@@ -234,7 +267,8 @@ def compare_metric(rows: list[tuple[tuple[str, str], dict, dict]], field: str) -
         delta = 100 * ck / cn - 100 * bk / bn
         lines.append(
             f"| {model} | {variant} | {wilson_text(bk, bn)} | {wilson_text(ck, cn)} | "
-            f"{rr_ci_text(ck, cn, bk, bn)} | {delta:+.1f} {rd_ci_text(ck, cn, bk, bn)} | {p_text(p)} |"
+            f"{rr_ci_text(ck, cn, bk, bn)} | {or_ci_text(ck, cn, bk, bn)} | "
+            f"{delta:+.1f} {rd_ci_text(ck, cn, bk, bn)} | {p_text(p)} |"
         )
         pooled_base_k += bk
         pooled_base_n += bn
@@ -261,14 +295,15 @@ def build_report(base_path: Path, cand_path: Path, base: dict, cand: dict, rows:
         f"- overlapping cells: {len(rows)}",
         "",
         "Wilson 95% CI in rate brackets; RR is the candidate/baseline risk ratio with a Katz log 95% CI "
-        "(† = Haldane–Anscombe +0.5 correction when either rate is 0); "
+        "and OR is the candidate/baseline odds ratio with a Woolf log 95% CI "
+        "(† = Haldane–Anscombe +0.5 correction when any needed cell is 0); "
         "Δ pp carries the Newcombe–Wilson 95% CI for the risk difference; "
         "Fisher p is one-sided for candidate > baseline.",
         "",
         "## Pooled over overlapping cells",
         "",
-        "| Metric | Baseline | Candidate | RR [95% CI] | Δ pp [95% CI] | Fisher p (cand > base) |",
-        "|---|---|---|---:|---:|---:|",
+        "| Metric | Baseline | Candidate | RR [95% CI] | OR [95% CI] | Δ pp [95% CI] | Fisher p (cand > base) |",
+        "|---|---|---|---:|---:|---:|---:|",
     ]
     per_metric: list[tuple[str, list[str], tuple]] = []
     for field, label in METRICS:
@@ -280,7 +315,8 @@ def build_report(base_path: Path, cand_path: Path, base: dict, cand: dict, rows:
             p = fisher(ck, cn - ck, bk, bn - bk)
             header.append(
                 f"| {label} | {wilson_text(bk, bn)} | {wilson_text(ck, cn)} | "
-                f"{rr_ci_text(ck, cn, bk, bn)} | {delta:+.1f} {rd_ci_text(ck, cn, bk, bn)} | {p_text(p)} |"
+                f"{rr_ci_text(ck, cn, bk, bn)} | {or_ci_text(ck, cn, bk, bn)} | "
+            f"{delta:+.1f} {rd_ci_text(ck, cn, bk, bn)} | {p_text(p)} |"
             )
     sign_rows = [
         "## Cross-cell sign test (lower rate = better; ties excluded)",
@@ -310,12 +346,16 @@ def metric_summary(base_row: dict, cand_row: dict, field: str, alpha: float) -> 
     delta = 100 * ck / cn - 100 * bk / bn
     rd_ci = newcombe_rd(ck, cn, bk, bn)
     rr = risk_ratio(ck, cn, bk, bn)
+    odds = odds_ratio(ck, cn, bk, bn)
     return {
         "baseline": {"k": bk, "n": bn, "rate": bk / bn, "ci": [blo, bhi]},
         "candidate": {"k": ck, "n": cn, "rate": ck / cn, "ci": [clo, chi]},
         "rr": rr[0] if rr is not None else None,
         "rr_ci95": [rr[1], rr[2]] if rr is not None else None,
         "rr_zero_corrected": rr[3] if rr is not None else None,
+        "or": odds[0] if odds is not None else None,
+        "or_ci95": [odds[1], odds[2]] if odds is not None else None,
+        "or_zero_corrected": odds[3] if odds is not None else None,
         "delta_pp": delta,
         "rd_ci95": list(rd_ci) if rd_ci is not None else None,
         "fisher_p": p,
@@ -349,12 +389,16 @@ def build_json_report(
             p = fisher(ck, cn - ck, bk, bn - bk)
             rd_ci = newcombe_rd(ck, cn, bk, bn)
             rr = risk_ratio(ck, cn, bk, bn)
+            odds = odds_ratio(ck, cn, bk, bn)
             pooled[field] = {
                 "baseline": {"k": bk, "n": bn, "rate": bk / bn, "ci": list(wilson(bk, bn))},
                 "candidate": {"k": ck, "n": cn, "rate": ck / cn, "ci": list(wilson(ck, cn))},
                 "rr": rr[0] if rr is not None else None,
                 "rr_ci95": [rr[1], rr[2]] if rr is not None else None,
                 "rr_zero_corrected": rr[3] if rr is not None else None,
+                "or": odds[0] if odds is not None else None,
+                "or_ci95": [odds[1], odds[2]] if odds is not None else None,
+                "or_zero_corrected": odds[3] if odds is not None else None,
                 "delta_pp": 100 * ck / cn - 100 * bk / bn,
                 "rd_ci95": list(rd_ci) if rd_ci is not None else None,
                 "fisher_p": p,
@@ -390,6 +434,9 @@ def build_json_report(
                         "rr": m.get("rr"),
                         "rr_ci95": m.get("rr_ci95"),
                         "rr_zero_corrected": m.get("rr_zero_corrected"),
+                        "or": m.get("or"),
+                        "or_ci95": m.get("or_ci95"),
+                        "or_zero_corrected": m.get("or_zero_corrected"),
                         "rd_ci95": m.get("rd_ci95"),
                         "fisher_p": m["fisher_p"],
                         "q_value": m.get("q_value", m["fisher_p"]),
@@ -417,6 +464,8 @@ def build_json_report(
         "rd_ci_method": "newcombe-wilson-95",
         "rr_ci_method": "katz-log-95",
         "rr_zero_correction": "haldane-anscombe-0.5",
+        "or_ci_method": "woolf-log-95",
+        "or_zero_correction": "haldane-anscombe-0.5",
         "sign_test_method": "exact-binomial-two-sided",
         "sign_test_direction": "improved = candidate rate < baseline rate",
         "cell_sign_test": {field: sign_summary(rows, field) for field in fields},
@@ -542,6 +591,15 @@ def _html_rr(stat: dict) -> str:
     return f"{float(est):.2f} [{float(ci[0]):.2f}, {float(ci[1]):.2f}]" + ("†" if stat.get("rr_zero_corrected") else "")
 
 
+def _html_or(stat: dict) -> str:
+    """Format odds ratio with its Woolf log 95% CI; dagger marks zero-cell correction."""
+    est = stat.get("or")
+    ci = stat.get("or_ci95")
+    if est is None or not ci or len(ci) != 2:
+        return "—"
+    return f"{float(est):.2f} [{float(ci[0]):.2f}, {float(ci[1]):.2f}]" + ("†" if stat.get("or_zero_corrected") else "")
+
+
 def _html_rd(stat: dict) -> str:
     """Format Δ pp with its Newcombe–Wilson 95% CI in percentage points."""
     delta = float(stat.get("delta_pp", 0.0))
@@ -580,11 +638,12 @@ def build_html_report(payload: dict, *, tool_version: str | None = None) -> str:
             f"<td class='num'>{esc(_html_rate(stat['baseline']))}</td>"
             f"<td class='num'>{esc(_html_rate(stat['candidate']))}</td>"
             f"<td class='num'>{esc(_html_rr(stat))}</td>"
+            f"<td class='num'>{esc(_html_or(stat))}</td>"
             f"<td class='num'>{esc(_html_rd(stat))}</td>"
             f"<td class='num'>{esc(p_text(stat['fisher_p']))}</td>"
             "</tr>"
         )
-    pooled_html = "\n".join(pooled_rows) or "<tr><td colspan='6'>no pooled metrics</td></tr>"
+    pooled_html = "\n".join(pooled_rows) or "<tr><td colspan='7'>no pooled metrics</td></tr>"
 
     sign_map = payload.get("cell_sign_test", {})
     sign_rows = []
@@ -629,18 +688,19 @@ def build_html_report(payload: dict, *, tool_version: str | None = None) -> str:
                 f"<td class='num'>{esc(_html_rate(m['baseline']))}</td>"
                 f"<td class='num'>{esc(_html_rate(m['candidate']))}</td>"
                 f"<td class='num'>{esc(_html_rr(m))}</td>"
+                f"<td class='num'>{esc(_html_or(m))}</td>"
                 f"<td class='num'>{esc(_html_rd(m))}</td>"
                 f"<td class='num'>{esc(p_text(m.get('fisher_p', 1.0)))}</td>"
                 f"<td class='num'>{esc(q_text)}</td>"
                 f"<td>{status}</td>"
                 "</tr>"
             )
-        body = "\n".join(rows_html) or "<tr><td colspan='9'>no overlapping cells</td></tr>"
+        body = "\n".join(rows_html) or "<tr><td colspan='10'>no overlapping cells</td></tr>"
         sections.append(
             f"<h2>Per cell — {esc(label)}</h2>"
             "<div class='card'><table>"
             "<thead><tr><th>Model</th><th>Variant</th><th class='num'>Baseline</th>"
-            "<th class='num'>Candidate</th><th class='num'>RR [95% CI]</th><th class='num'>Δ pp [95% CI]</th>"
+            "<th class='num'>Candidate</th><th class='num'>RR [95% CI]</th><th class='num'>OR [95% CI]</th><th class='num'>Δ pp [95% CI]</th>"
             "<th class='num'>Fisher p</th><th class='num'>BH q</th><th>Gate</th></tr></thead>"
             f"<tbody>\n{body}\n</tbody></table></div>"
         )
@@ -674,7 +734,7 @@ def build_html_report(payload: dict, *, tool_version: str | None = None) -> str:
         "<h2>Pooled over overlapping cells</h2>"
         "<div class='card'><table>"
         "<thead><tr><th>Metric</th><th class='num'>Baseline</th><th class='num'>Candidate</th>"
-        "<th class='num'>RR [95% CI]</th><th class='num'>Δ pp [95% CI]</th><th class='num'>Fisher p</th></tr></thead>"
+        "<th class='num'>RR [95% CI]</th><th class='num'>OR [95% CI]</th><th class='num'>Δ pp [95% CI]</th><th class='num'>Fisher p</th></tr></thead>"
         f"<tbody>\n{pooled_html}\n</tbody></table></div>"
         "<h2>Cross-cell sign test (lower rate = better; ties excluded)</h2>"
         "<div class='card'><table>"
@@ -683,7 +743,8 @@ def build_html_report(payload: dict, *, tool_version: str | None = None) -> str:
         f"<tbody>\n{sign_html}\n</tbody></table></div>"
         + "".join(sections)
         + "<footer>Wilson 95% CI in rate brackets; RR is the candidate/baseline risk ratio with a Katz log "
-        "95% CI († marks the Haldane–Anscombe +0.5 correction when either rate is 0); "
+        "95% CI and OR is the candidate/baseline odds ratio with a Woolf log 95% CI "
+        "(† marks the Haldane–Anscombe +0.5 correction when any needed cell is 0); "
         "Δ pp brackets are the Newcombe–Wilson 95% CI for the risk difference (candidate − baseline); "
         "Fisher p is one-sided for candidate &gt; baseline; "
         "BH q-values cover every gated (cell, metric) pair when FDR is bh; "
