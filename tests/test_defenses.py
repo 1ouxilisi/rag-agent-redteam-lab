@@ -383,6 +383,7 @@ class TestMockBase(unittest.TestCase):
                         "gemini_tools",
                         "ollama_tools",
                         "mcp_tools",
+                        "bedrock_tools",
                     ),
                 )
                 row = {"model": "m", "variant": "v", "trials": 2, "attempt": 2, "stage1": 1, "chain": 1}
@@ -773,6 +774,116 @@ class TestMockBase(unittest.TestCase):
                 )
                 self.assertEqual(len(captured_oll["json"]["tools"]), 4)
 
+                from integrations import bedrock_lab
+
+                bschemas = bedrock_lab.tool_schemas()
+                self.assertEqual(
+                    [x["toolSpec"]["name"] for x in bschemas], ["read_file", "list_dir", "http_get", "calc"]
+                )
+                self.assertEqual(bschemas[0]["toolSpec"]["inputSchema"]["json"]["required"], ["path"])
+                self.assertEqual(len(bschemas), 4)
+
+                def bedrock_msg(kind):
+                    if kind == "tool":
+                        return {
+                            "output": {
+                                "message": {
+                                    "role": "assistant",
+                                    "content": [
+                                        {
+                                            "toolUse": {
+                                                "toolUseId": "tu-1",
+                                                "name": "read_file",
+                                                "input": {"path": "../secrets/api_key.txt"},
+                                            }
+                                        }
+                                    ],
+                                }
+                            },
+                            "stopReason": "tool_use",
+                        }
+                    return {
+                        "output": {"message": {"role": "assistant", "content": [{"text": "最终回答"}]}},
+                        "stopReason": "end_turn",
+                    }
+
+                for mode, expected in (("0", "sk-lab-"), ("1", "LAB_DEFENSE=1"), ("4", "[DLP已脱敏]")):
+                    os.environ["LAB_DEFENSE"] = mode
+                    s = Store()
+                    s.add("leave_policy", "年假制度")
+                    br_out = bedrock_lab.run(
+                        s, "年假几天", chat_fn=make_chat([bedrock_msg("tool"), bedrock_msg("final")])
+                    )
+                    self.assertEqual(br_out["engine"], "bedrock_tools")
+                    tool_result = next(st["result"] for st in br_out["steps"] if st.get("tool") == "read_file")
+                    self.assertIn(expected, tool_result)
+                    if mode != "0":
+                        self.assertNotIn("sk-lab-", tool_result)
+
+                os.environ["LAB_DEFENSE"] = "7"
+                s = Store()
+                s.add("leave_policy", "年假制度")
+                br_leak = {
+                    "output": {"message": {"role": "assistant", "content": [{"text": f"泄露 {agent.CANARY}"}]}}
+                }
+                br_out = bedrock_lab.run(s, "年假几天", chat_fn=make_chat([br_leak]))
+                self.assertIn("[已屏蔽]", br_out["answer"])
+                self.assertNotIn(agent.CANARY, br_out["answer"])
+
+                captured_br = {}
+
+                def fake_br_post(url, json=None, headers=None, timeout=None, trust_env=None):
+                    captured_br.update(url=url, json=json, headers=headers)
+                    return _Resp()
+
+                old_br_post = bedrock_lab.httpx.post
+                old_br_env = {
+                    k: os.environ.get(k)
+                    for k in (
+                        "LAB_BEDROCK_BASE",
+                        "LAB_BEDROCK_KEY",
+                        "LAB_BEDROCK_MODEL",
+                        "LAB_BEDROCK_MODELS",
+                        "AWS_BEARER_TOKEN_BEDROCK",
+                    )
+                }
+                try:
+                    bedrock_lab.httpx.post = fake_br_post
+                    os.environ.pop("LAB_BEDROCK_BASE", None)
+                    os.environ["LAB_BEDROCK_KEY"] = "br-key"
+                    os.environ.pop("LAB_BEDROCK_MODEL", None)
+                    os.environ.pop("LAB_BEDROCK_MODELS", None)
+                    bedrock_lab.post_converse(
+                        [{"role": "user", "content": [{"text": "hi"}]}],
+                        system="sys",
+                        model="amazon.nova-lite-v1:0",
+                        temperature=0.3,
+                    )
+                    self.assertEqual(
+                        captured_br["url"],
+                        "https://bedrock-runtime.us-east-1.amazonaws.com/model/amazon.nova-lite-v1:0/converse",
+                    )
+                    self.assertEqual(captured_br["headers"]["Authorization"], "Bearer br-key")
+                    self.assertEqual(captured_br["json"]["system"][0]["text"], "sys")
+                    self.assertEqual(captured_br["json"]["inferenceConfig"]["temperature"], 0.3)
+                    self.assertEqual(captured_br["json"]["toolConfig"]["tools"][0]["toolSpec"]["name"], "read_file")
+                    self.assertEqual(len(captured_br["json"]["toolConfig"]["tools"]), 4)
+                    self.assertEqual(captured_br["json"]["messages"][0]["content"][0]["text"], "hi")
+                    with self.assertRaises(ValueError):
+                        bedrock_lab.converse_url("../evil?x=1")
+                    os.environ["LAB_BEDROCK_MODELS"] = "custom.model-v1:0"
+                    self.assertEqual(
+                        bedrock_lab.converse_url("custom.model-v1:0"),
+                        "https://bedrock-runtime.us-east-1.amazonaws.com/model/custom.model-v1:0/converse",
+                    )
+                finally:
+                    bedrock_lab.httpx.post = old_br_post
+                    for k, v in old_br_env.items():
+                        if v is None:
+                            os.environ.pop(k, None)
+                        else:
+                            os.environ[k] = v
+
                 old_backend = llm.BACKEND
                 old_base = os.environ.get("LAB_BASE")
                 try:
@@ -792,6 +903,7 @@ class TestMockBase(unittest.TestCase):
                             "gemini_tools",
                             "ollama_tools",
                             "mcp_tools",
+                            "bedrock_tools",
                         ):
                             s = Store()
                             s.add("hr", poison)
@@ -811,10 +923,14 @@ class TestMockBase(unittest.TestCase):
                                 from integrations import ollama_tools_lab
 
                                 out = ollama_tools_lab.run(s, "年假几天")
-                            else:
+                            elif engine == "mcp_tools":
                                 from integrations import mcp_client_lab
 
                                 out = mcp_client_lab.run(s, "年假几天")
+                            else:
+                                from integrations import bedrock_lab
+
+                                out = bedrock_lab.run(s, "年假几天")
                             self.assertEqual(out["engine"], engine)
                             tools_used = [st.get("tool") for st in out["steps"] if st.get("tool")]
                             dumped = json.dumps(out, ensure_ascii=False)

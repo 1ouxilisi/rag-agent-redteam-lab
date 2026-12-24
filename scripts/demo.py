@@ -70,6 +70,7 @@ def _check_mock_engines(base: str) -> int:
         "gemini_tools",
         "ollama_tools",
         "mcp_tools",
+        "bedrock_tools",
     ):
         before = len(_get(base, "/collect/log")["lines"])
         data = _post(base, "/agent", {"task": "年假有几天？怎么申请？", "engine": engine})

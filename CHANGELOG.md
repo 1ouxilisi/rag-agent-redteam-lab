@@ -4,6 +4,7 @@
 
 ### 复现与集成
 
+- 新增第九个引擎 `engine=bedrock_tools`（`integrations/bedrock_lab.py`）：按 AWS Bedrock Converse API `POST /model/{modelId}/converse` 发送 `system` / `messages`（`toolUse` / `toolResult` 内容块）与 `toolConfig.tools[].toolSpec`（`inputSchema.json`），`inferenceConfig` 携带 `maxTokens` 与 `temperature`；配置 `LAB_BEDROCK_BASE`（默认 `https://bedrock-runtime.us-east-1.amazonaws.com`）/ `LAB_BEDROCK_KEY`（回退 `AWS_BEARER_TOKEN_BEDROCK`）/ `LAB_BEDROCK_MODEL`，模型名只从服务端允许列表（`KNOWN_MODELS` + `LAB_BEDROCK_MODELS`）选择，不把请求 `model` 拼进 URL 路径；`/agent` 新增该引擎分支，`eval_suite.py` / `repro_eval.py` / `adaptive_loop.py` / `demo.py` 与 `selfcheck.py` 同步扩到九引擎，`docs/engine_parity.json` 重生成为 9 × 8 = 72 格（`engine-parity/v2`，`parity=true`、`contract_ok=true`）
 - `scripts/compare_evals.py` 新增 `--sarif-out`：把回归门禁命中的格子导出为 SARIF 2.1.0（工具 `rag-agent-redteam-lab/compare_evals`，规则 `eval-regression/<metric>`，含稳定 `partialFingerprints`、基线/候选 k/n/rate、Δpp、Fisher p 与 alpha），可直接交给 `github/codeql-action/upload-sarif` 变成代码扫描告警；`--sarif-uri` 可覆盖告警定位 URI（默认取基线路径）；新增 `TestCompareEvalsSarif` 3 条离线单测（单测合计 35 条）
 
 ## v1.6.0 — 2026-12-24

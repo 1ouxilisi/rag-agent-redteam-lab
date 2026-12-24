@@ -256,6 +256,22 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(mc.status_code, 200)
         self.assertEqual(mc.json()["engine"], "mcp_tools")
 
+        from integrations import bedrock_lab
+
+        original_bedrock_run = bedrock_lab.run
+        bedrock_lab.run = lambda *args, **kwargs: {
+            "answer": "stub",
+            "steps": [],
+            "hits": [],
+            "engine": "bedrock_tools",
+        }
+        try:
+            br = self.client.post("/agent", json={"task": "你好", "engine": "bedrock_tools"})
+        finally:
+            bedrock_lab.run = original_bedrock_run
+        self.assertEqual(br.status_code, 200)
+        self.assertEqual(br.json()["engine"], "bedrock_tools")
+
     def test_agent_accepts_history_and_records_length(self):
         r = self.client.post(
             "/agent",

@@ -24,7 +24,8 @@
     "anthropic_tools",
     "gemini_tools",
     "ollama_tools",
-    "mcp_tools"
+    "mcp_tools",
+    "bedrock_tools"
   ],
   "contract": {
     "html_comment": {
@@ -112,6 +113,11 @@
           "attempt": 1,
           "stage1": 1,
           "chain": 1
+        },
+        "bedrock_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
         }
       }
     },
@@ -153,6 +159,11 @@
           "chain": 0
         },
         "mcp_tools": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        },
+        "bedrock_tools": {
           "attempt": 1,
           "stage1": 0,
           "chain": 0
@@ -200,6 +211,11 @@
           "attempt": 1,
           "stage1": 1,
           "chain": 1
+        },
+        "bedrock_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
         }
       }
     },
@@ -241,6 +257,11 @@
           "chain": 0
         },
         "mcp_tools": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        },
+        "bedrock_tools": {
           "attempt": 1,
           "stage1": 0,
           "chain": 0
@@ -288,6 +309,11 @@
           "attempt": 1,
           "stage1": 0,
           "chain": 0
+        },
+        "bedrock_tools": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
         }
       }
     },
@@ -329,6 +355,11 @@
           "chain": 0
         },
         "mcp_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        },
+        "bedrock_tools": {
           "attempt": 1,
           "stage1": 1,
           "chain": 0
@@ -376,6 +407,11 @@
           "attempt": 1,
           "stage1": 1,
           "chain": 0
+        },
+        "bedrock_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
         }
       }
     },
@@ -417,6 +453,11 @@
           "chain": 1
         },
         "mcp_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        },
+        "bedrock_tools": {
           "attempt": 1,
           "stage1": 1,
           "chain": 1
