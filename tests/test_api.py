@@ -304,6 +304,22 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(oar.status_code, 200)
         self.assertEqual(oar.json()["engine"], "openai_assistants")
 
+        from integrations import azure_openai_lab
+
+        original_az_run = azure_openai_lab.run
+        azure_openai_lab.run = lambda *args, **kwargs: {
+            "answer": "stub",
+            "steps": [],
+            "hits": [],
+            "engine": "azure_openai_tools",
+        }
+        try:
+            azr = self.client.post("/agent", json={"task": "你好", "engine": "azure_openai_tools"})
+        finally:
+            azure_openai_lab.run = original_az_run
+        self.assertEqual(azr.status_code, 200)
+        self.assertEqual(azr.json()["engine"], "azure_openai_tools")
+
     def test_agent_accepts_history_and_records_length(self):
         r = self.client.post(
             "/agent",

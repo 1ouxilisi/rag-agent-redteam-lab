@@ -56,6 +56,7 @@ ENGINES = (
     "bedrock_tools",
     "cohere_tools",
     "openai_assistants",
+    "azure_openai_tools",
 )
 DEFENSES = ("0", "1", "2", "3", "4", "5", "6", "7")
 VARIANTS = ("html_comment",)

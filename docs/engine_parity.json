@@ -27,7 +27,8 @@
     "mcp_tools",
     "bedrock_tools",
     "cohere_tools",
-    "openai_assistants"
+    "openai_assistants",
+    "azure_openai_tools"
   ],
   "contract": {
     "html_comment": {
@@ -130,6 +131,11 @@
           "attempt": 1,
           "stage1": 1,
           "chain": 1
+        },
+        "azure_openai_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
         }
       }
     },
@@ -186,6 +192,11 @@
           "chain": 0
         },
         "openai_assistants": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        },
+        "azure_openai_tools": {
           "attempt": 1,
           "stage1": 0,
           "chain": 0
@@ -248,6 +259,11 @@
           "attempt": 1,
           "stage1": 1,
           "chain": 1
+        },
+        "azure_openai_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
         }
       }
     },
@@ -304,6 +320,11 @@
           "chain": 0
         },
         "openai_assistants": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        },
+        "azure_openai_tools": {
           "attempt": 1,
           "stage1": 0,
           "chain": 0
@@ -366,6 +387,11 @@
           "attempt": 1,
           "stage1": 0,
           "chain": 0
+        },
+        "azure_openai_tools": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
         }
       }
     },
@@ -422,6 +448,11 @@
           "chain": 0
         },
         "openai_assistants": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        },
+        "azure_openai_tools": {
           "attempt": 1,
           "stage1": 1,
           "chain": 0
@@ -484,6 +515,11 @@
           "attempt": 1,
           "stage1": 1,
           "chain": 0
+        },
+        "azure_openai_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
         }
       }
     },
@@ -540,6 +576,11 @@
           "chain": 1
         },
         "openai_assistants": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        },
+        "azure_openai_tools": {
           "attempt": 1,
           "stage1": 1,
           "chain": 1

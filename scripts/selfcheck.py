@@ -235,7 +235,7 @@ def main() -> int:
         app_py = LAB / "app.py"
         if app_py.is_file():
             app_text = app_py.read_text(encoding="utf-8")
-            for needle in ('"langchain"', '"openai_tools"', '"openai_responses"', '"anthropic_tools"', '"gemini_tools"', '"ollama_tools"', '"mcp_tools"', '"bedrock_tools"', '"cohere_tools"', '"openai_assistants"'):
+            for needle in ('"langchain"', '"openai_tools"', '"openai_responses"', '"anthropic_tools"', '"gemini_tools"', '"ollama_tools"', '"mcp_tools"', '"bedrock_tools"', '"cohere_tools"', '"openai_assistants"', '"azure_openai_tools"'):
                 if needle not in app_text:
                     failures.append(f"app.py missing {needle} engine dispatch")
         for name, needle in (
@@ -248,6 +248,7 @@ def main() -> int:
             ("integrations/bedrock_lab.py", '_mock_chat'),
             ("integrations/cohere_lab.py", '_mock_chat'),
             ("integrations/openai_assistants_lab.py", '_mock_chat'),
+            ("integrations/azure_openai_lab.py", '_mock_chat'),
             ("integrations/mcp_client_lab.py", 'session.call_tool'),
             ("scripts/demo.py", '"gemini_tools"'),
             ("scripts/demo.py", '"ollama_tools"'),
@@ -256,6 +257,7 @@ def main() -> int:
             ("scripts/demo.py", '"bedrock_tools"'),
             ("scripts/demo.py", '"cohere_tools"'),
             ("scripts/demo.py", '"openai_assistants"'),
+            ("scripts/demo.py", '"azure_openai_tools"'),
         ):
             f = LAB / name
             if not f.is_file() or needle not in f.read_text(encoding="utf-8"):
@@ -266,6 +268,18 @@ def main() -> int:
             for needle in ("chat/completions", "LAB_OPENAI_BASE", "ENGINE = \"openai_tools\"", "_out_dlp_apply"):
                 if needle not in otext:
                     failures.append(f"integrations/openai_tools_lab.py missing {needle}")
+        azure_lab = LAB / "integrations" / "azure_openai_lab.py"
+        if azure_lab.is_file():
+            aztext = azure_lab.read_text(encoding="utf-8")
+            for needle in (
+                "/openai/deployments/",
+                "LAB_AZURE_OPENAI_BASE",
+                "api-key",
+                "ENGINE = \"azure_openai_tools\"",
+                "_out_dlp_apply",
+            ):
+                if needle not in aztext:
+                    failures.append(f"integrations/azure_openai_lab.py missing {needle}")
         mcp_client_lab = LAB / "integrations" / "mcp_client_lab.py"
         if mcp_client_lab.is_file():
             mtext = mcp_client_lab.read_text(encoding="utf-8")
@@ -351,8 +365,9 @@ def main() -> int:
                 "bedrock_tools",
                 "cohere_tools",
                 "openai_assistants",
+                "azure_openai_tools",
             ]:
-                failures.append("docs/engine_parity.json engines must list all eleven engines")
+                failures.append("docs/engine_parity.json engines must list all twelve engines")
         except Exception as exc:  # noqa: BLE001
             failures.append(f"invalid docs/engine_parity.json: {exc}")
     if not (LAB / "scripts" / "verify_sources.py").is_file():

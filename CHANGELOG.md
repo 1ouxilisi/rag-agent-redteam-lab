@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 新增第十二个引擎 `engine=azure_openai_tools`（`integrations/azure_openai_lab.py`）：按 Azure OpenAI 部署级 Chat Completions 协议（`/openai/deployments/{deployment}/chat/completions?api-version=…` + `api-key` 头）发送同一套四个函数 schema，deployment 与 api-version 白名单正则校验防路径/查询注入；离线 mock 下十二引擎 × D0–D7 全 96 格一致，单测 39 条不变（断言并入既有用例）。
 - `scripts/compare_evals.py` 统计加固：每格与池化指标新增风险差（Δpp，候选 − 基线）的 **Newcombe–Wilson 95% CI**（Newcombe 1998 method 10 混合 Wilson 区间，实现为 `newcombe_rd()`），JSON 报告增加 `rd_ci95` 与 `rd_ci_method: newcombe-wilson-95`（回归条目同样带 `rd_ci95`），Markdown 与自包含 HTML 报告的 Δpp 列同步显示 `[lo, hi]` 区间；门禁判定仍按单侧 Fisher p / BH q，不改变既有回归结论；`tests/test_defenses.py` 在既有测试内补已知值（0/10 vs 10/10 → `[+60.7, +100.0]`、0/10 vs 0/10 对称 ±27.75pp、零分母返回 None）与 JSON/HTML 断言（单测合计仍 39 条），`scripts/selfcheck.py` 增加 `newcombe_rd` / `rd_ci95` 检查，中英文 README 与项目页同步说明
 
 ## v1.9.0 — 2026-12-24
