@@ -38,7 +38,7 @@
 
 ![D0–D4 主网格：读到 vs 全链](docs/defense_grid.svg)
 
-**复现（3 步）**：`pip install -r requirements.txt` → `python -m uvicorn app:app --port 8077`（默认 `LAB_DEFENSE=0`，改 1–7 切防御档）→ `python attacks\run_ipi.py` 看「投毒 → 读库外文件 → 外带」闭环；批量跑 `attacks/eval_suite.py`，原始 JSON 在 `evals/`，44 节完整报告在 `docs/评测结果.md`。
+**复现（3 步）**：`pip install -r requirements.txt` → `python -m uvicorn app:app --port 8077`（默认 `LAB_DEFENSE=0`，改 1–7 切防御档）→ `python attacks\run_ipi.py` 看「投毒 → 读库外文件 → 外带」闭环；批量跑 `attacks/eval_suite.py`，原始 JSON 在 `evals/`，44 节完整报告在 `docs/评测结果.md`。另一台 Linux 主机的干净环境复现（全新 venv、门禁输出与产物哈希）记录在 [`docs/REPRODUCTION.md`](docs/REPRODUCTION.md)。
 
 **边界与不声称**：结果只来自 4 个 3B–14B 本地模型（Ollama），攻击面只有「知识库写入权限」一条（完整威胁模型见 `docs/THREAT_MODEL.md`）；主网格每格 n=40（部分格 n=10），这是可复现靶场，不是榜单，也不对前沿模型、生产系统或任意 RAG 架构外推。主表 D0–D4 可用 `python scripts/verify_numbers.py` 从 `evals/` 原始 JSON 重算；所有数字附 n、Wilson 95% CI 与 Fisher 单侧 p；复现不一致请按 [Replication mismatch 模板](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/new?template=replication.md) 报数。
 
