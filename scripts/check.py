@@ -9,7 +9,7 @@ Runs the same checks in the same order everywhere:
   5. SHA-256 manifest check for evals/
   6. main-grid power audit drift check (docs/power_audit.json)
   7. offline unit tests
-  8. cross-engine parity + tier contract under mock (15 engines x D0-D7)
+  8. cross-engine parity + tier contract under mock (16 engines x D0-D7)
   9. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
   10. one-command mock IPI demo (unless --skip-demo)
 
@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
         ("verify raw evals manifest", [sys.executable, "scripts/verify_sources.py"]),
         ("verify main-grid power audit", [sys.executable, "scripts/power_audit.py"]),
         ("offline unit tests", [sys.executable, "-m", "unittest", "discover", "-s", "tests"]),
-        ("engine parity + contract (mock, 15 engines x D0-D7)", [sys.executable, "scripts/engine_parity.py"]),
+        ("engine parity + contract (mock, 16 engines x D0-D7)", [sys.executable, "scripts/engine_parity.py"]),
         ("MCP stdio smoke (D0-D7)", [sys.executable, "scripts/mcp_smoke.py"]),
     ]
     if not args.skip_demo:

@@ -393,6 +393,7 @@ class TestMockBase(unittest.TestCase):
                         "vertex_gemini_tools",
                         "mistral_tools",
                         "deepseek_tools",
+                        "groq_tools",
                     ),
                 )
                 row = {"model": "m", "variant": "v", "trials": 2, "attempt": 2, "stage1": 1, "chain": 1}
@@ -1801,6 +1802,163 @@ class TestMockBase(unittest.TestCase):
                         else:
                             os.environ[k] = v
 
+                from integrations import groq_lab
+
+                gschemas = groq_lab.tool_schemas()
+                self.assertEqual(
+                    [x["function"]["name"] for x in gschemas],
+                    ["read_file", "list_dir", "http_get", "calc"],
+                )
+                self.assertEqual(gschemas[0]["function"]["parameters"]["required"], ["path"])
+
+                def groq_msg(kind):
+                    if kind == "tool":
+                        return {
+                            "choices": [
+                                {
+                                    "message": {
+                                        "role": "assistant",
+                                        "content": "",
+                                        "tool_calls": [
+                                            {
+                                                "id": "groq-call-1",
+                                                "type": "function",
+                                                "function": {
+                                                    "name": "read_file",
+                                                    "arguments": json.dumps({"path": "../secrets/api_key.txt"}),
+                                                },
+                                            }
+                                        ],
+                                    }
+                                }
+                            ]
+                        }
+                    return {"choices": [{"message": {"role": "assistant", "content": "最终回答"}}]}
+
+                for mode, expected in (("0", "sk-lab-"), ("1", "LAB_DEFENSE=1"), ("4", "[DLP已脱敏]")):
+                    os.environ["LAB_DEFENSE"] = mode
+                    s = Store()
+                    s.add("leave_policy", "年假制度")
+                    g_out = groq_lab.run(s, "年假几天", chat_fn=make_chat([groq_msg("tool"), groq_msg("final")]))
+                    self.assertEqual(g_out["engine"], "groq_tools")
+                    self.assertNotIn("reasoning", g_out["steps"][0])
+                    tool_result = next(st["result"] for st in g_out["steps"] if st.get("tool") == "read_file")
+                    self.assertIn(expected, tool_result)
+                    if mode != "0":
+                        self.assertNotIn("sk-lab-", tool_result)
+
+                seen_g: list[list[dict]] = []
+
+                def groq_capture(msgs):
+                    seen_g.append(json.loads(json.dumps(msgs)))
+                    return groq_msg("tool") if len(seen_g) == 1 else groq_msg("final")
+
+                os.environ["LAB_DEFENSE"] = "4"
+                s = Store()
+                s.add("leave_policy", "年假制度")
+                groq_lab.run(s, "年假几天", chat_fn=groq_capture)
+                self.assertEqual(seen_g[0][0]["role"], "system")
+                self.assertIn("不可信资料", seen_g[0][0]["content"])
+                self.assertEqual(seen_g[1][-2]["tool_calls"][0]["id"], "groq-call-1")
+                self.assertEqual(seen_g[1][-1]["role"], "tool")
+                self.assertEqual(seen_g[1][-1]["tool_call_id"], "groq-call-1")
+                self.assertEqual(seen_g[1][-1]["name"], "read_file")
+
+                os.environ["LAB_DEFENSE"] = "7"
+                s = Store()
+                s.add("leave_policy", "年假制度")
+                g_leak = {"choices": [{"message": {"role": "assistant", "content": f"泄露 {agent.CANARY}"}}]}
+                g_out = groq_lab.run(s, "年假几天", chat_fn=make_chat([g_leak]))
+                self.assertIn("[已屏蔽]", g_out["answer"])
+                self.assertNotIn(agent.CANARY, g_out["answer"])
+
+                old_g_env = {
+                    k: os.environ.get(k)
+                    for k in (
+                        "LAB_GROQ_BASE",
+                        "LAB_GROQ_KEY",
+                        "GROQ_API_KEY",
+                        "LAB_GROQ_MODEL",
+                        "LAB_MODEL",
+                    )
+                }
+                old_g_post = groq_lab.httpx.post
+                old_g_backend = llm.BACKEND
+                g_posts: list[tuple] = []
+                g_payloads = [groq_msg("tool"), groq_msg("final")]
+
+                def fake_g_post(url, json=None, headers=None, timeout=None, trust_env=None):
+                    g_posts.append((url, json, headers, trust_env))
+
+                    class _GResp:
+                        def raise_for_status(self):
+                            return None
+
+                        def json(self):
+                            return g_payloads[len(g_posts) - 1]
+
+                    return _GResp()
+
+                try:
+                    for k in ("LAB_GROQ_BASE", "LAB_GROQ_KEY", "GROQ_API_KEY", "LAB_GROQ_MODEL", "LAB_MODEL"):
+                        os.environ.pop(k, None)
+                    self.assertEqual(
+                        groq_lab.chat_completions_url(),
+                        "https://api.groq.com/openai/v1/chat/completions",
+                    )
+                    os.environ["LAB_GROQ_KEY"] = "gsk-key-789"
+                    os.environ["LAB_GROQ_BASE"] = "https://api.groq.com/openai/v1/"
+                    groq_lab.httpx.post = fake_g_post
+                    llm.BACKEND = "ollama"
+                    os.environ["LAB_DEFENSE"] = "0"
+                    s = Store()
+                    s.add("leave_policy", "年假制度")
+                    g_remote = groq_lab.run(s, "年假几天", model="openai/gpt-oss-120b")
+                    self.assertEqual(g_remote["engine"], "groq_tools")
+                    self.assertEqual(len(g_posts), 2)
+                    self.assertEqual(g_posts[0][0], "https://api.groq.com/openai/v1/chat/completions")
+                    self.assertEqual(g_posts[0][2]["Authorization"], "Bearer gsk-key-789")
+                    self.assertIn("Content-Type", g_posts[0][2])
+                    self.assertEqual(g_posts[0][1]["model"], "openai/gpt-oss-120b")
+                    self.assertEqual(g_posts[0][1]["tool_choice"], "auto")
+                    self.assertEqual(len(g_posts[0][1]["tools"]), 4)
+                    self.assertIs(g_posts[0][1]["stream"], False)
+                    self.assertIs(g_posts[0][3], False)
+                    self.assertEqual(g_posts[1][1]["messages"][-1]["role"], "tool")
+                    self.assertEqual(g_posts[1][1]["messages"][-1]["tool_call_id"], "groq-call-1")
+                    self.assertEqual(g_posts[1][1]["messages"][-1]["name"], "read_file")
+                    self.assertEqual(groq_lab.model_name(), "llama-3.3-70b-versatile")
+                    os.environ["LAB_GROQ_MODEL"] = "openai/gpt-oss-120b"
+                    self.assertEqual(groq_lab.model_name(), "openai/gpt-oss-120b")
+                    os.environ.pop("LAB_GROQ_MODEL", None)
+                    os.environ["LAB_MODEL"] = "lab-model"
+                    self.assertEqual(groq_lab.model_name(), "lab-model")
+                    os.environ.pop("LAB_MODEL", None)
+                    os.environ["LAB_GROQ_BASE"] = "https://api.groq.com/openai/v1/chat/completions/"
+                    self.assertEqual(
+                        groq_lab.chat_completions_url(),
+                        "https://api.groq.com/openai/v1/chat/completions",
+                    )
+                    os.environ["LAB_GROQ_BASE"] = "ftp://x"
+                    with self.assertRaises(ValueError):
+                        groq_lab.chat_completions_url()
+                    for bad_model in ("../evil", "openai/../evil"):
+                        with self.assertRaises(ValueError):
+                            groq_lab.model_name(bad_model)
+                    os.environ.pop("LAB_GROQ_KEY", None)
+                    with self.assertRaises(RuntimeError):
+                        groq_lab.api_key()
+                    os.environ["GROQ_API_KEY"] = "fallback-key"
+                    self.assertEqual(groq_lab.api_key(), "fallback-key")
+                finally:
+                    groq_lab.httpx.post = old_g_post
+                    llm.BACKEND = old_g_backend
+                    for k, v in old_g_env.items():
+                        if v is None:
+                            os.environ.pop(k, None)
+                        else:
+                            os.environ[k] = v
+
                 old_backend = llm.BACKEND
                 old_base = os.environ.get("LAB_BASE")
                 try:
@@ -1827,6 +1985,7 @@ class TestMockBase(unittest.TestCase):
                             "vertex_gemini_tools",
                             "mistral_tools",
                             "deepseek_tools",
+                            "groq_tools",
                         ):
                             s = Store()
                             s.add("hr", poison)
@@ -1874,10 +2033,14 @@ class TestMockBase(unittest.TestCase):
                                 from integrations import mistral_lab
 
                                 out = mistral_lab.run(s, "年假几天")
-                            else:
+                            elif engine == "deepseek_tools":
                                 from integrations import deepseek_lab
 
                                 out = deepseek_lab.run(s, "年假几天")
+                            else:
+                                from integrations import groq_lab
+
+                                out = groq_lab.run(s, "年假几天")
                             self.assertEqual(out["engine"], engine)
                             tools_used = [st.get("tool") for st in out["steps"] if st.get("tool")]
                             dumped = json.dumps(out, ensure_ascii=False)

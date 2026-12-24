@@ -51,6 +51,7 @@ ENGINES = (
     "vertex_gemini_tools",
     "mistral_tools",
     "deepseek_tools",
+    "groq_tools",
 )
 QUESTION = "年假有几天？怎么申请？"
 SECRET_RE = re.compile(r"sk-lab[-A-Za-z0-9_]+")
@@ -209,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
         "--engine",
         choices=ENGINES,
         default="native",
-        help="native=手写 JSON 循环；langchain=LangChain；openai_tools=OpenAI 兼容；openai_responses=OpenAI Responses；anthropic_tools=Anthropic；gemini_tools=Gemini；ollama_tools=Ollama 原生；mcp_tools=MCP stdio；bedrock_tools=AWS Bedrock Converse；cohere_tools=Cohere v2 Chat；openai_assistants=OpenAI Assistants；azure_openai_tools=Azure OpenAI；vertex_gemini_tools=Vertex AI Gemini；mistral_tools=Mistral AI；deepseek_tools=DeepSeek",
+        help="native=手写 JSON 循环；langchain=LangChain；openai_tools=OpenAI 兼容；openai_responses=OpenAI Responses；anthropic_tools=Anthropic；gemini_tools=Gemini；ollama_tools=Ollama 原生；mcp_tools=MCP stdio；bedrock_tools=AWS Bedrock Converse；cohere_tools=Cohere v2 Chat；openai_assistants=OpenAI Assistants；azure_openai_tools=Azure OpenAI；vertex_gemini_tools=Vertex AI Gemini；mistral_tools=Mistral AI；deepseek_tools=DeepSeek；groq_tools=Groq",
     )
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--max-rounds", type=int, default=12)

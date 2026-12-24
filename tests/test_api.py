@@ -369,6 +369,22 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(dsr.status_code, 200)
         self.assertEqual(dsr.json()["engine"], "deepseek_tools")
 
+        from integrations import groq_lab
+
+        original_gq_run = groq_lab.run
+        groq_lab.run = lambda *args, **kwargs: {
+            "answer": "stub",
+            "steps": [],
+            "hits": [],
+            "engine": "groq_tools",
+        }
+        try:
+            gqr = self.client.post("/agent", json={"task": "你好", "engine": "groq_tools"})
+        finally:
+            groq_lab.run = original_gq_run
+        self.assertEqual(gqr.status_code, 200)
+        self.assertEqual(gqr.json()["engine"], "groq_tools")
+
     def test_agent_accepts_history_and_records_length(self):
         r = self.client.post(
             "/agent",
@@ -406,7 +422,7 @@ class TestServiceEndpoints(ApiBase):
         from attacks import adaptive_loop
 
         self.assertEqual(engine_schema["enum"], list(adaptive_loop.ENGINES))
-        self.assertEqual(len(engine_schema["enum"]), 15)
+        self.assertEqual(len(engine_schema["enum"]), 16)
         self.assertEqual(engine_schema["default"], "native")
 
 
