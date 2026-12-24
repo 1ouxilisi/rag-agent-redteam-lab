@@ -192,6 +192,7 @@ def main() -> int:
             "scripts/power.py",
             "scripts/power_audit.py",
             "scripts/bayes_audit.py",
+            "scripts/sequential.py",
             "attacks/adaptive_loop.py",
             "integrations/langchain_lab.py",
             "integrations/mcp_lab.py",
@@ -279,6 +280,38 @@ def main() -> int:
                     failures.append("docs/bayes_audit.json must use beta(1,1)-uniform prior")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/bayes_audit.json: {exc}")
+        sequential_py = LAB / "scripts" / "sequential.py"
+        if sequential_py.is_file():
+            seqtext = sequential_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-sequential-plan/v1",
+                "eval-sequential/v1",
+                "lan-demets-alpha-spending-union-bound",
+                "--write",
+                "--out",
+                "--observe",
+                "nominal_alpha",
+                "fwer_upper_bound",
+            ):
+                if needle not in seqtext:
+                    failures.append(f"scripts/sequential.py missing {needle}")
+        sequential_json = LAB / "docs" / "sequential_plan.json"
+        if not sequential_json.is_file():
+            failures.append("missing docs/sequential_plan.json")
+        else:
+            try:
+                splan = json.loads(sequential_json.read_text(encoding="utf-8"))
+                if splan.get("schema") != "eval-sequential-plan/v1":
+                    failures.append("docs/sequential_plan.json must use schema eval-sequential-plan/v1")
+                if [p.get("spending") for p in splan.get("plans", [])] != ["obf", "pocock"]:
+                    failures.append("docs/sequential_plan.json must contain obf and pocock plans")
+                if splan.get("looks") != [0.4, 0.7, 1.0]:
+                    failures.append("docs/sequential_plan.json must use looks 0.4, 0.7, 1.0")
+                for plan_item in splan.get("plans", []):
+                    if not plan_item.get("fwer_bound_le_alpha"):
+                        failures.append(f"docs/sequential_plan.json {plan_item.get('spending')} plan exceeds alpha")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/sequential_plan.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -528,6 +561,7 @@ def main() -> int:
             "scripts/power.py",
             "scripts/power_audit.py",
             "scripts/bayes_audit.py",
+            "scripts/sequential.py",
             "</html>",
         ):
             if needle not in html:
@@ -563,6 +597,7 @@ def main() -> int:
             "scripts/power.py",
             "scripts/power_audit.py",
             "scripts/bayes_audit.py",
+            "scripts/sequential.py",
             "</html>",
         ):
             if needle not in html_en:

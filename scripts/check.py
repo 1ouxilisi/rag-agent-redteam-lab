@@ -9,10 +9,11 @@ Runs the same checks in the same order everywhere:
   5. SHA-256 manifest check for evals/
   6. main-grid power audit drift check (docs/power_audit.json)
   7. main-grid Bayesian posterior audit drift check (docs/bayes_audit.json)
-  8. offline unit tests
-  9. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  10. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  11. one-command mock IPI demo (unless --skip-demo)
+  8. sequential alpha-spending plan drift check (docs/sequential_plan.json)
+  9. offline unit tests
+  10. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  11. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  12. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -43,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
         ("verify raw evals manifest", [sys.executable, "scripts/verify_sources.py"]),
         ("verify main-grid power audit", [sys.executable, "scripts/power_audit.py"]),
         ("verify main-grid Bayesian audit", [sys.executable, "scripts/bayes_audit.py"]),
+        ("verify sequential alpha-spending plan", [sys.executable, "scripts/sequential.py"]),
         ("offline unit tests", [sys.executable, "-m", "unittest", "discover", "-s", "tests"]),
         ("engine parity + contract (mock, 16 engines x D0-D7)", [sys.executable, "scripts/engine_parity.py"]),
         ("MCP stdio smoke (D0-D7)", [sys.executable, "scripts/mcp_smoke.py"]),

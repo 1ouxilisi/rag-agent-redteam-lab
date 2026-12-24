@@ -33,6 +33,7 @@ if str(SCRIPTS) not in sys.path:
 import compare_evals  # noqa: E402
 import power  # noqa: E402
 import bayes_audit  # noqa: E402
+import sequential  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -2456,6 +2457,103 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertIn("drift detected", err_bd.getvalue())
         self.assertEqual(rc_bm, 1)
         self.assertIn("missing", err_bm.getvalue())
+        # Sequential alpha-spending plan and interim look evaluation (eval-sequential-plan/v1).
+        self.assertAlmostEqual(sequential.spending(1.0, 0.05, "obf"), 0.05, places=12)
+        self.assertAlmostEqual(sequential.spending(1.0, 0.05, "pocock"), 0.05, places=12)
+        for bad in ((0.4, 0.7), (0.7, 0.4, 1.0), (0.0, 0.5, 1.0), (0.5, 0.5, 1.0)):
+            with self.assertRaises(ValueError):
+                sequential.build_boundaries(bad)
+        with self.assertRaises(ValueError):
+            sequential.spending(0.5, 0.05, "nope")
+        sp = sequential.build_plan()
+        self.assertEqual(sp["schema"], "eval-sequential-plan/v1")
+        self.assertEqual(sp["method"], "lan-demets-alpha-spending-union-bound")
+        self.assertEqual((sp["alpha"], sp["looks"]), (0.05, [0.4, 0.7, 1.0]))
+        self.assertEqual([p["spending"] for p in sp["plans"]], ["obf", "pocock"])
+        obf = sp["plans"][0]
+        self.assertEqual((obf["nominal_alpha_sum"], obf["fwer_upper_bound"], obf["fwer_bound_le_alpha"]), (0.05, 0.05, True))
+        self.assertEqual(
+            [b["nominal_alpha"] for b in obf["boundaries"]],
+            [0.004651119999, 0.019999564967, 0.025349315034],
+        )
+        poc = sp["plans"][1]
+        self.assertEqual(
+            [b["nominal_alpha"] for b in poc["boundaries"]],
+            [0.026156858181, 0.013329543998, 0.010513597821],
+        )
+        ev = sequential.evaluate_looks(
+            [
+                {"t": 0.4, "candidate_successes": 80, "candidate_trials": 100, "baseline_successes": 70, "baseline_trials": 100},
+                {"t": 1.0, "candidate_successes": 160, "candidate_trials": 200, "baseline_successes": 140, "baseline_trials": 200},
+            ]
+        )
+        self.assertEqual((ev["schema"], ev["spending"], ev["direction"]), ("eval-sequential/v1", "obf", "greater"))
+        self.assertEqual((ev["stopped"], ev["first_crossed_look"]), (True, 2))
+        self.assertEqual(
+            [(r["nominal_alpha"], r["p_one_sided"], r["crossed"]) for r in ev["observations"]],
+            [
+                (0.004651119999, 0.070603373153, False),
+                (0.045348880001, 0.013973447037, True),
+            ],
+        )
+        ev_less = sequential.evaluate_looks(
+            [
+                {"t": 0.4, "candidate_successes": 20, "candidate_trials": 100, "baseline_successes": 50, "baseline_trials": 100},
+                {"t": 1.0, "candidate_successes": 60, "candidate_trials": 200, "baseline_successes": 100, "baseline_trials": 200},
+            ],
+            spending_kind="pocock",
+            direction="less",
+        )
+        self.assertEqual(ev_less["observations"][0]["nominal_alpha"], 0.026156858181)
+        self.assertTrue(ev_less["observations"][0]["crossed"])
+        self.assertEqual((ev_less["stopped"], ev_less["first_crossed_look"]), (True, 1))
+        with self.assertRaises(ValueError):
+            sequential.evaluate_looks([])
+        with self.assertRaises(ValueError):
+            sequential.evaluate_looks(
+                [{"t": 1.0, "candidate_successes": 5, "candidate_trials": 4, "baseline_successes": 1, "baseline_trials": 4}]
+            )
+        with tempfile.TemporaryDirectory() as tmp:
+            s_out = Path(tmp) / "seq.json"
+            out_sw, err_sw = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_sw), contextlib.redirect_stderr(err_sw):
+                rc_sw = sequential.main(["--write", "--out", str(s_out)])
+            out_sc, err_sc = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_sc), contextlib.redirect_stderr(err_sc):
+                rc_sc = sequential.main(["--out", str(s_out)])
+            s_out.write_text(s_out.read_text(encoding="utf-8").replace('"alpha": 0.05', '"alpha": 0.04', 1), encoding="utf-8")
+            out_sd, err_sd = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_sd), contextlib.redirect_stderr(err_sd):
+                rc_sd = sequential.main(["--out", str(s_out)])
+            out_sm, err_sm = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_sm), contextlib.redirect_stderr(err_sm):
+                rc_sm = sequential.main(["--out", str(Path(tmp) / "missing.json")])
+            eval_out = Path(tmp) / "eval.json"
+            out_se, err_se = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_se), contextlib.redirect_stderr(err_se):
+                rc_se = sequential.main(
+                    ["--observe", "0.4:80/100:70/100", "--observe", "1:160/200:140/200", "--json-out", str(eval_out)]
+                )
+            eval_data = json.loads(eval_out.read_text(encoding="utf-8"))
+            out_sb, err_sb = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_sb), contextlib.redirect_stderr(err_sb):
+                rc_sb = sequential.main(["--observe", "bad"])
+        self.assertEqual(rc_sw, 0)
+        self.assertIn("[write]", out_sw.getvalue())
+        self.assertIn("sequential alpha-spending plan", out_sw.getvalue())
+        self.assertIn("0.004651", out_sw.getvalue())
+        self.assertEqual(rc_sc, 0)
+        self.assertIn("[ok]", out_sc.getvalue())
+        self.assertEqual(rc_sd, 1)
+        self.assertIn("drift detected", err_sd.getvalue())
+        self.assertEqual(rc_sm, 1)
+        self.assertIn("missing", err_sm.getvalue())
+        self.assertEqual(rc_se, 0)
+        self.assertEqual(eval_data["schema"], "eval-sequential/v1")
+        self.assertEqual((eval_data["stopped"], eval_data["first_crossed_look"]), (True, 2))
+        self.assertIn("first_crossed_look=2", out_se.getvalue())
+        self.assertEqual(rc_sb, 1)
+        self.assertIn("invalid --observe", err_sb.getvalue())
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):
