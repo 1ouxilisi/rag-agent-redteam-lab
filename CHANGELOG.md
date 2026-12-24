@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v1.7.0 — 2026-12-24
+
+九引擎与回归门禁的统计加固：新增第九个工具调用引擎 `engine=bedrock_tools`（AWS Bedrock Converse API），离线 mock 下九引擎 × D0–D7 全 72 格一致；`compare_evals.py` 回归门禁补上 SARIF 2.1.0 导出与 Benjamini–Hochberg 多重检验校正（默认按 q 值判定），离线单测 35 → 37 条。
+
 ### 复现与集成
 
 - `scripts/compare_evals.py` 回归门禁新增 Benjamini–Hochberg 多重检验校正（`--fdr bh` 为默认，`--fdr none` 退回裸单侧 Fisher p）：对本次比较全部被检验的 `(cell, metric)` 族算 q 值，候选 > 基线且 `q < alpha` 才判回归，避免多格多指标下假阳性膨胀；JSON 报告新增顶层 `fdr` / `gate_tests` 与逐格 `q_value`，回归条目带 `q_value`，SARIF 消息附 `BH q=`、properties 带 `q_value` / `fdr`；新增 `TestCompareEvalsFdr` 2 条单测（BH 参考值 + 10 格边界回归在默认 BH 下被抑制、`--fdr none` 下被拦下，单测合计 37 条）
