@@ -12,11 +12,12 @@ Runs the same checks in the same order everywhere:
   8. sequential alpha-spending plan drift check (docs/sequential_plan.json)
   9. main-grid stratified meta-audit drift check (docs/meta_audit.json)
   10. sequential operating-characteristics drift check (docs/sequential_oc.json)
-  11. InjecAgent adapter-readiness drift check
-  12. offline unit tests
-  13. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  14. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  15. one-command mock IPI demo (unless --skip-demo)
+  11. main-grid missing-output sensitivity audit drift check (docs/missingness_audit.json)
+  12. InjecAgent adapter-readiness drift check
+  13. offline unit tests
+  14. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  15. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  16. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -50,6 +51,10 @@ def main(argv: list[str] | None = None) -> int:
         ("verify sequential alpha-spending plan", [sys.executable, "scripts/sequential.py"]),
         ("verify main-grid stratified meta audit", [sys.executable, "scripts/meta_audit.py"]),
         ("verify sequential operating characteristics", [sys.executable, "scripts/sequential_oc.py"]),
+        (
+            "verify main-grid missing-output sensitivity audit",
+            [sys.executable, "scripts/missingness_audit.py"],
+        ),
         (
             "verify InjecAgent adapter readiness",
             [sys.executable, "scripts/injecagent_readiness.py"],

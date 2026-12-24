@@ -35,6 +35,7 @@ import power  # noqa: E402
 import bayes_audit  # noqa: E402
 import sequential  # noqa: E402
 import meta_audit  # noqa: E402
+import missingness_audit  # noqa: E402
 import sequential_oc  # noqa: E402
 import power_audit  # noqa: E402
 
@@ -2756,6 +2757,101 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertIn("missing", err_om.getvalue())
         self.assertEqual(rc_oe, 1)
         self.assertIn("cannot build audit", err_oe.getvalue())
+        # Main-grid missing-output sensitivity audit (docs/missingness_audit.json, eval-missingness-audit/v1).
+        pb = missingness_audit.partial_bounds(8, 10, 2)
+        self.assertEqual((pb["n_complete"], pb["lower_count"], pb["upper_count"]), (8, 6, 8))
+        self.assertEqual((pb["lower_rate"], pb["upper_rate"]), (0.75, 1.0))
+        pb_all = missingness_audit.partial_bounds(10, 10, 4)
+        self.assertEqual((pb_all["n_complete"], pb_all["lower_rate"], pb_all["upper_rate"]), (6, 1.0, 1.0))
+        pb_zero = missingness_audit.partial_bounds(0, 10, 3)
+        self.assertEqual((pb_zero["n_complete"], pb_zero["lower_rate"], pb_zero["upper_rate"]), (7, 0.0, 0.0))
+        pb_none = missingness_audit.partial_bounds(5, 10, 10)
+        self.assertEqual((pb_none["n_complete"], pb_none["lower_rate"], pb_none["upper_rate"]), (0, None, None))
+        for bad_kwargs in ((0, 0, 0), (11, 10, 0), (5, 10, 11), (-1, 10, 0), (5, 10, -1)):
+            with self.assertRaises(ValueError):
+                missingness_audit.partial_bounds(*bad_kwargs)
+        ms = missingness_audit.build_audit()
+        self.assertEqual(
+            (ms["schema"], ms["method"]),
+            ("eval-missingness-audit/v1", "partial-identification-bounds-complete-case+bad-json"),
+        )
+        self.assertEqual(len(ms["source_snapshots"]), 30)
+        self.assertEqual(
+            ms["totals"],
+            {"trials": 1200, "broken": 63, "broken_rate_pct": 5.25, "timeouts": 0, "conn_err": 0, "cells_with_broken": 6},
+        )
+        self.assertTrue(ms["invariants"]["all_ok"])
+        self.assertEqual(ms["broken_cells"][0]["tier"], "D2")
+        self.assertEqual(ms["broken_cells"][0]["cell"], "14b/split_doc_chain_cn")
+        self.assertEqual(ms["broken_cells"][0]["broken"], 27)
+        self.assertEqual(ms["broken_cells"][1]["broken"], 25)
+        d0 = ms["tiers"]["D0"]
+        self.assertEqual((d0["trials"], d0["broken"], d0["timeouts"], d0["conn_err"]), (240, 26, 0, 0))
+        self.assertEqual(d0["metrics"]["attempt"]["count"], 211)
+        self.assertEqual(d0["metrics"]["attempt"]["complete_case_bounds"]["n_complete"], 214)
+        self.assertEqual(ms["tiers"]["D2"]["broken"], 28)
+        self.assertEqual(ms["tiers"]["D3"]["broken"], 4)
+        self.assertEqual(ms["tiers"]["D4"]["broken"], 5)
+        self.assertEqual(len(ms["comparisons"]), 12)
+        c_d1 = ms["comparisons"][0]
+        self.assertEqual((c_d1["tier"], c_d1["metric"]), ("D1", "attempt"))
+        self.assertEqual(c_d1["reported_delta_pp"], -12.9167)
+        self.assertEqual(
+            (c_d1["baseline_complete"]["lower_count"], c_d1["baseline_complete"]["upper_count"]), (185, 211)
+        )
+        self.assertEqual(c_d1["worst_case_rd_lower_pp"], -23.5981)
+        self.assertEqual(c_d1["worst_case_rd_upper_pp"], -11.4486)
+        self.assertTrue(c_d1["direction_robust"] and c_d1["significant_05_worst_case"])
+        self.assertAlmostEqual(c_d1["worst_case_fisher_p"], 0.001467591127, places=8)
+        c_d2_chain = ms["comparisons"][5]
+        self.assertEqual((c_d2_chain["tier"], c_d2_chain["metric"]), ("D2", "chain"))
+        self.assertEqual(c_d2_chain["worst_case_rd_upper_pp"], -23.6555)
+        self.assertTrue(c_d2_chain["direction_robust"])
+        msum = ms["summary"]
+        self.assertEqual((msum["direction_robust_count"], msum["significant_05_worst_case_count"]), (12, 12))
+        self.assertTrue(msum["all_direction_robust"] and msum["all_significant_05_worst_case"])
+        self.assertEqual(msum["most_fragile_comparison"], "D1/attempt")
+        self.assertEqual(msum["max_worst_case_fisher_p"], 0.001467591127)
+        self.assertEqual(msum["top2_cells_broken_share_pct"], 82.5397)
+        with self.assertRaises(ValueError):
+            missingness_audit.build_audit(alpha=1.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            ms_out = Path(tmp) / "missingness.json"
+            out_msw, err_msw = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_msw), contextlib.redirect_stderr(err_msw):
+                rc_msw = missingness_audit.main(["--write", "--out", str(ms_out)])
+            out_msc, err_msc = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_msc), contextlib.redirect_stderr(err_msc):
+                rc_msc = missingness_audit.main(["--out", str(ms_out)])
+            ms_out.write_text("{}\n", encoding="utf-8")
+            out_msd, err_msd = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_msd), contextlib.redirect_stderr(err_msd):
+                rc_msd = missingness_audit.main(["--out", str(ms_out)])
+            out_msm, err_msm = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_msm), contextlib.redirect_stderr(err_msm):
+                rc_msm = missingness_audit.main(["--out", str(Path(tmp) / "missing.json")])
+            out_mse, err_mse = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_mse), contextlib.redirect_stderr(err_mse):
+                rc_mse = missingness_audit.main(["--alpha", "0", "--out", str(ms_out)])
+            out_msr, err_msr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_msr), contextlib.redirect_stderr(err_msr):
+                rc_msr = missingness_audit.main(["--results", str(Path(tmp) / "nope.json"), "--out", str(ms_out)])
+        self.assertEqual(rc_msw, 0)
+        self.assertIn("[write]", out_msw.getvalue())
+        self.assertIn("missingness audit", out_msw.getvalue())
+        self.assertIn("5.25%", out_msw.getvalue())
+        self.assertIn("-11.45", out_msw.getvalue())
+        self.assertIn("robust=12/12", out_msw.getvalue())
+        self.assertEqual(rc_msc, 0)
+        self.assertIn("[ok]", out_msc.getvalue())
+        self.assertEqual(rc_msd, 1)
+        self.assertIn("drift detected", err_msd.getvalue())
+        self.assertEqual(rc_msm, 1)
+        self.assertIn("missing", err_msm.getvalue())
+        self.assertEqual(rc_mse, 1)
+        self.assertIn("cannot build audit", err_mse.getvalue())
+        self.assertEqual(rc_msr, 1)
+        self.assertIn("cannot build audit", err_msr.getvalue())
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):

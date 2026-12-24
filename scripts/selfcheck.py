@@ -195,6 +195,7 @@ def main() -> int:
             "scripts/sequential.py",
             "scripts/meta_audit.py",
             "scripts/sequential_oc.py",
+            "scripts/missingness_audit.py",
             "scripts/injecagent_readiness.py",
             "attacks/adaptive_loop.py",
             "integrations/langchain_lab.py",
@@ -438,6 +439,38 @@ def main() -> int:
                         failures.append("docs/sequential_oc.json plans must contain 12 comparisons")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/sequential_oc.json: {exc}")
+        miss_audit_py = LAB / "scripts" / "missingness_audit.py"
+        if miss_audit_py.is_file():
+            misstext = miss_audit_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-missingness-audit/v1",
+                "partial-identification-bounds-complete-case+bad-json",
+                "--write",
+                "--out",
+                "partial_bounds",
+                "broken_cells",
+                "worst_case_rd_upper_pp",
+                "direction_robust",
+            ):
+                if needle not in misstext:
+                    failures.append(f"scripts/missingness_audit.py missing {needle}")
+        miss_audit_json = LAB / "docs" / "missingness_audit.json"
+        if not miss_audit_json.is_file():
+            failures.append("missing docs/missingness_audit.json")
+        else:
+            try:
+                missaudit = json.loads(miss_audit_json.read_text(encoding="utf-8"))
+                if missaudit.get("schema") != "eval-missingness-audit/v1":
+                    failures.append("docs/missingness_audit.json must use schema eval-missingness-audit/v1")
+                if len(missaudit.get("comparisons", [])) != 12:
+                    failures.append("docs/missingness_audit.json must contain 12 comparisons")
+                msum = missaudit.get("summary") or {}
+                if msum.get("broken_total") != 63 or not msum.get("all_direction_robust"):
+                    failures.append("docs/missingness_audit.json broken_total / robust summary mismatch")
+                if not (missaudit.get("invariants") or {}).get("all_ok"):
+                    failures.append("docs/missingness_audit.json invariant violations")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/missingness_audit.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -690,6 +723,7 @@ def main() -> int:
             "scripts/sequential.py",
             "scripts/meta_audit.py",
             "scripts/sequential_oc.py",
+            "scripts/missingness_audit.py",
             "</html>",
         ):
             if needle not in html:
@@ -728,6 +762,7 @@ def main() -> int:
             "scripts/sequential.py",
             "scripts/meta_audit.py",
             "scripts/sequential_oc.py",
+            "scripts/missingness_audit.py",
             "</html>",
         ):
             if needle not in html_en:
