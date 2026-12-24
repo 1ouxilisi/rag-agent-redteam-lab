@@ -1488,6 +1488,16 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertAlmostEqual(lo0, -hi0, places=9)
         self.assertAlmostEqual(hi0, 0.2775, places=3)
         self.assertIsNone(compare_evals.newcombe_rd(0, 0, 0, 10))
+        self.assertEqual(data["sign_test_method"], "exact-binomial-two-sided")
+        self.assertEqual(data["sign_test_direction"], "improved = candidate rate < baseline rate")
+        self.assertEqual(
+            data["cell_sign_test"]["chain"],
+            {"improved": 0, "degraded": 1, "tied": 0, "n": 1, "p": 1.0},
+        )
+        self.assertAlmostEqual(compare_evals.sign_test_p(10, 0), 2 / 1024, places=12)
+        self.assertAlmostEqual(compare_evals.sign_test_p(8, 2), 0.109375, places=12)
+        self.assertEqual(compare_evals.sign_test_p(0, 0), 1.0)
+        self.assertEqual(compare_evals.sign_test_p(3, 3), 1.0)
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):
@@ -1503,6 +1513,8 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertFalse(data["gate_failed"])
         self.assertEqual(data["regressions"], [])
         self.assertLess(data["pooled"]["chain"]["delta_pp"], 0)
+        self.assertEqual(data["cell_sign_test"]["chain"]["improved"], 1)
+        self.assertEqual(data["cell_sign_test"]["chain"]["degraded"], 0)
 
 
 class TestCompareEvalsSarif(unittest.TestCase):
@@ -1670,6 +1682,8 @@ class TestCompareEvalsHtml(unittest.TestCase):
         self.assertIn("10/10 = 100.0%", doc)
         self.assertIn("Δ pp [95% CI]", doc)
         self.assertIn("Newcombe–Wilson 95% CI", doc)
+        self.assertIn("Cross-cell sign test (lower rate = better; ties excluded)", doc)
+        self.assertIn("Exact two-sided p", doc)
         self.assertIn("+100.0 [+60.7, +100.0]", doc)
         self.assertIn("+100.0", doc)
 

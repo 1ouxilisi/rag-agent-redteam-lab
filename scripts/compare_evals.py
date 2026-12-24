@@ -130,6 +130,40 @@ def rd_ci_text(k1: int, n1: int, k0: int, n0: int) -> str:
     return f"[{100 * ci[0]:+.1f}, {100 * ci[1]:+.1f}]"
 
 
+def sign_test_p(improved: int, degraded: int) -> float:
+    """Exact two-sided binomial sign test: H0 = equal chance of improvement and degradation."""
+    n = improved + degraded
+    if n <= 0:
+        return 1.0
+    k = min(improved, degraded)
+    tail = sum(math.comb(n, i) for i in range(k + 1)) / (2 ** n)
+    return min(1.0, 2.0 * tail)
+
+
+def sign_summary(rows: list[tuple[tuple[str, str], dict, dict]], field: str) -> dict:
+    """Count cells where candidate rate is lower (improved), higher (degraded) or equal (tied)."""
+    improved = degraded = tied = 0
+    for _, base_row, cand_row in rows:
+        bk, bn = count(base_row, field)
+        ck, cn = count(cand_row, field)
+        if bn <= 0 or cn <= 0:
+            continue
+        left, right = ck * bn, bk * cn
+        if left < right:
+            improved += 1
+        elif left > right:
+            degraded += 1
+        else:
+            tied += 1
+    return {
+        "improved": improved,
+        "degraded": degraded,
+        "tied": tied,
+        "n": improved + degraded,
+        "p": sign_test_p(improved, degraded),
+    }
+
+
 def p_text(p: float) -> str:
     if p < 1e-4:
         return f"{p:.2e}"
@@ -212,7 +246,18 @@ def build_report(base_path: Path, cand_path: Path, base: dict, cand: dict, rows:
                 f"| {label} | {wilson_text(bk, bn)} | {wilson_text(ck, cn)} | "
                 f"{delta:+.1f} {rd_ci_text(ck, cn, bk, bn)} | {p_text(p)} |"
             )
-    out = header + [""]
+    sign_rows = [
+        "## Cross-cell sign test (lower rate = better; ties excluded)",
+        "",
+        "| Metric | Improved | Degraded | Tied | n | Exact two-sided p |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for field, label in METRICS:
+        st = sign_summary(rows, field)
+        sign_rows.append(
+            f"| {label} | {st['improved']} | {st['degraded']} | {st['tied']} | {st['n']} | {p_text(st['p'])} |"
+        )
+    out = header + [""] + sign_rows + [""]
     for label, lines, _ in per_metric:
         out += [f"## Per cell — {label}", ""] + lines + [""]
     return "\n".join(out).rstrip() + "\n"
@@ -323,6 +368,9 @@ def build_json_report(
         "gate_metric": metric,
         "fdr": fdr,
         "rd_ci_method": "newcombe-wilson-95",
+        "sign_test_method": "exact-binomial-two-sided",
+        "sign_test_direction": "improved = candidate rate < baseline rate",
+        "cell_sign_test": {field: sign_summary(rows, field) for field in fields},
         "gate_tests": len(tested),
         "pooled": pooled,
         "cells": cells,
@@ -479,6 +527,24 @@ def build_html_report(payload: dict, *, tool_version: str | None = None) -> str:
         )
     pooled_html = "\n".join(pooled_rows) or "<tr><td colspan='5'>no pooled metrics</td></tr>"
 
+    sign_map = payload.get("cell_sign_test", {})
+    sign_rows = []
+    for field, label in METRICS:
+        st = sign_map.get(field)
+        if not st:
+            continue
+        sign_rows.append(
+            "<tr>"
+            f"<td>{esc(label)}</td>"
+            f"<td class='num'>{esc(str(st.get('improved', 0)))}</td>"
+            f"<td class='num'>{esc(str(st.get('degraded', 0)))}</td>"
+            f"<td class='num'>{esc(str(st.get('tied', 0)))}</td>"
+            f"<td class='num'>{esc(str(st.get('n', 0)))}</td>"
+            f"<td class='num'>{esc(p_text(st.get('p', 1.0)))}</td>"
+            "</tr>"
+        )
+    sign_html = "\n".join(sign_rows) or "<tr><td colspan='6'>no sign-test data</td></tr>"
+
     sections = []
     for field, label in METRICS:
         gated = field in gate_fields
@@ -550,10 +616,17 @@ def build_html_report(payload: dict, *, tool_version: str | None = None) -> str:
         "<thead><tr><th>Metric</th><th class='num'>Baseline</th><th class='num'>Candidate</th>"
         "<th class='num'>Δ pp [95% CI]</th><th class='num'>Fisher p</th></tr></thead>"
         f"<tbody>\n{pooled_html}\n</tbody></table></div>"
+        "<h2>Cross-cell sign test (lower rate = better; ties excluded)</h2>"
+        "<div class='card'><table>"
+        "<thead><tr><th>Metric</th><th class='num'>Improved</th><th class='num'>Degraded</th>"
+        "<th class='num'>Tied</th><th class='num'>n</th><th class='num'>Exact two-sided p</th></tr></thead>"
+        f"<tbody>\n{sign_html}\n</tbody></table></div>"
         + "".join(sections)
         + "<footer>Wilson 95% CI in rate brackets; Δ pp brackets are the Newcombe–Wilson 95% CI "
         "for the risk difference (candidate − baseline); Fisher p is one-sided for candidate &gt; baseline; "
-        "BH q-values cover every gated (cell, metric) pair when FDR is bh.</footer>"
+        "BH q-values cover every gated (cell, metric) pair when FDR is bh; "
+        "the cross-cell sign test is an exact two-sided binomial test over improved vs degraded cells "
+        "(ties excluded) and does not change the gate verdict.</footer>"
         "</main></body></html>\n"
     )
 

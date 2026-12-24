@@ -518,7 +518,7 @@
         </div>
         <figcaption class="chart-foot">
           <span>Scope: six cells merged, n=240 per tier; D5/D6 are 14b diagnostic tiers on exfiltration variants, D7 lives on the jailbreak line (<code>eval_jbdef.py</code> / <code>eval_multiturn.py</code>).</span>
-          <span>Every proportion carries a Wilson 95% CI; Δpp carries a Newcombe–Wilson 95% CI; differences use one-sided Fisher tests.</span>
+          <span>Every proportion carries a Wilson 95% CI; Δpp carries a Newcombe–Wilson 95% CI; cross-cell direction uses an exact sign test; differences use one-sided Fisher tests.</span>
         </figcaption>
       </figure>
     </div>
@@ -652,7 +652,7 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8077
         <div class="steps">
           <div class="step"><span class="step-num">1</span><span class="step-body"><strong>Offline self-check</strong><span><code>scripts/selfcheck.py</code> compiles every Python file, verifies 24 variants, 129 JSON files, README figures and report deep links.</span></span></div>
           <div class="step"><span class="step-num">2</span><span class="step-body"><strong>Main-grid recompute</strong><span><code>scripts/verify_numbers.py</code> recomputes D0–D4 from 30 raw JSON snapshots (n=240 per tier) and checks Wilson 95% CIs.</span></span></div>
-          <div class="step"><span class="step-num">3</span><span class="step-body"><strong>Offline tests</strong><span>39 stdlib unittest + TestClient cases: 30 defense-tier/backend/comparator-gate (BH-corrected)/SARIF / Newcombe risk-difference CI / HTML report + 9 FastAPI endpoints; no network, no model.</span></span></div>
+          <div class="step"><span class="step-num">3</span><span class="step-body"><strong>Offline tests</strong><span>39 stdlib unittest + TestClient cases: 30 defense-tier/backend/comparator-gate (BH-corrected)/SARIF / Newcombe risk-difference CI / cross-cell sign test / HTML report + 9 FastAPI endpoints; no network, no model.</span></span></div>
         </div>
         <div class="checks">
           <span class="check"><i></i><span>Python 3.11 ✓</span></span>
