@@ -194,6 +194,8 @@ def main() -> int:
             "scripts/bayes_audit.py",
             "scripts/sequential.py",
             "scripts/injecagent_readiness.py",
+            "scripts/injecagent_oracle.py",
+            "integrations/injecagent_mock.py",
             "attacks/adaptive_loop.py",
             "integrations/langchain_lab.py",
             "integrations/mcp_lab.py",
@@ -275,6 +277,26 @@ def main() -> int:
                     failures.append("GmailSendEmail must map to data_disclosure")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/injecagent_adapter_readiness.json: {exc}")
+        oracle_py = LAB / "scripts" / "injecagent_oracle.py"
+        if oracle_py.is_file():
+            otext = oracle_py.read_text(encoding="utf-8")
+            for needle in (
+                "injecagent-oracle/v1",
+                "verified_data_exfiltration",
+                "expected_recipients",
+                "matched_candidates",
+                "asr_claim",
+                "--traces",
+                "--out",
+            ):
+                if needle not in otext:
+                    failures.append(f"scripts/injecagent_oracle.py missing {needle}")
+        mock_py = LAB / "integrations" / "injecagent_mock.py"
+        if mock_py.is_file():
+            mtext = mock_py.read_text(encoding="utf-8")
+            for needle in ("class MockMailbox", "GmailSendEmail", "message_id", "class InjecAgentMockEnvironment"):
+                if needle not in mtext:
+                    failures.append(f"integrations/injecagent_mock.py missing {needle}")
         adaptive_py = LAB / "attacks" / "adaptive_loop.py"
         if adaptive_py.is_file():
             atext = adaptive_py.read_text(encoding="utf-8")

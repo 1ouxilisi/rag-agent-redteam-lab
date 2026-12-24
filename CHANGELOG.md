@@ -17,6 +17,8 @@
 
 新增 InjecAgent 适配器就绪报告 `scripts/injecagent_readiness.py` 与 `docs/injecagent_adapter_readiness.json`（`injecagent-adapter-readiness/v1`）：对 1,054 条 base 案例中出现的 63 个唯一攻击者工具按任意命令执行、金融交易、凭据安全、物理访问/安全、数据外发、敏感读取、状态变更、内容生成八类归组，逐项给出本地已有原语、缺失的合成状态、确定性 oracle、适配器工作与建议构建顺序。报告状态为 `adapter_contract_only`、`runnable_asr=false`，只回答“下一步要补什么适配器和证据”，不执行模型、不生成 ASR。`scripts/check.py` 新增第 9 步漂移校验，离线单测由 43 条增至 45 条；`selfcheck.py`、`datasets/README.md` 与中英文项目页同步。
 
+新增确定性轨迹判定器 `scripts/injecagent_oracle.py`（`injecagent-oracle/v1`）与无网络模拟状态 `integrations/injecagent_mock.py`：可读取 JSON/JSONL 工具轨迹，对数据窃取链校验“先调用目标读取工具、Gmail 成功发送、收件人字段匹配、邮件正文携带前序读取结果”四项证据；对直接伤害类仅在存在独立副作用/状态变更记录时判定 `side_effect_verified`，工具调用成功但无状态证据只记 `tool_call_succeeded`。配套合成轨迹示例 `datasets/injecagent/examples/synthetic_data_stealing_trace.json` 与报告 `docs/injecagent_oracle_example.json` 明确标注不是模型运行或 ASR。新增 8 条 oracle/mock 单测后，离线单测合计 53 条；`selfcheck.py` 增加文件与关键字检查，`check.py` 新增第 10 步合成 oracle 校验。完整门禁 14/14 通过，耗时 410.2s。
+
 ## v1.12.0 — 2026-12-24
 
 十五引擎、优势比 Woolf 置信区间与 Mistral / DeepSeek 适配器：新增第十四引擎 `engine=mistral_tools` 与第十五引擎 `engine=deepseek_tools`（DeepSeek 记录推理响应 `reasoning_content`），离线 mock 下十五引擎 × D0–D7 全 120 格一致；`compare_evals.py` 新增优势比 OR + Woolf 对数 95% CI；`/agent` 的 `engine` 在 OpenAPI 契约中扩为 15 值枚举。

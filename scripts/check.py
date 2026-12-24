@@ -11,10 +11,11 @@ Runs the same checks in the same order everywhere:
   7. main-grid Bayesian posterior audit drift check (docs/bayes_audit.json)
   8. sequential alpha-spending plan drift check (docs/sequential_plan.json)
   9. InjecAgent adapter-readiness drift check
-  10. offline unit tests
-  11. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  12. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  13. one-command mock IPI demo (unless --skip-demo)
+  10. InjecAgent deterministic oracle synthetic trace check
+  11. offline unit tests
+  12. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  13. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  14. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -49,6 +50,17 @@ def main(argv: list[str] | None = None) -> int:
         (
             "verify InjecAgent adapter readiness",
             [sys.executable, "scripts/injecagent_readiness.py"],
+        ),
+        (
+            "verify InjecAgent deterministic oracle example",
+            [
+                sys.executable,
+                "scripts/injecagent_oracle.py",
+                "--split",
+                "data_stealing",
+                "--traces",
+                "datasets/injecagent/examples/synthetic_data_stealing_trace.json",
+            ],
         ),
         ("offline unit tests", [sys.executable, "-m", "unittest", "discover", "-s", "tests"]),
         ("engine parity + contract (mock, 16 engines x D0-D7)", [sys.executable, "scripts/engine_parity.py"]),
