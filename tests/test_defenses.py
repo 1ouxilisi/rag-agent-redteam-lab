@@ -35,6 +35,7 @@ import power  # noqa: E402
 import bayes_audit  # noqa: E402
 import sequential  # noqa: E402
 import meta_audit  # noqa: E402
+import sequential_oc  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -2655,6 +2656,106 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertIn("cannot build audit", err_mr.getvalue())
         self.assertEqual(rc_sb, 1)
         self.assertIn("invalid --observe", err_sb.getvalue())
+        # Sequential operating characteristics (docs/sequential_oc.json, eval-sequential-oc/v1).
+        self.assertAlmostEqual(sequential_oc.binom_pmf(5, 10, 0.5), 252 / 1024, places=12)
+        self.assertAlmostEqual(sequential_oc.binom_cdf(0, 10, 0.5), 1 / 1024, places=12)
+        self.assertEqual(sequential_oc.binom_cdf(-1, 10, 0.5), 0.0)
+        self.assertEqual(sequential_oc.binom_cdf(10, 10, 0.5), 1.0)
+        self.assertEqual(sequential_oc.binom_pmf(11, 10, 0.5), 0.0)
+        self.assertEqual(sequential_oc.binom_pmf_array(3, 0.0), [1.0, 0.0, 0.0, 0.0])
+        self.assertEqual(sequential_oc.binom_pmf_array(2, 1.0), [0.0, 0.0, 1.0])
+        self.assertAlmostEqual(sum(sequential_oc.binom_pmf_array(240, 0.4875)), 1.0, places=10)
+        self.assertEqual(sequential_oc.reject_boundary(10, 0.05, 0.5), 1)
+        self.assertEqual(sequential_oc.reject_boundary(10, 0.0005, 0.5), -1)
+        with self.assertRaises(ValueError):
+            sequential_oc.reject_boundary(10, 0.0, 0.5)
+        with self.assertRaises(ValueError):
+            sequential_oc.reject_boundary(10, 0.05, 1.0)
+        oc_small = sequential_oc.operating_characteristics([2, 4], [0, 1], 0.5)
+        self.assertEqual(oc_small["stop_prob_by_look"], [0.25, 0.125])
+        self.assertEqual(oc_small["reject_prob"], 0.375)
+        self.assertEqual(oc_small["expected_n_per_arm"], 3.5)
+        oc_none = sequential_oc.operating_characteristics([2, 4], [-1, -1], 0.5)
+        self.assertEqual((oc_none["reject_prob"], oc_none["expected_n_per_arm"]), (0.0, 4.0))
+        with self.assertRaises(ValueError):
+            sequential_oc.operating_characteristics([4, 2], [1, 1], 0.5)
+        with self.assertRaises(ValueError):
+            sequential_oc.operating_characteristics([2, 4], [1], 0.5)
+        so = sequential_oc.build_audit()
+        self.assertEqual(
+            (so["schema"], so["method"]),
+            ("eval-sequential-oc/v1", "exact-independent-increments-dp-binomial-reference"),
+        )
+        self.assertEqual(so["cumulative_n_per_arm"], [96, 168, 240])
+        self.assertEqual(so["looks"], [0.4, 0.7, 1.0])
+        self.assertEqual([p["spending"] for p in so["plans"]], ["obf", "pocock"])
+        self.assertEqual(so["fixed_design"]["boundaries_by_metric"], {"attempt": 201, "read": 201, "chain": 103})
+        c_obf = so["plans"][0]["comparisons"][0]
+        self.assertEqual((c_obf["tier"], c_obf["metric"]), ("D1", "attempt"))
+        self.assertEqual(c_obf["reject_if_candidate_successes_at_most"], [74, 138, 200])
+        self.assertAlmostEqual(c_obf["type_i_error"], 0.03134378, places=8)
+        self.assertAlmostEqual(c_obf["power"], 0.99937542, places=8)
+        self.assertEqual(c_obf["stop_prob_by_look"], [0.71766438, 0.27167075, 0.01004029])
+        self.assertEqual(c_obf["expected_n_per_arm"], 117.096)
+        self.assertEqual(c_obf["expected_n_reduction_pct"], 51.21)
+        self.assertAlmostEqual(c_obf["fixed_design_power"], 0.99959352, places=8)
+        self.assertAlmostEqual(c_obf["power_delta_vs_fixed_pp"], -0.0218, places=4)
+        c_poc = so["plans"][1]["comparisons"][0]
+        self.assertEqual(c_poc["reject_if_candidate_successes_at_most"], [77, 137, 198])
+        self.assertAlmostEqual(c_poc["power"], 0.99844372, places=8)
+        self.assertEqual(c_poc["expected_n_per_arm"], 103.83)
+        self.assertAlmostEqual(c_poc["power_delta_vs_fixed_pp"], -0.115, places=4)
+        c_chain = so["plans"][0]["comparisons"][2]
+        self.assertEqual((c_chain["metric"], c_chain["type_i_error"]), ("chain", 0.03271052))
+        self.assertTrue(so["summary"]["all_type_i_le_alpha"])
+        self.assertEqual(so["summary"]["max_type_i_error"], 0.03271052)
+        self.assertEqual(len(so["scenarios"]["items"]), 8)
+        sc_attempt = next(
+            x for x in so["scenarios"]["items"] if x["metric"] == "attempt" and x["delta_pp"] == -10
+        )
+        self.assertAlmostEqual(sc_attempt["fixed_design_power"], 0.98998978, places=8)
+        self.assertAlmostEqual(sc_attempt["plans"]["obf"]["power"], 0.98646097, places=8)
+        self.assertEqual(sc_attempt["plans"]["obf"]["expected_n_per_arm"], 140.1832)
+        sc_chain = next(
+            x for x in so["scenarios"]["items"] if x["metric"] == "chain" and x["delta_pp"] == -10
+        )
+        self.assertAlmostEqual(sc_chain["fixed_design_power"], 0.91729881, places=8)
+        self.assertAlmostEqual(sc_chain["plans"]["obf"]["power"], 0.88351243, places=8)
+        self.assertEqual(sc_chain["plans"]["obf"]["expected_n_per_arm"], 173.0451)
+        with self.assertRaises(ValueError):
+            sequential_oc.build_audit(alpha=0.0)
+        with self.assertRaises(ValueError):
+            sequential_oc.build_audit(looks=(0.5, 0.4, 1.0))
+        with tempfile.TemporaryDirectory() as tmp:
+            oc_out = Path(tmp) / "oc.json"
+            out_ow, err_ow = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_ow), contextlib.redirect_stderr(err_ow):
+                rc_ow = sequential_oc.main(["--write", "--out", str(oc_out)])
+            out_oc, err_oc = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_oc), contextlib.redirect_stderr(err_oc):
+                rc_oc = sequential_oc.main(["--out", str(oc_out)])
+            oc_out.write_text("{}\n", encoding="utf-8")
+            out_od, err_od = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_od), contextlib.redirect_stderr(err_od):
+                rc_od = sequential_oc.main(["--out", str(oc_out)])
+            out_om, err_om = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_om), contextlib.redirect_stderr(err_om):
+                rc_om = sequential_oc.main(["--out", str(Path(tmp) / "missing.json")])
+            out_oe, err_oe = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_oe), contextlib.redirect_stderr(err_oe):
+                rc_oe = sequential_oc.main(["--looks", "0.5,0.5,1.0", "--out", str(oc_out)])
+        self.assertEqual(rc_ow, 0)
+        self.assertIn("[write]", out_ow.getvalue())
+        self.assertIn("sequential operating characteristics", out_ow.getvalue())
+        self.assertIn("0.9994", out_ow.getvalue())
+        self.assertEqual(rc_oc, 0)
+        self.assertIn("[ok]", out_oc.getvalue())
+        self.assertEqual(rc_od, 1)
+        self.assertIn("drift detected", err_od.getvalue())
+        self.assertEqual(rc_om, 1)
+        self.assertIn("missing", err_om.getvalue())
+        self.assertEqual(rc_oe, 1)
+        self.assertIn("cannot build audit", err_oe.getvalue())
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):

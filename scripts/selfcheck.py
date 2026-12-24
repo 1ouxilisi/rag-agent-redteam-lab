@@ -194,6 +194,7 @@ def main() -> int:
             "scripts/bayes_audit.py",
             "scripts/sequential.py",
             "scripts/meta_audit.py",
+            "scripts/sequential_oc.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "integrations/injecagent_mock.py",
@@ -425,6 +426,40 @@ def main() -> int:
                     failures.append("docs/meta_audit.json summary missing most_fragile_comparison")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/meta_audit.json: {exc}")
+        seq_oc_py = LAB / "scripts" / "sequential_oc.py"
+        if seq_oc_py.is_file():
+            soctext = seq_oc_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-sequential-oc/v1",
+                "exact-independent-increments-dp-binomial-reference",
+                "--write",
+                "--out",
+                "reject_boundary",
+                "operating_characteristics",
+                "expected_n_per_arm",
+                "expected_n_reduction_pct",
+            ):
+                if needle not in soctext:
+                    failures.append(f"scripts/sequential_oc.py missing {needle}")
+        seq_oc_json = LAB / "docs" / "sequential_oc.json"
+        if not seq_oc_json.is_file():
+            failures.append("missing docs/sequential_oc.json")
+        else:
+            try:
+                socaudit = json.loads(seq_oc_json.read_text(encoding="utf-8"))
+                if socaudit.get("schema") != "eval-sequential-oc/v1":
+                    failures.append("docs/sequential_oc.json must use schema eval-sequential-oc/v1")
+                if [p.get("spending") for p in socaudit.get("plans", [])] != ["obf", "pocock"]:
+                    failures.append("docs/sequential_oc.json must contain obf and pocock plans")
+                if socaudit.get("cumulative_n_per_arm") != [96, 168, 240]:
+                    failures.append("docs/sequential_oc.json must use cumulative n per arm 96, 168, 240")
+                if not (socaudit.get("summary") or {}).get("all_type_i_le_alpha"):
+                    failures.append("docs/sequential_oc.json type I error exceeds alpha")
+                for plan_item in socaudit.get("plans", []):
+                    if len(plan_item.get("comparisons", [])) != 12:
+                        failures.append("docs/sequential_oc.json plans must contain 12 comparisons")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/sequential_oc.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -676,6 +711,7 @@ def main() -> int:
             "scripts/bayes_audit.py",
             "scripts/sequential.py",
             "scripts/meta_audit.py",
+            "scripts/sequential_oc.py",
             "</html>",
         ):
             if needle not in html:
@@ -713,6 +749,7 @@ def main() -> int:
             "scripts/bayes_audit.py",
             "scripts/sequential.py",
             "scripts/meta_audit.py",
+            "scripts/sequential_oc.py",
             "</html>",
         ):
             if needle not in html_en:

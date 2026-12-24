@@ -217,4 +217,8 @@ python scripts/check.py
 
 合并远端 `3178f3b` 的主网格分层 Meta 审计后，重新运行完整门禁：`scripts/check.py` 为 15/15 通过，总耗时 398.1s；53 条单元测试通过（74.292s），离线自检编译 87 个 Python 文件。第 9 步为 `scripts/meta_audit.py`，第 10 步为 InjecAgent 适配器就绪校验，第 11 步为确定性 oracle 合成轨迹校验。
 
+随后远端新增序贯方案运行特征审计：`scripts/sequential_oc.py` 校验 `docs/sequential_oc.json` 一致（OBF / Pocock 两套方案的精确 I 类错误、功效、逐次停止概率与每组期望样本量，另含 8 个中等效应情景）。该报告为单侧精确二项检验的一样本参考设计，不替代 `sequential.py --observe` 的两样本 Fisher 判定，也不新增模型调用。
+
+合并上述两项远端统计审计后，再次运行完整门禁：`scripts/check.py` 为 16/16 通过，总耗时 378.5s；53 条单元测试通过（73.105s），离线自检编译 88 个 Python 文件。第 9 步为 Meta 审计、第 10 步为序贯运行特征审计、第 11 步为 InjecAgent 适配器就绪校验、第 12 步为确定性 oracle 合成轨迹校验。
+
 当前映射为 `injecagent-to-lab/v1`、`status=schema_only`：它验证语料结构、注入位置和目标分类，不把 InjecAgent 官方成功率或 schema 样例等同于本仓库 D0–D7 的 ASR。适配器就绪报告只说明工具族、缺失状态、副作用 oracle 和构建顺序；当前 oracle 已覆盖 Gmail 数据外带的最小证据链和 direct-harm 独立副作用记录，但要产生本仓库可比较的成功率，仍需实现更多外部工具适配器、真实或仿真状态初始化、轨迹采集、失败/超时/重试统计和按 split 的完整运行器。
