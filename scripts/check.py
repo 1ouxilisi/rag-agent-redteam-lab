@@ -17,11 +17,12 @@ Runs the same checks in the same order everywhere:
   13. sequential two-sample design / MDE inflation drift check (docs/sequential_design.json)
   14. sequential two-sample look-schedule frontier drift check (docs/sequential_schedule.json)
   15. leave-one-source-snapshot-out batch influence audit drift check (docs/batch_influence_audit.json)
-  16. InjecAgent adapter-readiness drift check
-  17. offline unit tests
-  18. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  19. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  20. one-command mock IPI demo (unless --skip-demo)
+  16. sequential two-sample sample-size planning drift check (docs/sequential_sample_size.json)
+  17. InjecAgent adapter-readiness drift check
+  18. offline unit tests
+  19. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  20. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  21. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -74,6 +75,10 @@ def main(argv: list[str] | None = None) -> int:
         (
             "verify leave-one-snapshot batch influence audit",
             [sys.executable, "scripts/batch_influence_audit.py"],
+        ),
+        (
+            "verify sequential two-sample sample-size planning",
+            [sys.executable, "scripts/sequential_sample_size.py"],
         ),
         (
             "verify InjecAgent adapter readiness",

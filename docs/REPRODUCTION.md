@@ -225,4 +225,6 @@ python scripts/check.py
 
 随后新增主网格批次留一影响审计并再次运行完整门禁：`scripts/check.py` 为 20/20 通过，总耗时 235.3s；45 条单元测试通过（44.563s），第 15 步 `scripts/batch_influence_audit.py` 校验 `docs/batch_influence_audit.json` 一致（30 份原始快照逐一剔除，12 组比较 × 30 场景 = 360 个比较场景；方向 360/360 保持、p<0.05 显著 359/360 保持，唯一脆弱点是剔除 D1 8b n=30 补批 `eval_new10_d1_8b_v21_22_n30.json` 后 D1 attempt 变为 149/180 vs 211/240、Δ=−5.14 pp、单侧 Fisher p=0.0892，其余 11 组对任意单批剔除均稳健）。该报告只做离线批次敏感性复核，不新增模型调用。
 
+随后新增两样本序贯样本量规划审计并再次运行完整门禁：`scripts/check.py` 为 21/21 通过，总耗时 246.0s；45 条单元测试通过（45.113s），第 16 步 `scripts/sequential_sample_size.py` 校验 `docs/sequential_sample_size.json` 一致（α=0.05、3 次查看，D1 attempt 与 D2 chain 两个观察效应在 80% / 90% 功效下的 OBF / Pocock 最小每组 n 及与固定单次设计的对照）。固定设计最小 n 为 D1 attempt 124 / 167、D2 chain 31 / 41；序贯方案为 D1 attempt 80% OBF 147（+18.5%）/ Pocock 175（+41.1%）、90% OBF 193（+15.6%）/ Pocock 226（+35.3%），D2 chain 80% OBF 36 / Pocock 43、90% OBF 47 / Pocock 55；所有方案在最小 n 处零假设精确 I 类错误 ≤ 0.0240，最大 n=226 仍低于参考 240。该报告只做离线样本量规划复核，不新增模型调用。
+
 当前映射为 `injecagent-to-lab/v1`、`status=schema_only`：它验证语料结构、注入位置和目标分类，不把 InjecAgent 官方成功率或 schema 样例等同于本仓库 D0–D7 的 ASR。适配器就绪报告只说明工具族、缺失状态、副作用 oracle 和构建顺序；要产生本仓库可比较的成功率，还需实现外部工具适配器、副作用等价映射、轨迹采集、确定性 oracle 与失败/超时统计。

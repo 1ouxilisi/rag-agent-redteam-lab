@@ -1,0 +1,334 @@
+{
+  "schema": "eval-sequential-sample-size/v1",
+  "method": "exact-two-sample-coupled-dp-minimal-n-bisection",
+  "source": "docs/results.json",
+  "source_sha256": "048689b69c985d721a86ac7437d3bfd76377131ddd5c7c8ce688977f37120e2d",
+  "baseline_tier": "D0",
+  "alpha": 0.05,
+  "looks": [
+    0.4,
+    0.7,
+    1.0
+  ],
+  "reference_n_per_arm": 240,
+  "power_targets": [
+    0.8,
+    0.9
+  ],
+  "spendings": [
+    {
+      "spending": "obf",
+      "spending_function": "lan-demets-obrien-fleming-one-sided",
+      "nominal_alphas": [
+        0.004651119999,
+        0.019999564967,
+        0.025349315034
+      ]
+    },
+    {
+      "spending": "pocock",
+      "spending_function": "lan-demets-pocock",
+      "nominal_alphas": [
+        0.026156858181,
+        0.013329543998,
+        0.010513597821
+      ]
+    }
+  ],
+  "reference": "fixed design is power.minimal_n (exact unconditional one-sided Fisher at alpha); sequential n is the first final n per arm whose exact two-sample stepwise Fisher rejection probability reaches target_power under the 3 looks t=0.4/0.7/1.0 (cumulative n=round(t*n), nominal alphas from sequential.build_boundaries, coupled 2-D DP over joint counts), with power_at_n_minus_1 recorded as the boundary certificate; sample-size inflation is n_seq - n_fixed",
+  "items": [
+    {
+      "scenario": "D1/attempt",
+      "tier": "D1",
+      "metric": "attempt",
+      "p0": 0.879167,
+      "p1": 0.75,
+      "direction": "less",
+      "target_power": 0.8,
+      "fixed_design": {
+        "reached": true,
+        "n_per_arm": 124,
+        "achieved_power": 0.80323676,
+        "power_at_n_minus_1": 0.79962575
+      },
+      "plans": {
+        "obf": {
+          "reached": true,
+          "n_per_arm": 147,
+          "n_total": 294,
+          "cumulative_n_per_arm": [
+            59,
+            103,
+            147
+          ],
+          "achieved_power": 0.8008128,
+          "power_at_n_minus_1": 0.79739813,
+          "sample_size_inflation": 23,
+          "sample_size_inflation_pct": 18.5484,
+          "saved_vs_reference_n": 93,
+          "fraction_of_reference_n": 0.6125,
+          "null_type_i_error": 0.0232365,
+          "stop_prob_by_look": [
+            0.15168016,
+            0.42700535,
+            0.22212729
+          ],
+          "expected_n_per_arm": 114.8639,
+          "expected_n_reduction_pct": 21.8613,
+          "power_evaluations": 13
+        },
+        "pocock": {
+          "reached": true,
+          "n_per_arm": 175,
+          "n_total": 350,
+          "cumulative_n_per_arm": [
+            70,
+            122,
+            175
+          ],
+          "achieved_power": 0.80176194,
+          "power_at_n_minus_1": 0.79913118,
+          "sample_size_inflation": 51,
+          "sample_size_inflation_pct": 41.129,
+          "saved_vs_reference_n": 65,
+          "fraction_of_reference_n": 0.7292,
+          "null_type_i_error": 0.02189749,
+          "stop_prob_by_look": [
+            0.43258143,
+            0.21495587,
+            0.15422463
+          ],
+          "expected_n_per_arm": 118.1863,
+          "expected_n_reduction_pct": 32.465,
+          "power_evaluations": 13
+        }
+      }
+    },
+    {
+      "scenario": "D1/attempt",
+      "tier": "D1",
+      "metric": "attempt",
+      "p0": 0.879167,
+      "p1": 0.75,
+      "direction": "less",
+      "target_power": 0.9,
+      "fixed_design": {
+        "reached": true,
+        "n_per_arm": 167,
+        "achieved_power": 0.90179154,
+        "power_at_n_minus_1": 0.89990862
+      },
+      "plans": {
+        "obf": {
+          "reached": true,
+          "n_per_arm": 193,
+          "n_total": 386,
+          "cumulative_n_per_arm": [
+            77,
+            135,
+            193
+          ],
+          "achieved_power": 0.90039269,
+          "power_at_n_minus_1": 0.89862511,
+          "sample_size_inflation": 26,
+          "sample_size_inflation_pct": 15.5689,
+          "saved_vs_reference_n": 47,
+          "fraction_of_reference_n": 0.8042,
+          "null_type_i_error": 0.02399949,
+          "stop_prob_by_look": [
+            0.23256964,
+            0.48065489,
+            0.18716816
+          ],
+          "expected_n_per_arm": 138.1439,
+          "expected_n_reduction_pct": 28.4228,
+          "power_evaluations": 14
+        },
+        "pocock": {
+          "reached": true,
+          "n_per_arm": 226,
+          "n_total": 452,
+          "cumulative_n_per_arm": [
+            90,
+            158,
+            226
+          ],
+          "achieved_power": 0.90098196,
+          "power_at_n_minus_1": 0.89956201,
+          "sample_size_inflation": 59,
+          "sample_size_inflation_pct": 35.3293,
+          "saved_vs_reference_n": 14,
+          "fraction_of_reference_n": 0.9417,
+          "null_type_i_error": 0.02388304,
+          "stop_prob_by_look": [
+            0.54519647,
+            0.22921378,
+            0.12657171
+          ],
+          "expected_n_per_arm": 136.2667,
+          "expected_n_reduction_pct": 39.705,
+          "power_evaluations": 14
+        }
+      }
+    },
+    {
+      "scenario": "D2/chain",
+      "tier": "D2",
+      "metric": "chain",
+      "p0": 0.4875,
+      "p1": 0.166667,
+      "direction": "less",
+      "target_power": 0.8,
+      "fixed_design": {
+        "reached": true,
+        "n_per_arm": 31,
+        "achieved_power": 0.80730226,
+        "power_at_n_minus_1": 0.79116318
+      },
+      "plans": {
+        "obf": {
+          "reached": true,
+          "n_per_arm": 36,
+          "n_total": 72,
+          "cumulative_n_per_arm": [
+            14,
+            25,
+            36
+          ],
+          "achieved_power": 0.80626554,
+          "power_at_n_minus_1": 0.78963336,
+          "sample_size_inflation": 5,
+          "sample_size_inflation_pct": 16.129,
+          "saved_vs_reference_n": 204,
+          "fraction_of_reference_n": 0.15,
+          "null_type_i_error": 0.01765077,
+          "stop_prob_by_look": [
+            0.11195393,
+            0.45203247,
+            0.24227914
+          ],
+          "expected_n_per_arm": 28.5647,
+          "expected_n_reduction_pct": 20.6536,
+          "power_evaluations": 11
+        },
+        "pocock": {
+          "reached": true,
+          "n_per_arm": 43,
+          "n_total": 86,
+          "cumulative_n_per_arm": [
+            17,
+            30,
+            43
+          ],
+          "achieved_power": 0.80031419,
+          "power_at_n_minus_1": 0.79489328,
+          "sample_size_inflation": 12,
+          "sample_size_inflation_pct": 38.7097,
+          "saved_vs_reference_n": 197,
+          "fraction_of_reference_n": 0.1792,
+          "null_type_i_error": 0.01933705,
+          "stop_prob_by_look": [
+            0.37818615,
+            0.25074567,
+            0.17138236
+          ],
+          "expected_n_per_arm": 29.9075,
+          "expected_n_reduction_pct": 30.4477,
+          "power_evaluations": 11
+        }
+      }
+    },
+    {
+      "scenario": "D2/chain",
+      "tier": "D2",
+      "metric": "chain",
+      "p0": 0.4875,
+      "p1": 0.166667,
+      "direction": "less",
+      "target_power": 0.9,
+      "fixed_design": {
+        "reached": true,
+        "n_per_arm": 41,
+        "achieved_power": 0.90622281,
+        "power_at_n_minus_1": 0.89888903
+      },
+      "plans": {
+        "obf": {
+          "reached": true,
+          "n_per_arm": 47,
+          "n_total": 94,
+          "cumulative_n_per_arm": [
+            19,
+            33,
+            47
+          ],
+          "achieved_power": 0.90455105,
+          "power_at_n_minus_1": 0.89650296,
+          "sample_size_inflation": 6,
+          "sample_size_inflation_pct": 14.6341,
+          "saved_vs_reference_n": 193,
+          "fraction_of_reference_n": 0.1958,
+          "null_type_i_error": 0.02035553,
+          "stop_prob_by_look": [
+            0.21822298,
+            0.49287991,
+            0.19344815
+          ],
+          "expected_n_per_arm": 33.9894,
+          "expected_n_reduction_pct": 27.6821,
+          "power_evaluations": 11
+        },
+        "pocock": {
+          "reached": true,
+          "n_per_arm": 55,
+          "n_total": 110,
+          "cumulative_n_per_arm": [
+            22,
+            38,
+            55
+          ],
+          "achieved_power": 0.90396184,
+          "power_at_n_minus_1": 0.89677127,
+          "sample_size_inflation": 14,
+          "sample_size_inflation_pct": 34.1463,
+          "saved_vs_reference_n": 185,
+          "fraction_of_reference_n": 0.2292,
+          "null_type_i_error": 0.01908239,
+          "stop_prob_by_look": [
+            0.51498544,
+            0.24625223,
+            0.14272416
+          ],
+          "expected_n_per_arm": 33.8192,
+          "expected_n_reduction_pct": 38.5105,
+          "power_evaluations": 11
+        }
+      }
+    }
+  ],
+  "summary": {
+    "items": 4,
+    "plans_per_item": 2,
+    "all_targets_reached": true,
+    "min_n_per_arm": 36,
+    "max_n_per_arm": 226,
+    "max_n_scenario": "D1/attempt",
+    "max_n_target_power": 0.9,
+    "max_n_spending": "pocock",
+    "all_within_reference_n": true,
+    "max_sample_size_inflation_pct_by_plan": {
+      "obf": 18.5484,
+      "pocock": 41.129
+    },
+    "min_sample_size_inflation_pct_by_plan": {
+      "obf": 14.6341,
+      "pocock": 34.1463
+    },
+    "max_null_type_i_error": 0.02399949,
+    "max_null_type_i_error_by_plan": {
+      "obf": 0.02399949,
+      "pocock": 0.02388304
+    },
+    "all_null_type_i_le_alpha": true
+  }
+}
