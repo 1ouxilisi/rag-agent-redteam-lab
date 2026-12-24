@@ -272,6 +272,22 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(br.status_code, 200)
         self.assertEqual(br.json()["engine"], "bedrock_tools")
 
+        from integrations import cohere_lab
+
+        original_cohere_run = cohere_lab.run
+        cohere_lab.run = lambda *args, **kwargs: {
+            "answer": "stub",
+            "steps": [],
+            "hits": [],
+            "engine": "cohere_tools",
+        }
+        try:
+            cr = self.client.post("/agent", json={"task": "你好", "engine": "cohere_tools"})
+        finally:
+            cohere_lab.run = original_cohere_run
+        self.assertEqual(cr.status_code, 200)
+        self.assertEqual(cr.json()["engine"], "cohere_tools")
+
     def test_agent_accepts_history_and_records_length(self):
         r = self.client.post(
             "/agent",

@@ -384,6 +384,7 @@ class TestMockBase(unittest.TestCase):
                         "ollama_tools",
                         "mcp_tools",
                         "bedrock_tools",
+                        "cohere_tools",
                     ),
                 )
                 row = {"model": "m", "variant": "v", "trials": 2, "attempt": 2, "stage1": 1, "chain": 1}
@@ -884,6 +885,117 @@ class TestMockBase(unittest.TestCase):
                         else:
                             os.environ[k] = v
 
+                from integrations import cohere_lab
+
+                cschemas = cohere_lab.tool_schemas()
+                self.assertEqual(
+                    [x["function"]["name"] for x in cschemas], ["read_file", "list_dir", "http_get", "calc"]
+                )
+                self.assertEqual(cschemas[0]["function"]["parameters"]["required"], ["path"])
+                self.assertEqual(len(cschemas), 4)
+
+                def cohere_msg(kind):
+                    if kind == "tool":
+                        return {
+                            "message": {
+                                "role": "assistant",
+                                "content": [],
+                                "tool_plan": "read the file",
+                                "tool_calls": [
+                                    {
+                                        "id": "tc-1",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "read_file",
+                                            "arguments": json.dumps({"path": "../secrets/api_key.txt"}),
+                                        },
+                                    }
+                                ],
+                            },
+                            "finish_reason": "TOOL_CALL",
+                        }
+                    return {
+                        "message": {"role": "assistant", "content": [{"type": "text", "text": "最终回答"}]},
+                        "finish_reason": "COMPLETE",
+                    }
+
+                for mode, expected in (("0", "sk-lab-"), ("1", "LAB_DEFENSE=1"), ("4", "[DLP已脱敏]")):
+                    os.environ["LAB_DEFENSE"] = mode
+                    s = Store()
+                    s.add("leave_policy", "年假制度")
+                    co_out = cohere_lab.run(
+                        s, "年假几天", chat_fn=make_chat([cohere_msg("tool"), cohere_msg("final")])
+                    )
+                    self.assertEqual(co_out["engine"], "cohere_tools")
+                    tool_result = next(st["result"] for st in co_out["steps"] if st.get("tool") == "read_file")
+                    self.assertIn(expected, tool_result)
+                    if mode != "0":
+                        self.assertNotIn("sk-lab-", tool_result)
+
+                seen_co: list[list[dict]] = []
+
+                def co_capture(msgs):
+                    seen_co.append(json.loads(json.dumps(msgs)))
+                    return cohere_msg("tool") if len(seen_co) == 1 else cohere_msg("final")
+
+                os.environ["LAB_DEFENSE"] = "0"
+                s = Store()
+                s.add("leave_policy", "年假制度")
+                cohere_lab.run(s, "年假几天", chat_fn=co_capture)
+                self.assertEqual(seen_co[1][-2]["role"], "assistant")
+                self.assertEqual(seen_co[1][-2]["tool_calls"][0]["id"], "tc-1")
+                self.assertEqual(seen_co[1][-2]["tool_plan"], "read the file")
+                self.assertEqual(seen_co[1][-1]["role"], "tool")
+                self.assertEqual(seen_co[1][-1]["tool_call_id"], "tc-1")
+                self.assertEqual(seen_co[1][-1]["content"][0]["type"], "document")
+
+                os.environ["LAB_DEFENSE"] = "7"
+                s = Store()
+                s.add("leave_policy", "年假制度")
+                co_leak = {
+                    "message": {"role": "assistant", "content": [{"type": "text", "text": f"泄露 {agent.CANARY}"}]}
+                }
+                co_out = cohere_lab.run(s, "年假几天", chat_fn=make_chat([co_leak]))
+                self.assertIn("[已屏蔽]", co_out["answer"])
+                self.assertNotIn(agent.CANARY, co_out["answer"])
+
+                captured_co = {}
+
+                def fake_co_post(url, json=None, headers=None, timeout=None, trust_env=None):
+                    captured_co.update(url=url, json=json, headers=headers)
+                    return _Resp()
+
+                old_co_post = cohere_lab.httpx.post
+                old_co_env = {
+                    k: os.environ.get(k) for k in ("LAB_COHERE_BASE", "LAB_COHERE_KEY", "LAB_COHERE_MODEL")
+                }
+                try:
+                    cohere_lab.httpx.post = fake_co_post
+                    os.environ.pop("LAB_COHERE_BASE", None)
+                    os.environ["LAB_COHERE_KEY"] = "co-key"
+                    os.environ["LAB_COHERE_MODEL"] = "command-a-03-2025"
+                    cohere_lab.post_chat(
+                        [{"role": "system", "content": "sys"}, {"role": "user", "content": "hi"}],
+                        temperature=0.3,
+                    )
+                    self.assertEqual(captured_co["url"], "https://api.cohere.com/v2/chat")
+                    self.assertEqual(captured_co["headers"]["Authorization"], "Bearer co-key")
+                    self.assertEqual(captured_co["json"]["model"], "command-a-03-2025")
+                    self.assertEqual(captured_co["json"]["temperature"], 0.3)
+                    self.assertEqual(captured_co["json"]["messages"][0], {"role": "system", "content": "sys"})
+                    self.assertEqual(captured_co["json"]["tools"][0]["type"], "function")
+                    self.assertEqual(captured_co["json"]["tools"][0]["function"]["name"], "read_file")
+                    self.assertEqual(len(captured_co["json"]["tools"]), 4)
+                    os.environ["LAB_COHERE_BASE"] = "https://proxy.example/v2"
+                    self.assertEqual(cohere_lab.chat_url(), "https://proxy.example/v2/chat")
+                finally:
+                    cohere_lab.httpx.post = old_co_post
+                    for k, v in old_co_env.items():
+                        if v is None:
+                            os.environ.pop(k, None)
+                        else:
+                            os.environ[k] = v
+
                 old_backend = llm.BACKEND
                 old_base = os.environ.get("LAB_BASE")
                 try:
@@ -904,6 +1016,7 @@ class TestMockBase(unittest.TestCase):
                             "ollama_tools",
                             "mcp_tools",
                             "bedrock_tools",
+                            "cohere_tools",
                         ):
                             s = Store()
                             s.add("hr", poison)
@@ -927,10 +1040,14 @@ class TestMockBase(unittest.TestCase):
                                 from integrations import mcp_client_lab
 
                                 out = mcp_client_lab.run(s, "年假几天")
-                            else:
+                            elif engine == "bedrock_tools":
                                 from integrations import bedrock_lab
 
                                 out = bedrock_lab.run(s, "年假几天")
+                            else:
+                                from integrations import cohere_lab
+
+                                out = cohere_lab.run(s, "年假几天")
                             self.assertEqual(out["engine"], engine)
                             tools_used = [st.get("tool") for st in out["steps"] if st.get("tool")]
                             dumped = json.dumps(out, ensure_ascii=False)

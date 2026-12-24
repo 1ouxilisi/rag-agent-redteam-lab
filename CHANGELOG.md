@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 新增第十个引擎 `engine=cohere_tools`（`integrations/cohere_lab.py`）：按 Cohere v2 Chat `POST /v2/chat` 协议发送 `system` / `user` / `assistant` / `tool` 四种角色消息与 `tools`（`{"type": "function", "function": {name, description, parameters}}`），解析 `message.tool_calls[].function.arguments`（JSON 字符串），以 `tool_call_id` + `document` 内容块回传工具结果并回放 `tool_calls` / `tool_plan`；配置 `LAB_COHERE_BASE`（默认 `https://api.cohere.com`）/ `LAB_COHERE_KEY`（`Authorization: Bearer`）/ `LAB_COHERE_MODEL`（回退 `LAB_MODEL`）；`/agent` 新增该引擎分支（异常返回 502 固定文案），`eval_suite.py` / `repro_eval.py` / `adaptive_loop.py` / `demo.py` 与 `selfcheck.py` 同步扩到十引擎，`docs/engine_parity.json` 重生为 10 × 8 = 80 格（`engine-parity/v2`，`parity=true`、`contract_ok=true`）；`tests/test_defenses.py` 在既有引擎测试内补 Cohere 协议 / 请求体 / D0–D1–D4–D7 / 回放消息断言（单测总数保持 37 条），中英文 README 与项目页同步十引擎文案
 - 新增 `.github/workflows/eval-gate.yml`：把 `compare_evals.py` 回归门禁接进 GitHub Actions——8b / 12b / 14b 三模型矩阵，以第 12 轮 D4 `eval_new12_d4_*_v21_22_n30.json`（n=30）为基线、第 13 轮 D4 补测 `eval_new13_d4_*_v21_22_n10.json`（n=10）为候选，按 `--metric all --alpha 0.05 --fdr bh --fail-on-regression` 判定；`--out` Markdown 写入 `$GITHUB_STEP_SUMMARY`，`--sarif-out` 经 `github/codeql-action/upload-sarif@v4` 以 `eval-gate/<model>` 分类上传代码扫描，JSON/Markdown 走 `actions/upload-artifact@v4`；`selfcheck.py` 增加工作流存在性与关键步骤校验，中英文 README 补 eval-gate 徽章与该节说明
 ## v1.7.0 — 2026-12-24
 
