@@ -196,6 +196,7 @@ def main() -> int:
             "scripts/meta_audit.py",
             "scripts/sequential_oc.py",
             "scripts/missingness_audit.py",
+            "scripts/sequential_twosample.py",
             "scripts/injecagent_readiness.py",
             "attacks/adaptive_loop.py",
             "integrations/langchain_lab.py",
@@ -471,6 +472,40 @@ def main() -> int:
                     failures.append("docs/missingness_audit.json invariant violations")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/missingness_audit.json: {exc}")
+        seq_ts_py = LAB / "scripts" / "sequential_twosample.py"
+        if seq_ts_py.is_file():
+            tstext = seq_ts_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-sequential-oc-twosample/v1",
+                "exact-two-sample-coupled-dp-fisher-boundaries",
+                "--write",
+                "--out",
+                "fisher_thresholds",
+                "two_sample_oc",
+                "fixed_design_power",
+                "expected_n_per_arm",
+            ):
+                if needle not in tstext:
+                    failures.append(f"scripts/sequential_twosample.py missing {needle}")
+        seq_ts_json = LAB / "docs" / "sequential_twosample.json"
+        if not seq_ts_json.is_file():
+            failures.append("missing docs/sequential_twosample.json")
+        else:
+            try:
+                tsaudit = json.loads(seq_ts_json.read_text(encoding="utf-8"))
+                if tsaudit.get("schema") != "eval-sequential-oc-twosample/v1":
+                    failures.append("docs/sequential_twosample.json must use schema eval-sequential-oc-twosample/v1")
+                if [p.get("spending") for p in tsaudit.get("plans", [])] != ["obf", "pocock"]:
+                    failures.append("docs/sequential_twosample.json must contain obf and pocock plans")
+                if tsaudit.get("cumulative_n_per_arm") != [96, 168, 240]:
+                    failures.append("docs/sequential_twosample.json must use cumulative n per arm 96, 168, 240")
+                if not (tsaudit.get("summary") or {}).get("all_type_i_le_alpha"):
+                    failures.append("docs/sequential_twosample.json type I error exceeds alpha")
+                for plan_item in tsaudit.get("plans", []):
+                    if len(plan_item.get("comparisons", [])) != 12:
+                        failures.append("docs/sequential_twosample.json plans must contain 12 comparisons")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/sequential_twosample.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -724,6 +759,7 @@ def main() -> int:
             "scripts/meta_audit.py",
             "scripts/sequential_oc.py",
             "scripts/missingness_audit.py",
+            "scripts/sequential_twosample.py",
             "</html>",
         ):
             if needle not in html:
@@ -763,6 +799,7 @@ def main() -> int:
             "scripts/meta_audit.py",
             "scripts/sequential_oc.py",
             "scripts/missingness_audit.py",
+            "scripts/sequential_twosample.py",
             "</html>",
         ):
             if needle not in html_en:

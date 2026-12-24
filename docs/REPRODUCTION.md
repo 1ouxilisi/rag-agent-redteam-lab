@@ -217,4 +217,6 @@ python scripts/check.py
 
 随后新增主网格缺失值敏感性审计并再次运行完整门禁：`scripts/check.py` 为 16/16 通过，总耗时 169.9s；45 条单元测试通过（19.945s），第 11 步 `scripts/missingness_audit.py` 校验 `docs/missingness_audit.json` 一致（1,200 条样本中 broken 63 条 = 5.25%，0 超时 0 断连，6 格有解析失败，D2 14b / D0 14b 的 `split_doc` 两格占 82.5%；12 组比较在完全案例部分识别界的最坏情形下方向与 0.05 显著性全部保持，最脆弱 D1 `attempt` 最坏风险差 −11.45 pp、单侧 Fisher p=0.00147）。该报告只做离线缺失值敏感性复核，不新增模型调用。
 
+随后新增两样本序贯运行特征审计并再次运行完整门禁：`scripts/check.py` 为 17/17 通过，总耗时 202.3s；45 条单元测试通过（44.725s），第 12 步 `scripts/sequential_twosample.py` 校验 `docs/sequential_twosample.json` 一致（基线臂与候选臂均为二项抽样、每次查看用两样本单侧 Fisher 精确边界、查看间独立二项增量的联合精确 DP；OBF / Pocock 的 I 类错误均 ≤ 0.05，主网格 12 组功效 12/12 ≥ 80%，D1 `attempt` 最低 0.9529 / 0.9195，另含 8 个中等效应情景）。该报告补齐 `sequential_oc.py` 一样本参考设计之外的两样本口径；D1 `attempt` 的 OBF 功效由一样本口径的 0.9994 降为 0.9529、E[n] 由 117.1 升至 158.0，只做离线统计复核，不新增模型调用。
+
 当前映射为 `injecagent-to-lab/v1`、`status=schema_only`：它验证语料结构、注入位置和目标分类，不把 InjecAgent 官方成功率或 schema 样例等同于本仓库 D0–D7 的 ASR。适配器就绪报告只说明工具族、缺失状态、副作用 oracle 和构建顺序；要产生本仓库可比较的成功率，还需实现外部工具适配器、副作用等价映射、轨迹采集、确定性 oracle 与失败/超时统计。
