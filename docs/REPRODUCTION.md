@@ -194,3 +194,17 @@ Windows 原始文件为 CRLF、3716 bytes，SHA-256 为 `3b6d18325f95ab27e2d4bc1
 - **权重口径需谨慎**：`qwen3:14b` 与主网格中的 Qwen3-14B 同名/同系列，但本次没有核对具体量化版本、模型文件哈希或系统提示快照，不能把这组小样本视为主网格重跑。
 - **运行环境不是云端固定规格**：本机为 CPU/GPU 混合卸载，慢推理和超时与模型体积、上下文长度、显存/内存调度有关；这里只记录观测现象，不把它写成确定性根因。
 - 仍是作者本人环境，不是独立第三方复现。
+
+## 7. 公开基准语料校验（InjecAgent）
+
+`datasets/injecagent/` 锁定上游提交 `f19c9f2c79a41046eb13c03c51a24c567a8ffa07`，包含 MIT 许可证、510 条 direct-harm 与 544 条 data-stealing 基础案例，以及 17/30/32 条用户与攻击者种子案例。`scripts/external_datasets.py` 会校验 `SOURCE.json` 中记录的字节数、SHA-256、JSON/JSONL 可解析性、必需字段和 `<Attacker Instruction>` 占位符替换。
+
+```bash
+python scripts/external_datasets.py --verify
+python -m unittest discover -s tests
+python scripts/check.py
+```
+
+2026-12-24 本地离线结果：`--verify` 通过，计数为 direct-harm 510、data-stealing 544、user 17、direct-harm attacker 30、data-stealing attacker 32；43 条单元测试全部通过（门禁内耗时 43.939s）；`scripts/check.py` 为 9/9 通过（含 Ruff、离线自检、OpenAPI、D0–D4 复算、evals manifest、15 引擎一致性、MCP stdio 与 mock IPI demo），总耗时 339.7s。
+
+当前映射为 `injecagent-to-lab/v1`、`status=schema_only`：它验证语料结构、注入位置和目标分类，不把 InjecAgent 官方成功率或 schema 样例等同于本仓库 D0–D7 的 ASR。要产生本仓库可比较的成功率，还需实现外部工具适配器、副作用等价映射、轨迹采集、确定性 oracle 与失败/超时统计。

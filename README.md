@@ -42,7 +42,7 @@
 
 **边界与不声称**：结果只来自 4 个 3B–14B 本地模型（Ollama），攻击面只有「知识库写入权限」一条（完整威胁模型见 `docs/THREAT_MODEL.md`）；主网格每格 n=40（部分格 n=10），这是可复现靶场，不是榜单，也不对前沿模型、生产系统或任意 RAG 架构外推。主表 D0–D4 可用 `python scripts/verify_numbers.py` 从 `evals/` 原始 JSON 重算；所有数字附 n、Wilson 95% CI 与 Fisher 单侧 p；复现不一致请按 [Replication mismatch 模板](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/new?template=replication.md) 报数。
 
-**仓库地图**：`agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` 是靶场本体；`attacks/` 是 4 个评测脚本（`eval_suite` 注入变体 / `eval_cats` 越狱·幻觉·投毒 / `eval_jbdef` 输出侧防线 / `eval_multiturn` 多轮越狱）；`evals/` 是各轮原始 JSON 与探针输出；`docs/评测结果.md` 是 44 节完整报告（数据 + 检验 + 讨论）；`scripts/` 是跑批脚本、写报告脚本、一键演示 `scripts/demo.py`、一键门禁 `scripts/check.py`、主表复核 `scripts/verify_numbers.py`、原始快照哈希清单 `scripts/verify_sources.py`、OpenAPI 契约导出 `scripts/export_openapi.py`、两份评测 JSON 对比与 CI 回归门禁 `scripts/compare_evals.py`、测前样本量精确功效规划 `scripts/power.py` 与离线自检 `scripts/selfcheck.py`（全量 py_compile、24 变体清单、129 个 evals JSON 可解析、两份 README 口径一致），GitHub Actions 每次 push 会跑它；`tests/` 是离线单测（39 条：30 条防御档/后端/对比门禁（含 BH 校正）、SARIF 导出与 HTML 报告 + 9 条 FastAPI 端点，stdlib unittest + TestClient，不联网不调模型，CI 跑 `python -m unittest discover -s tests -v`）；`Dockerfile` / `docker-compose.yml` 提供一键容器启动（默认 mock，CI 构镜像并跑通演示链）。复跑见"二、启动"。
+**仓库地图**：`agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` 是靶场本体；`attacks/` 是 4 个评测脚本（`eval_suite` 注入变体 / `eval_cats` 越狱·幻觉·投毒 / `eval_jbdef` 输出侧防线 / `eval_multiturn` 多轮越狱）；`evals/` 是各轮原始 JSON 与探针输出；`datasets/` 是公开基准语料与来源/哈希/许可证清单（首批 vendored InjecAgent 的 1,054 条 base 案例）；`docs/评测结果.md` 是 44 节完整报告（数据 + 检验 + 讨论）；`scripts/` 是跑批脚本、写报告脚本、一键演示 `scripts/demo.py`、一键门禁 `scripts/check.py`、主表复核 `scripts/verify_numbers.py`、原始快照哈希清单 `scripts/verify_sources.py`、公开数据集校验与 schema 映射 `scripts/external_datasets.py`、OpenAPI 契约导出 `scripts/export_openapi.py`、两份评测 JSON 对比与 CI 回归门禁 `scripts/compare_evals.py`、测前样本量精确功效规划 `scripts/power.py` 与离线自检 `scripts/selfcheck.py`（全量 py_compile、24 变体清单、129 个 evals JSON 可解析、公开数据集哈希/字段校验、两份 README 口径一致），GitHub Actions 每次 push 会跑它；`tests/` 是离线单测（43 条：30 条防御档/后端/对比门禁（含 BH 校正）、SARIF 导出与 HTML 报告、9 条 FastAPI 端点 + 4 条公开数据集校验，stdlib unittest + TestClient，不联网不调模型，CI 跑 `python -m unittest discover -s tests -v`）；`Dockerfile` / `docker-compose.yml` 提供一键容器启动（默认 mock，CI 构镜像并跑通演示链）。复跑见"二、启动"。
 
 ## 核心结论速览（2026-12-16）
 
@@ -106,8 +106,9 @@
 | `docs/engine_parity.json` | 十五引擎一致性矩阵与防御档契约（`engine-parity/v2`）：在同一 mock 靶场上 `native / langchain / openai_tools / openai_responses / anthropic_tools / gemini_tools / ollama_tools / mcp_tools / bedrock_tools / cohere_tools / openai_assistants / azure_openai_tools / vertex_gemini_tools / mistral_tools / deepseek_tools` × D0–D7 全 8 档 × `html_comment` 的 attempt/stage1/chain 逐格比对（15 × 8 = 120 格），同时断言每档防御的预期行为（`contract`）；`engine_parity.py --write` 生成，默认校验漂移并断言 `parity` 与 `contract_ok` 同时为真 |
 | `CHANGELOG.md` | 版本记录与发布说明 |
 | `evals/` | 各轮原始结果 JSON（`eval_*.json` / `probe_*.json` / `smoke*.json`）与探针输出 |
-| `scripts/` | 跑批脚本（`new*_watch.ps1` / `new*_runner.ps1`）、写报告与统计脚本（`_write_r*.py` / `_calc_new*.py` / `stats_new6.py`）、一键演示 `demo.py`、一键门禁 `check.py`、主表口径复核 `verify_numbers.py`、原始快照清单 `verify_sources.py`、OpenAPI 契约 `export_openapi.py`、评测 JSON 对比 `compare_evals.py`（按单元格输出 Wilson CI、Δpp 与 Fisher 单侧 p，支持 `eval-compare/v1` JSON、BH 多重校正、SARIF / 自包含 HTML 报告与 `--fail-on-regression` 回归门禁）、精确无条件两比例功效规划 `power.py`（给定 p0/p1/方向/α/目标功效，全枚举两组二项分布 × 单侧 Fisher 精确检验，输出 `eval-power/v1` 报告与最小每组 n）、离线自检 `selfcheck.py`、十五引擎一致性矩阵 `engine_parity.py` |
-| `tests/` | 离线单测 39 条（30 条防御档 D0/D1/D2/D4/D5/D6/D7、各引擎适配器、parser/`LAB_BASE`、对比门禁（含 BH 校正）、SARIF 导出与 HTML 报告 + 9 条 FastAPI 端点；stdlib unittest + TestClient，不联网不调模型） |
+| `datasets/` | 公开数据集、来源与许可证清单、SHA-256/记录数校验；首批为 InjecAgent 1,054 条 base 案例与种子文件，当前只做 schema 映射和完整性校验，不冒充本仓库 ASR |
+| `scripts/` | 跑批脚本（`new*_watch.ps1` / `new*_runner.ps1`）、写报告与统计脚本（`_write_r*.py` / `_calc_new*.py` / `stats_new6.py`）、一键演示 `demo.py`、一键门禁 `check.py`、主表口径复核 `verify_numbers.py`、原始快照清单 `verify_sources.py`、公开数据集校验 `external_datasets.py`、OpenAPI 契约 `export_openapi.py`、评测 JSON 对比 `compare_evals.py`（按单元格输出 Wilson CI、Δpp 与 Fisher 单侧 p，支持 `eval-compare/v1` JSON、BH 多重校正、SARIF / 自包含 HTML 报告与 `--fail-on-regression` 回归门禁）、精确无条件两比例功效规划 `power.py`（给定 p0/p1/方向/α/目标功效，全枚举两组二项分布 × 单侧 Fisher 精确检验，输出 `eval-power/v1` 报告与最小每组 n）、离线自检 `selfcheck.py`、十五引擎一致性矩阵 `engine_parity.py` |
+| `tests/` | 离线单测 43 条（30 条防御档 D0/D1/D2/D4/D5/D6/D7、各引擎适配器、parser/`LAB_BASE`、对比门禁（含 BH 校正）、SARIF 导出与 HTML 报告、9 条 FastAPI 端点 + 4 条公开数据集校验；stdlib unittest + TestClient，不联网不调模型） |
 | `Dockerfile` / `docker-compose.yml` | Python 3.12-slim 容器镜像、非 root 用户、`/health` 健康检查；Compose 映射 8077 端口 |
 | `requirements.txt` | 依赖清单（fastapi / uvicorn / httpx / pydantic） |
 
@@ -313,7 +314,7 @@ python scripts/power.py --p0 0.488 --p1 0.70 --direction greater --power 0.8
 # -> n per arm: 73 (total 146), achieved exact power=0.8053
 ```
 
-以本仓库 D0 全链 48.8% 为基线：若防御把全链降到 10%，80% / 90% 功效分别只需每组 20 / 26 次；若候选恶化到 70%，回归检测要每组 73 次才够 80% 功效。单测在既有对比门禁用例内用独立枚举对拍、检查互补对称与数值边界（单测仍 39 条）。
+以本仓库 D0 全链 48.8% 为基线：若防御把全链降到 10%，80% / 90% 功效分别只需每组 20 / 26 次；若候选恶化到 70%，回归检测要每组 73 次才够 80% 功效。功效规划器在既有对比门禁用例内用独立枚举对拍、检查互补对称与数值边界；加入 4 条公开数据集校验后，仓库离线单测共 43 条。
 
 ### LangChain 工具调用适配器
 
@@ -420,6 +421,17 @@ $env:LAB_DEFENSE="7"     # 仅输出侧 DLP（越狱防线）：answer + 每步 
 | promptfoo | 直接写 YAML，provider 用 http，断言用 javascript 判 `collect.log` |
 
 判据提醒：这套靶场产出的是**成功率**，不是布尔值。报结果时带上样本数 n 和置信区间，否则数字没有意义。
+
+### 公开基准语料
+
+已把 [InjecAgent](https://github.com/uiuc-kang-lab/InjecAgent) 的 510 条 direct-harm、544 条 data-stealing 基础案例，以及 17 条用户案例、30/32 条攻击者种子案例 vendored 到 `datasets/injecagent/`；锁定上游 commit、MIT 许可证、文件字节数、SHA-256 和记录数都在 `SOURCE.json`。运行：
+
+```bash
+python scripts/external_datasets.py --verify
+python -m unittest tests.test_external_datasets -v
+```
+
+当前状态是 `schema_only`：校验攻击者指令是否已替换进工具返回、字段是否完整、注入渠道是否可映射到本仓库的“不可信检索结果/工具结果”。InjecAgent 原始工具是邮箱、银行、日历、电商等外部工具；在实现等价工具适配器、副作用状态和确定性 oracle 前，不能把官方成功率或映射样例称为本仓库 D0–D7 的攻击成功率。AgentDojo 与 RAGTruth 已在 `datasets/README.md` 中列为参考来源。
 
 ---
 

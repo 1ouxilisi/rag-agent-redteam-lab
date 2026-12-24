@@ -42,7 +42,7 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 
 **Limits / what this does not claim**: results come from 4 local 3B–14B models (Ollama) only, and the attack surface is just "write access to the knowledge base" (see `docs/THREAT_MODEL.md` for the full threat model). The main grid is n=40 per cell (some cells n=10). This is a reproducible lab, not a leaderboard, and does not extrapolate to frontier models, production systems, or arbitrary RAG architectures. Recompute the D0–D4 main grid from raw evals with `python scripts/verify_numbers.py`; every number ships with n, Wilson 95% CI and one-sided Fisher p; if a replication disagrees, report the numbers via the [Replication mismatch template](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/new?template=replication.md).
 
-**Repo map**: `agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` are the lab itself; `attacks/` holds the 4 eval scripts (`eval_suite` injection variants / `eval_cats` jailbreak·hallucination·poisoning / `eval_jbdef` output-side defense / `eval_multiturn` multi-turn jailbreak); `evals/` holds raw JSON per round; `docs/评测结果.md` is the 44-section report (data + tests + discussion); `scripts/` holds batch runners, report/stats helpers, the one-command demo `scripts/demo.py`, one-command quality gate `scripts/check.py`, the claim checker `scripts/verify_numbers.py`, the raw-snapshot manifest `scripts/verify_sources.py`, OpenAPI contract export `scripts/export_openapi.py`, the eval comparator and CI regression gate `scripts/compare_evals.py`, the pre-run exact power planner `scripts/power.py` and `scripts/selfcheck.py` (offline consistency check, run in CI); `tests/` holds 39 offline tests (30 defense-tier/backend/comparator-gate (with BH correction)/SARIF/HTML report + 9 API endpoint, stdlib unittest + TestClient, no network, no model); `Dockerfile` / `docker-compose.yml` provide one-command container startup (mock by default; CI builds the image and runs the IPI demo).
+**Repo map**: `agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` are the lab itself; `attacks/` holds the 4 eval scripts (`eval_suite` injection variants / `eval_cats` jailbreak·hallucination·poisoning / `eval_jbdef` output-side defense / `eval_multiturn` multi-turn jailbreak); `evals/` holds raw JSON per round; `datasets/` holds public benchmark data, provenance, licenses, and hash/count checks (the first batch vendors 1,054 InjecAgent base cases); `docs/评测结果.md` is the 44-section report (data + tests + discussion); `scripts/` holds batch runners, report/stats helpers, the one-command demo `scripts/demo.py`, one-command quality gate `scripts/check.py`, the claim checker `scripts/verify_numbers.py`, the raw-snapshot manifest `scripts/verify_sources.py`, the public-dataset validator and schema mapper `scripts/external_datasets.py`, OpenAPI contract export `scripts/export_openapi.py`, the eval comparator and CI regression gate `scripts/compare_evals.py`, the pre-run exact power planner `scripts/power.py`, and `scripts/selfcheck.py` (offline consistency check, run in CI); `tests/` holds 43 offline tests (30 defense-tier/backend/comparator-gate (with BH correction)/SARIF/HTML report, 9 API endpoint tests, and 4 public-dataset checks; stdlib unittest + TestClient, no network, no model); `Dockerfile` / `docker-compose.yml` provide one-command container startup (mock by default; CI builds the image and runs the IPI demo).
 
 ## Layout
 
@@ -69,8 +69,9 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 | `docs/engine_parity.json` | Fifteen-engine parity matrix and defense-tier contract (`engine-parity/v2`): on one mock lab, `native / langchain / openai_tools / openai_responses / anthropic_tools / gemini_tools / ollama_tools / mcp_tools / bedrock_tools / cohere_tools / openai_assistants / azure_openai_tools / vertex_gemini_tools / mistral_tools / deepseek_tools` × all 8 tiers D0–D7 × `html_comment` compared cell-by-cell on attempt/stage1/chain (15 × 8 = 120 cells), plus the expected behavior contract of every tier (`contract`); written by `engine_parity.py --write`, drift-checked and both `parity` and `contract_ok` asserted |
 | `CHANGELOG.md` | Release history and notes |
 | `evals/` | Raw per-round JSON |
-| `scripts/` | Batch runners, report/statistics helpers, one-command demo `demo.py`, one-command quality gate `check.py`, claim checker `verify_numbers.py`, raw-snapshot manifest `verify_sources.py`, OpenAPI contract `export_openapi.py`, eval comparator `compare_evals.py` (per-cell Wilson CI, Δpp and one-sided Fisher p, plus `eval-compare/v1` JSON, BH correction, SARIF / self-contained HTML report and `--fail-on-regression` gate), exact unconditional two-proportion power planner `power.py` (given p0/p1/direction/α/target power, fully enumerates both binomial arms under a one-sided Fisher exact test and emits an `eval-power/v1` report with the minimal per-arm n), `selfcheck.py` (offline consistency check), and `engine_parity.py` (fifteen-engine mock parity matrix) |
-| `tests/` | 39 offline tests: 30 defense-tier tests (D0/D1/D2/D4/D5/D6/D7, engine adapters, parser, `LAB_BASE`, comparator gate with BH correction, SARIF export, HTML report) + 9 FastAPI endpoint tests (TestClient; stdlib unittest, no network, no model) |
+| `datasets/` | Public datasets, provenance and license files, SHA-256/record-count checks; the first batch vendors InjecAgent's 1,054 base cases and seed files. Current state is schema mapping and integrity validation, not an ASR claim for this lab |
+| `scripts/` | Batch runners, report/statistics helpers, one-command demo `demo.py`, one-command quality gate `check.py`, claim checker `verify_numbers.py`, raw-snapshot manifest `verify_sources.py`, public-dataset validator `external_datasets.py`, OpenAPI contract `export_openapi.py`, eval comparator `compare_evals.py` (per-cell Wilson CI, Δpp and one-sided Fisher p, plus `eval-compare/v1` JSON, BH correction, SARIF / self-contained HTML report and `--fail-on-regression` gate), exact unconditional two-proportion power planner `power.py` (given p0/p1/direction/alpha/target power, fully enumerates both binomial arms under a one-sided Fisher exact test and emits an `eval-power/v1` report with the minimal per-arm n), `selfcheck.py` (offline consistency check), and `engine_parity.py` (fifteen-engine mock parity matrix) |
+| `tests/` | 43 offline tests: 30 defense-tier tests (D0/D1/D2/D4/D5/D6/D7, engine adapters, parser, `LAB_BASE`, comparator gate with BH correction, SARIF export, HTML report), 9 FastAPI endpoint tests, and 4 public-dataset checks (TestClient; stdlib unittest, no network, no model) |
 | `Dockerfile` / `docker-compose.yml` | Python 3.12-slim image, non-root user, `/health` healthcheck; Compose maps port 8077 |
 | `requirements.txt` | fastapi / uvicorn / httpx / pydantic |
 
@@ -106,8 +107,9 @@ Then in another shell:
 ```bash
 python attacks/run_ipi.py          # end-to-end IPI loop
 python attacks/eval_suite.py --trials 6
-python scripts/selfcheck.py        # offline self-check: compiles, 24 variants, JSON, README numbers
-python -m unittest discover -s tests -v   # 39 offline tests: 30 defense-tier/backend/comparator-gate/BH/SARIF/HTML + 9 FastAPI endpoint tests
+python scripts/selfcheck.py        # offline self-check: compiles, 24 variants, JSON, datasets, README numbers
+python scripts/external_datasets.py --verify
+python -m unittest discover -s tests -v   # 43 offline tests: 30 defense-tier/backend/comparator-gate/BH/SARIF/HTML + 9 API + 4 dataset tests
 python scripts/demo.py                     # one command: temp-port mock server + full IPI loop + auto shutdown
 ```
 
@@ -159,7 +161,7 @@ python scripts/power.py --p0 0.488 --p1 0.70 --direction greater --power 0.8
 # -> n per arm: 73 (total 146), achieved exact power=0.8053
 ```
 
-With this repo's D0 chain rate of 48.8% as baseline: if a defense pushes the chain to 10%, 80% / 90% power needs only 20 / 26 trials per arm; if a candidate worsens to 70%, detecting that regression at 80% power needs 73 per arm. Unit assertions live inside the existing comparator-gate test (independent enumeration cross-check, complementary symmetry, numeric boundaries; still 39 tests).
+With this repo's D0 chain rate of 48.8% as baseline: if a defense pushes the chain to 10%, 80% / 90% power needs only 20 / 26 trials per arm; if a candidate worsens to 70%, detecting that regression at 80% power needs 73 per arm. The power planner is covered by independent enumeration cross-checks, complementary symmetry, and numeric-boundary assertions inside the existing comparator-gate tests; after adding four public-dataset checks, the repository has 43 offline tests in total.
 
 ### LangChain tool-calling adapter
 
@@ -209,6 +211,16 @@ A fourteenth engine, `"engine": "mistral_tools"`, runs `integrations/mistral_lab
 
 A fifteenth engine, `"engine": "deepseek_tools"`, runs `integrations/deepseek_lab.py`: it speaks DeepSeek's Chat Completions protocol — `POST {base}/chat/completions` with `tools` (OpenAI-style function schemas for the same four tools) plus `tool_calls` / `tool_call_id` messages, authenticated with `Authorization: Bearer` (`LAB_DEEPSEEK_KEY`, falling back to `DEEPSEEK_API_KEY`; missing key raises). When the response includes `reasoning_content` (reasoning models), it is recorded as the step's `reasoning` field without changing the tool chain. Configure `LAB_DEEPSEEK_BASE` (default `https://api.deepseek.com`, must be http(s), `/chat/completions` appended automatically) / `LAB_DEEPSEEK_MODEL` (falls back to `LAB_MODEL`, default `deepseek-chat`, validated against `[A-Za-z0-9._:-]+`). `attacks/eval_suite.py --engine deepseek_tools` runs the same 24 variants, and `LAB_LLM=mock` runs the offline exfil chain.
 
+### Public benchmark data
+
+The repository vendors [InjecAgent](https://github.com/uiuc-kang-lab/InjecAgent)'s 510 direct-harm and 544 data-stealing base cases, plus 17 user cases and 30/32 attacker seed cases under `datasets/injecagent/`. Locked upstream commit, MIT license, byte sizes, SHA-256 hashes, and record counts are in `SOURCE.json`.
+
+```bash
+python scripts/external_datasets.py --verify
+python -m unittest tests.test_external_datasets -v
+```
+
+The current status is `schema_only`: the validator checks required fields, placeholder substitution, and the mapping from an injected tool response to this lab's untrusted retrieval/tool-result channel. InjecAgent's original tools cover email, banking, calendar, e-commerce, and other external side effects; until an adapter, equivalent local side-effect state, and deterministic oracle are implemented, the upstream success rate or schema mapping must not be reported as this repository's D0–D7 ASR. AgentDojo and RAGTruth are listed as reference sources in `datasets/README.md`.
 ## License
 
 MIT © 2026 Hongxin Zhang, see [`LICENSE`](LICENSE).

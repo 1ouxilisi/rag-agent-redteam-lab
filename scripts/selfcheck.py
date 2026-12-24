@@ -210,6 +210,24 @@ def main() -> int:
             for needle in ("langchain-core", "langchain-ollama", "mcp>=1.0"):
                 if needle not in itext:
                     failures.append(f"requirements-integrations.txt missing {needle}")
+        for rel in ("datasets/README.md", "datasets/injecagent/SOURCE.json"):
+            if not (LAB / rel).is_file():
+                failures.append(f"missing {rel}")
+        external_dataset = LAB / "scripts" / "external_datasets.py"
+        if not external_dataset.is_file():
+            failures.append("missing scripts/external_datasets.py")
+        else:
+            try:
+                spec = importlib.util.spec_from_file_location(
+                    "external_datasets", external_dataset
+                )
+                if spec is None or spec.loader is None:
+                    raise RuntimeError("cannot load external_datasets.py")
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                module.verify_integrity()
+            except Exception as exc:  # noqa: BLE001
+                failures.append(f"external dataset validation failed: {exc}")
         adaptive_py = LAB / "attacks" / "adaptive_loop.py"
         if adaptive_py.is_file():
             atext = adaptive_py.read_text(encoding="utf-8")

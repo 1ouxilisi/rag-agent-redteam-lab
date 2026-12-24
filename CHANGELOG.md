@@ -6,7 +6,9 @@
 
 - `scripts/power.py` 给定基线率 `--p0`、候选率 `--p1`、方向 `--direction greater|less`、单侧 `--alpha`（默认 0.05）与目标 `--power`（默认 0.8），求最小每组样本量 n；不做正态近似，直接对两组二项分布全枚举，用条件超几何的单侧 Fisher 精确检验作为判定，输出 `achieved_power`。`greater` 用于回归门禁（候选更差），`less` 用于验证防御收益（候选更好）；方向与 `p0`/`p1` 的关系不合法或概率越界会报错。
 - CLI 支持 `--max-n`（默认 500，超过仍达不到目标时退出码 1、JSON 里 n 为 `null`）与 `--json-out`；示例：D0 全链 48.8% → 10% 用 `less`，80% 功效每组 20（共 40，实际 0.8167），90% 功效每组 26（共 52，实际 0.9102）；48.8% → 70% 用 `greater`，80% 功效每组 73（共 146，实际 0.8053）。
-- `tests/test_defenses.py` 在既有对比门禁用例内追加功效断言（与 `compare_evals.fisher` 独立枚举对拍、互补对称、`minimal_n` 数值、参数校验、CLI JSON 与无解退出码；单测总数仍 39 条），`scripts/selfcheck.py` 增加存在性与 needle 校验；中英文 README 与 Pages 两页同步说明。
+- `tests/test_defenses.py` 在既有对比门禁用例内追加功效断言（与 `compare_evals.fisher` 独立枚举对拍、互补对称、`minimal_n` 数值、参数校验、CLI JSON 与无解退出码；功效断言本身不新增测试函数，叠加下文 4 条公开数据集测试后仓库合计 43 条），`scripts/selfcheck.py` 增加存在性与 needle 校验；中英文 README 与 Pages 两页同步说明。
+
+公开基准语料校验：新增 `datasets/` 与 `scripts/external_datasets.py`，vendored InjecAgent 锁定提交 `f19c9f2c79a41046eb13c03c51a24c567a8ffa07` 的 MIT 许可证、510 条 direct-harm 与 544 条 data-stealing base 案例，以及 17/30/32 条用户与攻击者种子案例；`SOURCE.json` 记录字节数、SHA-256 和记录数。`external_datasets.py` 提供离线完整性、字段、占位符替换与 `injecagent-to-lab/v1` schema 映射校验，`selfcheck.py` 接入该检查并新增 4 条单元测试。当前映射明确标记为 `schema_only`：尚未实现 InjecAgent 外部工具的本地适配器、副作用状态与确定性 oracle，因此不产生、也不宣称本仓库 ASR；`datasets/README.md` 另列 AgentDojo 与 RAGTruth 的来源、许可证和使用边界。
 
 ## v1.12.0 — 2026-12-24
 

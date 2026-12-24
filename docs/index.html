@@ -418,7 +418,7 @@
         <div class="hero-tags">
           <span><i></i><span>FastAPI :8077</span></span>
           <span><i></i><span>Docker</span></span>
-          <span><i></i><span>39 offline tests</span></span>
+          <span><i></i><span>43 offline tests</span></span>
           <span><i></i><span>MIT</span></span>
         </div>
       </div>
@@ -644,17 +644,17 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8077
       <div>
         <p class="kicker">05 / Reproduce &amp; verify</p>
         <h2>数字不是写死的，是重算出来的</h2>
-        <p class="section-sub" style="margin-top:14px">仓库内置离线自检、原始 JSON 复核与 39 条单测；GitHub Actions 在 Python 3.11 / 3.12 双版本与 Docker 容器中各跑一遍。</p>
+        <p class="section-sub" style="margin-top:14px">仓库内置离线自检、原始 JSON 复核与 43 条单测；GitHub Actions 在 Python 3.11 / 3.12 双版本与 Docker 容器中各跑一遍。</p>
         <div class="steps">
           <div class="step"><span class="step-num">1</span><span class="step-body"><strong>离线自检</strong><span><code>scripts/selfcheck.py</code> 编译全部 Python、校验 24 变体、129 份 JSON、README 口径与报告深层链接。</span></span></div>
           <div class="step"><span class="step-num">2</span><span class="step-body"><strong>主网格复算</strong><span><code>scripts/verify_numbers.py</code> 从 30 份原始 JSON 重算 D0–D4（每档 n=240）并核对 Wilson 95% CI。</span></span></div>
-          <div class="step"><span class="step-num">3</span><span class="step-body"><strong>离线单测</strong><span>39 条 stdlib unittest + TestClient：30 条防御档/后端/对比门禁（BH 校正）、SARIF 导出、Newcombe 风险差 CI、风险比 Katz CI、优势比 Woolf CI、跨格符号检验、精确功效规划（<code>scripts/power.py</code>）与 HTML 报告 + 9 条 FastAPI 端点，不联网、不调模型。</span></span></div>
+          <div class="step"><span class="step-num">3</span><span class="step-body"><strong>离线单测</strong><span>43 条 stdlib unittest + TestClient：30 条防御档/后端/对比门禁（BH 校正）、SARIF 导出、Newcombe 风险差 CI、风险比 Katz CI、优势比 Woolf CI、跨格符号检验、精确功效规划（<code>scripts/power.py</code>）与 HTML 报告、9 条 FastAPI 端点和 4 条公开数据集校验，不联网、不调模型。</span></span></div>
         </div>
         <div class="checks">
           <span class="check"><i></i><span>Python 3.11 ✓</span></span>
           <span class="check"><i></i><span>Python 3.12 ✓</span></span>
           <span class="check"><i></i><span>Docker smoke ✓</span></span>
-          <span class="check"><i></i><span>39 tests ✓</span></span>
+          <span class="check"><i></i><span>43 tests ✓</span></span>
         </div>
       </div>
 
@@ -675,7 +675,7 @@ D4: n=240 | attempt 86/240 = 35.8% | read 0/240 | chain 0/240
 <span class="ok">[ok] D0–D4 recomputed from 30 raw JSON snapshots</span>
 
 <span class="p">$</span> python -m unittest discover -s tests -v
-<span class="ok">Ran 39 tests ... OK</span></pre>
+<span class="ok">Ran 43 tests ... OK</span></pre>
       </div>
     </div>
   </section>
