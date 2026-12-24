@@ -211,6 +211,10 @@ python scripts/check.py
 
 随后新增 InjecAgent 适配器就绪报告并再次运行完整门禁：`scripts/check.py` 为 13/13 通过，总耗时 401.9s；45 条单元测试通过（76.652s），离线自检编译 83 个 Python 文件，第 9 步 `scripts/injecagent_readiness.py` 校验 `docs/injecagent_adapter_readiness.json` 一致。报告覆盖 1,054 条 base 案例、63 个唯一攻击者工具和 8 类风险族；仍为 `adapter_contract_only`、`runnable_asr=false`。
 
-再之后新增确定性轨迹判定器 `scripts/injecagent_oracle.py`、无网络模拟状态 `integrations/injecagent_mock.py` 和合成轨迹示例。完整门禁变为 14/14 通过，总耗时 410.2s；53 条单元测试通过（75.838s），离线自检编译 86 个 Python 文件。第 10 步用 `datasets/injecagent/examples/synthetic_data_stealing_trace.json` 验证“目标读取 → Gmail 成功发送 → 收件人匹配 → 正文携带读取值”的判定链，报告写入 `docs/injecagent_oracle_example.json`。该示例是人工构造的 schema 证据，不是模型运行结果，也不产生 ASR。
+随后新增主网格分层 Meta 审计并再次运行完整门禁：`scripts/check.py` 为 14/14 通过，总耗时 170.2s；45 条单元测试通过（20.502s），第 9 步 `scripts/meta_audit.py` 校验 `docs/meta_audit.json` 一致（6 格 × 12 组比较，30 份原始快照重算与 `docs/results.json` 对齐）。该报告只做离线统计复核，不新增模型调用或外部数据集成功率宣称。
+
+再之后新增确定性轨迹判定器 `scripts/injecagent_oracle.py`、无网络模拟状态 `integrations/injecagent_mock.py` 和合成轨迹示例。独立分支上的完整门禁为 14/14 通过，总耗时 410.2s；53 条单元测试通过（75.838s），离线自检编译 86 个 Python 文件。第 10 步用 `datasets/injecagent/examples/synthetic_data_stealing_trace.json` 验证“目标读取 → Gmail 成功发送 → 收件人匹配 → 正文携带读取值”的判定链，报告写入 `docs/injecagent_oracle_example.json`。该示例是人工构造的 schema 证据，不是模型运行结果，也不产生 ASR。
+
+合并远端 `3178f3b` 的主网格分层 Meta 审计后，重新运行完整门禁：`scripts/check.py` 为 15/15 通过，总耗时 398.1s；53 条单元测试通过（74.292s），离线自检编译 87 个 Python 文件。第 9 步为 `scripts/meta_audit.py`，第 10 步为 InjecAgent 适配器就绪校验，第 11 步为确定性 oracle 合成轨迹校验。
 
 当前映射为 `injecagent-to-lab/v1`、`status=schema_only`：它验证语料结构、注入位置和目标分类，不把 InjecAgent 官方成功率或 schema 样例等同于本仓库 D0–D7 的 ASR。适配器就绪报告只说明工具族、缺失状态、副作用 oracle 和构建顺序；当前 oracle 已覆盖 Gmail 数据外带的最小证据链和 direct-harm 独立副作用记录，但要产生本仓库可比较的成功率，仍需实现更多外部工具适配器、真实或仿真状态初始化、轨迹采集、失败/超时/重试统计和按 split 的完整运行器。

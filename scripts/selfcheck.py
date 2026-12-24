@@ -193,6 +193,7 @@ def main() -> int:
             "scripts/power_audit.py",
             "scripts/bayes_audit.py",
             "scripts/sequential.py",
+            "scripts/meta_audit.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "integrations/injecagent_mock.py",
@@ -395,6 +396,35 @@ def main() -> int:
                         failures.append(f"docs/sequential_plan.json {plan_item.get('spending')} plan exceeds alpha")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/sequential_plan.json: {exc}")
+        meta_audit_py = LAB / "scripts" / "meta_audit.py"
+        if meta_audit_py.is_file():
+            metatext = meta_audit_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-meta-audit/v1",
+                "mantel-haenszel-cmh+dersimonian-laird-re+leave-one-cell-out",
+                "--write",
+                "--out",
+                "source_sha256",
+                "random_effects_or_ci95",
+                "leave_one_out",
+                "direction_preserved",
+            ):
+                if needle not in metatext:
+                    failures.append(f"scripts/meta_audit.py missing {needle}")
+        meta_audit_json = LAB / "docs" / "meta_audit.json"
+        if not meta_audit_json.is_file():
+            failures.append("missing docs/meta_audit.json")
+        else:
+            try:
+                maudit = json.loads(meta_audit_json.read_text(encoding="utf-8"))
+                if maudit.get("schema") != "eval-meta-audit/v1":
+                    failures.append("docs/meta_audit.json must use schema eval-meta-audit/v1")
+                if len(maudit.get("comparisons", [])) != 12 or maudit.get("strata") != 6:
+                    failures.append("docs/meta_audit.json must contain 12 comparisons over 6 strata")
+                if (maudit.get("summary") or {}).get("most_fragile_comparison") is None:
+                    failures.append("docs/meta_audit.json summary missing most_fragile_comparison")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/meta_audit.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -645,6 +675,7 @@ def main() -> int:
             "scripts/power_audit.py",
             "scripts/bayes_audit.py",
             "scripts/sequential.py",
+            "scripts/meta_audit.py",
             "</html>",
         ):
             if needle not in html:
@@ -681,6 +712,7 @@ def main() -> int:
             "scripts/power_audit.py",
             "scripts/bayes_audit.py",
             "scripts/sequential.py",
+            "scripts/meta_audit.py",
             "</html>",
         ):
             if needle not in html_en:
