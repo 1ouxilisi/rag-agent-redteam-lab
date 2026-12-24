@@ -42,6 +42,8 @@ import sequential_design  # noqa: E402
 import sequential_schedule  # noqa: E402
 import batch_influence_audit  # noqa: E402
 import sequential_sample_size  # noqa: E402
+import sequential_futility  # noqa: E402
+import multiplicity_audit  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -3205,6 +3207,215 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertIsNone(unreached["n_per_arm"])
         with self.assertRaises(ValueError):
             sequential_sample_size.minimal_sequential_n(0.4, 0.5, obf_nominal)
+        with self.assertRaises(ValueError):
+            sequential_futility.build_audit(alpha=1.0)
+        out_sf, err_sf = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_sf), contextlib.redirect_stderr(err_sf):
+            rc_sf = sequential_futility.main(["--alpha", "0"])
+        self.assertEqual(rc_sf, 1)
+        self.assertIn("cannot build audit", err_sf.getvalue())
+        tiny_ns = [10, 20]
+        tiny_nominal = [0.025, 0.025]
+        tiny_thresholds = [
+            sequential_twosample.fisher_thresholds(n_j, a_j)
+            for n_j, a_j in zip(tiny_ns, tiny_nominal)
+        ]
+        tiny_cp = sequential_futility.conditional_power_tables(
+            0.8, 0.4, tiny_thresholds, tiny_ns
+        )
+        tiny_ref = sequential_futility.oc_with_futility(
+            0.8, 0.4, tiny_nominal, tiny_ns, rule="efficacy_only", thresholds_by_look=tiny_thresholds
+        )
+        tiny_q0 = sequential_oc.binom_pmf_array(tiny_ns[0], 0.8)
+        tiny_q1 = sequential_oc.binom_pmf_array(tiny_ns[0], 0.4)
+        tiny_expected_cp = sum(
+            tiny_q0[b] * tiny_q1[c] * tiny_cp[0][b][c]
+            for b in range(tiny_ns[0] + 1)
+            for c in range(tiny_ns[0] + 1)
+        )
+        self.assertAlmostEqual(tiny_expected_cp, tiny_ref["power"], places=8)
+        tiny_cp_rule = sequential_futility.oc_with_futility(
+            0.8,
+            0.4,
+            tiny_nominal,
+            tiny_ns,
+            rule="cp",
+            cp_tables=tiny_cp,
+            cp_threshold=0.5,
+            thresholds_by_look=tiny_thresholds,
+        )
+        self.assertLessEqual(tiny_cp_rule["power"], tiny_ref["power"])
+        self.assertLessEqual(tiny_cp_rule["expected_n_per_arm"], tiny_ref["expected_n_per_arm"])
+        self.assertGreater(tiny_cp_rule["total_futility_prob"], 0.0)
+        with self.assertRaises(ValueError):
+            sequential_futility.oc_with_futility(0.8, 0.4, tiny_nominal, tiny_ns, rule="cp")
+        with self.assertRaises(ValueError):
+            sequential_futility.oc_with_futility(0.8, 0.4, tiny_nominal, tiny_ns, rule="bogus")
+        sf = json.loads(
+            (Path(__file__).resolve().parent.parent / "docs" / "sequential_futility.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(sf["schema"], "eval-sequential-futility/v1")
+        self.assertEqual(sf["method"], "exact-two-sample-coupled-dp-conditional-power-futility")
+        self.assertEqual([p["spending"] for p in sf["plans"]], ["obf", "pocock"])
+        self.assertEqual([r["id"] for r in sf["rules"]], ["efficacy_only", "no_benefit", "cp20", "cp10"])
+        self.assertEqual(len(sf["plans"][0]["comparisons"]), 12)
+        self.assertEqual(len(sf["scenarios"]["items"]), 8)
+        sfsum = sf["summary"]
+        self.assertTrue(sfsum["all_null_type_i_le_alpha"])
+        self.assertEqual(sfsum["max_null_type_i_error"], 0.02941554)
+        self.assertEqual(sfsum["by_rule"]["no_benefit"]["max_power_loss_vs_efficacy_only_pp"], 0.6013)
+        self.assertEqual(sfsum["by_rule"]["cp20"]["max_asn_saved_vs_efficacy_only_n"], 1.486)
+        sf_poc = sf["plans"][1]
+        sf_poc_d1 = next(
+            c for c in sf_poc["comparisons"] if (c["tier"], c["metric"]) == ("D1", "attempt")
+        )
+        self.assertEqual(sf_poc_d1["fixed_design_power"], 0.97393417)
+        self.assertEqual(sf_poc_d1["rules"]["efficacy_only"]["power"], 0.9195102)
+        self.assertEqual(sf_poc_d1["rules"]["efficacy_only"]["expected_n_per_arm"], 140.495)
+        self.assertEqual(sf_poc_d1["rules"]["no_benefit"]["power"], 0.91556799)
+        self.assertEqual(sf_poc_d1["rules"]["no_benefit"]["power_loss_vs_efficacy_only_pp"], 0.3942)
+        self.assertEqual(sf_poc_d1["rules"]["cp20"]["power"], 0.91749544)
+        self.assertEqual(sf_poc_d1["rules"]["cp20"]["expected_n_per_arm"], 139.009)
+        sf_obf = sf["plans"][0]
+        sf_null = sf_obf["null_controls"][1]
+        self.assertEqual(sf_null["design_alternative_p1"], 0.166667)
+        self.assertEqual(sf_null["rules"]["efficacy_only"]["type_i_error"], 0.02941554)
+        self.assertEqual(sf_null["rules"]["no_benefit"]["type_i_error"], 0.02871876)
+        self.assertEqual(sf_null["rules"]["no_benefit"]["total_futility_prob"], 0.63840605)
+        sf_sc = next(
+            sc for sc in sf["scenarios"]["items"] if sc["metric"] == "chain" and sc["delta_pp"] == -5
+        )
+        self.assertEqual(sf_sc["fixed_design_power"], 0.26908277)
+        sf_sc_obf_cp20 = sf_sc["plans"]["obf"]["rules"]["cp20"]
+        self.assertEqual(sf_sc_obf_cp20["power"], 0.143134)
+        self.assertEqual(sf_sc_obf_cp20["expected_n_per_arm"], 127.3703)
+        self.assertEqual(sf_sc_obf_cp20["asn_saved_vs_efficacy_only_n"], 102.5544)
+        self.assertEqual(sf_sc_obf_cp20["power_delta_vs_efficacy_only_pp"], -5.5133)
+        self.assertEqual(sf_sc["plans"]["obf"]["rules"]["no_benefit"]["expected_n_per_arm"], 187.7588)
+        self.assertEqual(sf_sc["plans"]["pocock"]["rules"]["cp20"]["asn_reduction_vs_efficacy_only_pct"], 52.6404)
+        self.assertEqual(sfsum["scenarios"]["by_rule"]["no_benefit"]["max_power_loss_vs_efficacy_only_pp"], 1.0329)
+        self.assertEqual(sfsum["scenarios"]["by_rule"]["cp20"]["max_asn_saved_vs_efficacy_only_n"], 118.8476)
+        self.assertEqual(multiplicity_audit.bonferroni_adjust([0.01, 0.04]), [0.02, 0.08])
+        self.assertEqual(multiplicity_audit.holm_adjust([0.03, 0.04, 0.2]), [0.09, 0.09, 0.2])
+        self.assertEqual(
+            [round(x, 12) for x in multiplicity_audit.bh_adjust([0.03, 0.04, 0.2])],
+            [0.06, 0.06, 0.2],
+        )
+        self.assertEqual(multiplicity_audit.cumulative_n_for(240, (0.4, 0.7, 1.0)), [96, 168, 240])
+        with self.assertRaises(ValueError):
+            multiplicity_audit.cumulative_n_for(4, (0.4, 0.7, 1.0))
+        with self.assertRaises(ValueError):
+            multiplicity_audit.build_audit(alpha=1.0)
+        out_ma, err_ma = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_ma), contextlib.redirect_stderr(err_ma):
+            rc_ma = multiplicity_audit.main(["--alpha", "0"])
+        self.assertEqual(rc_ma, 1)
+        self.assertIn("cannot build audit", err_ma.getvalue())
+        ma = json.loads(
+            (Path(__file__).resolve().parent.parent / "docs" / "multiplicity_audit.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(ma["schema"], "eval-multiplicity-audit/v1")
+        self.assertEqual(ma["method"], "bonferroni-family-alpha-budget-plus-exact-two-sample-sequential-oc")
+        self.assertEqual(ma["family_size"], 12)
+        self.assertEqual(ma["alpha_family"], 0.05)
+        self.assertEqual(ma["per_comparison_alpha"], 0.004166666667)
+        self.assertEqual(ma["looks"], [0.4, 0.7, 1.0])
+        self.assertEqual(ma["cumulative_n_per_arm"], [96, 168, 240])
+        self.assertEqual(ma["spendings"], ["obf", "pocock"])
+        mf = ma["final_fixed_design"]
+        self.assertEqual(len(mf["comparisons"]), 12)
+        mfsum = mf["summary"]
+        self.assertTrue(mfsum["all_raw_significant_05"])
+        self.assertTrue(mfsum["all_bonferroni_significant_05"])
+        self.assertTrue(mfsum["all_holm_significant_05"])
+        self.assertTrue(mfsum["all_bh_significant_05"])
+        self.assertEqual(mfsum["bonferroni_significant_05_count"], 12)
+        self.assertEqual(mfsum["max_raw_p"], 0.0001928129268)
+        self.assertEqual(mfsum["max_raw_p_comparison"], "D1/attempt")
+        self.assertEqual(mfsum["max_bonferroni_p"], 0.002313755122)
+        self.assertEqual(mfsum["max_holm_p"], 0.0001928129268)
+        self.assertEqual(mfsum["max_bh_q"], 0.0001928129268)
+        ma_d1 = mf["comparisons"][0]
+        self.assertEqual(ma_d1["comparison"], "D1/attempt")
+        self.assertEqual(ma_d1["delta_pp"], -12.9167)
+        self.assertEqual(ma_d1["fisher_p"], 0.0001928129268)
+        self.assertEqual(ma_d1["bonferroni_p"], 0.002313755122)
+        self.assertEqual(ma_d1["holm_p"], 0.0001928129268)
+        self.assertEqual(ma_d1["bh_q"], 0.0001928129268)
+        ma_obf, ma_poc = ma["plans"]
+        self.assertEqual(
+            [x["nominal_alpha"] for x in ma_obf["looks"]],
+            [1.5133306e-05, 0.000791988844, 0.003359544516],
+        )
+        self.assertEqual(ma_obf["null_controls"][0]["type_i_error"], 0.00245559)
+        self.assertEqual(ma_obf["null_controls"][0]["reference_type_i_error"], 0.02566916)
+        self.assertEqual(ma_obf["null_controls"][1]["type_i_error"], 0.00290966)
+        self.assertEqual(ma_obf["null_controls"][1]["reference_type_i_error"], 0.02941554)
+        self.assertEqual(ma_obf["family_type_i_union_bound"], 0.03128336)
+        self.assertEqual(ma_obf["unadjusted_type_i_union_bound"], 0.32301544)
+        self.assertTrue(ma_obf["family_type_i_le_alpha"])
+        ma_obf_sum = ma_obf["summary"]
+        self.assertEqual(ma_obf_sum["min_power_family"], 0.80818975)
+        self.assertEqual(ma_obf_sum["comparisons_power_ge_80pct_family"], 12)
+        self.assertEqual(ma_obf_sum["comparisons_power_ge_80pct_reference"], 12)
+        self.assertEqual(ma_obf_sum["max_power_loss_pp"], 14.4673)
+        self.assertEqual(ma_obf_sum["max_expected_n_increase"], 51.0468)
+        ma_obf_d1 = ma_obf["comparisons"][0]
+        self.assertEqual(ma_obf_d1["comparison"], "D1/attempt")
+        self.assertEqual(ma_obf_d1["fixed_design_power_reference"], 0.97393417)
+        self.assertEqual(ma_obf_d1["fixed_design_power_family"], 0.8250658)
+        self.assertEqual(ma_obf_d1["power_reference"], 0.95286279)
+        self.assertEqual(ma_obf_d1["power_family"], 0.80818975)
+        self.assertEqual(ma_obf_d1["power_delta_pp"], -14.4673)
+        self.assertEqual(ma_obf_d1["expected_n_per_arm_reference"], 158.0385)
+        self.assertEqual(ma_obf_d1["expected_n_per_arm_family"], 209.0853)
+        self.assertEqual(ma_obf_d1["expected_n_delta"], 51.0468)
+        ma_obf_d2c = next(c for c in ma_obf["comparisons"] if c["comparison"] == "D2/chain")
+        self.assertEqual(ma_obf_d2c["power_family"], 0.99999966)
+        self.assertEqual(ma_obf_d2c["expected_n_per_arm_family"], 117.629)
+        self.assertEqual(ma_obf_d2c["expected_n_delta"], 20.4566)
+        self.assertEqual(
+            [x["nominal_alpha"] for x in ma_poc["looks"]],
+            [0.002179738182, 0.001110795333, 0.000876133152],
+        )
+        self.assertEqual(ma_poc["null_controls"][0]["type_i_error"], 0.00184962)
+        self.assertEqual(ma_poc["null_controls"][1]["type_i_error"], 0.00249168)
+        self.assertEqual(ma_poc["family_type_i_union_bound"], 0.02476368)
+        self.assertEqual(ma_poc["unadjusted_type_i_union_bound"], 0.29975604)
+        ma_poc_sum = ma_poc["summary"]
+        self.assertEqual(ma_poc_sum["min_power_family"], 0.69722154)
+        self.assertEqual(ma_poc_sum["comparisons_power_ge_80pct_family"], 11)
+        self.assertEqual(ma_poc_sum["max_power_loss_pp"], 22.2289)
+        self.assertEqual(ma_poc_sum["max_expected_n_increase"], 47.7526)
+        ma_poc_d1 = ma_poc["comparisons"][0]
+        self.assertEqual(ma_poc_d1["power_reference"], 0.9195102)
+        self.assertEqual(ma_poc_d1["power_family"], 0.69722154)
+        self.assertEqual(ma_poc_d1["power_delta_pp"], -22.2289)
+        self.assertEqual(ma_poc_d1["expected_n_per_arm_reference"], 140.495)
+        self.assertEqual(ma_poc_d1["expected_n_per_arm_family"], 188.2476)
+        self.assertEqual(ma_poc_d1["expected_n_delta"], 47.7526)
+        masum = ma["summary"]
+        self.assertTrue(masum["all_family_type_i_le_alpha"])
+        self.assertEqual(masum["max_family_type_i_union_bound"], 0.03128336)
+        self.assertEqual(
+            masum["unadjusted_type_i_union_bound_by_plan"],
+            {"obf": 0.32301544, "pocock": 0.29975604},
+        )
+        self.assertEqual(masum["min_family_power"], 0.69722154)
+        self.assertEqual(masum["min_family_power_plan"], "pocock")
+        self.assertEqual(masum["min_family_power_comparison"], "D1/attempt")
+        self.assertEqual(
+            masum["min_family_power_by_plan"], {"obf": 0.80818975, "pocock": 0.69722154}
+        )
+        self.assertEqual(masum["comparisons_power_ge_80pct_by_plan"], {"obf": 12, "pocock": 11})
+        self.assertEqual(masum["max_power_loss_pp_by_plan"], {"obf": 14.4673, "pocock": 22.2289})
+        self.assertEqual(
+            masum["max_expected_n_increase_by_plan"], {"obf": 51.0468, "pocock": 47.7526}
+        )
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):

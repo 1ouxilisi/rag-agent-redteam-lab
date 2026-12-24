@@ -18,12 +18,14 @@ Runs the same checks in the same order everywhere:
   14. sequential two-sample look-schedule frontier drift check (docs/sequential_schedule.json)
   15. leave-one-source-snapshot-out batch influence audit drift check (docs/batch_influence_audit.json)
   16. sequential two-sample sample-size planning drift check (docs/sequential_sample_size.json)
-  17. InjecAgent adapter-readiness drift check
-  18. InjecAgent deterministic oracle synthetic trace check
-  19. offline unit tests
-  20. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  21. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  22. one-command mock IPI demo (unless --skip-demo)
+  17. sequential two-sample futility-rule audit drift check (docs/sequential_futility.json)
+  18. family-wise multiplicity + sequential alpha-budget audit drift check (docs/multiplicity_audit.json)
+  19. InjecAgent adapter-readiness drift check
+  20. InjecAgent deterministic oracle synthetic trace check
+  21. offline unit tests
+  22. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  23. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  24. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -80,6 +82,14 @@ def main(argv: list[str] | None = None) -> int:
         (
             "verify sequential two-sample sample-size planning",
             [sys.executable, "scripts/sequential_sample_size.py"],
+        ),
+        (
+            "verify sequential two-sample futility-rule audit",
+            [sys.executable, "scripts/sequential_futility.py"],
+        ),
+        (
+            "verify family-wise multiplicity + sequential alpha-budget audit",
+            [sys.executable, "scripts/multiplicity_audit.py"],
         ),
         (
             "verify InjecAgent adapter readiness",
