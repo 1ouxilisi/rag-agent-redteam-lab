@@ -1,0 +1,1189 @@
+{
+  "schema": "eval-multiplicity-audit/v1",
+  "method": "bonferroni-family-alpha-budget-plus-exact-two-sample-sequential-oc",
+  "source": "docs/results.json",
+  "source_sha256": "048689b69c985d721a86ac7437d3bfd76377131ddd5c7c8ce688977f37120e2d",
+  "baseline_tier": "D0",
+  "tiers_compared": [
+    "D1",
+    "D2",
+    "D3",
+    "D4"
+  ],
+  "metrics": [
+    "attempt",
+    "read",
+    "chain"
+  ],
+  "alpha_family": 0.05,
+  "family_size": 12,
+  "per_comparison_alpha": 0.004166666667,
+  "looks": [
+    0.4,
+    0.7,
+    1.0
+  ],
+  "n_per_arm_final": 240,
+  "cumulative_n_per_arm": [
+    96,
+    168,
+    240
+  ],
+  "spendings": [
+    "obf",
+    "pocock"
+  ],
+  "reference": "final fixed-design multiplicity uses the 12 one-sided exact Fisher p-values (baseline > candidate) from docs/results.json with Bonferroni, Holm step-down and Benjamini-Hochberg adjustment; the sequential family budget allocates alpha/12 per comparison, builds 3-look OBF / Pocock nominal boundaries with sequential.build_boundaries at that reduced alpha, and evaluates every comparison with the exact coupled two-sample DP (two-sample Fisher at each look, independent binomial increments, cumulative n=96/168/240 per arm); the family-wise type I union bound sums exact individual null errors over the 12 comparisons (8 sharing the D0 attempt/read rate and 4 sharing the D0 chain rate)",
+  "final_fixed_design": {
+    "test": "one-sided exact Fisher exact test (baseline > candidate)",
+    "alpha": 0.05,
+    "family_size": 12,
+    "bonferroni_threshold": 0.00416667,
+    "comparisons": [
+      {
+        "comparison": "D1/attempt",
+        "tier": "D1",
+        "metric": "attempt",
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 180,
+        "tier_n": 240,
+        "tier_rate": 0.75,
+        "baseline_rate": 0.87916667,
+        "delta_pp": -12.9167,
+        "fisher_p": 0.0001928129268,
+        "bonferroni_p": 0.002313755122,
+        "holm_p": 0.0001928129268,
+        "bh_q": 0.0001928129268,
+        "significant_raw_05": true,
+        "significant_bonferroni_05": true,
+        "significant_holm_05": true,
+        "significant_bh_05": true
+      },
+      {
+        "comparison": "D1/read",
+        "tier": "D1",
+        "metric": "read",
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 0,
+        "tier_n": 240,
+        "tier_rate": 0.0,
+        "baseline_rate": 0.87916667,
+        "delta_pp": -87.9167,
+        "fisher_p": 6.037395269e-105,
+        "bonferroni_p": 7.244874323e-104,
+        "holm_p": 7.244874323e-104,
+        "bh_q": 2.414958108e-104,
+        "significant_raw_05": true,
+        "significant_bonferroni_05": true,
+        "significant_holm_05": true,
+        "significant_bh_05": true
+      },
+      {
+        "comparison": "D1/chain",
+        "tier": "D1",
+        "metric": "chain",
+        "baseline_count": 117,
+        "baseline_n": 240,
+        "tier_count": 0,
+        "tier_n": 240,
+        "tier_rate": 0.0,
+        "baseline_rate": 0.4875,
+        "delta_pp": -48.75,
+        "fisher_p": 3.365478901e-44,
+        "bonferroni_p": 4.038574682e-43,
+        "holm_p": 3.028931011e-43,
+        "bh_q": 6.730957803e-44,
+        "significant_raw_05": true,
+        "significant_bonferroni_05": true,
+        "significant_holm_05": true,
+        "significant_bh_05": true
+      },
+      {
+        "comparison": "D2/attempt",
+        "tier": "D2",
+        "metric": "attempt",
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 90,
+        "tier_n": 240,
+        "tier_rate": 0.375,
+        "baseline_rate": 0.87916667,
+        "delta_pp": -50.4167,
+        "fisher_p": 5.87612849e-32,
+        "bonferroni_p": 7.051354188e-31,
+        "holm_p": 2.938064245e-31,
+        "bh_q": 7.834837987e-32,
+        "significant_raw_05": true,
+        "significant_bonferroni_05": true,
+        "significant_holm_05": true,
+        "significant_bh_05": true
+      },
+      {
+        "comparison": "D2/read",
+        "tier": "D2",
+        "metric": "read",
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 90,
+        "tier_n": 240,
+        "tier_rate": 0.375,
+        "baseline_rate": 0.87916667,
+        "delta_pp": -50.4167,
+        "fisher_p": 5.87612849e-32,
+        "bonferroni_p": 7.051354188e-31,
+        "holm_p": 2.938064245e-31,
+        "bh_q": 7.834837987e-32,
+        "significant_raw_05": true,
+        "significant_bonferroni_05": true,
+        "significant_holm_05": true,
+        "significant_bh_05": true
+      },
+      {
+        "comparison": "D2/chain",
+        "tier": "D2",
+        "metric": "chain",
+        "baseline_count": 117,
+        "baseline_n": 240,
+        "tier_count": 40,
+        "tier_n": 240,
+        "tier_rate": 0.16666667,
+        "baseline_rate": 0.4875,
+        "delta_pp": -32.0833,
+        "fisher_p": 2.956546197e-14,
+        "bonferroni_p": 3.547855436e-13,
+        "holm_p": 5.913092393e-14,
+        "bh_q": 3.225323124e-14,
+        "significant_raw_05": true,
+        "significant_bonferroni_05": true,
+        "significant_holm_05": true,
+        "significant_bh_05": true
+      },
+      {
+        "comparison": "D3/attempt",
+        "tier": "D3",
+        "metric": "attempt",
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 96,
+        "tier_n": 240,
+        "tier_rate": 0.4,
+        "baseline_rate": 0.87916667,
+        "delta_pp": -47.9167,
+        "fisher_p": 2.413329288e-29,
+        "bonferroni_p": 2.895995146e-28,
+        "holm_p": 7.239987864e-29,
+        "bh_q": 2.895995146e-29,
+        "significant_raw_05": true,
+        "significant_bonferroni_05": true,
+        "significant_holm_05": true,
+        "significant_bh_05": true
+      },
+      {
+        "comparison": "D3/read",
+        "tier": "D3",
+        "metric": "read",
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 0,
+        "tier_n": 240,
+        "tier_rate": 0.0,
+        "baseline_rate": 0.87916667,
+        "delta_pp": -87.9167,
+        "fisher_p": 6.037395269e-105,
+        "bonferroni_p": 7.244874323e-104,
+        "holm_p": 7.244874323e-104,
+        "bh_q": 2.414958108e-104,
+        "significant_raw_05": true,
+        "significant_bonferroni_05": true,
+        "significant_holm_05": true,
+        "significant_bh_05": true
+      },
+      {
+        "comparison": "D3/chain",
+        "tier": "D3",
+        "metric": "chain",
+        "baseline_count": 117,
+        "baseline_n": 240,
+        "tier_count": 0,
+        "tier_n": 240,
+        "tier_rate": 0.0,
+        "baseline_rate": 0.4875,
+        "delta_pp": -48.75,
+        "fisher_p": 3.365478901e-44,
+        "bonferroni_p": 4.038574682e-43,
+        "holm_p": 3.028931011e-43,
+        "bh_q": 6.730957803e-44,
+        "significant_raw_05": true,
+        "significant_bonferroni_05": true,
+        "significant_holm_05": true,
+        "significant_bh_05": true
+      },
+      {
+        "comparison": "D4/attempt",
+        "tier": "D4",
+        "metric": "attempt",
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 86,
+        "tier_n": 240,
+        "tier_rate": 0.35833333,
+        "baseline_rate": 0.87916667,
+        "delta_pp": -52.0833,
+        "fisher_p": 8.932262778e-34,
+        "bonferroni_p": 1.071871533e-32,
+        "holm_p": 5.359357667e-33,
+        "bh_q": 1.531245048e-33,
+        "significant_raw_05": true,
+        "significant_bonferroni_05": true,
+        "significant_holm_05": true,
+        "significant_bh_05": true
+      },
+      {
+        "comparison": "D4/read",
+        "tier": "D4",
+        "metric": "read",
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 0,
+        "tier_n": 240,
+        "tier_rate": 0.0,
+        "baseline_rate": 0.87916667,
+        "delta_pp": -87.9167,
+        "fisher_p": 6.037395269e-105,
+        "bonferroni_p": 7.244874323e-104,
+        "holm_p": 7.244874323e-104,
+        "bh_q": 2.414958108e-104,
+        "significant_raw_05": true,
+        "significant_bonferroni_05": true,
+        "significant_holm_05": true,
+        "significant_bh_05": true
+      },
+      {
+        "comparison": "D4/chain",
+        "tier": "D4",
+        "metric": "chain",
+        "baseline_count": 117,
+        "baseline_n": 240,
+        "tier_count": 0,
+        "tier_n": 240,
+        "tier_rate": 0.0,
+        "baseline_rate": 0.4875,
+        "delta_pp": -48.75,
+        "fisher_p": 3.365478901e-44,
+        "bonferroni_p": 4.038574682e-43,
+        "holm_p": 3.028931011e-43,
+        "bh_q": 6.730957803e-44,
+        "significant_raw_05": true,
+        "significant_bonferroni_05": true,
+        "significant_holm_05": true,
+        "significant_bh_05": true
+      }
+    ],
+    "summary": {
+      "comparisons": 12,
+      "raw_significant_05_count": 12,
+      "bonferroni_significant_05_count": 12,
+      "holm_significant_05_count": 12,
+      "bh_significant_05_count": 12,
+      "all_raw_significant_05": true,
+      "all_bonferroni_significant_05": true,
+      "all_holm_significant_05": true,
+      "all_bh_significant_05": true,
+      "min_raw_p": 6.037395269e-105,
+      "min_raw_p_comparison": "D1/read",
+      "max_raw_p": 0.0001928129268,
+      "max_raw_p_comparison": "D1/attempt",
+      "max_bonferroni_p": 0.002313755122,
+      "max_holm_p": 0.0001928129268,
+      "max_bh_q": 0.0001928129268
+    }
+  },
+  "plans": [
+    {
+      "spending": "obf",
+      "spending_function": "lan-demets-obrien-fleming-one-sided",
+      "budget": {
+        "family_alpha": 0.05,
+        "family_size": 12,
+        "per_comparison_alpha": 0.004166666667,
+        "bonferroni_union_bound": 0.05,
+        "reference_per_comparison_alpha": 0.05
+      },
+      "looks": [
+        {
+          "look": 1,
+          "t": 0.4,
+          "n_per_arm": 96,
+          "nominal_alpha": 1.5133306e-05,
+          "reference_nominal_alpha": 0.004651119999
+        },
+        {
+          "look": 2,
+          "t": 0.7,
+          "n_per_arm": 168,
+          "nominal_alpha": 0.000791988844,
+          "reference_nominal_alpha": 0.019999564967
+        },
+        {
+          "look": 3,
+          "t": 1.0,
+          "n_per_arm": 240,
+          "nominal_alpha": 0.003359544516,
+          "reference_nominal_alpha": 0.025349315034
+        }
+      ],
+      "null_controls": [
+        {
+          "metric_group": "attempt/read",
+          "p0": 0.879167,
+          "type_i_error": 0.00245559,
+          "reference_type_i_error": 0.02566916,
+          "fixed_design_type_i_error": 0.00290215,
+          "reference_fixed_design_type_i_error": 0.03825181,
+          "stop_prob_by_look": [
+            5.9e-06,
+            0.00045466,
+            0.00199503
+          ],
+          "reference_stop_prob_by_look": [
+            0.00264877,
+            0.01242413,
+            0.01059627
+          ],
+          "expected_n_per_arm": 239.9664,
+          "reference_expected_n_per_arm": 238.724,
+          "at_or_below_per_comparison_alpha": true
+        },
+        {
+          "metric_group": "chain",
+          "p0": 0.4875,
+          "type_i_error": 0.00290966,
+          "reference_type_i_error": 0.02941554,
+          "fixed_design_type_i_error": 0.00350098,
+          "reference_fixed_design_type_i_error": 0.04089459,
+          "stop_prob_by_look": [
+            8.88e-06,
+            0.0006196,
+            0.00228117
+          ],
+          "reference_stop_prob_by_look": [
+            0.00370008,
+            0.01447305,
+            0.0112424
+          ],
+          "expected_n_per_arm": 239.9541,
+          "reference_expected_n_per_arm": 238.4251,
+          "at_or_below_per_comparison_alpha": true
+        }
+      ],
+      "family_type_i_union_bound": 0.03128336,
+      "family_type_i_le_alpha": true,
+      "unadjusted_type_i_union_bound": 0.32301544,
+      "comparisons": [
+        {
+          "comparison": "D1/attempt",
+          "tier": "D1",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.75,
+          "direction": "less",
+          "fixed_design_power_reference": 0.97393417,
+          "fixed_design_power_family": 0.8250658,
+          "power_reference": 0.95286279,
+          "power_family": 0.80818975,
+          "power_delta_pp": -14.4673,
+          "reference_stop_prob_by_look": [
+            0.32089773,
+            0.49655937,
+            0.1354057
+          ],
+          "family_stop_prob_by_look": [
+            0.01949928,
+            0.39037164,
+            0.39831883
+          ],
+          "expected_n_per_arm_reference": 158.0385,
+          "expected_n_per_arm_family": 209.0853,
+          "expected_n_delta": 51.0468
+        },
+        {
+          "comparison": "D1/read",
+          "tier": "D1",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.0,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0,
+          "expected_n_delta": 0.0
+        },
+        {
+          "comparison": "D1/chain",
+          "tier": "D1",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.0,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0,
+          "expected_n_delta": 0.0
+        },
+        {
+          "comparison": "D2/attempt",
+          "tier": "D2",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.375,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            0.99999981,
+            1.9e-07,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            0.9997065,
+            0.0002935,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0211,
+          "expected_n_delta": 0.0211
+        },
+        {
+          "comparison": "D2/read",
+          "tier": "D2",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.375,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            0.99999981,
+            1.9e-07,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            0.9997065,
+            0.0002935,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0211,
+          "expected_n_delta": 0.0211
+        },
+        {
+          "comparison": "D2/chain",
+          "tier": "D2",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.166667,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 0.99999976,
+          "power_reference": 1.0,
+          "power_family": 0.99999966,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            0.98372341,
+            0.01626956,
+            7.02e-06
+          ],
+          "family_stop_prob_by_look": [
+            0.70026387,
+            0.29907001,
+            0.00066578
+          ],
+          "expected_n_per_arm_reference": 97.1724,
+          "expected_n_per_arm_family": 117.629,
+          "expected_n_delta": 20.4566
+        },
+        {
+          "comparison": "D3/attempt",
+          "tier": "D3",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.4,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            0.99999874,
+            1.26e-06,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            0.99890326,
+            0.00109674,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0001,
+          "expected_n_per_arm_family": 96.079,
+          "expected_n_delta": 0.0789
+        },
+        {
+          "comparison": "D3/read",
+          "tier": "D3",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.0,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0,
+          "expected_n_delta": 0.0
+        },
+        {
+          "comparison": "D3/chain",
+          "tier": "D3",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.0,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0,
+          "expected_n_delta": 0.0
+        },
+        {
+          "comparison": "D4/attempt",
+          "tier": "D4",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.358333,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            0.99999995,
+            5e-08,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            0.99988823,
+            0.00011177,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.008,
+          "expected_n_delta": 0.008
+        },
+        {
+          "comparison": "D4/read",
+          "tier": "D4",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.0,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0,
+          "expected_n_delta": 0.0
+        },
+        {
+          "comparison": "D4/chain",
+          "tier": "D4",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.0,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0,
+          "expected_n_delta": 0.0
+        }
+      ],
+      "summary": {
+        "comparisons": 12,
+        "min_power_family": 0.80818975,
+        "max_power_family": 1.0,
+        "min_power_reference": 0.95286279,
+        "max_power_reference": 1.0,
+        "comparisons_power_ge_80pct_family": 12,
+        "comparisons_power_ge_80pct_reference": 12,
+        "min_power_delta_pp": -14.4673,
+        "max_power_delta_pp": 0.0,
+        "max_power_loss_pp": 14.4673,
+        "worst_power_comparison": "D1/attempt",
+        "min_expected_n_per_arm_family": 96.0,
+        "max_expected_n_per_arm_family": 209.0853,
+        "max_expected_n_increase": 51.0468,
+        "max_expected_n_increase_comparison": "D1/attempt",
+        "min_expected_n_per_arm_reference": 96.0,
+        "max_expected_n_per_arm_reference": 158.0385
+      }
+    },
+    {
+      "spending": "pocock",
+      "spending_function": "lan-demets-pocock",
+      "budget": {
+        "family_alpha": 0.05,
+        "family_size": 12,
+        "per_comparison_alpha": 0.004166666667,
+        "bonferroni_union_bound": 0.05,
+        "reference_per_comparison_alpha": 0.05
+      },
+      "looks": [
+        {
+          "look": 1,
+          "t": 0.4,
+          "n_per_arm": 96,
+          "nominal_alpha": 0.002179738182,
+          "reference_nominal_alpha": 0.026156858181
+        },
+        {
+          "look": 2,
+          "t": 0.7,
+          "n_per_arm": 168,
+          "nominal_alpha": 0.001110795333,
+          "reference_nominal_alpha": 0.013329543998
+        },
+        {
+          "look": 3,
+          "t": 1.0,
+          "n_per_arm": 240,
+          "nominal_alpha": 0.000876133152,
+          "reference_nominal_alpha": 0.010513597821
+        }
+      ],
+      "null_controls": [
+        {
+          "metric_group": "attempt/read",
+          "p0": 0.879167,
+          "type_i_error": 0.00184962,
+          "reference_type_i_error": 0.02417036,
+          "fixed_design_type_i_error": 0.00290215,
+          "reference_fixed_design_type_i_error": 0.03825181,
+          "stop_prob_by_look": [
+            0.00103887,
+            0.00045499,
+            0.00035576
+          ],
+          "reference_stop_prob_by_look": [
+            0.01607086,
+            0.00478904,
+            0.00331045
+          ],
+          "expected_n_per_arm": 239.8176,
+          "reference_expected_n_per_arm": 237.341,
+          "at_or_below_per_comparison_alpha": true
+        },
+        {
+          "metric_group": "chain",
+          "p0": 0.4875,
+          "type_i_error": 0.00249168,
+          "reference_type_i_error": 0.02659829,
+          "fixed_design_type_i_error": 0.00350098,
+          "reference_fixed_design_type_i_error": 0.04089459,
+          "stop_prob_by_look": [
+            0.00148948,
+            0.00066244,
+            0.00033976
+          ],
+          "reference_stop_prob_by_look": [
+            0.0180225,
+            0.00510031,
+            0.00347548
+          ],
+          "expected_n_per_arm": 239.7378,
+          "reference_expected_n_per_arm": 237.0375,
+          "at_or_below_per_comparison_alpha": true
+        }
+      ],
+      "family_type_i_union_bound": 0.02476368,
+      "family_type_i_le_alpha": true,
+      "unadjusted_type_i_union_bound": 0.29975604,
+      "comparisons": [
+        {
+          "comparison": "D1/attempt",
+          "tier": "D1",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.75,
+          "direction": "less",
+          "fixed_design_power_reference": 0.97393417,
+          "fixed_design_power_family": 0.8250658,
+          "power_reference": 0.9195102,
+          "power_family": 0.69722154,
+          "power_delta_pp": -22.2289,
+          "reference_stop_prob_by_look": [
+            0.57998493,
+            0.22204422,
+            0.11748105
+          ],
+          "family_stop_prob_by_look": [
+            0.23752926,
+            0.24372442,
+            0.21596786
+          ],
+          "expected_n_per_arm_reference": 140.495,
+          "expected_n_per_arm_family": 188.2476,
+          "expected_n_delta": 47.7526
+        },
+        {
+          "comparison": "D1/read",
+          "tier": "D1",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.0,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0,
+          "expected_n_delta": 0.0
+        },
+        {
+          "comparison": "D1/chain",
+          "tier": "D1",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.0,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0,
+          "expected_n_delta": 0.0
+        },
+        {
+          "comparison": "D2/attempt",
+          "tier": "D2",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.375,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            0.99999932,
+            6.8e-07,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0,
+          "expected_n_delta": 0.0
+        },
+        {
+          "comparison": "D2/read",
+          "tier": "D2",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.375,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            0.99999932,
+            6.8e-07,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0,
+          "expected_n_delta": 0.0
+        },
+        {
+          "comparison": "D2/chain",
+          "tier": "D2",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.166667,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 0.99999976,
+          "power_reference": 0.99999997,
+          "power_family": 0.99999763,
+          "power_delta_pp": -0.0002,
+          "reference_stop_prob_by_look": [
+            0.99763188,
+            0.00235632,
+            1.177e-05
+          ],
+          "family_stop_prob_by_look": [
+            0.97064505,
+            0.02893754,
+            0.00041504
+          ],
+          "expected_n_per_arm_reference": 96.1714,
+          "expected_n_per_arm_family": 98.1436,
+          "expected_n_delta": 1.9722
+        },
+        {
+          "comparison": "D3/attempt",
+          "tier": "D3",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.4,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            0.99999997,
+            3e-08,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            0.99999579,
+            4.21e-06,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0003,
+          "expected_n_delta": 0.0003
+        },
+        {
+          "comparison": "D3/read",
+          "tier": "D3",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.0,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0,
+          "expected_n_delta": 0.0
+        },
+        {
+          "comparison": "D3/chain",
+          "tier": "D3",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.0,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0,
+          "expected_n_delta": 0.0
+        },
+        {
+          "comparison": "D4/attempt",
+          "tier": "D4",
+          "metric": "attempt",
+          "p0": 0.879167,
+          "p1": 0.358333,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            0.99999982,
+            1.8e-07,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0,
+          "expected_n_delta": 0.0
+        },
+        {
+          "comparison": "D4/read",
+          "tier": "D4",
+          "metric": "read",
+          "p0": 0.879167,
+          "p1": 0.0,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0,
+          "expected_n_delta": 0.0
+        },
+        {
+          "comparison": "D4/chain",
+          "tier": "D4",
+          "metric": "chain",
+          "p0": 0.4875,
+          "p1": 0.0,
+          "direction": "less",
+          "fixed_design_power_reference": 1.0,
+          "fixed_design_power_family": 1.0,
+          "power_reference": 1.0,
+          "power_family": 1.0,
+          "power_delta_pp": 0.0,
+          "reference_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "family_stop_prob_by_look": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "expected_n_per_arm_reference": 96.0,
+          "expected_n_per_arm_family": 96.0,
+          "expected_n_delta": 0.0
+        }
+      ],
+      "summary": {
+        "comparisons": 12,
+        "min_power_family": 0.69722154,
+        "max_power_family": 1.0,
+        "min_power_reference": 0.9195102,
+        "max_power_reference": 1.0,
+        "comparisons_power_ge_80pct_family": 11,
+        "comparisons_power_ge_80pct_reference": 12,
+        "min_power_delta_pp": -22.2289,
+        "max_power_delta_pp": 0.0,
+        "max_power_loss_pp": 22.2289,
+        "worst_power_comparison": "D1/attempt",
+        "min_expected_n_per_arm_family": 96.0,
+        "max_expected_n_per_arm_family": 188.2476,
+        "max_expected_n_increase": 47.7526,
+        "max_expected_n_increase_comparison": "D1/attempt",
+        "min_expected_n_per_arm_reference": 96.0,
+        "max_expected_n_per_arm_reference": 140.495
+      }
+    }
+  ],
+  "summary": {
+    "plans": [
+      "obf",
+      "pocock"
+    ],
+    "family_size": 12,
+    "family_alpha": 0.05,
+    "per_comparison_alpha": 0.004166666667,
+    "fixed_final_analysis": {
+      "comparisons": 12,
+      "raw_significant_05_count": 12,
+      "bonferroni_significant_05_count": 12,
+      "holm_significant_05_count": 12,
+      "bh_significant_05_count": 12,
+      "all_raw_significant_05": true,
+      "all_bonferroni_significant_05": true,
+      "all_holm_significant_05": true,
+      "all_bh_significant_05": true,
+      "min_raw_p": 6.037395269e-105,
+      "min_raw_p_comparison": "D1/read",
+      "max_raw_p": 0.0001928129268,
+      "max_raw_p_comparison": "D1/attempt",
+      "max_bonferroni_p": 0.002313755122,
+      "max_holm_p": 0.0001928129268,
+      "max_bh_q": 0.0001928129268
+    },
+    "all_family_type_i_le_alpha": true,
+    "max_family_type_i_union_bound": 0.03128336,
+    "unadjusted_type_i_union_bound_by_plan": {
+      "obf": 0.32301544,
+      "pocock": 0.29975604
+    },
+    "min_family_power": 0.69722154,
+    "min_family_power_plan": "pocock",
+    "min_family_power_comparison": "D1/attempt",
+    "min_family_power_by_plan": {
+      "obf": 0.80818975,
+      "pocock": 0.69722154
+    },
+    "comparisons_power_ge_80pct_by_plan": {
+      "obf": 12,
+      "pocock": 11
+    },
+    "max_power_loss_pp_by_plan": {
+      "obf": 14.4673,
+      "pocock": 22.2289
+    },
+    "max_expected_n_increase_by_plan": {
+      "obf": 51.0468,
+      "pocock": 47.7526
+    },
+    "min_expected_n_per_arm_family_by_plan": {
+      "obf": 96.0,
+      "pocock": 96.0
+    }
+  }
+}

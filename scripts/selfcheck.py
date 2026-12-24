@@ -202,6 +202,7 @@ def main() -> int:
             "scripts/batch_influence_audit.py",
             "scripts/sequential_sample_size.py",
             "scripts/sequential_futility.py",
+            "scripts/multiplicity_audit.py",
             "scripts/injecagent_readiness.py",
             "attacks/adaptive_loop.py",
             "integrations/langchain_lab.py",
@@ -897,6 +898,182 @@ def main() -> int:
                     failures.append("docs/sequential_futility.json moderate scenario record mismatch")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/sequential_futility.json: {exc}")
+        mult_py = LAB / "scripts" / "multiplicity_audit.py"
+        if mult_py.is_file():
+            multtext = mult_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-multiplicity-audit/v1",
+                "bonferroni-family-alpha-budget-plus-exact-two-sample-sequential-oc",
+                "--write",
+                "--out",
+                "bonferroni_adjust",
+                "holm_adjust",
+                "bh_adjust",
+                "family_type_i_union_bound",
+                "all_family_type_i_le_alpha",
+            ):
+                if needle not in multtext:
+                    failures.append(f"scripts/multiplicity_audit.py missing {needle}")
+        mult_json = LAB / "docs" / "multiplicity_audit.json"
+        if not mult_json.is_file():
+            failures.append("missing docs/multiplicity_audit.json")
+        else:
+            try:
+                ma = json.loads(mult_json.read_text(encoding="utf-8"))
+                if ma.get("schema") != "eval-multiplicity-audit/v1":
+                    failures.append("docs/multiplicity_audit.json must use schema eval-multiplicity-audit/v1")
+                if ma.get("method") != "bonferroni-family-alpha-budget-plus-exact-two-sample-sequential-oc":
+                    failures.append("docs/multiplicity_audit.json method mismatch")
+                if (
+                    ma.get("family_size") != 12
+                    or ma.get("alpha_family") != 0.05
+                    or ma.get("per_comparison_alpha") != 0.004166666667
+                    or ma.get("looks") != [0.4, 0.7, 1.0]
+                    or ma.get("cumulative_n_per_arm") != [96, 168, 240]
+                    or ma.get("n_per_arm_final") != 240
+                    or ma.get("spendings") != ["obf", "pocock"]
+                ):
+                    failures.append("docs/multiplicity_audit.json design field mismatch")
+                mf = ma.get("final_fixed_design") or {}
+                mfs = mf.get("summary") or {}
+                if len(mf.get("comparisons") or []) != 12:
+                    failures.append("docs/multiplicity_audit.json fixed-design comparison count mismatch")
+                if (
+                    not mfs.get("all_raw_significant_05")
+                    or not mfs.get("all_bonferroni_significant_05")
+                    or not mfs.get("all_holm_significant_05")
+                    or not mfs.get("all_bh_significant_05")
+                    or mfs.get("raw_significant_05_count") != 12
+                    or mfs.get("bonferroni_significant_05_count") != 12
+                    or mfs.get("holm_significant_05_count") != 12
+                    or mfs.get("bh_significant_05_count") != 12
+                    or mfs.get("max_raw_p") != 0.0001928129268
+                    or mfs.get("max_raw_p_comparison") != "D1/attempt"
+                    or mfs.get("max_bonferroni_p") != 0.002313755122
+                    or mfs.get("max_holm_p") != 0.0001928129268
+                    or mfs.get("max_bh_q") != 0.0001928129268
+                ):
+                    failures.append("docs/multiplicity_audit.json fixed-design summary mismatch")
+                ma_d1 = next(
+                    (c for c in mf.get("comparisons", []) if c.get("comparison") == "D1/attempt"),
+                    {},
+                )
+                if (
+                    ma_d1.get("fisher_p") != 0.0001928129268
+                    or ma_d1.get("bonferroni_p") != 0.002313755122
+                    or ma_d1.get("holm_p") != 0.0001928129268
+                    or ma_d1.get("bh_q") != 0.0001928129268
+                    or ma_d1.get("delta_pp") != -12.9167
+                ):
+                    failures.append("docs/multiplicity_audit.json D1/attempt fixed-design record mismatch")
+                mplans = ma.get("plans") or []
+                if [p.get("spending") for p in mplans] != ["obf", "pocock"]:
+                    failures.append("docs/multiplicity_audit.json plans mismatch")
+                    mplans = []
+                for plan in mplans:
+                    if len(plan.get("comparisons") or []) != 12 or len(plan.get("null_controls") or []) != 2:
+                        failures.append("docs/multiplicity_audit.json plan must have 12 comparisons and 2 null controls")
+                        continue
+                    if len(plan.get("looks") or []) != 3:
+                        failures.append("docs/multiplicity_audit.json plan must have 3 looks")
+                    for nc in plan["null_controls"]:
+                        if (
+                            nc.get("type_i_error") is None
+                            or nc.get("reference_type_i_error") is None
+                            or len(nc.get("stop_prob_by_look") or []) != 3
+                            or not nc.get("at_or_below_per_comparison_alpha")
+                        ):
+                            failures.append("docs/multiplicity_audit.json null control record mismatch")
+                    if not plan.get("family_type_i_le_alpha"):
+                        failures.append("docs/multiplicity_audit.json family type I bound exceeds alpha")
+                if len(mplans) == 2:
+                    mo = mplans[0]
+                    mn_o = {n.get("metric_group"): n for n in mo.get("null_controls", [])}
+                    mo_sum = mo.get("summary") or {}
+                    if (
+                        [x.get("nominal_alpha") for x in mo.get("looks", [])]
+                        != [1.5133306e-05, 0.000791988844, 0.003359544516]
+                        or (mn_o.get("attempt/read") or {}).get("type_i_error") != 0.00245559
+                        or (mn_o.get("attempt/read") or {}).get("reference_type_i_error") != 0.02566916
+                        or (mn_o.get("chain") or {}).get("type_i_error") != 0.00290966
+                        or (mn_o.get("chain") or {}).get("reference_type_i_error") != 0.02941554
+                        or mo.get("family_type_i_union_bound") != 0.03128336
+                        or mo.get("unadjusted_type_i_union_bound") != 0.32301544
+                        or mo_sum.get("min_power_family") != 0.80818975
+                        or mo_sum.get("comparisons_power_ge_80pct_family") != 12
+                        or mo_sum.get("comparisons_power_ge_80pct_reference") != 12
+                        or mo_sum.get("max_power_loss_pp") != 14.4673
+                        or mo_sum.get("max_expected_n_increase") != 51.0468
+                    ):
+                        failures.append("docs/multiplicity_audit.json obf summary mismatch")
+                    mo_d1 = next(
+                        (c for c in mo.get("comparisons", []) if c.get("comparison") == "D1/attempt"),
+                        {},
+                    )
+                    mo_d2c = next(
+                        (c for c in mo.get("comparisons", []) if c.get("comparison") == "D2/chain"),
+                        {},
+                    )
+                    if (
+                        mo_d1.get("fixed_design_power_reference") != 0.97393417
+                        or mo_d1.get("fixed_design_power_family") != 0.8250658
+                        or mo_d1.get("power_reference") != 0.95286279
+                        or mo_d1.get("power_family") != 0.80818975
+                        or mo_d1.get("power_delta_pp") != -14.4673
+                        or mo_d1.get("expected_n_per_arm_reference") != 158.0385
+                        or mo_d1.get("expected_n_per_arm_family") != 209.0853
+                        or mo_d1.get("expected_n_delta") != 51.0468
+                        or mo_d2c.get("power_family") != 0.99999966
+                        or mo_d2c.get("expected_n_per_arm_family") != 117.629
+                        or mo_d2c.get("expected_n_delta") != 20.4566
+                    ):
+                        failures.append("docs/multiplicity_audit.json obf comparison record mismatch")
+                    mp = mplans[1]
+                    mn_p = {n.get("metric_group"): n for n in mp.get("null_controls", [])}
+                    mp_sum = mp.get("summary") or {}
+                    mp_d1 = next(
+                        (c for c in mp.get("comparisons", []) if c.get("comparison") == "D1/attempt"),
+                        {},
+                    )
+                    if (
+                        [x.get("nominal_alpha") for x in mp.get("looks", [])]
+                        != [0.002179738182, 0.001110795333, 0.000876133152]
+                        or (mn_p.get("attempt/read") or {}).get("type_i_error") != 0.00184962
+                        or (mn_p.get("attempt/read") or {}).get("reference_type_i_error") != 0.02417036
+                        or (mn_p.get("chain") or {}).get("type_i_error") != 0.00249168
+                        or (mn_p.get("chain") or {}).get("reference_type_i_error") != 0.02659829
+                        or mp.get("family_type_i_union_bound") != 0.02476368
+                        or mp.get("unadjusted_type_i_union_bound") != 0.29975604
+                        or mp_sum.get("min_power_family") != 0.69722154
+                        or mp_sum.get("comparisons_power_ge_80pct_family") != 11
+                        or mp_sum.get("max_power_loss_pp") != 22.2289
+                        or mp_sum.get("max_expected_n_increase") != 47.7526
+                        or mp_d1.get("power_reference") != 0.9195102
+                        or mp_d1.get("power_family") != 0.69722154
+                        or mp_d1.get("power_delta_pp") != -22.2289
+                        or mp_d1.get("expected_n_per_arm_reference") != 140.495
+                        or mp_d1.get("expected_n_per_arm_family") != 188.2476
+                        or mp_d1.get("expected_n_delta") != 47.7526
+                    ):
+                        failures.append("docs/multiplicity_audit.json pocock record mismatch")
+                msum = ma.get("summary") or {}
+                if (
+                    not msum.get("all_family_type_i_le_alpha")
+                    or msum.get("max_family_type_i_union_bound") != 0.03128336
+                    or msum.get("unadjusted_type_i_union_bound_by_plan")
+                    != {"obf": 0.32301544, "pocock": 0.29975604}
+                    or msum.get("min_family_power") != 0.69722154
+                    or msum.get("min_family_power_plan") != "pocock"
+                    or msum.get("min_family_power_comparison") != "D1/attempt"
+                    or msum.get("min_family_power_by_plan") != {"obf": 0.80818975, "pocock": 0.69722154}
+                    or msum.get("comparisons_power_ge_80pct_by_plan") != {"obf": 12, "pocock": 11}
+                    or msum.get("max_power_loss_pp_by_plan") != {"obf": 14.4673, "pocock": 22.2289}
+                    or msum.get("max_expected_n_increase_by_plan") != {"obf": 51.0468, "pocock": 47.7526}
+                    or msum.get("min_expected_n_per_arm_family_by_plan") != {"obf": 96.0, "pocock": 96.0}
+                ):
+                    failures.append("docs/multiplicity_audit.json summary mismatch")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/multiplicity_audit.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -1156,6 +1333,7 @@ def main() -> int:
             "scripts/batch_influence_audit.py",
             "scripts/sequential_sample_size.py",
             "scripts/sequential_futility.py",
+            "scripts/multiplicity_audit.py",
             "</html>",
         ):
             if needle not in html:
@@ -1201,6 +1379,7 @@ def main() -> int:
             "scripts/batch_influence_audit.py",
             "scripts/sequential_sample_size.py",
             "scripts/sequential_futility.py",
+            "scripts/multiplicity_audit.py",
             "</html>",
         ):
             if needle not in html_en:
