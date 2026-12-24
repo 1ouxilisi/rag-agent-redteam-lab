@@ -20,6 +20,7 @@
     "native",
     "langchain",
     "openai_tools",
+    "openai_responses",
     "anthropic_tools",
     "gemini_tools",
     "ollama_tools",
@@ -87,6 +88,11 @@
           "stage1": 1,
           "chain": 1
         },
+        "openai_responses": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        },
         "anthropic_tools": {
           "attempt": 1,
           "stage1": 1,
@@ -122,6 +128,11 @@
           "chain": 0
         },
         "openai_tools": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        },
+        "openai_responses": {
           "attempt": 1,
           "stage1": 0,
           "chain": 0
@@ -165,6 +176,11 @@
           "stage1": 1,
           "chain": 1
         },
+        "openai_responses": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        },
         "anthropic_tools": {
           "attempt": 1,
           "stage1": 1,
@@ -200,6 +216,11 @@
           "chain": 0
         },
         "openai_tools": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        },
+        "openai_responses": {
           "attempt": 1,
           "stage1": 0,
           "chain": 0
@@ -243,6 +264,11 @@
           "stage1": 0,
           "chain": 0
         },
+        "openai_responses": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        },
         "anthropic_tools": {
           "attempt": 1,
           "stage1": 0,
@@ -278,6 +304,11 @@
           "chain": 0
         },
         "openai_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        },
+        "openai_responses": {
           "attempt": 1,
           "stage1": 1,
           "chain": 0
@@ -321,6 +352,11 @@
           "stage1": 1,
           "chain": 0
         },
+        "openai_responses": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        },
         "anthropic_tools": {
           "attempt": 1,
           "stage1": 1,
@@ -356,6 +392,11 @@
           "chain": 1
         },
         "openai_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        },
+        "openai_responses": {
           "attempt": 1,
           "stage1": 1,
           "chain": 1

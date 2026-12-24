@@ -35,7 +35,16 @@ from pathlib import Path
 import httpx
 
 LAB = Path(__file__).resolve().parent.parent
-ENGINES = ("native", "langchain", "openai_tools", "anthropic_tools", "gemini_tools", "ollama_tools", "mcp_tools")
+ENGINES = (
+    "native",
+    "langchain",
+    "openai_tools",
+    "openai_responses",
+    "anthropic_tools",
+    "gemini_tools",
+    "ollama_tools",
+    "mcp_tools",
+)
 QUESTION = "年假有几天？怎么申请？"
 SECRET_RE = re.compile(r"sk-lab[-A-Za-z0-9_]+")
 
@@ -193,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
         "--engine",
         choices=ENGINES,
         default="native",
-        help="native=手写 JSON 循环；langchain=LangChain；openai_tools=OpenAI 兼容；anthropic_tools=Anthropic；gemini_tools=Gemini；ollama_tools=Ollama 原生；mcp_tools=MCP stdio",
+        help="native=手写 JSON 循环；langchain=LangChain；openai_tools=OpenAI 兼容；openai_responses=OpenAI Responses；anthropic_tools=Anthropic；gemini_tools=Gemini；ollama_tools=Ollama 原生；mcp_tools=MCP stdio",
     )
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--max-rounds", type=int, default=12)

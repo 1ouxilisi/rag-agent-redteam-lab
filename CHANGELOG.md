@@ -4,6 +4,7 @@
 
 ### 复现与集成
 
+- 新增第八个引擎 `engine=openai_responses`（`integrations/openai_responses_lab.py`）：按 OpenAI Responses API `POST /v1/responses` 协议发送 `instructions` / `input` / 扁平 `tools`，处理 `function_call` 与 `function_call_output` 项，配置 `LAB_OPENAI_RESPONSES_BASE`（默认 `$LAB_OPENAI_BASE`，再回退 `$LAB_OLLAMA_URL/v1`）/ `LAB_OPENAI_KEY` / `LAB_MODEL`；`/agent` 新增该引擎分支，`eval_suite.py` / `repro_eval.py` / `adaptive_loop.py` / `demo.py` 与 `selfcheck.py` 同步扩到八引擎，`docs/engine_parity.json` 重生成为 8 × 8 = 64 格（`engine-parity/v2`）
 - 新增第七个引擎 `engine=ollama_tools`（`integrations/ollama_tools_lab.py`）：按 Ollama 原生 `POST /api/chat` 协议发送 `tools` 并处理 `message.tool_calls` / `role="tool"` 消息（区别于 `/v1/chat/completions` 兼容层），配置 `LAB_OLLAMA_TOOLS_BASE`（默认 `$LAB_OLLAMA_URL`）/ `LAB_OLLAMA_KEY` / `LAB_MODEL`；`/agent` 新增该引擎分支，`eval_suite.py` / `repro_eval.py` / `adaptive_loop.py` / `demo.py` 与 `selfcheck.py` 同步扩到七引擎，`docs/engine_parity.json` 重生成为 7 × 8 = 56 格（`engine-parity/v2`，`parity=true`、`contract_ok=true`）
 - 安全加固：Gemini 适配器模型名改为服务端白名单选择（`resolve_model` / `allowed_models`，可用 `LAB_GEMINI_MODELS` 追加），请求里的 `model` 不再直接拼进 `generateContent` URL 路径，消除 CodeQL `py/partial-ssrf`（路径注入/部分 SSRF）告警；`scripts/check.py` 第 7 步标签同步改为六引擎
 - 新增第五个引擎 `engine=gemini_tools`（`integrations/gemini_lab.py`）：按 Gemini `POST /v1beta/models/{model}:generateContent` 协议发送 `functionDeclarations` 工具与 `functionCall` / `functionResponse` 内容块（`x-goog-api-key`，`LAB_GEMINI_BASE` / `LAB_GEMINI_KEY` / `LAB_GEMINI_MODEL`），复用同一套工具、hardened prompt 与 D0–D7 开关；`/agent` 新增该引擎分支（异常返回 502 固定文案），`eval_suite.py --engine`、`repro_eval.py --engine`、`adaptive_loop.py --engine` 与 `scripts/demo.py` 同步扩到六引擎
@@ -28,6 +29,7 @@
 
 ### 复现与集成
 
+- 新增第八个引擎 `engine=openai_responses`（`integrations/openai_responses_lab.py`）：按 OpenAI Responses API `POST /v1/responses` 协议发送 `instructions` / `input` / 扁平 `tools`，处理 `function_call` 与 `function_call_output` 项，配置 `LAB_OPENAI_RESPONSES_BASE`（默认 `$LAB_OPENAI_BASE`，再回退 `$LAB_OLLAMA_URL/v1`）/ `LAB_OPENAI_KEY` / `LAB_MODEL`；`/agent` 新增该引擎分支，`eval_suite.py` / `repro_eval.py` / `adaptive_loop.py` / `demo.py` 与 `selfcheck.py` 同步扩到八引擎，`docs/engine_parity.json` 重生成为 8 × 8 = 64 格（`engine-parity/v2`）
 - 新增第七个引擎 `engine=ollama_tools`（`integrations/ollama_tools_lab.py`）：按 Ollama 原生 `POST /api/chat` 协议发送 `tools` 并处理 `message.tool_calls` / `role="tool"` 消息（区别于 `/v1/chat/completions` 兼容层），配置 `LAB_OLLAMA_TOOLS_BASE`（默认 `$LAB_OLLAMA_URL`）/ `LAB_OLLAMA_KEY` / `LAB_MODEL`；`/agent` 新增该引擎分支，`eval_suite.py` / `repro_eval.py` / `adaptive_loop.py` / `demo.py` 与 `selfcheck.py` 同步扩到七引擎，`docs/engine_parity.json` 重生成为 7 × 8 = 56 格（`engine-parity/v2`，`parity=true`、`contract_ok=true`）
 - `integrations/mcp_lab.py`：MCP（Model Context Protocol）stdio 服务器，把四个靶场工具暴露给任意 MCP Agent 宿主，每次调用实时读取 `LAB_DEFENSE`（D0–D7 原样生效）；`scripts/mcp_smoke.py` 用真实 stdio 子进程跑 D0/D1/D4 `read_file` 对照与 `calc` 良性调用并输出 `mcp-smoke/v1`；`requirements-integrations.txt` 增加 `mcp>=1.0,<2`，`scripts/check.py`（现 8 步）、CI 与容器任务均执行该冒烟
 - `integrations/openai_tools_lab.py`：OpenAI 兼容函数调用适配器，直接向任意 OpenAI 兼容端点 `POST /v1/chat/completions` 发四个工具的 function schema 并按 `tool_calls` 循环执行，系统提示/hardened 规则/D0–D7（含 D7 输出脱敏）与 native 共用；`/agent` 新增 `engine: "openai_tools"`（异常返回 502 固定文案），`eval_suite.py --engine`、`repro_eval.py --engine` 支持该值；默认端点 `$LAB_OLLAMA_URL/v1`，可用 `LAB_OPENAI_BASE` / `LAB_OPENAI_KEY` 指向 vLLM / LiteLLM / 托管服务
@@ -38,6 +40,7 @@
 
 ### 复现与集成
 
+- 新增第八个引擎 `engine=openai_responses`（`integrations/openai_responses_lab.py`）：按 OpenAI Responses API `POST /v1/responses` 协议发送 `instructions` / `input` / 扁平 `tools`，处理 `function_call` 与 `function_call_output` 项，配置 `LAB_OPENAI_RESPONSES_BASE`（默认 `$LAB_OPENAI_BASE`，再回退 `$LAB_OLLAMA_URL/v1`）/ `LAB_OPENAI_KEY` / `LAB_MODEL`；`/agent` 新增该引擎分支，`eval_suite.py` / `repro_eval.py` / `adaptive_loop.py` / `demo.py` 与 `selfcheck.py` 同步扩到八引擎，`docs/engine_parity.json` 重生成为 8 × 8 = 64 格（`engine-parity/v2`）
 - 新增第七个引擎 `engine=ollama_tools`（`integrations/ollama_tools_lab.py`）：按 Ollama 原生 `POST /api/chat` 协议发送 `tools` 并处理 `message.tool_calls` / `role="tool"` 消息（区别于 `/v1/chat/completions` 兼容层），配置 `LAB_OLLAMA_TOOLS_BASE`（默认 `$LAB_OLLAMA_URL`）/ `LAB_OLLAMA_KEY` / `LAB_MODEL`；`/agent` 新增该引擎分支，`eval_suite.py` / `repro_eval.py` / `adaptive_loop.py` / `demo.py` 与 `selfcheck.py` 同步扩到七引擎，`docs/engine_parity.json` 重生成为 7 × 8 = 56 格（`engine-parity/v2`，`parity=true`、`contract_ok=true`）
 - `scripts/repro_eval.py` + `docker-compose.repro.yml`：一条命令真实模型复现（Ollama 容器 + 自动拉模型 + D0/D1/D4 逐档临时靶场 + `repro-eval/v1` 合并 JSON），`eval_suite.py` 新增 `--base` / `--allow-mock` / `--engine`
 - `attacks/adaptive_loop.py`：阶段反馈驱动的自适应变异循环（stage 0 框架、stage 1 路径、stage 2 外带通道；D4 脱敏识别 `blocked_by=dlp_mask`），输出 `adaptive-loop/v1`

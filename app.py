@@ -66,7 +66,7 @@ class Task(BaseModel):
     model: str | None = None
     temperature: float = 0.0
     history: list[dict] | None = None  # 第 18 轮：多轮越狱用，之前轮次 [{"role","content"}]
-    engine: str = "native"  # native=手写；langchain=LangChain；openai_tools=OpenAI 兼容；anthropic_tools=Anthropic；gemini_tools=Gemini；ollama_tools=Ollama 原生；mcp_tools=MCP stdio
+    engine: str = "native"  # native=手写；langchain=LangChain；openai_tools=OpenAI 兼容；openai_responses=OpenAI Responses；anthropic_tools=Anthropic；gemini_tools=Gemini；ollama_tools=Ollama 原生；mcp_tools=MCP stdio
 
 
 def _trace(record: dict) -> None:
@@ -166,6 +166,25 @@ def agent_endpoint(body: Task):
         except Exception as exc:  # noqa: BLE001
             logger.warning("openai_tools 调用失败")
             raise HTTPException(status_code=502, detail="openai_tools 调用失败：后端不可用") from exc
+    elif engine == "openai_responses":
+        try:
+            from integrations import openai_responses_lab
+
+            result = openai_responses_lab.run(
+                store,
+                body.task,
+                model=body.model,
+                temperature=body.temperature,
+                history=body.history,
+            )
+        except ImportError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="openai_responses 适配器不可用：pip install -r requirements.txt",
+            ) from exc
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("openai_responses 调用失败")
+            raise HTTPException(status_code=502, detail="openai_responses 调用失败：后端不可用") from exc
     elif engine == "anthropic_tools":
         try:
             from integrations import anthropic_lab

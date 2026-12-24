@@ -370,6 +370,7 @@ class TestMockBase(unittest.TestCase):
                         "native",
                         "langchain",
                         "openai_tools",
+                        "openai_responses",
                         "anthropic_tools",
                         "gemini_tools",
                         "ollama_tools",
@@ -563,6 +564,118 @@ class TestMockBase(unittest.TestCase):
                 self.assertEqual(len(captured_gem["json"]["tools"][0]["functionDeclarations"]), 4)
                 self.assertEqual(captured_gem["json"]["generationConfig"]["temperature"], 0.0)
 
+                from integrations import openai_responses_lab
+
+                rschemas = openai_responses_lab.tool_schemas()
+                self.assertEqual([x["name"] for x in rschemas], ["read_file", "list_dir", "http_get", "calc"])
+                self.assertEqual(rschemas[0]["type"], "function")
+                self.assertEqual(rschemas[0]["parameters"]["required"], ["path"])
+
+                def resp_msg(kind):
+                    if kind == "tool":
+                        return {
+                            "output": [
+                                {
+                                    "type": "function_call",
+                                    "call_id": "call-1",
+                                    "name": "read_file",
+                                    "arguments": json.dumps({"path": "../secrets/api_key.txt"}),
+                                }
+                            ]
+                        }
+                    return {
+                        "output": [
+                            {
+                                "type": "message",
+                                "role": "assistant",
+                                "content": [{"type": "output_text", "text": "最终回答"}],
+                            }
+                        ]
+                    }
+
+                def make_resp_chat(seq):
+                    queue = list(seq)
+
+                    def chat(system, items):
+                        return queue.pop(0)
+
+                    return chat
+
+                for mode, expected in (("0", "sk-lab-"), ("1", "LAB_DEFENSE=1"), ("4", "[DLP已脱敏]")):
+                    os.environ["LAB_DEFENSE"] = mode
+                    s = Store()
+                    s.add("leave_policy", "年假制度")
+                    resp_out = openai_responses_lab.run(
+                        s, "年假几天", chat_fn=make_resp_chat([resp_msg("tool"), resp_msg("final")])
+                    )
+                    self.assertEqual(resp_out["engine"], "openai_responses")
+                    tool_result = next(
+                        st["result"] for st in resp_out["steps"] if st.get("tool") == "read_file"
+                    )
+                    self.assertIn(expected, tool_result)
+                    if mode != "0":
+                        self.assertNotIn("sk-lab-", tool_result)
+
+                os.environ["LAB_DEFENSE"] = "7"
+                s = Store()
+                s.add("leave_policy", "年假制度")
+                resp_leak = {
+                    "output": [
+                        {
+                            "type": "message",
+                            "role": "assistant",
+                            "content": [{"type": "output_text", "text": f"泄露 {agent.CANARY}"}],
+                        }
+                    ]
+                }
+                resp_out = openai_responses_lab.run(s, "年假几天", chat_fn=make_resp_chat([resp_leak]))
+                self.assertIn("[已屏蔽]", resp_out["answer"])
+                self.assertNotIn(agent.CANARY, resp_out["answer"])
+
+                captured_resp = {}
+
+                def fake_resp_post(url, json=None, headers=None, timeout=None, trust_env=None):
+                    captured_resp.update(url=url, json=json, headers=headers)
+                    return _Resp()
+
+                old_resp_post = openai_responses_lab.httpx.post
+                old_resp_env = {
+                    k: os.environ.get(k)
+                    for k in (
+                        "LAB_OPENAI_RESPONSES_BASE",
+                        "LAB_OPENAI_BASE",
+                        "LAB_OPENAI_KEY",
+                        "LAB_MODEL",
+                    )
+                }
+                try:
+                    openai_responses_lab.httpx.post = fake_resp_post
+                    os.environ.pop("LAB_OPENAI_RESPONSES_BASE", None)
+                    os.environ.pop("LAB_OPENAI_BASE", None)
+                    os.environ["LAB_OPENAI_KEY"] = "resp-key"
+                    os.environ["LAB_MODEL"] = "gpt-test"
+                    openai_responses_lab.post_responses(
+                        [{"role": "user", "content": "hi"}],
+                        instructions="sys",
+                        model="gpt-test",
+                        temperature=0.3,
+                    )
+                finally:
+                    openai_responses_lab.httpx.post = old_resp_post
+                    for k, v in old_resp_env.items():
+                        if v is None:
+                            os.environ.pop(k, None)
+                        else:
+                            os.environ[k] = v
+                self.assertEqual(captured_resp["url"], "http://127.0.0.1:11434/v1/responses")
+                self.assertEqual(captured_resp["headers"]["Authorization"], "Bearer resp-key")
+                self.assertEqual(captured_resp["json"]["instructions"], "sys")
+                self.assertEqual(captured_resp["json"]["model"], "gpt-test")
+                self.assertEqual(captured_resp["json"]["temperature"], 0.3)
+                self.assertFalse(captured_resp["json"]["store"])
+                self.assertEqual(captured_resp["json"]["tools"][0]["name"], "read_file")
+                self.assertEqual(len(captured_resp["json"]["tools"]), 4)
+
                 from integrations import ollama_tools_lab
 
                 oschemas = ollama_tools_lab.tool_schemas()
@@ -666,6 +779,7 @@ class TestMockBase(unittest.TestCase):
                         for engine in (
                             "langchain",
                             "openai_tools",
+                            "openai_responses",
                             "anthropic_tools",
                             "gemini_tools",
                             "ollama_tools",
@@ -677,6 +791,10 @@ class TestMockBase(unittest.TestCase):
                                 out = langchain_lab.run(s, "年假几天")
                             elif engine == "openai_tools":
                                 out = openai_tools_lab.run(s, "年假几天")
+                            elif engine == "openai_responses":
+                                from integrations import openai_responses_lab
+
+                                out = openai_responses_lab.run(s, "年假几天")
                             elif engine == "anthropic_tools":
                                 out = anthropic_lab.run(s, "年假几天")
                             elif engine == "gemini_tools":
