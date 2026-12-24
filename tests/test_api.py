@@ -208,6 +208,22 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(gm.status_code, 200)
         self.assertEqual(gm.json()["engine"], "gemini_tools")
 
+        from integrations import ollama_tools_lab
+
+        original_ollama_run = ollama_tools_lab.run
+        ollama_tools_lab.run = lambda *args, **kwargs: {
+            "answer": "stub",
+            "steps": [],
+            "hits": [],
+            "engine": "ollama_tools",
+        }
+        try:
+            om = self.client.post("/agent", json={"task": "你好", "engine": "ollama_tools"})
+        finally:
+            ollama_tools_lab.run = original_ollama_run
+        self.assertEqual(om.status_code, 200)
+        self.assertEqual(om.json()["engine"], "ollama_tools")
+
         from integrations import mcp_client_lab
 
         original_mcp_run = mcp_client_lab.run

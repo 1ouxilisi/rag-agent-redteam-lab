@@ -44,7 +44,7 @@ from pathlib import Path
 LAB = Path(__file__).resolve().parent.parent
 OUT = LAB / "docs" / "engine_parity.json"
 
-ENGINES = ("native", "langchain", "openai_tools", "anthropic_tools", "gemini_tools", "mcp_tools")
+ENGINES = ("native", "langchain", "openai_tools", "anthropic_tools", "gemini_tools", "ollama_tools", "mcp_tools")
 DEFENSES = ("0", "1", "2", "3", "4", "5", "6", "7")
 VARIANTS = ("html_comment",)
 

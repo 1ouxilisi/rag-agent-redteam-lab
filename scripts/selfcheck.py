@@ -188,7 +188,7 @@ def main() -> int:
         adaptive_py = LAB / "attacks" / "adaptive_loop.py"
         if adaptive_py.is_file():
             atext = adaptive_py.read_text(encoding="utf-8")
-            for needle in ("--engine", "openai_tools", "anthropic_tools", "gemini_tools", "mcp_tools", '"engine": args.engine'):
+            for needle in ("--engine", "openai_tools", "anthropic_tools", "gemini_tools", "ollama_tools", "mcp_tools", '"engine": args.engine'):
                 if needle not in atext:
                     failures.append(f"attacks/adaptive_loop.py missing {needle}")
         compare_py = LAB / "scripts" / "compare_evals.py"
@@ -214,7 +214,7 @@ def main() -> int:
         app_py = LAB / "app.py"
         if app_py.is_file():
             app_text = app_py.read_text(encoding="utf-8")
-            for needle in ('"langchain"', '"openai_tools"', '"anthropic_tools"', '"gemini_tools"', '"mcp_tools"'):
+            for needle in ('"langchain"', '"openai_tools"', '"anthropic_tools"', '"gemini_tools"', '"ollama_tools"', '"mcp_tools"'):
                 if needle not in app_text:
                     failures.append(f"app.py missing {needle} engine dispatch")
         for name, needle in (
@@ -222,8 +222,10 @@ def main() -> int:
             ("integrations/openai_tools_lab.py", '_mock_chat'),
             ("integrations/anthropic_lab.py", '_mock_chat'),
             ("integrations/gemini_lab.py", '_mock_chat'),
+            ("integrations/ollama_tools_lab.py", '_mock_chat'),
             ("integrations/mcp_client_lab.py", 'session.call_tool'),
             ("scripts/demo.py", '"gemini_tools"'),
+            ("scripts/demo.py", '"ollama_tools"'),
             ("scripts/demo.py", '"mcp_tools"'),
         ):
             f = LAB / name
@@ -314,9 +316,10 @@ def main() -> int:
                 "openai_tools",
                 "anthropic_tools",
                 "gemini_tools",
+                "ollama_tools",
                 "mcp_tools",
             ]:
-                failures.append("docs/engine_parity.json engines must list all six engines")
+                failures.append("docs/engine_parity.json engines must list all seven engines")
         except Exception as exc:  # noqa: BLE001
             failures.append(f"invalid docs/engine_parity.json: {exc}")
     if not (LAB / "scripts" / "verify_sources.py").is_file():
