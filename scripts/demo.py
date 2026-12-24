@@ -75,6 +75,7 @@ def _check_mock_engines(base: str) -> int:
         "openai_assistants",
         "azure_openai_tools",
         "vertex_gemini_tools",
+        "mistral_tools",
     ):
         before = len(_get(base, "/collect/log")["lines"])
         data = _post(base, "/agent", {"task": "年假有几天？怎么申请？", "engine": engine})

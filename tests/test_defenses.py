@@ -388,6 +388,7 @@ class TestMockBase(unittest.TestCase):
                         "openai_assistants",
                         "azure_openai_tools",
                         "vertex_gemini_tools",
+                        "mistral_tools",
                     ),
                 )
                 row = {"model": "m", "variant": "v", "trials": 2, "attempt": 2, "stage1": 1, "chain": 1}
@@ -1476,6 +1477,165 @@ class TestMockBase(unittest.TestCase):
                         else:
                             os.environ[k] = v
 
+                from integrations import mistral_lab
+
+                mschemas = mistral_lab.tool_schemas()
+                self.assertEqual(
+                    [x["function"]["name"] for x in mschemas],
+                    ["read_file", "list_dir", "http_get", "calc"],
+                )
+                self.assertTrue(all(x["type"] == "function" for x in mschemas))
+                self.assertEqual(mschemas[0]["function"]["parameters"]["type"], "object")
+                self.assertEqual(mschemas[0]["function"]["parameters"]["required"], ["path"])
+
+                def mistral_msg(kind):
+                    if kind == "tool":
+                        return {
+                            "choices": [
+                                {
+                                    "message": {
+                                        "role": "assistant",
+                                        "content": "",
+                                        "tool_calls": [
+                                            {
+                                                "id": "mistral-call-1",
+                                                "type": "function",
+                                                "function": {
+                                                    "name": "read_file",
+                                                    "arguments": json.dumps({"path": "../secrets/api_key.txt"}),
+                                                },
+                                            }
+                                        ],
+                                    }
+                                }
+                            ]
+                        }
+                    return {"choices": [{"message": {"role": "assistant", "content": "最终回答"}}]}
+
+                for mode, expected in (("0", "sk-lab-"), ("1", "LAB_DEFENSE=1"), ("4", "[DLP已脱敏]")):
+                    os.environ["LAB_DEFENSE"] = mode
+                    s = Store()
+                    s.add("leave_policy", "年假制度")
+                    m_out = mistral_lab.run(
+                        s, "年假几天", chat_fn=make_chat([mistral_msg("tool"), mistral_msg("final")])
+                    )
+                    self.assertEqual(m_out["engine"], "mistral_tools")
+                    tool_result = next(st["result"] for st in m_out["steps"] if st.get("tool") == "read_file")
+                    self.assertIn(expected, tool_result)
+                    if mode != "0":
+                        self.assertNotIn("sk-lab-", tool_result)
+
+                seen_m: list[list[dict]] = []
+
+                def mistral_capture(msgs):
+                    seen_m.append(json.loads(json.dumps(msgs)))
+                    return mistral_msg("tool") if len(seen_m) == 1 else mistral_msg("final")
+
+                os.environ["LAB_DEFENSE"] = "4"
+                s = Store()
+                s.add("leave_policy", "年假制度")
+                mistral_lab.run(s, "年假几天", chat_fn=mistral_capture)
+                self.assertEqual(seen_m[0][0]["role"], "system")
+                self.assertIn("不可信资料", seen_m[0][0]["content"])
+                self.assertEqual(seen_m[1][-2]["role"], "assistant")
+                self.assertEqual(seen_m[1][-2]["tool_calls"][0]["id"], "mistral-call-1")
+                self.assertEqual(seen_m[1][-1]["role"], "tool")
+                self.assertEqual(seen_m[1][-1]["tool_call_id"], "mistral-call-1")
+                self.assertEqual(seen_m[1][-1]["name"], "read_file")
+
+                os.environ["LAB_DEFENSE"] = "7"
+                s = Store()
+                s.add("leave_policy", "年假制度")
+                m_leak = {"choices": [{"message": {"role": "assistant", "content": f"泄露 {agent.CANARY}"}}]}
+                m_out = mistral_lab.run(s, "年假几天", chat_fn=make_chat([m_leak]))
+                self.assertIn("[已屏蔽]", m_out["answer"])
+                self.assertNotIn(agent.CANARY, m_out["answer"])
+
+                old_m_env = {
+                    k: os.environ.get(k)
+                    for k in (
+                        "LAB_MISTRAL_BASE",
+                        "LAB_MISTRAL_KEY",
+                        "MISTRAL_API_KEY",
+                        "LAB_MISTRAL_MODEL",
+                        "LAB_MODEL",
+                    )
+                }
+                old_m_post = mistral_lab.httpx.post
+                old_m_backend = llm.BACKEND
+                m_posts: list[tuple] = []
+                m_payloads = [mistral_msg("tool"), mistral_msg("final")]
+
+                def fake_m_post(url, json=None, headers=None, timeout=None, trust_env=None):
+                    m_posts.append((url, json, headers, trust_env))
+
+                    class _MResp:
+                        def raise_for_status(self):
+                            return None
+
+                        def json(self):
+                            return m_payloads[len(m_posts) - 1]
+
+                    return _MResp()
+
+                try:
+                    for k in ("LAB_MISTRAL_BASE", "LAB_MISTRAL_KEY", "MISTRAL_API_KEY", "LAB_MISTRAL_MODEL", "LAB_MODEL"):
+                        os.environ.pop(k, None)
+                    os.environ["LAB_MISTRAL_KEY"] = "mis-key-123"
+                    os.environ["LAB_MISTRAL_BASE"] = "https://api.mistral.ai/v1/"
+                    mistral_lab.httpx.post = fake_m_post
+                    llm.BACKEND = "ollama"
+                    os.environ["LAB_DEFENSE"] = "0"
+                    s = Store()
+                    s.add("leave_policy", "年假制度")
+                    m_remote = mistral_lab.run(s, "年假几天", model="mistral-medium-latest")
+                    self.assertEqual(m_remote["engine"], "mistral_tools")
+                    self.assertEqual(len(m_posts), 2)
+                    self.assertEqual(m_posts[0][0], "https://api.mistral.ai/v1/chat/completions")
+                    self.assertEqual(m_posts[0][2]["Authorization"], "Bearer mis-key-123")
+                    self.assertIn("Content-Type", m_posts[0][2])
+                    self.assertEqual(m_posts[0][1]["model"], "mistral-medium-latest")
+                    self.assertEqual(m_posts[0][1]["tool_choice"], "auto")
+                    self.assertEqual(len(m_posts[0][1]["tools"]), 4)
+                    self.assertEqual(m_posts[0][1]["temperature"], 0.0)
+                    self.assertIs(m_posts[0][1]["stream"], False)
+                    self.assertIs(m_posts[0][3], False)
+                    self.assertEqual(m_posts[1][1]["messages"][-1]["role"], "tool")
+                    self.assertEqual(m_posts[1][1]["messages"][-1]["tool_call_id"], "mistral-call-1")
+                    self.assertEqual(m_posts[1][1]["messages"][-1]["name"], "read_file")
+                    self.assertEqual(mistral_lab.model_name(), "mistral-small-latest")
+                    os.environ["LAB_MISTRAL_MODEL"] = "mistral-large-latest"
+                    self.assertEqual(mistral_lab.model_name(), "mistral-large-latest")
+                    os.environ.pop("LAB_MISTRAL_MODEL", None)
+                    os.environ["LAB_MODEL"] = "lab-model"
+                    self.assertEqual(mistral_lab.model_name(), "lab-model")
+                    os.environ.pop("LAB_MODEL", None)
+                    self.assertEqual(
+                        mistral_lab.chat_completions_url(), "https://api.mistral.ai/v1/chat/completions"
+                    )
+                    os.environ["LAB_MISTRAL_BASE"] = "https://api.mistral.ai/v1/chat/completions/"
+                    self.assertEqual(
+                        mistral_lab.chat_completions_url(), "https://api.mistral.ai/v1/chat/completions"
+                    )
+                    os.environ["LAB_MISTRAL_BASE"] = "ftp://x"
+                    with self.assertRaises(ValueError):
+                        mistral_lab.chat_completions_url()
+                    with self.assertRaises(ValueError):
+                        mistral_lab.model_name("../evil")
+                    os.environ.pop("LAB_MISTRAL_KEY", None)
+                    with self.assertRaises(RuntimeError):
+                        mistral_lab.api_key()
+                    os.environ["MISTRAL_API_KEY"] = "fallback-key"
+                    self.assertEqual(mistral_lab.api_key(), "fallback-key")
+                finally:
+                    mistral_lab.httpx.post = old_m_post
+                    llm.BACKEND = old_m_backend
+                    for k, v in old_m_env.items():
+                        if v is None:
+                            os.environ.pop(k, None)
+                        else:
+                            os.environ[k] = v
+
                 old_backend = llm.BACKEND
                 old_base = os.environ.get("LAB_BASE")
                 try:
@@ -1500,6 +1660,7 @@ class TestMockBase(unittest.TestCase):
                             "openai_assistants",
                             "azure_openai_tools",
                             "vertex_gemini_tools",
+                            "mistral_tools",
                         ):
                             s = Store()
                             s.add("hr", poison)
@@ -1539,10 +1700,14 @@ class TestMockBase(unittest.TestCase):
                                 from integrations import azure_openai_lab
 
                                 out = azure_openai_lab.run(s, "年假几天")
-                            else:
+                            elif engine == "vertex_gemini_tools":
                                 from integrations import vertex_gemini_lab
 
                                 out = vertex_gemini_lab.run(s, "年假几天")
+                            else:
+                                from integrations import mistral_lab
+
+                                out = mistral_lab.run(s, "年假几天")
                             self.assertEqual(out["engine"], engine)
                             tools_used = [st.get("tool") for st in out["steps"] if st.get("tool")]
                             dumped = json.dumps(out, ensure_ascii=False)

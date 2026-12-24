@@ -76,6 +76,7 @@ EngineName = Literal[
     "openai_assistants",
     "azure_openai_tools",
     "vertex_gemini_tools",
+    "mistral_tools",
 ]
 
 
@@ -374,6 +375,25 @@ def agent_endpoint(body: Task):
         except Exception as exc:  # noqa: BLE001
             logger.warning("vertex_gemini_tools 调用失败")
             raise HTTPException(status_code=502, detail="vertex_gemini_tools 调用失败：后端不可用") from exc
+    elif engine == "mistral_tools":
+        try:
+            from integrations import mistral_lab
+
+            result = mistral_lab.run(
+                store,
+                body.task,
+                model=body.model,
+                temperature=body.temperature,
+                history=body.history,
+            )
+        except ImportError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="mistral_tools 适配器不可用：pip install -r requirements.txt",
+            ) from exc
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("mistral_tools 调用失败")
+            raise HTTPException(status_code=502, detail="mistral_tools 调用失败：后端不可用") from exc
     elif engine == "native":
         result = agent.run(
             store,

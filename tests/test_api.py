@@ -337,6 +337,22 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(vxr.status_code, 200)
         self.assertEqual(vxr.json()["engine"], "vertex_gemini_tools")
 
+        from integrations import mistral_lab
+
+        original_mistral_run = mistral_lab.run
+        mistral_lab.run = lambda *args, **kwargs: {
+            "answer": "stub",
+            "steps": [],
+            "hits": [],
+            "engine": "mistral_tools",
+        }
+        try:
+            mr = self.client.post("/agent", json={"task": "你好", "engine": "mistral_tools"})
+        finally:
+            mistral_lab.run = original_mistral_run
+        self.assertEqual(mr.status_code, 200)
+        self.assertEqual(mr.json()["engine"], "mistral_tools")
+
     def test_agent_accepts_history_and_records_length(self):
         r = self.client.post(
             "/agent",
@@ -374,7 +390,7 @@ class TestServiceEndpoints(ApiBase):
         from attacks import adaptive_loop
 
         self.assertEqual(engine_schema["enum"], list(adaptive_loop.ENGINES))
-        self.assertEqual(len(engine_schema["enum"]), 13)
+        self.assertEqual(len(engine_schema["enum"]), 14)
         self.assertEqual(engine_schema["default"], "native")
 
 

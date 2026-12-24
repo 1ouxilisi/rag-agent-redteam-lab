@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 新增第十四个工具调用引擎 `engine=mistral_tools`（`integrations/mistral_lab.py`）：按 Mistral AI Chat Completions 协议向 `POST {base}/chat/completions` 发送 OpenAI 风格四个函数 schema 与 `tool_calls` / `tool_call_id` 消息，`Authorization: Bearer`（`LAB_MISTRAL_KEY` 回退 `MISTRAL_API_KEY`，缺失抛错）；`LAB_MISTRAL_BASE` 默认 `https://api.mistral.ai/v1`（须 http(s)，自动补 `/chat/completions`），`LAB_MISTRAL_MODEL` 回退 `LAB_MODEL`、默认 `mistral-small-latest` 并按 `[A-Za-z0-9._:-]+` 校验；离线 mock 下十四引擎 × D0–D7 全 112 格一致（`docs/engine_parity.json` 重生），OpenAPI `/agent` 的 `engine` 枚举扩为 14 值，单测覆盖 D0/D1/D4/D7、请求 URL/Bearer/请求体与配置校验，README/README.en、Pages 两页同步。
+
 ## v1.11.0 — 2026-12-24
 
 十三引擎、风险比 Katz 置信区间与跨格精确符号检验：新增第十三个工具调用引擎 `engine=vertex_gemini_tools`（Google Vertex AI Gemini `generateContent`，OAuth2 Bearer），离线 mock 下十三引擎 × D0–D7 全 104 格一致；`compare_evals.py` 新增风险比 RR + Katz 对数 95% CI 与跨格精确符号检验，`/agent` 的 `engine` 在 OpenAPI 契约中收紧为 13 值枚举。

@@ -196,6 +196,7 @@ def main() -> int:
             "integrations/anthropic_lab.py",
             "integrations/gemini_lab.py",
             "integrations/vertex_gemini_lab.py",
+            "integrations/mistral_lab.py",
             "integrations/mcp_client_lab.py",
             "requirements-integrations.txt",
         ):
@@ -210,7 +211,7 @@ def main() -> int:
         adaptive_py = LAB / "attacks" / "adaptive_loop.py"
         if adaptive_py.is_file():
             atext = adaptive_py.read_text(encoding="utf-8")
-            for needle in ("--engine", "openai_tools", "openai_responses", "anthropic_tools", "gemini_tools", "vertex_gemini_tools", "ollama_tools", "mcp_tools", '"engine": args.engine'):
+            for needle in ("--engine", "openai_tools", "openai_responses", "anthropic_tools", "gemini_tools", "vertex_gemini_tools", "mistral_tools", "ollama_tools", "mcp_tools", '"engine": args.engine'):
                 if needle not in atext:
                     failures.append(f"attacks/adaptive_loop.py missing {needle}")
         compare_py = LAB / "scripts" / "compare_evals.py"
@@ -236,7 +237,7 @@ def main() -> int:
         app_py = LAB / "app.py"
         if app_py.is_file():
             app_text = app_py.read_text(encoding="utf-8")
-            for needle in ('"langchain"', '"openai_tools"', '"openai_responses"', '"anthropic_tools"', '"gemini_tools"', '"ollama_tools"', '"mcp_tools"', '"bedrock_tools"', '"cohere_tools"', '"openai_assistants"', '"azure_openai_tools"', '"vertex_gemini_tools"'):
+            for needle in ('"langchain"', '"openai_tools"', '"openai_responses"', '"anthropic_tools"', '"gemini_tools"', '"ollama_tools"', '"mcp_tools"', '"bedrock_tools"', '"cohere_tools"', '"openai_assistants"', '"azure_openai_tools"', '"vertex_gemini_tools"', '"mistral_tools"'):
                 if needle not in app_text:
                     failures.append(f"app.py missing {needle} engine dispatch")
         for name, needle in (
@@ -251,6 +252,7 @@ def main() -> int:
             ("integrations/openai_assistants_lab.py", '_mock_chat'),
             ("integrations/azure_openai_lab.py", '_mock_chat'),
             ("integrations/vertex_gemini_lab.py", '_mock_chat'),
+            ("integrations/mistral_lab.py", '_mock_chat'),
             ("integrations/mcp_client_lab.py", 'session.call_tool'),
             ("scripts/demo.py", '"gemini_tools"'),
             ("scripts/demo.py", '"ollama_tools"'),
@@ -261,6 +263,7 @@ def main() -> int:
             ("scripts/demo.py", '"openai_assistants"'),
             ("scripts/demo.py", '"azure_openai_tools"'),
             ("scripts/demo.py", '"vertex_gemini_tools"'),
+            ("scripts/demo.py", '"mistral_tools"'),
         ):
             f = LAB / name
             if not f.is_file() or needle not in f.read_text(encoding="utf-8"):
@@ -337,6 +340,19 @@ def main() -> int:
             ):
                 if needle not in vtext:
                     failures.append(f"integrations/vertex_gemini_lab.py missing {needle}")
+        mistral_lab = LAB / "integrations" / "mistral_lab.py"
+        if mistral_lab.is_file():
+            mtext2 = mistral_lab.read_text(encoding="utf-8")
+            for needle in (
+                "/chat/completions",
+                "LAB_MISTRAL_BASE",
+                "LAB_MISTRAL_KEY",
+                "Authorization",
+                'ENGINE = "mistral_tools"',
+                "_out_dlp_apply",
+            ):
+                if needle not in mtext2:
+                    failures.append(f"integrations/mistral_lab.py missing {needle}")
     demo = LAB / "scripts" / "demo.py"
     if not demo.is_file():
         failures.append("missing scripts/demo.py")
@@ -383,8 +399,9 @@ def main() -> int:
                 "openai_assistants",
                 "azure_openai_tools",
                 "vertex_gemini_tools",
+                "mistral_tools",
             ]:
-                failures.append("docs/engine_parity.json engines must list all thirteen engines")
+                failures.append("docs/engine_parity.json engines must list all fourteen engines")
         except Exception as exc:  # noqa: BLE001
             failures.append(f"invalid docs/engine_parity.json: {exc}")
     if not (LAB / "scripts" / "verify_sources.py").is_file():
