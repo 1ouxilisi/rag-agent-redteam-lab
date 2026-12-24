@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import math
 import os
 import sys
 import tempfile
@@ -30,6 +31,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import compare_evals  # noqa: E402
+import power  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
 
@@ -2018,6 +2020,63 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertAlmostEqual(compare_evals.sign_test_p(8, 2), 0.109375, places=12)
         self.assertEqual(compare_evals.sign_test_p(0, 0), 1.0)
         self.assertEqual(compare_evals.sign_test_p(3, 3), 1.0)
+        # Exact unconditional power planner (one-sided Fisher, no normal approximation).
+        self.assertAlmostEqual(power.exact_power(10, 0.3, 0.55, 0.05, "greater"), 0.18011643694646787, places=12)
+        self.assertAlmostEqual(power.exact_power(10, 0.3, 0.1, 0.05, "less"), 0.14266184448345398, places=12)
+        self.assertAlmostEqual(
+            power.exact_power(11, 0.3, 0.1, 0.05, "less"),
+            power.exact_power(11, 0.7, 0.9, 0.05, "greater"),
+            places=12,
+        )
+        pmf0 = [math.comb(10, k) * (0.3**k) * (0.7 ** (10 - k)) for k in range(11)]
+        pmf1 = [math.comb(10, k) * (0.55**k) * (0.45 ** (10 - k)) for k in range(11)]
+        brute = sum(
+            q0 * q1
+            for k0, q0 in enumerate(pmf0)
+            for k1, q1 in enumerate(pmf1)
+            if compare_evals.fisher(k1, 10 - k1, k0, 10 - k0) <= 0.05 + 1e-12
+        )
+        self.assertAlmostEqual(brute, power.exact_power(10, 0.3, 0.55, 0.05, "greater"), places=12)
+        res = power.minimal_n(0.488, 0.10, direction="less", power=0.8)
+        self.assertEqual(res["schema"], "eval-power/v1")
+        self.assertEqual(res["method"], "exact-unconditional-fisher-one-sided")
+        self.assertEqual((res["n_per_arm"], res["n_total"]), (20, 40))
+        self.assertAlmostEqual(res["achieved_power"], 0.8167278218981864, places=10)
+        self.assertLess(power.exact_power(19, 0.488, 0.10, 0.05, "less"), 0.8)
+        self.assertEqual(power.minimal_n(0.488, 0.10, direction="less", power=0.9)["n_per_arm"], 26)
+        self.assertEqual(power.minimal_n(0.488, 0.70, direction="greater", power=0.8)["n_per_arm"], 73)
+        none = power.minimal_n(0.30, 0.29, direction="less", power=0.99, max_n=5)
+        self.assertIsNone(none["n_per_arm"])
+        for bad in (
+            lambda: power.exact_power(0, 0.5, 0.1),
+            lambda: power.exact_power(10, 1.2, 0.1),
+            lambda: power.exact_power(10, 0.5, 0.1, alpha=0.0),
+            lambda: power.exact_power(10, 0.5, 0.1, direction="two-sided"),
+            lambda: power.minimal_n(0.5, 0.5, direction="greater"),
+            lambda: power.minimal_n(0.5, 0.4, direction="greater"),
+            lambda: power.minimal_n(0.4, 0.5, direction="less"),
+        ):
+            with self.assertRaises(ValueError):
+                bad()
+        with tempfile.TemporaryDirectory() as tmp:
+            pout = Path(tmp) / "power.json"
+            out_p, err_p = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_p), contextlib.redirect_stderr(err_p):
+                rc_p = power.main(
+                    ["--p0", "0.488", "--p1", "0.10", "--direction", "less", "--power", "0.8", "--json-out", str(pout)]
+                )
+            pdata = json.loads(pout.read_text(encoding="utf-8"))
+            out_none, err_none = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_none), contextlib.redirect_stderr(err_none):
+                rc_none = power.main(
+                    ["--p0", "0.30", "--p1", "0.29", "--direction", "less", "--power", "0.99", "--max-n", "5"]
+                )
+        self.assertEqual(rc_p, 0)
+        self.assertIn("n per arm: 20", out_p.getvalue())
+        self.assertEqual(pdata["schema"], "eval-power/v1")
+        self.assertEqual(pdata["n_per_arm"], 20)
+        self.assertEqual(rc_none, 1)
+        self.assertIn("no n <= 5", out_none.getvalue())
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):

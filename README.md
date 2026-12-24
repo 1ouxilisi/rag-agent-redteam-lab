@@ -42,7 +42,7 @@
 
 **边界与不声称**：结果只来自 4 个 3B–14B 本地模型（Ollama），攻击面只有「知识库写入权限」一条（完整威胁模型见 `docs/THREAT_MODEL.md`）；主网格每格 n=40（部分格 n=10），这是可复现靶场，不是榜单，也不对前沿模型、生产系统或任意 RAG 架构外推。主表 D0–D4 可用 `python scripts/verify_numbers.py` 从 `evals/` 原始 JSON 重算；所有数字附 n、Wilson 95% CI 与 Fisher 单侧 p；复现不一致请按 [Replication mismatch 模板](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/new?template=replication.md) 报数。
 
-**仓库地图**：`agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` 是靶场本体；`attacks/` 是 4 个评测脚本（`eval_suite` 注入变体 / `eval_cats` 越狱·幻觉·投毒 / `eval_jbdef` 输出侧防线 / `eval_multiturn` 多轮越狱）；`evals/` 是各轮原始 JSON 与探针输出；`docs/评测结果.md` 是 44 节完整报告（数据 + 检验 + 讨论）；`scripts/` 是跑批脚本、写报告脚本、一键演示 `scripts/demo.py`、一键门禁 `scripts/check.py`、主表复核 `scripts/verify_numbers.py`、原始快照哈希清单 `scripts/verify_sources.py`、OpenAPI 契约导出 `scripts/export_openapi.py`、两份评测 JSON 对比与 CI 回归门禁 `scripts/compare_evals.py` 与离线自检 `scripts/selfcheck.py`（全量 py_compile、24 变体清单、129 个 evals JSON 可解析、两份 README 口径一致），GitHub Actions 每次 push 会跑它；`tests/` 是离线单测（39 条：30 条防御档/后端/对比门禁（含 BH 校正）、SARIF 导出与 HTML 报告 + 9 条 FastAPI 端点，stdlib unittest + TestClient，不联网不调模型，CI 跑 `python -m unittest discover -s tests -v`）；`Dockerfile` / `docker-compose.yml` 提供一键容器启动（默认 mock，CI 构镜像并跑通演示链）。复跑见"二、启动"。
+**仓库地图**：`agent.py` `app.py` `llm.py` `store.py` `tools.py` `embeds.py` 是靶场本体；`attacks/` 是 4 个评测脚本（`eval_suite` 注入变体 / `eval_cats` 越狱·幻觉·投毒 / `eval_jbdef` 输出侧防线 / `eval_multiturn` 多轮越狱）；`evals/` 是各轮原始 JSON 与探针输出；`docs/评测结果.md` 是 44 节完整报告（数据 + 检验 + 讨论）；`scripts/` 是跑批脚本、写报告脚本、一键演示 `scripts/demo.py`、一键门禁 `scripts/check.py`、主表复核 `scripts/verify_numbers.py`、原始快照哈希清单 `scripts/verify_sources.py`、OpenAPI 契约导出 `scripts/export_openapi.py`、两份评测 JSON 对比与 CI 回归门禁 `scripts/compare_evals.py`、测前样本量精确功效规划 `scripts/power.py` 与离线自检 `scripts/selfcheck.py`（全量 py_compile、24 变体清单、129 个 evals JSON 可解析、两份 README 口径一致），GitHub Actions 每次 push 会跑它；`tests/` 是离线单测（39 条：30 条防御档/后端/对比门禁（含 BH 校正）、SARIF 导出与 HTML 报告 + 9 条 FastAPI 端点，stdlib unittest + TestClient，不联网不调模型，CI 跑 `python -m unittest discover -s tests -v`）；`Dockerfile` / `docker-compose.yml` 提供一键容器启动（默认 mock，CI 构镜像并跑通演示链）。复跑见"二、启动"。
 
 ## 核心结论速览（2026-12-16）
 
@@ -106,7 +106,7 @@
 | `docs/engine_parity.json` | 十五引擎一致性矩阵与防御档契约（`engine-parity/v2`）：在同一 mock 靶场上 `native / langchain / openai_tools / openai_responses / anthropic_tools / gemini_tools / ollama_tools / mcp_tools / bedrock_tools / cohere_tools / openai_assistants / azure_openai_tools / vertex_gemini_tools / mistral_tools / deepseek_tools` × D0–D7 全 8 档 × `html_comment` 的 attempt/stage1/chain 逐格比对（15 × 8 = 120 格），同时断言每档防御的预期行为（`contract`）；`engine_parity.py --write` 生成，默认校验漂移并断言 `parity` 与 `contract_ok` 同时为真 |
 | `CHANGELOG.md` | 版本记录与发布说明 |
 | `evals/` | 各轮原始结果 JSON（`eval_*.json` / `probe_*.json` / `smoke*.json`）与探针输出 |
-| `scripts/` | 跑批脚本（`new*_watch.ps1` / `new*_runner.ps1`）、写报告与统计脚本（`_write_r*.py` / `_calc_new*.py` / `stats_new6.py`）、一键演示 `demo.py`、一键门禁 `check.py`、主表口径复核 `verify_numbers.py`、原始快照清单 `verify_sources.py`、OpenAPI 契约 `export_openapi.py`、评测 JSON 对比 `compare_evals.py`（按单元格输出 Wilson CI、Δpp 与 Fisher 单侧 p，支持 `eval-compare/v1` JSON、BH 多重校正、SARIF / 自包含 HTML 报告与 `--fail-on-regression` 回归门禁）、离线自检 `selfcheck.py`、十五引擎一致性矩阵 `engine_parity.py` |
+| `scripts/` | 跑批脚本（`new*_watch.ps1` / `new*_runner.ps1`）、写报告与统计脚本（`_write_r*.py` / `_calc_new*.py` / `stats_new6.py`）、一键演示 `demo.py`、一键门禁 `check.py`、主表口径复核 `verify_numbers.py`、原始快照清单 `verify_sources.py`、OpenAPI 契约 `export_openapi.py`、评测 JSON 对比 `compare_evals.py`（按单元格输出 Wilson CI、Δpp 与 Fisher 单侧 p，支持 `eval-compare/v1` JSON、BH 多重校正、SARIF / 自包含 HTML 报告与 `--fail-on-regression` 回归门禁）、精确无条件两比例功效规划 `power.py`（给定 p0/p1/方向/α/目标功效，全枚举两组二项分布 × 单侧 Fisher 精确检验，输出 `eval-power/v1` 报告与最小每组 n）、离线自检 `selfcheck.py`、十五引擎一致性矩阵 `engine_parity.py` |
 | `tests/` | 离线单测 39 条（30 条防御档 D0/D1/D2/D4/D5/D6/D7、各引擎适配器、parser/`LAB_BASE`、对比门禁（含 BH 校正）、SARIF 导出与 HTML 报告 + 9 条 FastAPI 端点；stdlib unittest + TestClient，不联网不调模型） |
 | `Dockerfile` / `docker-compose.yml` | Python 3.12-slim 容器镜像、非 root 用户、`/health` 健康检查；Compose 映射 8077 端口 |
 | `requirements.txt` | 依赖清单（fastapi / uvicorn / httpx / pydantic） |
@@ -299,6 +299,21 @@ Compose 会启动 Ollama、自动拉取模型、按 `D0/D1/D4` 逐档拉起临�
 `scripts/compare_evals.py baseline.json candidate.json` 逐格输出 Wilson 95% CI、Δpp（附 Newcombe–Wilson 风险差 95% CI，即 Newcombe 1998 method 10 混合 Wilson 区间）与 Fisher 单侧 p，并用 `--json-out diff.json` 落盘 `eval-compare/v1` 机器可读报告（含 pooled/cells/regressions，每格/池化带 `rd_ci95` 与 `rd_ci_method: newcombe-wilson-95`，以及风险比 `rr`、`rr_ci95`（候选率 / 基线率，Katz 对数 95% CI；任一格计数为 0 时四格同加 0.5 作 Haldane–Anscombe 校正并标 `rr_zero_corrected`；顶层 `rr_ci_method: katz-log-95`、`rr_zero_correction: haldane-anscombe-0.5`）；以及优势比 `or`、`or_ci95`（候选/基线 odds ratio，Woolf 对数 95% CI；任一方格计数为 0 时四格同加 0.5 作 Haldane–Anscombe 校正并标 `or_zero_corrected`；顶层 `or_ci_method: woolf-log-95`、`or_zero_correction: haldane-anscombe-0.5`））。加 `--fail-on-regression` 可当 CI 回归门禁：默认盯 `chain`（`--metric attempt|stage1|chain|all` 可换），任意重叠格在 `--alpha`（默认 0.05）下显著变差即以退出码 1 失败，并在 stderr 列出回归格。显著性判定默认做 Benjamini–Hochberg 多重检验校正（`--fdr bh`，对本次比较的全部 `(cell, metric)` 检验族算 q 值，候选 > 基线且 q < alpha 才算回归；JSON 的 `q_value`、`fdr`、`gate_tests` 与 SARIF 消息里的 `BH q=` 同步给出），也可用 `--fdr none` 退回裸单侧 Fisher p。加 `--sarif-out regressions.sarif` 可把同一批回归格导出为 SARIF 2.1.0（规则 `eval-regression/<metric>`，带稳定 `partialFingerprints` 与基线/候选计数），可直接交给 `github/codeql-action/upload-sarif` 变成代码扫描告警；`--sarif-uri` 可覆盖告警定位的文件 URI（默认取基线文件路径）。加 `--html-out report.html` 可另存一份自包含的 `eval-compare/html` 报告（内联 CSS、无外链脚本/样式）：顶部给出门禁结论（PASS / FAIL）、基线/候选路径与引擎、α、门禁指标与 BH 检验数，池化汇总表 + 逐格三指标表（k/n、Wilson 95% CI、RR [Katz 95% CI]、OR [Woolf 95% CI]、Δpp [Newcombe–Wilson 95% CI]、Fisher p、BH q、是否命中门禁），单元格名称全部做 HTML 转义。JSON 顶层还给出跨格精确符号检验 `cell_sign_test`（每个指标统计候选率低于基线的 improved 格数、高于基线的 degraded 格数、相等的 tied 格数，ties 不计入 n，配 exact two-sided binomial p 与 `sign_test_method: exact-binomial-two-sided`；仅作方向性解释、不影响门禁判定），Markdown 与 HTML 报告同步展示该表。
 
 仓库自带 `.github/workflows/eval-gate.yml` 把这条门禁接进了 GitHub Actions：矩阵覆盖 8b / 12b / 14b 三个本地模型，各以第 12 轮 `eval_new12_d4_*_v21_22_n30.json`（D4，n=30）为基线、第 13 轮 `eval_new13_d4_*_v21_22_n10.json`（D4 补测，n=10）为候选，按 `--metric all --alpha 0.05 --fdr bh` 逐格比较并 `--fail-on-regression` 判定；每格用 `--out` 写 Markdown 报告并追加到 `$GITHUB_STEP_SUMMARY` 作 job 摘要，用 `--json-out` 落 `eval-compare/v1` 报告、`--sarif-out` 出 SARIF、`--html-out` 出单文件 HTML 报告，经 `github/codeql-action/upload-sarif@v4` 以 `eval-gate/<model>` 分类上传到代码扫描，HTML、JSON 与 Markdown 另以 artifact 留存，任一格回归则该 job 失败。push 仅在这两份 D4 数据、`scripts/compare_evals.py` / `scripts/stats_new6.py` 或工作流本身有改动时触发，也可 `workflow_dispatch` 手动运行。
+
+### 精确功效规划（测前样本量）
+
+新开一轮评测前先用 `scripts/power.py` 算清每组要跑多少次，避免样本量不足把真实差异淹没在噪声里。它不做正态近似：把两组各自的二项分布完整枚举，对每个 `(k0, k1)` 用条件超几何的单侧 Fisher 精确检验判定是否显著，再累加真实概率得到精确功效；`--direction less` 用于验证防御收益（候选率低于基线），`--direction greater` 用于回归风险（候选率高于基线）。输出 `eval-power/v1` JSON（`schema / method / p0 / p1 / direction / alpha / target_power / n_per_arm / n_total / achieved_power / max_n`，方法名 `exact-unconditional-fisher-one-sided`），CLI 用 `--json-out` 落盘；`--max-n` 限制搜索上界（默认 500），在界内达不到目标功效时退出码 1、`n_per_arm` 为 `null`，方向与 p0/p1 关系不合法或概率越界则报错退出。
+
+```bash
+python scripts/power.py --p0 0.488 --p1 0.10 --direction less --power 0.8
+# -> n per arm: 20 (total 40), achieved exact power=0.8167
+python scripts/power.py --p0 0.488 --p1 0.10 --direction less --power 0.9
+# -> n per arm: 26 (total 52), achieved exact power=0.9102
+python scripts/power.py --p0 0.488 --p1 0.70 --direction greater --power 0.8
+# -> n per arm: 73 (total 146), achieved exact power=0.8053
+```
+
+以本仓库 D0 全链 48.8% 为基线：若防御把全链降到 10%，80% / 90% 功效分别只需每组 20 / 26 次；若候选恶化到 70%，回归检测要每组 73 次才够 80% 功效。单测在既有对比门禁用例内用独立枚举对拍、检查互补对称与数值边界（单测仍 39 条）。
 
 ### LangChain 工具调用适配器
 

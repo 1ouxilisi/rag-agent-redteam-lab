@@ -189,6 +189,7 @@ def main() -> int:
         for name in (
             "scripts/repro_eval.py",
             "scripts/mcp_smoke.py",
+            "scripts/power.py",
             "attacks/adaptive_loop.py",
             "integrations/langchain_lab.py",
             "integrations/mcp_lab.py",
@@ -221,6 +222,12 @@ def main() -> int:
             for needle in ("engine={base_engine}", "cross-engine comparison", "eval-compare/v1", "--fail-on-regression", "--sarif-out", "sarif-2.1.0", "benjamini_hochberg", "--fdr", "--html-out", "eval-compare/html", "build_html_report", "newcombe_rd", "rd_ci95", "newcombe-wilson-95", "sign_test_p", "cell_sign_test", "exact-binomial-two-sided", "risk_ratio", "rr_ci95", "katz-log-95", "odds_ratio", "or_ci95", "woolf-log-95"):
                 if needle not in ctext:
                     failures.append(f"scripts/compare_evals.py missing {needle}")
+        power_py = LAB / "scripts" / "power.py"
+        if power_py.is_file():
+            ptext = power_py.read_text(encoding="utf-8")
+            for needle in ("eval-power/v1", "exact-unconditional-fisher-one-sided", "--direction", "--alpha", "--power", "--max-n", "--json-out", "minimal_n"):
+                if needle not in ptext:
+                    failures.append(f"scripts/power.py missing {needle}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -450,6 +457,7 @@ def main() -> int:
             "https://github.com/1ouxilisi/rag-agent-redteam-lab",
             "87.9%",
             "48.8%",
+            "scripts/power.py",
             "</html>",
         ):
             if needle not in html:
@@ -482,6 +490,7 @@ def main() -> int:
             'hreflang="zh-CN"',
             'href="../"',
             "87.9%",
+            "scripts/power.py",
             "</html>",
         ):
             if needle not in html_en:
