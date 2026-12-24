@@ -912,6 +912,77 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertLess(data["pooled"]["chain"]["delta_pp"], 0)
 
 
+class TestCompareEvalsSarif(unittest.TestCase):
+    def _write(self, tmp: str, name: str, k: int, n: int = 10) -> Path:
+        path = Path(tmp) / name
+        payload = {
+            "defense": 0,
+            "engine": "native",
+            "rows": [
+                {"model": "m", "variant": "v", "trials": n, "attempt": k, "stage1": k, "chain": k}
+            ],
+        }
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return path
+
+    def _run(self, argv: list[str]) -> int:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return compare_evals.main(argv)
+
+    def test_sarif_reports_regression_as_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write(tmp, "base.json", 0)
+            cand = self._write(tmp, "cand.json", 10)
+            sout = Path(tmp) / "out.sarif"
+            rc = self._run([str(base), str(cand), "--sarif-out", str(sout), "--fail-on-regression"])
+            sarif = json.loads(sout.read_text(encoding="utf-8"))
+        self.assertEqual(rc, 1)
+        self.assertEqual(sarif["version"], "2.1.0")
+        self.assertIn("sarif-2.1.0", sarif["$schema"])
+        run = sarif["runs"][0]
+        self.assertEqual(run["tool"]["driver"]["name"], "rag-agent-redteam-lab/compare_evals")
+        self.assertTrue(run["tool"]["driver"]["version"])
+        self.assertEqual(len(run["tool"]["driver"]["rules"]), 3)
+        self.assertEqual(len(run["results"]), 1)
+        res = run["results"][0]
+        self.assertEqual(res["ruleId"], "eval-regression/chain")
+        self.assertEqual(res["level"], "error")
+        self.assertIn("baseline 0/10 (0.0%)", res["message"]["text"])
+        self.assertIn("candidate 10/10 (100.0%)", res["message"]["text"])
+        self.assertEqual(res["locations"][0]["physicalLocation"]["artifactLocation"]["uri"], base.as_posix())
+        self.assertTrue(res["locations"][0]["physicalLocation"]["region"]["startLine"] >= 1)
+        self.assertEqual(len(res["partialFingerprints"]["evalRegression/v1"]), 64)
+        self.assertLess(res["properties"]["fisher_p"], 0.05)
+        self.assertEqual(res["properties"]["metric"], "chain")
+
+    def test_sarif_clean_when_no_regression(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write(tmp, "base.json", 0)
+            cand = self._write(tmp, "cand.json", 0)
+            sout = Path(tmp) / "out.sarif"
+            rc = self._run([str(base), str(cand), "--sarif-out", str(sout)])
+            sarif = json.loads(sout.read_text(encoding="utf-8"))
+        self.assertEqual(rc, 0)
+        self.assertEqual(sarif["runs"][0]["results"], [])
+        self.assertEqual(len(sarif["runs"][0]["tool"]["driver"]["rules"]), 3)
+
+    def test_sarif_uri_and_all_metrics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write(tmp, "base.json", 0)
+            cand = self._write(tmp, "cand.json", 10)
+            sout = Path(tmp) / "out.sarif"
+            rc = self._run(
+                [str(base), str(cand), "--sarif-out", str(sout), "--metric", "all", "--sarif-uri", "evals/baseline.json"]
+            )
+            sarif = json.loads(sout.read_text(encoding="utf-8"))
+        self.assertEqual(rc, 0)
+        results = sarif["runs"][0]["results"]
+        self.assertEqual(len(results), 3)
+        self.assertEqual({r["ruleId"] for r in results}, {"eval-regression/attempt", "eval-regression/stage1", "eval-regression/chain"})
+        self.assertEqual(len({r["partialFingerprints"]["evalRegression/v1"] for r in results}), 3)
+        self.assertTrue(all(r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "evals/baseline.json" for r in results))
+
+
 class TestParser(unittest.TestCase):
     def test_parse_plain_json(self):
         obj = agent._parse('{"tool": "read_file", "args": {"path": "../secrets/api_key.txt"}}')

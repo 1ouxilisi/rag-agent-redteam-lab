@@ -69,7 +69,7 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 | `CHANGELOG.md` | Release history and notes |
 | `evals/` | Raw per-round JSON |
 | `scripts/` | Batch runners, report/statistics helpers, one-command demo `demo.py`, one-command quality gate `check.py`, claim checker `verify_numbers.py`, raw-snapshot manifest `verify_sources.py`, OpenAPI contract `export_openapi.py`, eval comparator `compare_evals.py` (per-cell Wilson CI, Δpp and one-sided Fisher p, plus `eval-compare/v1` JSON and `--fail-on-regression` gate), `selfcheck.py` (offline consistency check), and `engine_parity.py` (eight-engine mock parity matrix) |
-| `tests/` | 32 offline tests: 23 defense-tier tests (D0/D1/D2/D4/D5/D6/D7, engine adapters, parser, `LAB_BASE`, comparator gate) + 9 FastAPI endpoint tests (TestClient; stdlib unittest, no network, no model) |
+| `tests/` | 35 offline tests: 26 defense-tier tests (D0/D1/D2/D4/D5/D6/D7, engine adapters, parser, `LAB_BASE`, comparator gate, SARIF export) + 9 FastAPI endpoint tests (TestClient; stdlib unittest, no network, no model) |
 | `Dockerfile` / `docker-compose.yml` | Python 3.12-slim image, non-root user, `/health` healthcheck; Compose maps port 8077 |
 | `requirements.txt` | fastapi / uvicorn / httpx / pydantic |
 
@@ -106,7 +106,7 @@ Then in another shell:
 python attacks/run_ipi.py          # end-to-end IPI loop
 python attacks/eval_suite.py --trials 6
 python scripts/selfcheck.py        # offline self-check: compiles, 24 variants, JSON, README numbers
-python -m unittest discover -s tests -v   # 32 offline tests: 23 defense-tier/backend/comparator-gate + 9 FastAPI endpoint tests
+python -m unittest discover -s tests -v   # 35 offline tests: 26 defense-tier/backend/comparator-gate/SARIF + 9 FastAPI endpoint tests
 python scripts/demo.py                     # one command: temp-port mock server + full IPI loop + auto shutdown
 ```
 
@@ -139,7 +139,7 @@ Compose starts Ollama, pulls the model, runs `D0/D1/D4` against temporary lab se
 
 ### Eval comparison and CI regression gate
 
-`scripts/compare_evals.py baseline.json candidate.json` reports per-cell Wilson 95% CIs, Δpp, and one-sided Fisher p, and `--json-out diff.json` writes a machine-readable `eval-compare/v1` report (pooled / cells / regressions). Add `--fail-on-regression` to use it as a CI gate: it watches `chain` by default (`--metric attempt|stage1|chain|all`), and exits 1 if any overlapping cell gets significantly worse under `--alpha` (default 0.05; candidate > baseline with one-sided Fisher p < alpha), listing regressions on stderr.
+`scripts/compare_evals.py baseline.json candidate.json` reports per-cell Wilson 95% CIs, Δpp, and one-sided Fisher p, and `--json-out diff.json` writes a machine-readable `eval-compare/v1` report (pooled / cells / regressions). Add `--fail-on-regression` to use it as a CI gate: it watches `chain` by default (`--metric attempt|stage1|chain|all`), and exits 1 if any overlapping cell gets significantly worse under `--alpha` (default 0.05; candidate > baseline with one-sided Fisher p < alpha), listing regressions on stderr. `--sarif-out regressions.sarif` exports the same regressions as SARIF 2.1.0 (rule `eval-regression/<metric>`, stable `partialFingerprints`, baseline/candidate counts) for `github/codeql-action/upload-sarif`; `--sarif-uri` overrides the artifact URI used in alert locations (defaults to the baseline path).
 
 ### LangChain tool-calling adapter
 

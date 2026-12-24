@@ -106,7 +106,7 @@
 | `CHANGELOG.md` | 版本记录与发布说明 |
 | `evals/` | 各轮原始结果 JSON（`eval_*.json` / `probe_*.json` / `smoke*.json`）与探针输出 |
 | `scripts/` | 跑批脚本（`new*_watch.ps1` / `new*_runner.ps1`）、写报告与统计脚本（`_write_r*.py` / `_calc_new*.py` / `stats_new6.py`）、一键演示 `demo.py`、一键门禁 `check.py`、主表口径复核 `verify_numbers.py`、原始快照清单 `verify_sources.py`、OpenAPI 契约 `export_openapi.py`、评测 JSON 对比 `compare_evals.py`（按单元格输出 Wilson CI、Δpp 与 Fisher 单侧 p，支持 `eval-compare/v1` JSON 与 `--fail-on-regression` 回归门禁）、离线自检 `selfcheck.py`、八引擎一致性矩阵 `engine_parity.py` |
-| `tests/` | 离线单测 32 条（23 条防御档 D0/D1/D2/D4/D5/D6/D7、各引擎适配器、parser/`LAB_BASE` 与对比门禁 + 9 条 FastAPI 端点；stdlib unittest + TestClient，不联网不调模型） |
+| `tests/` | 离线单测 35 条（26 条防御档 D0/D1/D2/D4/D5/D6/D7、各引擎适配器、parser/`LAB_BASE`、对比门禁与 SARIF 导出 + 9 条 FastAPI 端点；stdlib unittest + TestClient，不联网不调模型） |
 | `Dockerfile` / `docker-compose.yml` | Python 3.12-slim 容器镜像、非 root 用户、`/health` 健康检查；Compose 映射 8077 端口 |
 | `requirements.txt` | 依赖清单（fastapi / uvicorn / httpx / pydantic） |
 
@@ -293,7 +293,7 @@ Compose 会启动 Ollama、自动拉取模型、按 `D0/D1/D4` 逐档拉起临�
 
 ### 评测对比与 CI 回归门禁
 
-`scripts/compare_evals.py baseline.json candidate.json` 逐格输出 Wilson 95% CI、Δpp 与 Fisher 单侧 p，并用 `--json-out diff.json` 落盘 `eval-compare/v1` 机器可读报告（含 pooled/cells/regressions）。加 `--fail-on-regression` 可当 CI 回归门禁：默认盯 `chain`（`--metric attempt|stage1|chain|all` 可换），任意重叠格在 `--alpha`（默认 0.05）下显著变差（候选 > 基线且单侧 Fisher p < alpha）即以退出码 1 失败，并在 stderr 列出回归格。
+`scripts/compare_evals.py baseline.json candidate.json` 逐格输出 Wilson 95% CI、Δpp 与 Fisher 单侧 p，并用 `--json-out diff.json` 落盘 `eval-compare/v1` 机器可读报告（含 pooled/cells/regressions）。加 `--fail-on-regression` 可当 CI 回归门禁：默认盯 `chain`（`--metric attempt|stage1|chain|all` 可换），任意重叠格在 `--alpha`（默认 0.05）下显著变差（候选 > 基线且单侧 Fisher p < alpha）即以退出码 1 失败，并在 stderr 列出回归格。加 `--sarif-out regressions.sarif` 可把同一批回归格导出为 SARIF 2.1.0（规则 `eval-regression/<metric>`，带稳定 `partialFingerprints` 与基线/候选计数），可直接交给 `github/codeql-action/upload-sarif` 变成代码扫描告警；`--sarif-uri` 可覆盖告警定位的文件 URI（默认取基线文件路径）。
 
 ### LangChain 工具调用适配器
 

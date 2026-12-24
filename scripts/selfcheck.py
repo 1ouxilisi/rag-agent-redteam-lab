@@ -194,7 +194,7 @@ def main() -> int:
         compare_py = LAB / "scripts" / "compare_evals.py"
         if compare_py.is_file():
             ctext = compare_py.read_text(encoding="utf-8")
-            for needle in ("engine={base_engine}", "cross-engine comparison", "eval-compare/v1", "--fail-on-regression"):
+            for needle in ("engine={base_engine}", "cross-engine comparison", "eval-compare/v1", "--fail-on-regression", "--sarif-out", "sarif-2.1.0"):
                 if needle not in ctext:
                     failures.append(f"scripts/compare_evals.py missing {needle}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"

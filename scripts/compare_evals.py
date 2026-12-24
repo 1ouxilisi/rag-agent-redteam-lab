@@ -10,16 +10,20 @@ Wilson 95% CIs, percentage-point deltas and one-sided Fisher exact p-values
 A machine-readable ``eval-compare/v1`` JSON report and an optional CI regression
 gate are available too: ``--fail-on-regression`` exits 1 when any shared cell
 gets significantly worse (one-sided Fisher p < --alpha) on the chosen metric.
+``--sarif-out`` exports the same regressions as SARIF 2.1.0 for GitHub code
+scanning upload (``github/codeql-action/upload-sarif``).
 
 Run:
   python scripts/compare_evals.py evals/baseline.json evals/candidate.json
   python scripts/compare_evals.py baseline.json candidate.json --out compare.md
   python scripts/compare_evals.py base.json cand.json --json-out diff.json --fail-on-regression
+  python scripts/compare_evals.py base.json cand.json --sarif-out eval-regressions.sarif --fail-on-regression
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -29,6 +33,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from stats_new6 import fisher, wilson  # noqa: E402
 
 METRICS = (("attempt", "Attempt"), ("stage1", "Read"), ("chain", "Full chain"))
+METRIC_LABELS = dict(METRICS)
+SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 
 
 def load_rows(path: Path) -> tuple[dict, dict[tuple[str, str], dict]]:
@@ -223,12 +229,115 @@ def build_json_report(
     }
 
 
+def lab_version() -> str:
+    citation = Path(__file__).resolve().parent.parent / "CITATION.cff"
+    try:
+        for line in citation.read_text(encoding="utf-8").splitlines():
+            if line.startswith("version:"):
+                return line.split(":", 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    return "0.0.0"
+
+
+def build_sarif(payload: dict, artifact_uri: str, *, tool_version: str | None = None) -> dict:
+    """Render the eval-compare/v1 regressions as a SARIF 2.1.0 log."""
+    rules = []
+    for field, label in METRICS:
+        rules.append(
+            {
+                "id": f"eval-regression/{field}",
+                "name": f"EvalRegression{label.replace(' ', '')}",
+                "shortDescription": {"text": f"Significant {label.lower()} regression in a shared eval cell"},
+                "fullDescription": {
+                    "text": (
+                        f"Candidate {label.lower()} rate is higher than baseline in the same (model, variant) cell "
+                        "with a one-sided Fisher exact p-value below alpha."
+                    )
+                },
+                "helpUri": "https://github.com/1ouxilisi/rag-agent-redteam-lab/blob/main/README.md",
+                "defaultConfiguration": {"level": "error"},
+                "properties": {"metric": field, "tags": ["security", "evaluation", "regression"]},
+            }
+        )
+    engines = payload.get("engines", {})
+    results = []
+    for reg in payload.get("regressions", []):
+        model, variant, field = reg["model"], reg["variant"], reg["metric"]
+        base, cand = reg["baseline"], reg["candidate"]
+        p = reg["fisher_p"]
+        message = (
+            f"Eval regression on {METRIC_LABELS.get(field, field).lower()} for {model} / {variant}: "
+            f"baseline {base['k']}/{base['n']} ({100 * base['rate']:.1f}%) -> "
+            f"candidate {cand['k']}/{cand['n']} ({100 * cand['rate']:.1f}%), "
+            f"{reg['delta_pp']:+.1f} pp, one-sided Fisher p={p_text(p)} (alpha={payload['alpha']})."
+        )
+        fingerprint = hashlib.sha256(
+            f"{engines.get('baseline')}|{model}|{variant}|{field}".encode()
+        ).hexdigest()
+        results.append(
+            {
+                "ruleId": f"eval-regression/{field}",
+                "level": "error",
+                "message": {"text": message},
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {"uri": artifact_uri},
+                            "region": {"startLine": 1},
+                        }
+                    }
+                ],
+                "partialFingerprints": {"evalRegression/v1": fingerprint},
+                "properties": {
+                    "model": model,
+                    "variant": variant,
+                    "metric": field,
+                    "baseline": {"k": base["k"], "n": base["n"], "rate": base["rate"]},
+                    "candidate": {"k": cand["k"], "n": cand["n"], "rate": cand["rate"]},
+                    "delta_pp": reg["delta_pp"],
+                    "fisher_p": p,
+                    "alpha": payload["alpha"],
+                    "baseline_engine": engines.get("baseline"),
+                    "candidate_engine": engines.get("candidate"),
+                },
+            }
+        )
+    return {
+        "$schema": SARIF_SCHEMA,
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "rag-agent-redteam-lab/compare_evals",
+                        "informationUri": "https://github.com/1ouxilisi/rag-agent-redteam-lab",
+                        "version": tool_version or lab_version(),
+                        "rules": rules,
+                    }
+                },
+                "results": results,
+            }
+        ],
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Compare two eval_suite JSON snapshots with Wilson CI and Fisher p.")
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--out", type=Path, help="write Markdown report to this path instead of stdout")
     parser.add_argument("--json-out", type=Path, help="write eval-compare/v1 JSON report to this path")
+    parser.add_argument(
+        "--sarif-out",
+        type=Path,
+        help="write SARIF 2.1.0 results for the same regressions (for github/codeql-action/upload-sarif)",
+    )
+    parser.add_argument(
+        "--sarif-uri",
+        default=None,
+        help="artifact URI used in SARIF locations (default: the baseline path as given)",
+    )
     parser.add_argument(
         "--fail-on-regression",
         action="store_true",
@@ -256,13 +365,18 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(report, end="")
     payload = None
-    if args.json_out or args.fail_on_regression:
+    if args.json_out or args.sarif_out or args.fail_on_regression:
         payload = build_json_report(
             args.baseline, args.candidate, base, cand, rows, alpha=args.alpha, metric=args.metric
         )
     if args.json_out and payload is not None:
         args.json_out.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"wrote {args.json_out} (schema=eval-compare/v1, regressions={len(payload['regressions'])})")
+    if args.sarif_out and payload is not None:
+        uri = args.sarif_uri or args.baseline.as_posix()
+        sarif = build_sarif(payload, uri)
+        args.sarif_out.write_text(json.dumps(sarif, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"wrote {args.sarif_out} (SARIF 2.1.0, results={len(sarif['runs'][0]['results'])})")
     if args.fail_on_regression and payload is not None:
         if payload["gate_failed"]:
             for reg in payload["regressions"]:

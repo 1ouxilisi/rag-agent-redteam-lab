@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 复现与集成
+
+- `scripts/compare_evals.py` 新增 `--sarif-out`：把回归门禁命中的格子导出为 SARIF 2.1.0（工具 `rag-agent-redteam-lab/compare_evals`，规则 `eval-regression/<metric>`，含稳定 `partialFingerprints`、基线/候选 k/n/rate、Δpp、Fisher p 与 alpha），可直接交给 `github/codeql-action/upload-sarif` 变成代码扫描告警；`--sarif-uri` 可覆盖告警定位 URI（默认取基线路径）；新增 `TestCompareEvalsSarif` 3 条离线单测（单测合计 35 条）
+
 ## v1.6.0 — 2026-12-24
 
 八引擎与跨引擎一致性：引擎从 3 个扩到 8 个（新增 Anthropic、MCP 客户端、Gemini、Ollama 原生、OpenAI Responses 五套工具调用协议），离线 mock 下八引擎 × D0–D7 全 64 格一致；`compare_evals.py` 新增 `eval-compare/v1` JSON 报告与统计回归门禁。
