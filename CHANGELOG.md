@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `scripts/compare_evals.py` 新增 `--html-out`：把 `eval-compare/v1` 报告渲染为自包含的 `eval-compare/html` 单文件 HTML（内联 CSS、无外链脚本/样式），含 PASS / FAIL 门禁结论、基线与候选路径/引擎、α / 门禁指标 / FDR 检验数、池化汇总表与逐格三指标表（k/n、Wilson 95% CI、Δpp、Fisher p、BH q、门禁状态）；单元格名称全部 HTML 转义；`.github/workflows/eval-gate.yml` 同步输出 `eval-gate-<model>.html` 并随 JSON/Markdown 一起存档；新增 `TestCompareEvalsHtml` 2 条离线单测（单测合计 39 条），`scripts/check.py` 第 7 步标签修正为 10 engines
+
 ## v1.8.0 — 2026-12-24
 
 十引擎与 CI 回归门禁：新增第十个工具调用引擎 `engine=cohere_tools`（Cohere v2 Chat API），离线 mock 下十引擎 × D0–D7 全 80 格一致；新增 `.github/workflows/eval-gate.yml` 把 `compare_evals.py` 回归门禁（BH 校正 + SARIF 导出）接进 GitHub Actions。

@@ -40,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
         ("recompute D0-D4 + results.json", [sys.executable, "scripts/verify_numbers.py"]),
         ("verify raw evals manifest", [sys.executable, "scripts/verify_sources.py"]),
         ("offline unit tests", [sys.executable, "-m", "unittest", "discover", "-s", "tests"]),
-        ("engine parity + contract (mock, 5 engines x D0-D7)", [sys.executable, "scripts/engine_parity.py"]),
+        ("engine parity + contract (mock, 10 engines x D0-D7)", [sys.executable, "scripts/engine_parity.py"]),
         ("MCP stdio smoke (D0-D7)", [sys.executable, "scripts/mcp_smoke.py"]),
     ]
     if not args.skip_demo:

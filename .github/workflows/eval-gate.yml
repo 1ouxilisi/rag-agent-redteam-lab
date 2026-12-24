@@ -52,6 +52,7 @@ jobs:
             --out "eval-gate-${{ matrix.model }}.md" \
             --json-out "eval-gate-${{ matrix.model }}.json" \
             --sarif-out "eval-gate-${{ matrix.model }}.sarif" \
+            --html-out "eval-gate-${{ matrix.model }}.html" \
             --fail-on-regression
       - name: Publish markdown report to the job summary
         if: always()
@@ -62,12 +63,13 @@ jobs:
         with:
           sarif_file: eval-gate-${{ matrix.model }}.sarif
           category: eval-gate/${{ matrix.model }}
-      - name: Upload JSON + markdown reports
+      - name: Upload HTML + JSON + Markdown reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: eval-gate-${{ matrix.model }}
           path: |
+            eval-gate-${{ matrix.model }}.html
             eval-gate-${{ matrix.model }}.json
             eval-gate-${{ matrix.model }}.md
           if-no-files-found: error

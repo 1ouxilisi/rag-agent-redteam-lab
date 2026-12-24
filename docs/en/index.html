@@ -421,7 +421,7 @@
         <div class="hero-tags">
           <span><i></i><span>FastAPI :8077</span></span>
           <span><i></i><span>Docker</span></span>
-          <span><i></i><span>37 offline tests</span></span>
+          <span><i></i><span>39 offline tests</span></span>
           <span><i></i><span>MIT</span></span>
         </div>
       </div>
@@ -648,17 +648,17 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8077
       <div>
         <p class="kicker">05 / Reproduce &amp; verify</p>
         <h2>Numbers are recomputed, not hard-coded</h2>
-        <p class="section-sub" style="margin-top:14px">The repo ships offline self-checks, raw-JSON recalculation and 37 unit tests; GitHub Actions runs them on Python 3.11 / 3.12 and inside Docker.</p>
+        <p class="section-sub" style="margin-top:14px">The repo ships offline self-checks, raw-JSON recalculation and 39 unit tests; GitHub Actions runs them on Python 3.11 / 3.12 and inside Docker.</p>
         <div class="steps">
           <div class="step"><span class="step-num">1</span><span class="step-body"><strong>Offline self-check</strong><span><code>scripts/selfcheck.py</code> compiles every Python file, verifies 24 variants, 129 JSON files, README figures and report deep links.</span></span></div>
           <div class="step"><span class="step-num">2</span><span class="step-body"><strong>Main-grid recompute</strong><span><code>scripts/verify_numbers.py</code> recomputes D0–D4 from 30 raw JSON snapshots (n=240 per tier) and checks Wilson 95% CIs.</span></span></div>
-          <div class="step"><span class="step-num">3</span><span class="step-body"><strong>Offline tests</strong><span>37 stdlib unittest + TestClient cases: 28 defense-tier/backend/comparator-gate (BH-corrected)/SARIF + 9 FastAPI endpoints; no network, no model.</span></span></div>
+          <div class="step"><span class="step-num">3</span><span class="step-body"><strong>Offline tests</strong><span>39 stdlib unittest + TestClient cases: 30 defense-tier/backend/comparator-gate (BH-corrected)/SARIF/HTML report + 9 FastAPI endpoints; no network, no model.</span></span></div>
         </div>
         <div class="checks">
           <span class="check"><i></i><span>Python 3.11 ✓</span></span>
           <span class="check"><i></i><span>Python 3.12 ✓</span></span>
           <span class="check"><i></i><span>Docker smoke ✓</span></span>
-          <span class="check"><i></i><span>37 tests ✓</span></span>
+          <span class="check"><i></i><span>39 tests ✓</span></span>
         </div>
       </div>
 
@@ -679,7 +679,7 @@ D4: n=240 | attempt 86/240 = 35.8% | read 0/240 | chain 0/240
 <span class="ok">[ok] D0–D4 recomputed from 30 raw JSON snapshots</span>
 
 <span class="p">$</span> python -m unittest discover -s tests -v
-<span class="ok">Ran 37 tests ... OK</span></pre>
+<span class="ok">Ran 39 tests ... OK</span></pre>
       </div>
     </div>
   </section>

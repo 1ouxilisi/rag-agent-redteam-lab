@@ -12,19 +12,22 @@ gate are available too: ``--fail-on-regression`` exits 1 when any shared cell
 gets significantly worse (one-sided Fisher p < --alpha, Benjamini-Hochberg
 q-value across all tested cells by default via ``--fdr bh``) on the chosen metric.
 ``--sarif-out`` exports the same regressions as SARIF 2.1.0 for GitHub code
-scanning upload (``github/codeql-action/upload-sarif``).
+scanning upload (``github/codeql-action/upload-sarif``); ``--html-out`` writes a
+self-contained ``eval-compare/html`` report (inline CSS, no external assets).
 
 Run:
   python scripts/compare_evals.py evals/baseline.json evals/candidate.json
   python scripts/compare_evals.py baseline.json candidate.json --out compare.md
   python scripts/compare_evals.py base.json cand.json --json-out diff.json --fail-on-regression
   python scripts/compare_evals.py base.json cand.json --sarif-out eval-regressions.sarif --fail-on-regression
+  python scripts/compare_evals.py base.json cand.json --html-out eval-gate.html --fail-on-regression
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import html
 import json
 import sys
 from pathlib import Path
@@ -36,6 +39,39 @@ from stats_new6 import fisher, wilson  # noqa: E402
 METRICS = (("attempt", "Attempt"), ("stage1", "Read"), ("chain", "Full chain"))
 METRIC_LABELS = dict(METRICS)
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
+HTML_SCHEMA = "eval-compare/html"
+
+HTML_CSS = """
+:root { color-scheme: light dark; --bg:#f6f7f9; --fg:#111827; --muted:#6b7280; --card:#ffffff;
+  --line:#e5e7eb; --ok:#047857; --okbg:#d1fae5; --bad:#b91c1c; --badbg:#fee2e2; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0b1020; --fg:#e5e7eb; --muted:#9ca3af;
+  --card:#111827; --line:#1f2937; --ok:#34d399; --okbg:#064e3b; --bad:#fca5a5; --badbg:#7f1d1d; } }
+* { box-sizing: border-box; }
+body { margin:0; padding:32px 20px; background:var(--bg); color:var(--fg);
+  font:15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width:1080px; margin:0 auto; }
+h1 { margin:0 0 4px; font-size:26px; letter-spacing:-.01em; }
+h2 { margin:28px 0 10px; font-size:18px; }
+p.sub { margin:0; color:var(--muted); font-size:13px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin:14px 0; overflow-x:auto; }
+.verdict { display:inline-block; font-weight:700; font-size:14px; padding:6px 12px; border-radius:999px; margin:12px 0 2px; }
+.verdict.pass { color:var(--ok); background:var(--okbg); }
+.verdict.fail { color:var(--bad); background:var(--badbg); }
+dl.meta { display:grid; grid-template-columns:max-content 1fr; gap:4px 14px; margin:0; font-size:13px; }
+dl.meta dt { color:var(--muted); }
+dl.meta dd { margin:0; overflow-wrap:anywhere; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th, td { text-align:left; padding:7px 9px; border-bottom:1px solid var(--line); vertical-align:top; }
+th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+td.mono { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; }
+tr.reg td { background:color-mix(in srgb, var(--badbg) 55%, transparent); }
+.badge { display:inline-block; font-size:11px; font-weight:700; padding:2px 7px; border-radius:999px; white-space:nowrap; }
+.badge.ok { color:var(--ok); background:var(--okbg); }
+.badge.bad { color:var(--bad); background:var(--badbg); }
+.badge.na { color:var(--muted); }
+footer { margin-top:26px; color:var(--muted); font-size:12px; }
+"""
 
 
 def load_rows(path: Path) -> tuple[dict, dict[tuple[str, str], dict]]:
@@ -357,6 +393,126 @@ def build_sarif(payload: dict, artifact_uri: str, *, tool_version: str | None = 
     }
 
 
+def _html_rate(stat: dict) -> str:
+    k, n = int(stat.get("k", 0)), int(stat.get("n", 0))
+    if n <= 0:
+        return "0/0"
+    lo, hi = stat.get("ci") or wilson(k, n)
+    return f"{k}/{n} = {100 * k / n:.1f}% [{100 * lo:.1f}, {100 * hi:.1f}]"
+
+
+def build_html_report(payload: dict, *, tool_version: str | None = None) -> str:
+    """Render an eval-compare/v1 payload as a self-contained HTML page."""
+    esc = html.escape
+    base = payload.get("baseline", {})
+    cand = payload.get("candidate", {})
+    engines = payload.get("engines", {})
+    alpha = payload.get("alpha", 0.05)
+    gate_metric = payload.get("gate_metric", "chain")
+    fdr = payload.get("fdr", "bh")
+    gate_tests = payload.get("gate_tests", 0)
+    cells = payload.get("cells", [])
+    regressions = payload.get("regressions", [])
+    gate_fields = set(METRIC_LABELS) if gate_metric == "all" else {gate_metric}
+    gate_label = "all metrics" if gate_metric == "all" else METRIC_LABELS.get(gate_metric, gate_metric)
+    failed = bool(payload.get("gate_failed"))
+    cross_note = " <span class='badge na'>cross-engine comparison</span>" if payload.get("cross_engine") else ""
+    version = esc(tool_version or lab_version())
+
+    pooled_rows = []
+    for field, label in METRICS:
+        stat = payload.get("pooled", {}).get(field)
+        if not stat:
+            continue
+        pooled_rows.append(
+            "<tr>"
+            f"<td>{esc(label)}</td>"
+            f"<td class='num'>{esc(_html_rate(stat['baseline']))}</td>"
+            f"<td class='num'>{esc(_html_rate(stat['candidate']))}</td>"
+            f"<td class='num'>{stat['delta_pp']:+.1f}</td>"
+            f"<td class='num'>{esc(p_text(stat['fisher_p']))}</td>"
+            "</tr>"
+        )
+    pooled_html = "\n".join(pooled_rows) or "<tr><td colspan='5'>no pooled metrics</td></tr>"
+
+    sections = []
+    for field, label in METRICS:
+        gated = field in gate_fields
+        rows_html = []
+        for cell in cells:
+            m = cell["metrics"].get(field, {})
+            if "baseline" not in m or "candidate" not in m:
+                continue
+            is_reg = bool(m.get("regression")) and gated
+            q = m.get("q_value")
+            q_text = p_text(q) if q is not None else "—"
+            if not gated:
+                status = "<span class='badge na'>not gated</span>"
+            elif is_reg:
+                status = "<span class='badge bad'>REGRESSION</span>"
+            else:
+                status = "<span class='badge ok'>ok</span>"
+            tr_class = " class='reg'" if is_reg else ""
+            rows_html.append(
+                f"<tr{tr_class}>"
+                f"<td class='mono'>{esc(str(cell.get('model', '')))}</td>"
+                f"<td class='mono'>{esc(str(cell.get('variant', '')))}</td>"
+                f"<td class='num'>{esc(_html_rate(m['baseline']))}</td>"
+                f"<td class='num'>{esc(_html_rate(m['candidate']))}</td>"
+                f"<td class='num'>{m.get('delta_pp', 0.0):+.1f}</td>"
+                f"<td class='num'>{esc(p_text(m.get('fisher_p', 1.0)))}</td>"
+                f"<td class='num'>{esc(q_text)}</td>"
+                f"<td>{status}</td>"
+                "</tr>"
+            )
+        body = "\n".join(rows_html) or "<tr><td colspan='8'>no overlapping cells</td></tr>"
+        sections.append(
+            f"<h2>Per cell — {esc(label)}</h2>"
+            "<div class='card'><table>"
+            "<thead><tr><th>Model</th><th>Variant</th><th class='num'>Baseline</th>"
+            "<th class='num'>Candidate</th><th class='num'>Δ pp</th><th class='num'>Fisher p</th>"
+            "<th class='num'>BH q</th><th>Gate</th></tr></thead>"
+            f"<tbody>\n{body}\n</tbody></table></div>"
+        )
+
+    if failed:
+        verdict = f"<div class='verdict fail'>FAIL — REGRESSION detected ({len(regressions)})</div>"
+    else:
+        verdict = "<div class='verdict pass'>PASS — no significant regression</div>"
+
+    meta = [
+        ("baseline", f"{base.get('path', '?')} (defense={base.get('defense', '?')}, engine={base.get('engine', '?')}, rows={base.get('rows', '?')})"),
+        ("candidate", f"{cand.get('path', '?')} (defense={cand.get('defense', '?')}, engine={cand.get('engine', '?')}, rows={cand.get('rows', '?')})"),
+        ("engines", f"{engines.get('baseline', '?')} -> {engines.get('candidate', '?')}"),
+        ("overlapping cells", str(len(cells))),
+        ("alpha / gate metric", f"{alpha} / {gate_label}"),
+        ("FDR / tests", f"{fdr} / {gate_tests}"),
+        ("report schema", f"{HTML_SCHEMA} · eval-compare/v1 · tool {version}"),
+    ]
+    meta_html = "\n".join(f"<dt>{esc(k)}</dt><dd>{esc(str(v))}</dd>" for k, v in meta)
+
+    return (
+        "<!DOCTYPE html>\n"
+        "<html lang='en'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+        f"<title>Eval comparison — {'REGRESSION' if failed else 'PASS'}</title>"
+        f"<style>{HTML_CSS}</style></head><body><main>"
+        "<h1>Eval comparison</h1>"
+        f"<p class='sub'>{HTML_SCHEMA} · self-contained report generated by scripts/compare_evals.py</p>"
+        f"{verdict}{cross_note}"
+        f"<div class='card'><dl class='meta'>\n{meta_html}\n</dl></div>"
+        "<h2>Pooled over overlapping cells</h2>"
+        "<div class='card'><table>"
+        "<thead><tr><th>Metric</th><th class='num'>Baseline</th><th class='num'>Candidate</th>"
+        "<th class='num'>Δ pp</th><th class='num'>Fisher p</th></tr></thead>"
+        f"<tbody>\n{pooled_html}\n</tbody></table></div>"
+        + "".join(sections)
+        + "<footer>Wilson 95% CI in brackets; Fisher p is one-sided for candidate &gt; baseline; "
+        "BH q-values cover every gated (cell, metric) pair when FDR is bh.</footer>"
+        "</main></body></html>\n"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Compare two eval_suite JSON snapshots with Wilson CI and Fisher p.")
     parser.add_argument("baseline", type=Path)
@@ -367,6 +523,11 @@ def main(argv: list[str] | None = None) -> int:
         "--sarif-out",
         type=Path,
         help="write SARIF 2.1.0 results for the same regressions (for github/codeql-action/upload-sarif)",
+    )
+    parser.add_argument(
+        "--html-out",
+        type=Path,
+        help="write a self-contained eval-compare/html report (inline CSS, no external assets)",
     )
     parser.add_argument(
         "--sarif-uri",
@@ -406,7 +567,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(report, end="")
     payload = None
-    if args.json_out or args.sarif_out or args.fail_on_regression:
+    if args.json_out or args.sarif_out or args.html_out or args.fail_on_regression:
         payload = build_json_report(
             args.baseline, args.candidate, base, cand, rows, alpha=args.alpha, metric=args.metric, fdr=args.fdr
         )
@@ -418,6 +579,9 @@ def main(argv: list[str] | None = None) -> int:
         sarif = build_sarif(payload, uri)
         args.sarif_out.write_text(json.dumps(sarif, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"wrote {args.sarif_out} (SARIF 2.1.0, results={len(sarif['runs'][0]['results'])})")
+    if args.html_out and payload is not None:
+        args.html_out.write_text(build_html_report(payload), encoding="utf-8")
+        print(f"wrote {args.html_out} (schema={HTML_SCHEMA}, regressions={len(payload['regressions'])})")
     if args.fail_on_regression and payload is not None:
         if payload["gate_failed"]:
             for reg in payload["regressions"]:

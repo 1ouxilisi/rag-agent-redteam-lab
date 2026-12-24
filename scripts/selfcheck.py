@@ -156,6 +156,8 @@ def main() -> int:
             "actions/upload-artifact@v4",
             "--fail-on-regression",
             "--sarif-out",
+            "--html-out",
+            "eval-gate-${{ matrix.model }}.html",
             "--fdr bh",
             "eval_new12_d4_",
             "eval_new13_d4_",
@@ -213,7 +215,7 @@ def main() -> int:
         compare_py = LAB / "scripts" / "compare_evals.py"
         if compare_py.is_file():
             ctext = compare_py.read_text(encoding="utf-8")
-            for needle in ("engine={base_engine}", "cross-engine comparison", "eval-compare/v1", "--fail-on-regression", "--sarif-out", "sarif-2.1.0", "benjamini_hochberg", "--fdr"):
+            for needle in ("engine={base_engine}", "cross-engine comparison", "eval-compare/v1", "--fail-on-regression", "--sarif-out", "sarif-2.1.0", "benjamini_hochberg", "--fdr", "--html-out", "eval-compare/html", "build_html_report"):
                 if needle not in ctext:
                     failures.append(f"scripts/compare_evals.py missing {needle}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"

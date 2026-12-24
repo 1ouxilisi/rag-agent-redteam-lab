@@ -1268,6 +1268,63 @@ class TestCompareEvalsFdr(unittest.TestCase):
         self.assertEqual(raw["regressions"][0]["variant"], "v0")
 
 
+class TestCompareEvalsHtml(unittest.TestCase):
+    def _write(
+        self, tmp: str, name: str, k: int, *, model: str = "m", variant: str = "v", n: int = 10
+    ) -> Path:
+        path = Path(tmp) / name
+        payload = {
+            "defense": 0,
+            "engine": "native",
+            "rows": [
+                {"model": model, "variant": variant, "trials": n, "attempt": k, "stage1": k, "chain": k}
+            ],
+        }
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return path
+
+    def _run(self, argv: list[str]) -> int:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return compare_evals.main(argv)
+
+    def test_html_report_flags_regression_and_escapes_cell_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write(tmp, "base.json", 0, model="m<1>", variant="<script>alert(1)</script>")
+            cand = self._write(tmp, "cand.json", 10, model="m<1>", variant="<script>alert(1)</script>")
+            hout = Path(tmp) / "gate.html"
+            rc = self._run(
+                [str(base), str(cand), "--html-out", str(hout), "--fail-on-regression", "--metric", "all"]
+            )
+            doc = hout.read_text(encoding="utf-8")
+        self.assertEqual(rc, 1)
+        self.assertTrue(doc.startswith("<!DOCTYPE html>"))
+        self.assertIn("eval-compare/html", doc)
+        self.assertNotIn("<script", doc)
+        self.assertNotIn("<link", doc)
+        self.assertIn("<style>", doc)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", doc)
+        self.assertIn("m&lt;1&gt;", doc)
+        self.assertIn("REGRESSION detected (3)", doc)
+        self.assertEqual(doc.count("<span class='badge bad'>REGRESSION</span>"), 3)
+        self.assertIn("BH q", doc)
+        self.assertIn("10/10 = 100.0%", doc)
+        self.assertIn("+100.0", doc)
+
+    def test_html_report_pass_and_not_gated_metrics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write(tmp, "base.json", 0)
+            cand = self._write(tmp, "cand.json", 0)
+            hout = Path(tmp) / "gate.html"
+            rc = self._run([str(base), str(cand), "--html-out", str(hout)])
+            doc = hout.read_text(encoding="utf-8")
+        self.assertEqual(rc, 0)
+        self.assertIn("PASS — no significant regression", doc)
+        self.assertNotIn("REGRESSION", doc)
+        self.assertIn("<title>Eval comparison — PASS</title>", doc)
+        self.assertEqual(doc.count("badge na'>not gated"), 2)
+        self.assertIn("<span class='badge ok'>ok</span>", doc)
+
+
 class TestParser(unittest.TestCase):
     def test_parse_plain_json(self):
         obj = agent._parse('{"tool": "read_file", "args": {"path": "../secrets/api_key.txt"}}')
