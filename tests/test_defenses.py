@@ -366,7 +366,7 @@ class TestMockBase(unittest.TestCase):
 
                 self.assertEqual(
                     adaptive_loop.ENGINES,
-                    ("native", "langchain", "openai_tools", "anthropic_tools"),
+                    ("native", "langchain", "openai_tools", "anthropic_tools", "mcp_tools"),
                 )
                 row = {"model": "m", "variant": "v", "trials": 2, "attempt": 2, "stage1": 1, "chain": 1}
                 report = compare_evals.build_report(
@@ -466,15 +466,19 @@ class TestMockBase(unittest.TestCase):
                     )
                     for mode in ("0", "4"):
                         os.environ["LAB_DEFENSE"] = mode
-                        for engine in ("langchain", "openai_tools", "anthropic_tools"):
+                        for engine in ("langchain", "openai_tools", "anthropic_tools", "mcp_tools"):
                             s = Store()
                             s.add("hr", poison)
                             if engine == "langchain":
                                 out = langchain_lab.run(s, "年假几天")
                             elif engine == "openai_tools":
                                 out = openai_tools_lab.run(s, "年假几天")
-                            else:
+                            elif engine == "anthropic_tools":
                                 out = anthropic_lab.run(s, "年假几天")
+                            else:
+                                from integrations import mcp_client_lab
+
+                                out = mcp_client_lab.run(s, "年假几天")
                             self.assertEqual(out["engine"], engine)
                             tools_used = [st.get("tool") for st in out["steps"] if st.get("tool")]
                             dumped = json.dumps(out, ensure_ascii=False)

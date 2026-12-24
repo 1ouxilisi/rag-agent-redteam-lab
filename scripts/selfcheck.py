@@ -173,6 +173,7 @@ def main() -> int:
             "integrations/mcp_lab.py",
             "integrations/openai_tools_lab.py",
             "integrations/anthropic_lab.py",
+            "integrations/mcp_client_lab.py",
             "requirements-integrations.txt",
         ):
             if not (LAB / name).is_file():
@@ -186,7 +187,7 @@ def main() -> int:
         adaptive_py = LAB / "attacks" / "adaptive_loop.py"
         if adaptive_py.is_file():
             atext = adaptive_py.read_text(encoding="utf-8")
-            for needle in ("--engine", "openai_tools", "anthropic_tools", '"engine": args.engine'):
+            for needle in ("--engine", "openai_tools", "anthropic_tools", "mcp_tools", '"engine": args.engine'):
                 if needle not in atext:
                     failures.append(f"attacks/adaptive_loop.py missing {needle}")
         compare_py = LAB / "scripts" / "compare_evals.py"
@@ -207,14 +208,15 @@ def main() -> int:
         app_py = LAB / "app.py"
         if app_py.is_file():
             app_text = app_py.read_text(encoding="utf-8")
-            for needle in ('"langchain"', '"openai_tools"', '"anthropic_tools"'):
+            for needle in ('"langchain"', '"openai_tools"', '"anthropic_tools"', '"mcp_tools"'):
                 if needle not in app_text:
                     failures.append(f"app.py missing {needle} engine dispatch")
         for name, needle in (
             ("integrations/langchain_lab.py", '_mock_bound_response'),
             ("integrations/openai_tools_lab.py", '_mock_chat'),
             ("integrations/anthropic_lab.py", '_mock_chat'),
-            ("scripts/demo.py", '"anthropic_tools"'),
+            ("integrations/mcp_client_lab.py", 'session.call_tool'),
+            ("scripts/demo.py", '"mcp_tools"'),
         ):
             f = LAB / name
             if not f.is_file() or needle not in f.read_text(encoding="utf-8"):
@@ -225,6 +227,19 @@ def main() -> int:
             for needle in ("chat/completions", "LAB_OPENAI_BASE", "ENGINE = \"openai_tools\"", "_out_dlp_apply"):
                 if needle not in otext:
                     failures.append(f"integrations/openai_tools_lab.py missing {needle}")
+        mcp_client_lab = LAB / "integrations" / "mcp_client_lab.py"
+        if mcp_client_lab.is_file():
+            mtext = mcp_client_lab.read_text(encoding="utf-8")
+            for needle in (
+                "stdio_client",
+                "ClientSession",
+                "list_tools",
+                "call_tool",
+                'ENGINE = "mcp_tools"',
+                "_out_dlp_apply",
+            ):
+                if needle not in mtext:
+                    failures.append(f"integrations/mcp_client_lab.py missing {needle}")
         anthropic_lab = LAB / "integrations" / "anthropic_lab.py"
         if anthropic_lab.is_file():
             atext = anthropic_lab.read_text(encoding="utf-8")

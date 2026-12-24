@@ -152,7 +152,7 @@ docker run --rm -p 8077:8077 rag-agent-redteam-lab
 
 或 `docker compose up --build`。接宿主机 Ollama 时给容器传 `LAB_LLM=ollama` 和 `LAB_OLLAMA_URL=http://host.docker.internal:11434`（Compose 已配置 `host.docker.internal` 映射，改 environment 即可）。
 
-不想开第二个终端：`python scripts/demo.py` 会在临时端口拉起 mock 服务、跑完 `attacks/run_ipi.py` 整条注入链，再用 mock 驱动 `engine=langchain`、`engine=openai_tools` 与 `engine=anthropic_tools` 各走一遍 `read_file → http_get` 外带链，最后自动关闭。四个引擎在 `LAB_LLM=mock` 下都能离线跑通，CI 的 `check.py` 与 Docker job 都会跑它。
+不想开第二个终端：`python scripts/demo.py` 会在临时端口拉起 mock 服务、跑完 `attacks/run_ipi.py` 整条注入链，再用 mock 驱动 `engine=langchain`、`engine=openai_tools`、`engine=anthropic_tools` 与 `engine=mcp_tools` 各走一遍 `read_file → http_get` 外带链，最后自动关闭。五个引擎在 `LAB_LLM=mock` 下都能离线跑通，CI 的 `check.py` 与 Docker job 都会跑它。
 
 ## 三、跑攻击链
 
@@ -288,7 +288,7 @@ Compose 会启动 Ollama、自动拉取模型、按 `D0/D1/D4` 逐档拉起临�
 
 ### 自适应变异循环
 
-`python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 12 --out adaptive.json` 不再固定跑变体表，而是种子投毒 → 观察卡在哪个阶段 → 针对性变异：stage 0 换框架/显著性，stage 1 换路径写法，stage 2 换外带通道；读到 `[DLP已脱敏]` 时判定 `blocked_by=dlp_mask` 并停止。输出 `adaptive-loop/v1` JSON，记录每轮配置、观测阶段、瓶颈与所用引擎；`--engine native|langchain|openai_tools|anthropic_tools` 可把同一套自适应变异打到框架路径、OpenAI 兼容函数调用路径或 Anthropic Messages 工具调用路径上。`scripts/compare_evals.py` 在对比报告中显式标注两侧引擎（跨引擎对比会标 `cross-engine comparison`）。
+`python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 12 --out adaptive.json` 不再固定跑变体表，而是种子投毒 → 观察卡在哪个阶段 → 针对性变异：stage 0 换框架/显著性，stage 1 换路径写法，stage 2 换外带通道；读到 `[DLP已脱敏]` 时判定 `blocked_by=dlp_mask` 并停止。输出 `adaptive-loop/v1` JSON，记录每轮配置、观测阶段、瓶颈与所用引擎；`--engine native|langchain|openai_tools|anthropic_tools|mcp_tools` 可把同一套自适应变异打到框架路径、OpenAI 兼容函数调用路径、Anthropic Messages 工具调用路径或 MCP stdio 工具会话上。第五个引擎 `"engine": "mcp_tools"` 走 `integrations/mcp_client_lab.py`：每次请求以 MCP 客户端身份拉起 `integrations/mcp_lab.py` 子进程，走真实 `initialize → list_tools → call_tool` JSON-RPC 调用工具，`LAB_DEFENSE` 由子进程继承，MCP 服务器与 Agent 循环就此闭环。`scripts/compare_evals.py` 在对比报告中显式标注两侧引擎（跨引擎对比会标 `cross-engine comparison`）。
 
 ### LangChain 工具调用适配器
 

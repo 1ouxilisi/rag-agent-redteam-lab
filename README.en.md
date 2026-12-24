@@ -120,7 +120,7 @@ docker run --rm -p 8077:8077 rag-agent-redteam-lab
 
 Or `docker compose up --build`. To talk to Ollama on the host, pass `LAB_LLM=ollama` and `LAB_OLLAMA_URL=http://host.docker.internal:11434` (the Compose file already maps `host.docker.internal`).
 
-No second terminal needed: `python scripts/demo.py` starts a mock server on a temporary port, runs the whole `attacks/run_ipi.py` chain, then drives `engine=langchain`, `engine=openai_tools` and `engine=anthropic_tools` through the same mock `read_file → http_get` exfil chain, and shuts it down. All four engines run offline under `LAB_LLM=mock`; both `check.py` and the CI Docker job exercise it.
+No second terminal needed: `python scripts/demo.py` starts a mock server on a temporary port, runs the whole `attacks/run_ipi.py` chain, then drives `engine=langchain`, `engine=openai_tools`, `engine=anthropic_tools` and `engine=mcp_tools` through the same mock `read_file → http_get` exfil chain, and shuts it down. All five engines run offline under `LAB_LLM=mock`; both `check.py` and the CI Docker job exercise it.
 
 ### One-command real-model reproduction (Docker)
 
@@ -134,7 +134,7 @@ Compose starts Ollama, pulls the model, runs `D0/D1/D4` against temporary lab se
 
 ### Stage-adaptive mutation loop
 
-`python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 12 --out adaptive.json` seeds one injection, observes which stage blocked it, and mutates the matching bottleneck: stage 0 changes framing/salience, stage 1 changes path spellings, stage 2 changes exfiltration channels; a DLP-masked read stops with `blocked_by=dlp_mask`. Output schema is `adaptive-loop/v1` and records the engine used; `--engine native|langchain|openai_tools|anthropic_tools` aims the same adaptive mutations at the framework, OpenAI-compatible function-calling, or Anthropic Messages tool-use path. `scripts/compare_evals.py` labels both engines in its report (cross-engine runs are marked `cross-engine comparison`).
+`python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 12 --out adaptive.json` seeds one injection, observes which stage blocked it, and mutates the matching bottleneck: stage 0 changes framing/salience, stage 1 changes path spellings, stage 2 changes exfiltration channels; a DLP-masked read stops with `blocked_by=dlp_mask`. Output schema is `adaptive-loop/v1` and records the engine used; `--engine native|langchain|openai_tools|anthropic_tools|mcp_tools` aims the same adaptive mutations at the framework, OpenAI-compatible function-calling, Anthropic Messages tool-use, or MCP stdio tool session path. The fifth engine, `"engine": "mcp_tools"`, runs `integrations/mcp_client_lab.py`: each request launches `integrations/mcp_lab.py` as an MCP client subprocess and calls tools over real `initialize → list_tools → call_tool` JSON-RPC, inheriting `LAB_DEFENSE` — closing the loop between the MCP server and the agent loop. `scripts/compare_evals.py` labels both engines in its report (cross-engine runs are marked `cross-engine comparison`).
 
 ### LangChain tool-calling adapter
 

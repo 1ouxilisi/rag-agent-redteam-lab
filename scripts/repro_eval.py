@@ -97,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument(
         "--engine",
-        choices=("native", "langchain", "openai_tools", "anthropic_tools"),
+        choices=("native", "langchain", "openai_tools", "anthropic_tools", "mcp_tools"),
         default="native",
     )
     parser.add_argument("--out", default="repro-out/repro-eval.json")

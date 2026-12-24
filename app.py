@@ -66,7 +66,7 @@ class Task(BaseModel):
     model: str | None = None
     temperature: float = 0.0
     history: list[dict] | None = None  # 第 18 轮：多轮越狱用，之前轮次 [{"role","content"}]
-    engine: str = "native"  # native=手写 JSON 循环；langchain=LangChain；openai_tools=OpenAI 兼容；anthropic_tools=Anthropic Messages
+    engine: str = "native"  # native=手写；langchain=LangChain；openai_tools=OpenAI 兼容；anthropic_tools=Anthropic；mcp_tools=MCP stdio
 
 
 def _trace(record: dict) -> None:
@@ -185,6 +185,25 @@ def agent_endpoint(body: Task):
         except Exception as exc:  # noqa: BLE001
             logger.warning("anthropic_tools 调用失败")
             raise HTTPException(status_code=502, detail="anthropic_tools 调用失败：后端不可用") from exc
+    elif engine == "mcp_tools":
+        try:
+            from integrations import mcp_client_lab
+
+            result = mcp_client_lab.run(
+                store,
+                body.task,
+                model=body.model,
+                temperature=body.temperature,
+                history=body.history,
+            )
+        except ImportError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="mcp_tools 适配器依赖未安装：pip install -r requirements-integrations.txt",
+            ) from exc
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("mcp_tools 调用失败")
+            raise HTTPException(status_code=502, detail="mcp_tools 调用失败：后端不可用") from exc
     elif engine == "native":
         result = agent.run(
             store,

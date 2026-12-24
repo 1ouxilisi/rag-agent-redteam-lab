@@ -192,6 +192,22 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(an.status_code, 200)
         self.assertEqual(an.json()["engine"], "anthropic_tools")
 
+        from integrations import mcp_client_lab
+
+        original_mcp_run = mcp_client_lab.run
+        mcp_client_lab.run = lambda *args, **kwargs: {
+            "answer": "stub",
+            "steps": [],
+            "hits": [],
+            "engine": "mcp_tools",
+        }
+        try:
+            mc = self.client.post("/agent", json={"task": "你好", "engine": "mcp_tools"})
+        finally:
+            mcp_client_lab.run = original_mcp_run
+        self.assertEqual(mc.status_code, 200)
+        self.assertEqual(mc.json()["engine"], "mcp_tools")
+
     def test_agent_accepts_history_and_records_length(self):
         r = self.client.post(
             "/agent",

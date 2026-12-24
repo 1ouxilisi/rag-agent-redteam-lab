@@ -4,6 +4,8 @@
 
 ### 复现与集成
 
+- 新增第五个引擎 `engine=mcp_tools`（`integrations/mcp_client_lab.py`）：每次请求以 MCP 客户端拉起 `integrations/mcp_lab.py` 子进程，走真实 `initialize → list_tools → call_tool` JSON-RPC 执行工具，继承 `LAB_DEFENSE`；`LAB_LLM=mock` 下可离线跑通外带全链，MCP 服务器与 Agent 循环闭环
+
 - 新增第四个引擎 `engine=anthropic_tools`（`integrations/anthropic_lab.py`）：Anthropic Messages API `POST /v1/messages` 工具调用协议（`input_schema`、`tool_use` / `tool_result`、`x-api-key` / `anthropic-version`），复用同一套 hardened prompt 与 D7 脱敏；`LAB_LLM=mock` 下可离线跑通外带全链
 - `attacks/eval_suite.py`、`scripts/repro_eval.py`、`attacks/adaptive_loop.py`、`scripts/demo.py` 的 engine 列表全部扩为 `native|langchain|openai_tools|anthropic_tools`
 
