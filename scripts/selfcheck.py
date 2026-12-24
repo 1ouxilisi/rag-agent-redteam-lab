@@ -197,6 +197,7 @@ def main() -> int:
             "scripts/sequential_oc.py",
             "scripts/missingness_audit.py",
             "scripts/sequential_twosample.py",
+            "scripts/sequential_design.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "integrations/injecagent_mock.py",
@@ -528,6 +529,47 @@ def main() -> int:
                         failures.append("docs/sequential_twosample.json plans must contain 12 comparisons")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/sequential_twosample.json: {exc}")
+        seq_design_py = LAB / "scripts" / "sequential_design.py"
+        if seq_design_py.is_file():
+            sdtext = seq_design_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-sequential-design/v1",
+                "exact-two-sample-coupled-dp-fisher-boundaries-mde-bisection",
+                "--write",
+                "--out",
+                "sequential_mde",
+                "mde_inflation_pp",
+                "power_at_fixed_mde",
+                "all_targets_reached",
+            ):
+                if needle not in sdtext:
+                    failures.append(f"scripts/sequential_design.py missing {needle}")
+        seq_design_json = LAB / "docs" / "sequential_design.json"
+        if not seq_design_json.is_file():
+            failures.append("missing docs/sequential_design.json")
+        else:
+            try:
+                sdaudit = json.loads(seq_design_json.read_text(encoding="utf-8"))
+                if sdaudit.get("schema") != "eval-sequential-design/v1":
+                    failures.append("docs/sequential_design.json must use schema eval-sequential-design/v1")
+                if [p.get("spending") for p in sdaudit.get("plans", [])] != ["obf", "pocock"]:
+                    failures.append("docs/sequential_design.json must contain obf and pocock plans")
+                if sdaudit.get("cumulative_n_per_arm") != [96, 168, 240]:
+                    failures.append("docs/sequential_design.json must use cumulative n per arm 96, 168, 240")
+                if len(sdaudit.get("items", [])) != 4:
+                    failures.append("docs/sequential_design.json must contain 4 MDE items")
+                if not (sdaudit.get("summary") or {}).get("all_targets_reached"):
+                    failures.append("docs/sequential_design.json MDE targets not all reached")
+                for item in sdaudit.get("items", []):
+                    for kind in ("obf", "pocock"):
+                        plan_item = (item.get("plans") or {}).get(kind) or {}
+                        if not plan_item.get("reached"):
+                            failures.append("docs/sequential_design.json plan MDE not reached")
+                        infl = plan_item.get("mde_inflation_pp")
+                        if infl is None or infl < 0:
+                            failures.append("docs/sequential_design.json mde_inflation_pp must be non-negative")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/sequential_design.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -782,6 +824,7 @@ def main() -> int:
             "scripts/sequential_oc.py",
             "scripts/missingness_audit.py",
             "scripts/sequential_twosample.py",
+            "scripts/sequential_design.py",
             "</html>",
         ):
             if needle not in html:
@@ -822,6 +865,7 @@ def main() -> int:
             "scripts/sequential_oc.py",
             "scripts/missingness_audit.py",
             "scripts/sequential_twosample.py",
+            "scripts/sequential_design.py",
             "</html>",
         ):
             if needle not in html_en:

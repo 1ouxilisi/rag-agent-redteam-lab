@@ -38,6 +38,7 @@ import meta_audit  # noqa: E402
 import missingness_audit  # noqa: E402
 import sequential_oc  # noqa: E402
 import sequential_twosample  # noqa: E402
+import sequential_design  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -2949,6 +2950,64 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertIn("cannot build audit", err_tse.getvalue())
         self.assertEqual(rc_tsr, 1)
         self.assertIn("cannot build audit", err_tsr.getvalue())
+        md_small = sequential_design.sequential_mde(0.6, [0.05], [20], 0.8, tolerance=1e-4)
+        self.assertTrue(md_small["p1"] is not None and 0.0 < md_small["p1"] < 0.6)
+        self.assertGreaterEqual(
+            sequential_twosample.two_sample_oc(0.6, md_small["p1"], [0.05], [20])["reject_prob"], 0.8
+        )
+        self.assertLess(
+            sequential_twosample.two_sample_oc(0.6, md_small["p1"] + 2e-4, [0.05], [20])["reject_prob"], 0.8
+        )
+        self.assertEqual(md_small["iterations"] > 0, True)
+        with self.assertRaises(ValueError):
+            sequential_design.sequential_mde(0.6, [0.05], [20], 1.0)
+        with self.assertRaises(ValueError):
+            sequential_design.sequential_mde(0.6, [0.05], [20], 0.8, tolerance=0.5)
+        with self.assertRaises(ValueError):
+            sequential_design.sequential_mde(0.6, [0.05], [20, 30], 0.8)
+        with self.assertRaises(ValueError):
+            sequential_design.build_audit(alpha=0.0)
+        sd = json.loads((Path(__file__).resolve().parent.parent / "docs" / "sequential_design.json").read_text(encoding="utf-8"))
+        self.assertEqual(sd["schema"], "eval-sequential-design/v1")
+        self.assertEqual(sd["method"], "exact-two-sample-coupled-dp-fisher-boundaries-mde-bisection")
+        self.assertEqual(sd["cumulative_n_per_arm"], [96, 168, 240])
+        self.assertEqual([p["spending"] for p in sd["plans"]], ["obf", "pocock"])
+        self.assertEqual(len(sd["items"]), 4)
+        sd0 = sd["items"][0]
+        self.assertEqual((sd0["metric_group"], sd0["target_power"]), ("attempt/read", 0.8))
+        self.assertEqual(sd0["fixed_design"]["p1"], 0.79186508)
+        self.assertEqual(sd0["fixed_design"]["delta_pp"], -8.73)
+        self.assertEqual(sd0["fixed_design"]["achieved_power"], 0.80000358)
+        sd0_obf, sd0_poc = sd0["plans"]["obf"], sd0["plans"]["pocock"]
+        self.assertEqual((sd0_obf["p1"], sd0_obf["delta_pp"], sd0_obf["mde_inflation_pp"]), (0.78209559, -9.71, 0.98))
+        self.assertEqual(sd0_obf["power_at_fixed_mde"], 0.72001953)
+        self.assertEqual((sd0_poc["p1"], sd0_poc["delta_pp"], sd0_poc["mde_inflation_pp"]), (0.77232946, -10.68, 1.95))
+        self.assertEqual(sd0_poc["power_at_fixed_mde"], 0.63404577)
+        sd_chain80 = sd["items"][2]
+        self.assertEqual((sd_chain80["metric_group"], sd_chain80["target_power"]), ("chain", 0.8))
+        self.assertEqual(sd_chain80["fixed_design"]["delta_pp"], -11.49)
+        self.assertEqual(sd_chain80["plans"]["obf"]["delta_pp"], -12.74)
+        self.assertEqual(sd_chain80["plans"]["obf"]["mde_inflation_pp"], 1.25)
+        self.assertEqual(sd_chain80["plans"]["obf"]["power_at_fixed_mde"], 0.71227684)
+        self.assertEqual(sd_chain80["plans"]["pocock"]["delta_pp"], -13.84)
+        self.assertEqual(sd_chain80["plans"]["pocock"]["mde_inflation_pp"], 2.35)
+        self.assertEqual(sd_chain80["plans"]["pocock"]["power_at_fixed_mde"], 0.62636012)
+        sdsum = sd["summary"]
+        self.assertTrue(sdsum["all_targets_reached"])
+        self.assertEqual(sdsum["mde_tolerance"], 1e-4)
+        self.assertEqual(sdsum["max_mde_inflation_pp"], 2.35)
+        self.assertEqual(sdsum["max_mde_inflation_by_plan"], {"obf": 1.25, "pocock": 2.35})
+        self.assertEqual(sdsum["min_power_at_fixed_mde_by_plan"], {"obf": 0.71227684, "pocock": 0.62636012})
+        out_sde, err_sde = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_sde), contextlib.redirect_stderr(err_sde):
+            rc_sde = sequential_design.main(["--alpha", "0"])
+        out_sdr, err_sdr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_sdr), contextlib.redirect_stderr(err_sdr):
+            rc_sdr = sequential_design.main(["--results", str(Path(tempfile.gettempdir()) / "nope_results.json")])
+        self.assertEqual(rc_sde, 1)
+        self.assertIn("cannot build audit", err_sde.getvalue())
+        self.assertEqual(rc_sdr, 1)
+        self.assertIn("cannot build audit", err_sdr.getvalue())
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):

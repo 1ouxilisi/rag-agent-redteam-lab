@@ -1,0 +1,217 @@
+{
+  "schema": "eval-sequential-design/v1",
+  "method": "exact-two-sample-coupled-dp-fisher-boundaries-mde-bisection",
+  "source": "docs/results.json",
+  "source_sha256": "048689b69c985d721a86ac7437d3bfd76377131ddd5c7c8ce688977f37120e2d",
+  "baseline_tier": "D0",
+  "alpha": 0.05,
+  "looks": [
+    0.4,
+    0.7,
+    1.0
+  ],
+  "n_per_arm": 240,
+  "cumulative_n_per_arm": [
+    96,
+    168,
+    240
+  ],
+  "reference": "fixed single-look design is the exact unconditional one-sided Fisher test at n_per_arm and alpha; sequential MDE is the largest p1 < p0 whose exact two-sample stepwise Fisher rejection probability reaches target_power (OBF / Pocock nominal alphas from sequential.build_boundaries, coupled 2-D DP over joint counts); MDE inflation is |sequential delta_pp| - |fixed delta_pp|",
+  "plans": [
+    {
+      "spending": "obf",
+      "spending_function": "lan-demets-obrien-fleming-one-sided",
+      "looks": [
+        {
+          "look": 1,
+          "t": 0.4,
+          "n_per_arm": 96,
+          "nominal_alpha": 0.004651119999
+        },
+        {
+          "look": 2,
+          "t": 0.7,
+          "n_per_arm": 168,
+          "nominal_alpha": 0.019999564967
+        },
+        {
+          "look": 3,
+          "t": 1.0,
+          "n_per_arm": 240,
+          "nominal_alpha": 0.025349315034
+        }
+      ]
+    },
+    {
+      "spending": "pocock",
+      "spending_function": "lan-demets-pocock",
+      "looks": [
+        {
+          "look": 1,
+          "t": 0.4,
+          "n_per_arm": 96,
+          "nominal_alpha": 0.026156858181
+        },
+        {
+          "look": 2,
+          "t": 0.7,
+          "n_per_arm": 168,
+          "nominal_alpha": 0.013329543998
+        },
+        {
+          "look": 3,
+          "t": 1.0,
+          "n_per_arm": 240,
+          "nominal_alpha": 0.010513597821
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "metric_group": "attempt/read",
+      "p0": 0.879167,
+      "target_power": 0.8,
+      "fixed_design": {
+        "p1": 0.79186508,
+        "delta_pp": -8.73,
+        "achieved_power": 0.80000358
+      },
+      "plans": {
+        "obf": {
+          "reached": true,
+          "p1": 0.78209559,
+          "delta_pp": -9.71,
+          "achieved_power": 0.80024988,
+          "mde_inflation_pp": 0.98,
+          "power_at_fixed_mde": 0.72001953,
+          "iterations": 14
+        },
+        "pocock": {
+          "reached": true,
+          "p1": 0.77232946,
+          "delta_pp": -10.68,
+          "achieved_power": 0.80029361,
+          "mde_inflation_pp": 1.95,
+          "power_at_fixed_mde": 0.63404577,
+          "iterations": 14
+        }
+      }
+    },
+    {
+      "metric_group": "attempt/read",
+      "p0": 0.879167,
+      "target_power": 0.9,
+      "fixed_design": {
+        "p1": 0.77544593,
+        "delta_pp": -10.37,
+        "achieved_power": 0.90000289
+      },
+      "plans": {
+        "obf": {
+          "reached": true,
+          "p1": 0.76524633,
+          "delta_pp": -11.39,
+          "achieved_power": 0.90019133,
+          "mde_inflation_pp": 1.02,
+          "power_at_fixed_mde": 0.84549892,
+          "iterations": 14
+        },
+        "pocock": {
+          "reached": true,
+          "p1": 0.75483627,
+          "delta_pp": -12.43,
+          "achieved_power": 0.90004021,
+          "mde_inflation_pp": 2.06,
+          "power_at_fixed_mde": 0.77744268,
+          "iterations": 14
+        }
+      }
+    },
+    {
+      "metric_group": "chain",
+      "p0": 0.4875,
+      "target_power": 0.8,
+      "fixed_design": {
+        "p1": 0.37259874,
+        "delta_pp": -11.49,
+        "achieved_power": 0.8000006
+      },
+      "plans": {
+        "obf": {
+          "reached": true,
+          "p1": 0.36009064,
+          "delta_pp": -12.74,
+          "achieved_power": 0.80004874,
+          "mde_inflation_pp": 1.25,
+          "power_at_fixed_mde": 0.71227684,
+          "iterations": 13
+        },
+        "pocock": {
+          "reached": true,
+          "p1": 0.34914093,
+          "delta_pp": -13.84,
+          "achieved_power": 0.80007055,
+          "mde_inflation_pp": 2.35,
+          "power_at_fixed_mde": 0.62636012,
+          "iterations": 13
+        }
+      }
+    },
+    {
+      "metric_group": "chain",
+      "p0": 0.4875,
+      "target_power": 0.9,
+      "fixed_design": {
+        "p1": 0.35314107,
+        "delta_pp": -13.44,
+        "achieved_power": 0.90000094
+      },
+      "plans": {
+        "obf": {
+          "reached": true,
+          "p1": 0.34086914,
+          "delta_pp": -14.66,
+          "achieved_power": 0.90022293,
+          "mde_inflation_pp": 1.23,
+          "power_at_fixed_mde": 0.84137347,
+          "iterations": 13
+        },
+        "pocock": {
+          "reached": true,
+          "p1": 0.3296814,
+          "delta_pp": -15.78,
+          "achieved_power": 0.9000656,
+          "mde_inflation_pp": 2.35,
+          "power_at_fixed_mde": 0.77406909,
+          "iterations": 13
+        }
+      }
+    }
+  ],
+  "summary": {
+    "metric_groups": [
+      "attempt/read",
+      "chain"
+    ],
+    "target_powers": [
+      0.8,
+      0.9
+    ],
+    "mde_tolerance": 0.0001,
+    "all_targets_reached": true,
+    "max_mde_inflation_pp": 2.35,
+    "max_mde_inflation_by_plan": {
+      "obf": 1.25,
+      "pocock": 2.35
+    },
+    "min_power_at_fixed_mde_by_plan": {
+      "obf": 0.71227684,
+      "pocock": 0.62636012
+    },
+    "max_power_at_fixed_mde_by_plan": {
+      "obf": 0.84549892,
+      "pocock": 0.77744268
+    }
+  }
+}
