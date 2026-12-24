@@ -225,7 +225,7 @@ def main() -> int:
         power_py = LAB / "scripts" / "power.py"
         if power_py.is_file():
             ptext = power_py.read_text(encoding="utf-8")
-            for needle in ("eval-power/v1", "exact-unconditional-fisher-one-sided", "--direction", "--alpha", "--power", "--max-n", "--json-out", "minimal_n"):
+            for needle in ("eval-power/v1", "exact-unconditional-fisher-one-sided", "eval-mde/v1", "exact-unconditional-fisher-one-sided-bisection", "minimal_effect", "--direction", "--alpha", "--power", "--max-n", "--mde", "--n-per-arm", "--json-out", "minimal_n"):
                 if needle not in ptext:
                     failures.append(f"scripts/power.py missing {needle}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"

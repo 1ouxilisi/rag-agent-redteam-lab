@@ -6,6 +6,7 @@
 
 - `scripts/power.py` 给定基线率 `--p0`、候选率 `--p1`、方向 `--direction greater|less`、单侧 `--alpha`（默认 0.05）与目标 `--power`（默认 0.8），求最小每组样本量 n；不做正态近似，直接对两组二项分布全枚举，用条件超几何的单侧 Fisher 精确检验作为判定，输出 `achieved_power`。`greater` 用于回归门禁（候选更差），`less` 用于验证防御收益（候选更好）；方向与 `p0`/`p1` 的关系不合法或概率越界会报错。
 - CLI 支持 `--max-n`（默认 500，超过仍达不到目标时退出码 1、JSON 里 n 为 `null`）与 `--json-out`；示例：D0 全链 48.8% → 10% 用 `less`，80% 功效每组 20（共 40，实际 0.8167），90% 功效每组 26（共 52，实际 0.9102）；48.8% → 70% 用 `greater`，80% 功效每组 73（共 146，实际 0.8053）。
+- 反向模式最小可检测差异（MDE）：`--mde --n-per-arm N` 固定每组 n，求达到目标功效所需的最小候选率偏移，输出 `eval-mde/v1`（`method: exact-unconditional-fisher-one-sided-bisection`，含 `p1` / `delta_pp` / `achieved_power` / `tolerance: 1e-06`）；在 p1 上二分（每步仍用完整枚举的精确功效），`greater` 找最小 `p1 > p0`、`less` 找最接近基线的 `p1 < p0`。示例以 D0 全链 48.8% 为基线：每组 20 次、80% 功效、`less` 可检出降到 p1=0.106038（Δ −38.20 pp）；每组 73 次、`greater` 可检出升到 p1=0.698511（Δ +21.05 pp）；每组 126 次、90% 功效、`less` 可检出 p1=0.303060（Δ −18.49 pp）；极端候选率仍达不到目标时退出码 1、`p1` / `delta_pp` / `achieved_power` 为 `null`。MDE 与 `minimal_n` 互为逆运算（对边界 p1 重算最小 n 得回 20 / 73），单测覆盖数值、边界、无解与 CLI，仍 39 条。
 - `tests/test_defenses.py` 在既有对比门禁用例内追加功效断言（与 `compare_evals.fisher` 独立枚举对拍、互补对称、`minimal_n` 数值、参数校验、CLI JSON 与无解退出码；单测总数仍 39 条），`scripts/selfcheck.py` 增加存在性与 needle 校验；中英文 README 与 Pages 两页同步说明。
 
 ## v1.12.0 — 2026-12-24

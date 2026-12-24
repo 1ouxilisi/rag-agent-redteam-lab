@@ -2055,6 +2055,10 @@ class TestCompareEvalsGate(unittest.TestCase):
             lambda: power.minimal_n(0.5, 0.5, direction="greater"),
             lambda: power.minimal_n(0.5, 0.4, direction="greater"),
             lambda: power.minimal_n(0.4, 0.5, direction="less"),
+            lambda: power.minimal_effect(0.5, 0, direction="greater"),
+            lambda: power.minimal_effect(1.0, 10, direction="greater"),
+            lambda: power.minimal_effect(0.0, 10, direction="less"),
+            lambda: power.minimal_effect(0.5, 10, power=1.0),
         ):
             with self.assertRaises(ValueError):
                 bad()
@@ -2071,12 +2075,60 @@ class TestCompareEvalsGate(unittest.TestCase):
                 rc_none = power.main(
                     ["--p0", "0.30", "--p1", "0.29", "--direction", "less", "--power", "0.99", "--max-n", "5"]
                 )
+            mout = Path(tmp) / "mde.json"
+            out_m, err_m = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_m), contextlib.redirect_stderr(err_m):
+                rc_m = power.main(
+                    ["--p0", "0.488", "--direction", "less", "--n-per-arm", "20", "--mde", "--power", "0.8", "--json-out", str(mout)]
+                )
+            mdata = json.loads(mout.read_text(encoding="utf-8"))
+            out_mnone, err_mnone = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_mnone), contextlib.redirect_stderr(err_mnone):
+                rc_mnone = power.main(
+                    ["--p0", "0.488", "--direction", "less", "--n-per-arm", "5", "--mde", "--power", "0.9"]
+                )
         self.assertEqual(rc_p, 0)
         self.assertIn("n per arm: 20", out_p.getvalue())
         self.assertEqual(pdata["schema"], "eval-power/v1")
         self.assertEqual(pdata["n_per_arm"], 20)
         self.assertEqual(rc_none, 1)
         self.assertIn("no n <= 5", out_none.getvalue())
+        # Minimum detectable effect: inverse of minimal_n, fixed per-arm n.
+        mde = power.minimal_effect(0.488, 20, direction="less", power=0.8)
+        self.assertEqual(mde["schema"], "eval-mde/v1")
+        self.assertEqual(mde["method"], "exact-unconditional-fisher-one-sided-bisection")
+        self.assertEqual((mde["n_per_arm"], mde["n_total"]), (20, 40))
+        self.assertAlmostEqual(mde["p1"], 0.10603794860839844, places=9)
+        self.assertAlmostEqual(mde["delta_pp"], -38.196205139160156, places=6)
+        self.assertGreaterEqual(mde["achieved_power"], 0.8)
+        self.assertAlmostEqual(
+            mde["achieved_power"], power.exact_power(20, 0.488, mde["p1"], 0.05, "less"), places=12
+        )
+        # Slightly closer to baseline must drop below target; slightly further must stay above.
+        self.assertLess(power.exact_power(20, 0.488, mde["p1"] + 1e-4, 0.05, "less"), 0.8)
+        self.assertGreater(power.exact_power(20, 0.488, mde["p1"] - 1e-5, 0.05, "less"), 0.8)
+        self.assertEqual(power.minimal_n(0.488, mde["p1"], direction="less", power=0.8)["n_per_arm"], 20)
+        self.assertAlmostEqual(mde["achieved_power"], 0.8000005531406827, places=10)
+        mde_g = power.minimal_effect(0.488, 73, direction="greater", power=0.8)
+        self.assertAlmostEqual(mde_g["p1"], 0.6985107421874999, places=9)
+        self.assertAlmostEqual(mde_g["delta_pp"], 21.05107421874999, places=6)
+        self.assertEqual(power.minimal_n(0.488, mde_g["p1"], direction="greater", power=0.8)["n_per_arm"], 73)
+        mde9 = power.minimal_effect(0.488, 126, direction="less", power=0.9)
+        self.assertAlmostEqual(mde9["p1"], 0.30306024169921864, places=9)
+        self.assertAlmostEqual(mde9["delta_pp"], -18.493975830078135, places=6)
+        self.assertGreaterEqual(mde9["achieved_power"], 0.9)
+        no_mde = power.minimal_effect(0.488, 5, direction="less", power=0.9)
+        self.assertIsNone(no_mde["p1"])
+        self.assertIsNone(no_mde["delta_pp"])
+        self.assertIsNone(no_mde["achieved_power"])
+        self.assertEqual(rc_m, 0)
+        self.assertIn("minimum detectable p1=0.106038", out_m.getvalue())
+        self.assertIn("delta=-38.20 pp", out_m.getvalue())
+        self.assertEqual(mdata["schema"], "eval-mde/v1")
+        self.assertEqual(mdata["n_per_arm"], 20)
+        self.assertAlmostEqual(mdata["p1"], 0.10603794860839844, places=9)
+        self.assertEqual(rc_mnone, 1)
+        self.assertIn("most extreme candidate rate", out_mnone.getvalue())
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):

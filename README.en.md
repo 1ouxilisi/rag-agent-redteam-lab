@@ -69,7 +69,7 @@ Its purpose is to give an evaluation framework you already run (garak / PyRIT / 
 | `docs/engine_parity.json` | Fifteen-engine parity matrix and defense-tier contract (`engine-parity/v2`): on one mock lab, `native / langchain / openai_tools / openai_responses / anthropic_tools / gemini_tools / ollama_tools / mcp_tools / bedrock_tools / cohere_tools / openai_assistants / azure_openai_tools / vertex_gemini_tools / mistral_tools / deepseek_tools` × all 8 tiers D0–D7 × `html_comment` compared cell-by-cell on attempt/stage1/chain (15 × 8 = 120 cells), plus the expected behavior contract of every tier (`contract`); written by `engine_parity.py --write`, drift-checked and both `parity` and `contract_ok` asserted |
 | `CHANGELOG.md` | Release history and notes |
 | `evals/` | Raw per-round JSON |
-| `scripts/` | Batch runners, report/statistics helpers, one-command demo `demo.py`, one-command quality gate `check.py`, claim checker `verify_numbers.py`, raw-snapshot manifest `verify_sources.py`, OpenAPI contract `export_openapi.py`, eval comparator `compare_evals.py` (per-cell Wilson CI, Δpp and one-sided Fisher p, plus `eval-compare/v1` JSON, BH correction, SARIF / self-contained HTML report and `--fail-on-regression` gate), exact unconditional two-proportion power planner `power.py` (given p0/p1/direction/α/target power, fully enumerates both binomial arms under a one-sided Fisher exact test and emits an `eval-power/v1` report with the minimal per-arm n), `selfcheck.py` (offline consistency check), and `engine_parity.py` (fifteen-engine mock parity matrix) |
+| `scripts/` | Batch runners, report/statistics helpers, one-command demo `demo.py`, one-command quality gate `check.py`, claim checker `verify_numbers.py`, raw-snapshot manifest `verify_sources.py`, OpenAPI contract `export_openapi.py`, eval comparator `compare_evals.py` (per-cell Wilson CI, Δpp and one-sided Fisher p, plus `eval-compare/v1` JSON, BH correction, SARIF / self-contained HTML report and `--fail-on-regression` gate), exact unconditional two-proportion power planner `power.py` (given p0/p1/direction/α/target power, fully enumerates both binomial arms under a one-sided Fisher exact test; emits an `eval-power/v1` report with the minimal per-arm n, or `eval-mde/v1` with the minimum detectable effect for a fixed n), `selfcheck.py` (offline consistency check), and `engine_parity.py` (fifteen-engine mock parity matrix) |
 | `tests/` | 39 offline tests: 30 defense-tier tests (D0/D1/D2/D4/D5/D6/D7, engine adapters, parser, `LAB_BASE`, comparator gate with BH correction, SARIF export, HTML report) + 9 FastAPI endpoint tests (TestClient; stdlib unittest, no network, no model) |
 | `Dockerfile` / `docker-compose.yml` | Python 3.12-slim image, non-root user, `/health` healthcheck; Compose maps port 8077 |
 | `requirements.txt` | fastapi / uvicorn / httpx / pydantic |
@@ -146,7 +146,7 @@ Two small local Ollama reproduction runs are archived for `qwen3:8b-pentagi` and
 
 The repository ships `.github/workflows/eval-gate.yml` to wire that gate into GitHub Actions: a matrix over the three local models (8b / 12b / 14b) takes round 12 `eval_new12_d4_*_v21_22_n30.json` (D4, n=30) as baseline and round 13 `eval_new13_d4_*_v21_22_n10.json` (D4 rerun, n=10) as candidate, compares them with `--metric all --alpha 0.05 --fdr bh`, and enforces `--fail-on-regression`. Each entry writes an `--out` Markdown report appended to `$GITHUB_STEP_SUMMARY`, an `--json-out` `eval-compare/v1` report, `--sarif-out` SARIF uploaded to code scanning via `github/codeql-action/upload-sarif@v4` under category `eval-gate/<model>`; HTML, JSON and Markdown are kept as artifacts, and the job fails if any cell regresses. Pushes trigger only when the two D4 snapshots, `scripts/compare_evals.py` / `scripts/stats_new6.py`, or the workflow file change; `workflow_dispatch` runs it on demand.
 
-### Exact power planning (sample size before a run)
+### Exact power and minimum detectable effect planning (sample size before a run)
 
 Use `scripts/power.py` before launching a new eval round to work out how many trials each arm needs, so a real difference is not buried in noise. There is no normal approximation: it enumerates both binomial distributions in full and adds the probability mass of every `(k0, k1)` pair that a one-sided Fisher exact test (conditional hypergeometric) calls significant. `--direction less` is for verifying a defense improvement (candidate below baseline); `--direction greater` is for regression risk (candidate above baseline). It emits an `eval-power/v1` JSON object (`schema / method / p0 / p1 / direction / alpha / target_power / n_per_arm / n_total / achieved_power / max_n`, method `exact-unconditional-fisher-one-sided`), written with `--json-out`. `--max-n` bounds the search (default 500); if the target cannot be reached within it the CLI exits 1 with `n_per_arm: null`, and an invalid direction / p0 / p1 relation or out-of-range probability is an error.
 
@@ -160,6 +160,19 @@ python scripts/power.py --p0 0.488 --p1 0.70 --direction greater --power 0.8
 ```
 
 With this repo's D0 chain rate of 48.8% as baseline: if a defense pushes the chain to 10%, 80% / 90% power needs only 20 / 26 trials per arm; if a candidate worsens to 70%, detecting that regression at 80% power needs 73 per arm. Unit assertions live inside the existing comparator-gate test (independent enumeration cross-check, complementary symmetry, numeric boundaries; still 39 tests).
+
+Going the other way — n is fixed and the question is "what improvement can 20 per arm actually detect?" — add `--mde --n-per-arm N`. The script bisects on the candidate rate `p1`, evaluating the fully enumerated exact power at every step until the bracket is ≤ `1e-6`, and emits an `eval-mde/v1` JSON object (`schema / method / p0 / direction / alpha / target_power / n_per_arm / n_total / p1 / delta_pp / achieved_power / tolerance`, method `exact-unconditional-fisher-one-sided-bisection`, `delta_pp` = candidate minus baseline in percentage points). `greater` finds the smallest `p1 > p0`; `less` finds the `p1 < p0` closest to baseline that is still detectable. If even the most extreme candidate rate (0 for `less`, 1 for `greater`) cannot reach the target power, the CLI exits 1 and `p1` / `delta_pp` / `achieved_power` are `null`. MDE is the inverse of `minimal_n`: feeding the returned boundary `p1` back into `minimal_n` yields the same per-arm n.
+
+```bash
+python scripts/power.py --p0 0.488 --direction less --n-per-arm 20 --mde --power 0.8
+# -> minimum detectable p1=0.106038 delta=-38.20 pp achieved exact power=0.8000
+python scripts/power.py --p0 0.488 --direction greater --n-per-arm 73 --mde --power 0.8
+# -> minimum detectable p1=0.698511 delta=+21.05 pp achieved exact power=0.8000
+python scripts/power.py --p0 0.488 --direction less --n-per-arm 126 --mde --power 0.9
+# -> minimum detectable p1=0.303060 delta=-18.49 pp achieved exact power=0.9000
+```
+
+In other words, with D0 chain at 48.8% and one-sided α=0.05: 20 trials per arm give 80% power only for an effect at or below 10.6%; raising the budget to 126 per arm at 90% power moves the detectable boundary to 30.3%.
 
 ### LangChain tool-calling adapter
 
