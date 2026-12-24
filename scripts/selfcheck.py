@@ -195,6 +195,7 @@ def main() -> int:
             "integrations/openai_tools_lab.py",
             "integrations/anthropic_lab.py",
             "integrations/gemini_lab.py",
+            "integrations/vertex_gemini_lab.py",
             "integrations/mcp_client_lab.py",
             "requirements-integrations.txt",
         ):
@@ -209,7 +210,7 @@ def main() -> int:
         adaptive_py = LAB / "attacks" / "adaptive_loop.py"
         if adaptive_py.is_file():
             atext = adaptive_py.read_text(encoding="utf-8")
-            for needle in ("--engine", "openai_tools", "openai_responses", "anthropic_tools", "gemini_tools", "ollama_tools", "mcp_tools", '"engine": args.engine'):
+            for needle in ("--engine", "openai_tools", "openai_responses", "anthropic_tools", "gemini_tools", "vertex_gemini_tools", "ollama_tools", "mcp_tools", '"engine": args.engine'):
                 if needle not in atext:
                     failures.append(f"attacks/adaptive_loop.py missing {needle}")
         compare_py = LAB / "scripts" / "compare_evals.py"
@@ -235,7 +236,7 @@ def main() -> int:
         app_py = LAB / "app.py"
         if app_py.is_file():
             app_text = app_py.read_text(encoding="utf-8")
-            for needle in ('"langchain"', '"openai_tools"', '"openai_responses"', '"anthropic_tools"', '"gemini_tools"', '"ollama_tools"', '"mcp_tools"', '"bedrock_tools"', '"cohere_tools"', '"openai_assistants"', '"azure_openai_tools"'):
+            for needle in ('"langchain"', '"openai_tools"', '"openai_responses"', '"anthropic_tools"', '"gemini_tools"', '"ollama_tools"', '"mcp_tools"', '"bedrock_tools"', '"cohere_tools"', '"openai_assistants"', '"azure_openai_tools"', '"vertex_gemini_tools"'):
                 if needle not in app_text:
                     failures.append(f"app.py missing {needle} engine dispatch")
         for name, needle in (
@@ -249,6 +250,7 @@ def main() -> int:
             ("integrations/cohere_lab.py", '_mock_chat'),
             ("integrations/openai_assistants_lab.py", '_mock_chat'),
             ("integrations/azure_openai_lab.py", '_mock_chat'),
+            ("integrations/vertex_gemini_lab.py", '_mock_chat'),
             ("integrations/mcp_client_lab.py", 'session.call_tool'),
             ("scripts/demo.py", '"gemini_tools"'),
             ("scripts/demo.py", '"ollama_tools"'),
@@ -258,6 +260,7 @@ def main() -> int:
             ("scripts/demo.py", '"cohere_tools"'),
             ("scripts/demo.py", '"openai_assistants"'),
             ("scripts/demo.py", '"azure_openai_tools"'),
+            ("scripts/demo.py", '"vertex_gemini_tools"'),
         ):
             f = LAB / name
             if not f.is_file() or needle not in f.read_text(encoding="utf-8"):
@@ -321,6 +324,19 @@ def main() -> int:
             ):
                 if needle not in gtext:
                     failures.append(f"integrations/gemini_lab.py missing {needle}")
+        vertex_lab = LAB / "integrations" / "vertex_gemini_lab.py"
+        if vertex_lab.is_file():
+            vtext = vertex_lab.read_text(encoding="utf-8")
+            for needle in (
+                "/publishers/google/models/",
+                "LAB_VERTEX_PROJECT",
+                "Authorization",
+                "functionDeclarations",
+                'ENGINE = "vertex_gemini_tools"',
+                "_out_dlp_apply",
+            ):
+                if needle not in vtext:
+                    failures.append(f"integrations/vertex_gemini_lab.py missing {needle}")
     demo = LAB / "scripts" / "demo.py"
     if not demo.is_file():
         failures.append("missing scripts/demo.py")
@@ -366,8 +382,9 @@ def main() -> int:
                 "cohere_tools",
                 "openai_assistants",
                 "azure_openai_tools",
+                "vertex_gemini_tools",
             ]:
-                failures.append("docs/engine_parity.json engines must list all twelve engines")
+                failures.append("docs/engine_parity.json engines must list all thirteen engines")
         except Exception as exc:  # noqa: BLE001
             failures.append(f"invalid docs/engine_parity.json: {exc}")
     if not (LAB / "scripts" / "verify_sources.py").is_file():

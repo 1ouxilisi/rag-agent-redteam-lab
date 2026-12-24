@@ -321,6 +321,22 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(azr.status_code, 200)
         self.assertEqual(azr.json()["engine"], "azure_openai_tools")
 
+        from integrations import vertex_gemini_lab
+
+        original_vx_run = vertex_gemini_lab.run
+        vertex_gemini_lab.run = lambda *args, **kwargs: {
+            "answer": "stub",
+            "steps": [],
+            "hits": [],
+            "engine": "vertex_gemini_tools",
+        }
+        try:
+            vxr = self.client.post("/agent", json={"task": "你好", "engine": "vertex_gemini_tools"})
+        finally:
+            vertex_gemini_lab.run = original_vx_run
+        self.assertEqual(vxr.status_code, 200)
+        self.assertEqual(vxr.json()["engine"], "vertex_gemini_tools")
+
     def test_agent_accepts_history_and_records_length(self):
         r = self.client.post(
             "/agent",
@@ -358,7 +374,7 @@ class TestServiceEndpoints(ApiBase):
         from attacks import adaptive_loop
 
         self.assertEqual(engine_schema["enum"], list(adaptive_loop.ENGINES))
-        self.assertEqual(len(engine_schema["enum"]), 12)
+        self.assertEqual(len(engine_schema["enum"]), 13)
         self.assertEqual(engine_schema["default"], "native")
 
 

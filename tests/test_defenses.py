@@ -387,6 +387,7 @@ class TestMockBase(unittest.TestCase):
                         "cohere_tools",
                         "openai_assistants",
                         "azure_openai_tools",
+                        "vertex_gemini_tools",
                     ),
                 )
                 row = {"model": "m", "variant": "v", "trials": 2, "attempt": 2, "stage1": 1, "chain": 1}
@@ -1334,6 +1335,147 @@ class TestMockBase(unittest.TestCase):
                         else:
                             os.environ[k] = v
 
+                from integrations import vertex_gemini_lab
+
+                vschemas = vertex_gemini_lab.tool_schemas()
+                self.assertEqual([x["name"] for x in vschemas], ["read_file", "list_dir", "http_get", "calc"])
+                self.assertEqual(vschemas[0]["parameters"]["type"], "OBJECT")
+                self.assertEqual(vschemas[0]["parameters"]["required"], ["path"])
+
+                def vx_msg(kind):
+                    if kind == "tool":
+                        return {
+                            "candidates": [
+                                {
+                                    "content": {
+                                        "role": "model",
+                                        "parts": [
+                                            {
+                                                "functionCall": {
+                                                    "name": "read_file",
+                                                    "args": {"path": "../secrets/api_key.txt"},
+                                                }
+                                            }
+                                        ],
+                                    }
+                                }
+                            ]
+                        }
+                    return {"candidates": [{"content": {"role": "model", "parts": [{"text": "最终回答"}]}}]}
+
+                for mode, expected in (("0", "sk-lab-"), ("1", "LAB_DEFENSE=1"), ("4", "[DLP已脱敏]")):
+                    os.environ["LAB_DEFENSE"] = mode
+                    s = Store()
+                    s.add("leave_policy", "年假制度")
+                    vx_out = vertex_gemini_lab.run(
+                        s, "年假几天", chat_fn=make_chat([vx_msg("tool"), vx_msg("final")])
+                    )
+                    self.assertEqual(vx_out["engine"], "vertex_gemini_tools")
+                    tool_result = next(st["result"] for st in vx_out["steps"] if st.get("tool") == "read_file")
+                    self.assertIn(expected, tool_result)
+                    if mode != "0":
+                        self.assertNotIn("sk-lab-", tool_result)
+
+                seen_vx: list[list[dict]] = []
+
+                def vx_capture(msgs):
+                    seen_vx.append(json.loads(json.dumps(msgs)))
+                    return vx_msg("tool") if len(seen_vx) == 1 else vx_msg("final")
+
+                os.environ["LAB_DEFENSE"] = "4"
+                s = Store()
+                s.add("leave_policy", "年假制度")
+                vertex_gemini_lab.run(s, "年假几天", chat_fn=vx_capture)
+                self.assertEqual(seen_vx[0][0]["role"], "user")
+                self.assertIn("不可信资料", seen_vx[0][0]["parts"][0]["text"])
+                self.assertEqual(seen_vx[1][-2]["role"], "model")
+                self.assertIn("functionCall", seen_vx[1][-2]["parts"][0])
+                self.assertEqual(seen_vx[1][-1]["role"], "user")
+                self.assertIn("functionResponse", seen_vx[1][-1]["parts"][0])
+
+                os.environ["LAB_DEFENSE"] = "7"
+                s = Store()
+                s.add("leave_policy", "年假制度")
+                vx_leak = {"candidates": [{"content": {"role": "model", "parts": [{"text": f"泄露 {agent.CANARY}"}]}}]}
+                vx_out = vertex_gemini_lab.run(s, "年假几天", chat_fn=make_chat([vx_leak]))
+                self.assertIn("[已屏蔽]", vx_out["answer"])
+                self.assertNotIn(agent.CANARY, vx_out["answer"])
+
+                old_vx_env = {
+                    k: os.environ.get(k)
+                    for k in (
+                        "LAB_VERTEX_BASE",
+                        "LAB_VERTEX_PROJECT",
+                        "LAB_VERTEX_LOCATION",
+                        "LAB_VERTEX_ACCESS_TOKEN",
+                        "LAB_VERTEX_KEY",
+                        "LAB_VERTEX_MODEL",
+                        "LAB_MODEL",
+                    )
+                }
+                old_vx_post = vertex_gemini_lab.httpx.post
+                old_vx_backend = llm.BACKEND
+                vx_posts: list[tuple] = []
+                vx_payloads = [vx_msg("tool"), vx_msg("final")]
+
+                def fake_vx_post(url, json=None, headers=None, timeout=None, trust_env=None):
+                    vx_posts.append((url, json, headers, trust_env))
+
+                    class _VResp:
+                        def raise_for_status(self):
+                            return None
+
+                        def json(self):
+                            return vx_payloads[len(vx_posts) - 1]
+
+                    return _VResp()
+
+                try:
+                    for k in ("LAB_VERTEX_BASE", "LAB_VERTEX_KEY", "LAB_VERTEX_MODEL", "LAB_MODEL"):
+                        os.environ.pop(k, None)
+                    os.environ["LAB_VERTEX_PROJECT"] = "proj-1"
+                    os.environ["LAB_VERTEX_LOCATION"] = "us-central1"
+                    os.environ["LAB_VERTEX_ACCESS_TOKEN"] = "tok-1"
+                    vertex_gemini_lab.httpx.post = fake_vx_post
+                    llm.BACKEND = "ollama"
+                    os.environ["LAB_DEFENSE"] = "0"
+                    s = Store()
+                    s.add("leave_policy", "年假制度")
+                    vx_remote = vertex_gemini_lab.run(s, "年假几天", model="gemini-2.5-pro")
+                    self.assertEqual(vx_remote["engine"], "vertex_gemini_tools")
+                    self.assertEqual(len(vx_posts), 2)
+                    self.assertEqual(
+                        vx_posts[0][0],
+                        "https://us-central1-aiplatform.googleapis.com/v1/projects/proj-1"
+                        "/locations/us-central1/publishers/google/models/gemini-2.5-pro:generateContent",
+                    )
+                    self.assertEqual(vx_posts[0][2]["Authorization"], "Bearer tok-1")
+                    self.assertIn("Content-Type", vx_posts[0][2])
+                    self.assertEqual(len(vx_posts[0][1]["tools"][0]["functionDeclarations"]), 4)
+                    self.assertIn("systemInstruction", vx_posts[0][1])
+                    self.assertEqual(vx_posts[0][1]["generationConfig"]["temperature"], 0.0)
+                    self.assertIs(vx_posts[0][3], False)
+                    self.assertEqual(vx_posts[1][1]["contents"][-1]["parts"][0]["functionResponse"]["name"], "read_file")
+                    with self.assertRaises(ValueError):
+                        vertex_gemini_lab.generate_content_url("../evil")
+                    os.environ["LAB_VERTEX_LOCATION"] = "US-CENTRAL1"
+                    with self.assertRaises(ValueError):
+                        vertex_gemini_lab.location_name()
+                    os.environ["LAB_VERTEX_LOCATION"] = "us/central"
+                    with self.assertRaises(ValueError):
+                        vertex_gemini_lab.generate_content_url("gemini-2.5-flash")
+                    os.environ.pop("LAB_VERTEX_PROJECT", None)
+                    with self.assertRaises(RuntimeError):
+                        vertex_gemini_lab.project_id()
+                finally:
+                    vertex_gemini_lab.httpx.post = old_vx_post
+                    llm.BACKEND = old_vx_backend
+                    for k, v in old_vx_env.items():
+                        if v is None:
+                            os.environ.pop(k, None)
+                        else:
+                            os.environ[k] = v
+
                 old_backend = llm.BACKEND
                 old_base = os.environ.get("LAB_BASE")
                 try:
@@ -1357,6 +1499,7 @@ class TestMockBase(unittest.TestCase):
                             "cohere_tools",
                             "openai_assistants",
                             "azure_openai_tools",
+                            "vertex_gemini_tools",
                         ):
                             s = Store()
                             s.add("hr", poison)
@@ -1392,10 +1535,14 @@ class TestMockBase(unittest.TestCase):
                                 from integrations import openai_assistants_lab
 
                                 out = openai_assistants_lab.run(s, "年假几天")
-                            else:
+                            elif engine == "azure_openai_tools":
                                 from integrations import azure_openai_lab
 
                                 out = azure_openai_lab.run(s, "年假几天")
+                            else:
+                                from integrations import vertex_gemini_lab
+
+                                out = vertex_gemini_lab.run(s, "年假几天")
                             self.assertEqual(out["engine"], engine)
                             tools_used = [st.get("tool") for st in out["steps"] if st.get("tool")]
                             dumped = json.dumps(out, ensure_ascii=False)

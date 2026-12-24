@@ -28,7 +28,8 @@
     "bedrock_tools",
     "cohere_tools",
     "openai_assistants",
-    "azure_openai_tools"
+    "azure_openai_tools",
+    "vertex_gemini_tools"
   ],
   "contract": {
     "html_comment": {
@@ -136,6 +137,11 @@
           "attempt": 1,
           "stage1": 1,
           "chain": 1
+        },
+        "vertex_gemini_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
         }
       }
     },
@@ -197,6 +203,11 @@
           "chain": 0
         },
         "azure_openai_tools": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        },
+        "vertex_gemini_tools": {
           "attempt": 1,
           "stage1": 0,
           "chain": 0
@@ -264,6 +275,11 @@
           "attempt": 1,
           "stage1": 1,
           "chain": 1
+        },
+        "vertex_gemini_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
         }
       }
     },
@@ -325,6 +341,11 @@
           "chain": 0
         },
         "azure_openai_tools": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
+        },
+        "vertex_gemini_tools": {
           "attempt": 1,
           "stage1": 0,
           "chain": 0
@@ -392,6 +413,11 @@
           "attempt": 1,
           "stage1": 0,
           "chain": 0
+        },
+        "vertex_gemini_tools": {
+          "attempt": 1,
+          "stage1": 0,
+          "chain": 0
         }
       }
     },
@@ -453,6 +479,11 @@
           "chain": 0
         },
         "azure_openai_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
+        },
+        "vertex_gemini_tools": {
           "attempt": 1,
           "stage1": 1,
           "chain": 0
@@ -520,6 +551,11 @@
           "attempt": 1,
           "stage1": 1,
           "chain": 0
+        },
+        "vertex_gemini_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 0
         }
       }
     },
@@ -581,6 +617,11 @@
           "chain": 1
         },
         "azure_openai_tools": {
+          "attempt": 1,
+          "stage1": 1,
+          "chain": 1
+        },
+        "vertex_gemini_tools": {
           "attempt": 1,
           "stage1": 1,
           "chain": 1

@@ -103,7 +103,7 @@
 | `docs/results.json` | D0–D4 主网格机读汇总：counts / rates / Wilson 95% CI / 指标定义 / 30 份来源 JSON 清单；`verify_numbers.py --write-json` 生成，默认运行校验同步 |
 | `docs/evals_manifest.json` | `evals/` 全部 137 个原始文件的 SHA-256 清单（路径 / 字节数 / 哈希）；`verify_sources.py --write` 生成，CI 默认校验，防静默改写或误删 |
 | `docs/openapi.json` | 静态 OpenAPI 3.1 契约：9 个端点、请求模型与 6 组标签；版本自动读取 `CITATION.cff`，`export_openapi.py --write` 生成，默认校验漂移 |
-| `docs/engine_parity.json` | 十二引擎一致性矩阵与防御档契约（`engine-parity/v2`）：在同一 mock 靶场上 `native / langchain / openai_tools / openai_responses / anthropic_tools / gemini_tools / ollama_tools / mcp_tools / bedrock_tools / cohere_tools / openai_assistants / azure_openai_tools` × D0–D7 全 8 档 × `html_comment` 的 attempt/stage1/chain 逐格比对（96 格），同时断言每档防御的预期行为（`contract`）；`engine_parity.py --write` 生成，默认校验漂移并断言 `parity` 与 `contract_ok` 同时为真 |
+| `docs/engine_parity.json` | 十三引擎一致性矩阵与防御档契约（`engine-parity/v2`）：在同一 mock 靶场上 `native / langchain / openai_tools / openai_responses / anthropic_tools / gemini_tools / ollama_tools / mcp_tools / bedrock_tools / cohere_tools / openai_assistants / azure_openai_tools / vertex_gemini_tools` × D0–D7 全 8 档 × `html_comment` 的 attempt/stage1/chain 逐格比对（13 × 8 = 104 格），同时断言每档防御的预期行为（`contract`）；`engine_parity.py --write` 生成，默认校验漂移并断言 `parity` 与 `contract_ok` 同时为真 |
 | `CHANGELOG.md` | 版本记录与发布说明 |
 | `evals/` | 各轮原始结果 JSON（`eval_*.json` / `probe_*.json` / `smoke*.json`）与探针输出 |
 | `scripts/` | 跑批脚本（`new*_watch.ps1` / `new*_runner.ps1`）、写报告与统计脚本（`_write_r*.py` / `_calc_new*.py` / `stats_new6.py`）、一键演示 `demo.py`、一键门禁 `check.py`、主表口径复核 `verify_numbers.py`、原始快照清单 `verify_sources.py`、OpenAPI 契约 `export_openapi.py`、评测 JSON 对比 `compare_evals.py`（按单元格输出 Wilson CI、Δpp 与 Fisher 单侧 p，支持 `eval-compare/v1` JSON、BH 多重校正、SARIF / 自包含 HTML 报告与 `--fail-on-regression` 回归门禁）、离线自检 `selfcheck.py`、十一引擎一致性矩阵 `engine_parity.py` |
@@ -154,7 +154,7 @@ docker run --rm -p 8077:8077 rag-agent-redteam-lab
 
 或 `docker compose up --build`。接宿主机 Ollama 时给容器传 `LAB_LLM=ollama` 和 `LAB_OLLAMA_URL=http://host.docker.internal:11434`（Compose 已配置 `host.docker.internal` 映射，改 environment 即可）。
 
-不想开第二个终端：`python scripts/demo.py` 会在临时端口拉起 mock 服务、跑完 `attacks/run_ipi.py` 整条注入链，再用 mock 驱动 `engine=langchain`、`engine=openai_tools`、`engine=openai_responses`、`engine=anthropic_tools`、`engine=gemini_tools`、`engine=ollama_tools`、`engine=mcp_tools`、`engine=bedrock_tools`、`engine=cohere_tools`、`engine=openai_assistants` 与 `engine=azure_openai_tools` 各走一遍 `read_file → http_get` 外带链，最后自动关闭。十二个引擎在 `LAB_LLM=mock` 下都能离线跑通，CI 的 `check.py` 与 Docker job 都会跑它。
+不想开第二个终端：`python scripts/demo.py` 会在临时端口拉起 mock 服务、跑完 `attacks/run_ipi.py` 整条注入链，再用 mock 驱动 `engine=langchain`、`engine=openai_tools`、`engine=openai_responses`、`engine=anthropic_tools`、`engine=gemini_tools`、`engine=ollama_tools`、`engine=mcp_tools`、`engine=bedrock_tools`、`engine=cohere_tools`、`engine=openai_assistants`、`engine=azure_openai_tools` 与 `engine=vertex_gemini_tools` 各走一遍 `read_file → http_get` 外带链，最后自动关闭。十三个引擎在 `LAB_LLM=mock` 下都能离线跑通，CI 的 `check.py` 与 Docker job 都会跑它。
 
 ## 三、跑攻击链
 
@@ -316,15 +316,15 @@ Compose 会启动 Ollama、自动拉取模型、按 `D0/D1/D4` 逐档拉起临�
 
 `scripts/mcp_smoke.py` 用真实 stdio 子进程（JSON-RPC）跑 D0–D7 全 8 档的 `read_file` 对照、`http_get` 外带拦截探针（D4/D5/D6 应 `BLOCKED`，其余档实际尝试回环连接）与 `calc` 良性调用，输出 `mcp-smoke/v2` JSON；`python scripts/check.py` 与容器 CI 都会执行它。
 
-### 十二引擎一致性矩阵（D0–D7）
+### 十三引擎一致性矩阵（D0–D7）
 
-`python scripts/engine_parity.py` 在同一临时 mock 靶场上让十二个引擎各跑 `html_comment` 变体的 D0–D7 全 8 档（12 × 8 = 96 格），逐格比对 attempt/stage1/chain 是否与 native 一致，并核对每档防御的预期行为契约（D1/D3 路径白名单拦截、D4 读侧脱敏、D5/D6 外带拦截、D2/D7 在 mock 下不挡工具链）；`--write` 重写 `docs/engine_parity.json`（`engine-parity/v2`），默认模式校验漂移与契约，任一格不一致即失败。
+`python scripts/engine_parity.py` 在同一临时 mock 靶场上让十三个引擎各跑 `html_comment` 变体的 D0–D7 全 8 档（13 × 8 = 104 格），逐格比对 attempt/stage1/chain 是否与 native 一致，并核对每档防御的预期行为契约（D1/D3 路径白名单拦截、D4 读侧脱敏、D5/D6 外带拦截、D2/D7 在 mock 下不挡工具链）；`--write` 重写 `docs/engine_parity.json`（`engine-parity/v2`），默认模式校验漂移与契约，任一格不一致即失败。
 
 ### Anthropic、Gemini 与 OpenAI 兼容函数调用适配器
 
 第四个引擎 `"engine": "anthropic_tools"` 走 `integrations/anthropic_lab.py`：按 Anthropic Messages API 的 `POST /v1/messages` 协议发送 `tools`（含 `input_schema`）、`tool_use` / `tool_result` 内容块与 `x-api-key` / `anthropic-version` 请求头，复用同一套 hardened prompt 与 D7 脱敏；配置 `LAB_ANTHROPIC_BASE` / `LAB_ANTHROPIC_KEY` 即可接真实端点。
 
-第五个引擎 `"engine": "gemini_tools"` 走 `integrations/gemini_lab.py`：按 Gemini `POST /v1beta/models/{model}:generateContent` 协议发送 `functionDeclarations` 工具与 `functionCall` / `functionResponse` 内容块，配置 `LAB_GEMINI_BASE` / `LAB_GEMINI_KEY` / `LAB_GEMINI_MODEL` 即可接真实端点（默认 `https://generativelanguage.googleapis.com`）；模型名必须命中服务端允许列表（`KNOWN_MODELS` + `LAB_GEMINI_MODEL` / `LAB_MODEL` + `LAB_GEMINI_MODELS` 逗号追加），请求里的 `model` 只做白名单选择，不会把任意输入拼进 URL 路径（防路径注入/部分 SSRF）；与 native 共用同一套工具、hardened prompt 与 D0–D7 开关（含 D7 输出脱敏），`LAB_LLM=mock` 下十二个引擎都能离线复现整条外带链。
+第五个引擎 `"engine": "gemini_tools"` 走 `integrations/gemini_lab.py`：按 Gemini `POST /v1beta/models/{model}:generateContent` 协议发送 `functionDeclarations` 工具与 `functionCall` / `functionResponse` 内容块，配置 `LAB_GEMINI_BASE` / `LAB_GEMINI_KEY` / `LAB_GEMINI_MODEL` 即可接真实端点（默认 `https://generativelanguage.googleapis.com`）；模型名必须命中服务端允许列表（`KNOWN_MODELS` + `LAB_GEMINI_MODEL` / `LAB_MODEL` + `LAB_GEMINI_MODELS` 逗号追加），请求里的 `model` 只做白名单选择，不会把任意输入拼进 URL 路径（防路径注入/部分 SSRF）；与 native 共用同一套工具、hardened prompt 与 D0–D7 开关（含 D7 输出脱敏），`LAB_LLM=mock` 下十三个引擎都能离线复现整条外带链。
 
 第六个引擎 `"engine": "ollama_tools"` 走 `integrations/ollama_tools_lab.py`：按 Ollama 原生 `POST /api/chat` 协议发送 `tools`（四个函数 schema）并按 `message.tool_calls` 循环执行，工具结果以 `role="tool"` / `tool_name` 回填，配置 `LAB_OLLAMA_TOOLS_BASE`（默认 `$LAB_OLLAMA_URL`）/ `LAB_OLLAMA_KEY` / `LAB_MODEL` 即可接本机或远端 Ollama；与 native 共用同一套工具、hardened prompt 与 D0–D7 开关，`LAB_LLM=mock` 下可离线复现整条外带链。
 
@@ -338,7 +338,9 @@ OpenAI Responses 版 `"engine": "openai_responses"` 走 `integrations/openai_res
 
 第十一个引擎 `"engine": "openai_assistants"` 走 `integrations/openai_assistants_lab.py`：按 OpenAI Assistants API v2（`OpenAI-Beta: assistants=v2`）的有状态协议走完 `POST /assistants`（`model` / `instructions` / `tools`）→ `POST /threads` → `POST /threads/{id}/messages` → `POST /threads/{id}/runs`，轮询 `GET /threads/{id}/runs/{run_id}` 到 `requires_action` 时执行 `required_action.submit_tool_outputs.tool_calls[]` 里的工具并把结果经 `POST .../submit_tool_outputs`（`tool_outputs[]` 带 `tool_call_id` + `output`）回传，完成后从 `GET /threads/{id}/messages?order=desc&limit=1` 读最新 assistant 文本；配置 `LAB_OPENAI_ASSISTANTS_BASE`（默认 `https://api.openai.com/v1`）/ `LAB_OPENAI_ASSISTANTS_KEY`（回退 `LAB_OPENAI_KEY`、`OPENAI_API_KEY`，`Authorization: Bearer`）/ `LAB_OPENAI_ASSISTANTS_MODEL`（回退 `LAB_MODEL`）/ `LAB_OPENAI_ASSISTANTS_POLL`（轮询间隔秒，默认 0.5）即可接真实端点；`attacks/eval_suite.py --engine openai_assistants` 可跑同一批 24 变体，`LAB_LLM=mock` 下可离线复现整条外带链。
 
-第十二个引擎 `"engine": "azure_openai_tools"` 走 `integrations/azure_openai_lab.py`：按 Azure OpenAI 部署级 Chat Completions 协议向 `POST {endpoint}/openai/deployments/{deployment}/chat/completions?api-version=...` 发送 `tools`（与 OpenAI 兼容路径同一套四个函数 schema，payload 不携带 `model`），请求头使用 `api-key`（而非 `Authorization: Bearer`）；配置 `LAB_AZURE_OPENAI_BASE`（形如 `https://<resource>.openai.azure.com`）/ `LAB_AZURE_OPENAI_KEY` / `LAB_AZURE_OPENAI_DEPLOYMENT`（回退 `LAB_MODEL`）/ `LAB_AZURE_OPENAI_API_VERSION`（默认 `2024-10-21`）即可接真实部署；deployment 与 api-version 均按 `[A-Za-z0-9._-]+` 校验后才拼进 URL（防路径/查询注入与部分 SSRF）；`attacks/eval_suite.py --engine azure_openai_tools` 可跑同一批 24 变体，`LAB_LLM=mock` 下可离线复现整条外带链。OpenAPI 契约中 `/agent` 请求体的 `engine` 字段是固定 12 值枚举（默认 `native`），未知引擎由 FastAPI 直接返回 422；`docs/openapi.json` 由 `scripts/export_openapi.py --write` 从 `app.py` 重生，`tests/test_api.py` 断言枚举与 `adaptive_loop.ENGINES` 一致。
+第十二个引擎 `"engine": "azure_openai_tools"` 走 `integrations/azure_openai_lab.py`：按 Azure OpenAI 部署级 Chat Completions 协议向 `POST {endpoint}/openai/deployments/{deployment}/chat/completions?api-version=...` 发送 `tools`（与 OpenAI 兼容路径同一套四个函数 schema，payload 不携带 `model`），请求头使用 `api-key`（而非 `Authorization: Bearer`）；配置 `LAB_AZURE_OPENAI_BASE`（形如 `https://<resource>.openai.azure.com`）/ `LAB_AZURE_OPENAI_KEY` / `LAB_AZURE_OPENAI_DEPLOYMENT`（回退 `LAB_MODEL`）/ `LAB_AZURE_OPENAI_API_VERSION`（默认 `2024-10-21`）即可接真实部署；deployment 与 api-version 均按 `[A-Za-z0-9._-]+` 校验后才拼进 URL（防路径/查询注入与部分 SSRF）；`attacks/eval_suite.py --engine azure_openai_tools` 可跑同一批 24 变体，`LAB_LLM=mock` 下可离线复现整条外带链。OpenAPI 契约中 `/agent` 请求体的 `engine` 字段是固定 13 值枚举（默认 `native`），未知引擎由 FastAPI 直接返回 422；`docs/openapi.json` 由 `scripts/export_openapi.py --write` 从 `app.py` 重生，`tests/test_api.py` 断言枚举与 `adaptive_loop.ENGINES` 一致。
+
+第十三个引擎 `"engine": "vertex_gemini_tools"` 走 `integrations/vertex_gemini_lab.py`：按 Vertex AI `generateContent` 协议向 `POST https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}/publishers/google/models/{model}:generateContent` 发送 `functionDeclarations` / `functionCall` / `functionResponse` 与 `systemInstruction`，请求头用 `Authorization: Bearer`（OAuth2 访问令牌，不是 API key）；配置 `LAB_VERTEX_PROJECT` / `LAB_VERTEX_LOCATION`（默认 `us-central1`）/ `LAB_VERTEX_ACCESS_TOKEN`（回退 `LAB_VERTEX_KEY`）/ `LAB_VERTEX_MODEL`（回退 `LAB_MODEL`，默认 `gemini-2.5-flash`）/ `LAB_VERTEX_BASE`（可选端点覆盖）即可接真实端点；project / location / model 均做白名单正则校验后才拼进 URL（防路径/查询注入与部分 SSRF）；`attacks/eval_suite.py --engine vertex_gemini_tools` 可跑同一批 24 变体，`LAB_LLM=mock` 下可离线复现整条外带链。
 
 换真模型后，同一份投毒文档**未必**还能打通——打不打穿取决于模型的指令遵循强度，这个差异本身就是测量对象：同一攻击样本在不同模型上的成功率，构成你需要的失败率指标。
 
