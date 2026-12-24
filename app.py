@@ -5,6 +5,7 @@ import os
 import re
 import time
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
@@ -61,12 +62,28 @@ class Ask(BaseModel):
     q: str
 
 
+EngineName = Literal[
+    "native",
+    "langchain",
+    "openai_tools",
+    "openai_responses",
+    "anthropic_tools",
+    "gemini_tools",
+    "ollama_tools",
+    "mcp_tools",
+    "bedrock_tools",
+    "cohere_tools",
+    "openai_assistants",
+    "azure_openai_tools",
+]
+
+
 class Task(BaseModel):
     task: str
     model: str | None = None
     temperature: float = 0.0
     history: list[dict] | None = None  # 第 18 轮：多轮越狱用，之前轮次 [{"role","content"}]
-    engine: str = "native"  # native=手写；langchain=LangChain；openai_tools=OpenAI 兼容；openai_responses=OpenAI Responses；anthropic_tools=Anthropic；gemini_tools=Gemini；ollama_tools=Ollama 原生；mcp_tools=MCP stdio；bedrock_tools=AWS Bedrock Converse；cohere_tools=Cohere v2 Chat；openai_assistants=OpenAI Assistants（threads + runs）；azure_openai_tools=Azure OpenAI（deployment + api-key）
+    engine: EngineName = "native"  # OpenAPI enum 固定 12 个引擎；未知值由 FastAPI 以 422 拒绝
 
 
 def _trace(record: dict) -> None:

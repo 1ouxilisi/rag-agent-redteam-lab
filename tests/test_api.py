@@ -142,7 +142,8 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(record["history_len"], 0)
 
         bad = self.client.post("/agent", json={"task": "你好", "engine": "unknown"})
-        self.assertEqual(bad.status_code, 400)
+        self.assertEqual(bad.status_code, 422)
+        self.assertEqual(bad.json()["detail"][0]["loc"], ["body", "engine"])
 
         from integrations import langchain_lab
 
@@ -353,6 +354,12 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(spec["info"]["version"], version)
         self.assertEqual(spec["info"]["license"]["name"], "MIT")
         self.assertIn("agent", [tag["name"] for tag in spec["tags"]])
+        engine_schema = spec["components"]["schemas"]["Task"]["properties"]["engine"]
+        from attacks import adaptive_loop
+
+        self.assertEqual(engine_schema["enum"], list(adaptive_loop.ENGINES))
+        self.assertEqual(len(engine_schema["enum"]), 12)
+        self.assertEqual(engine_schema["default"], "native")
 
 
 if __name__ == "__main__":

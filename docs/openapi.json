@@ -61,6 +61,20 @@
         "properties": {
           "engine": {
             "default": "native",
+            "enum": [
+              "native",
+              "langchain",
+              "openai_tools",
+              "openai_responses",
+              "anthropic_tools",
+              "gemini_tools",
+              "ollama_tools",
+              "mcp_tools",
+              "bedrock_tools",
+              "cohere_tools",
+              "openai_assistants",
+              "azure_openai_tools"
+            ],
             "title": "Engine",
             "type": "string"
           },

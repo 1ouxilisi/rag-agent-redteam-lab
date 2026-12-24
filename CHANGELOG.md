@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- API 契约收紧：`app.py` 的 `Task.engine` 改为 `Literal` 12 引擎枚举（`EngineName`），`docs/openapi.json` 的 `/agent` 请求体 `engine` 字段带 12 值 `enum` 与 `default: native`，未知引擎改由 FastAPI 直接 422 拒绝（原手写 400 分支保留作防御）；`tests/test_api.py` 断言未知引擎 422、OpenAPI enum 与 `adaptive_loop.ENGINES` 完全一致，`export_openapi.py --write` 重生契约（版本仍 1.10.0，9 paths；单测仍 39 条）。
 - `scripts/compare_evals.py` 统计增强：新增跨格精确符号检验（exact two-sided binomial sign test，统计重叠格上候选率低于/高于/等于基线的格数，ties 不计入 n），JSON 报告顶层增加 `sign_test_method` / `sign_test_direction` / `cell_sign_test`（每个指标 improved/degraded/tied/n/p），Markdown 与自包含 HTML 报告同步新增 “Cross-cell sign test” 表；不影响门禁判定（仍按 Fisher p / BH q）；`tests/test_defenses.py` 在既有测试内补已知值（10:0 → p=2/1024、8:2 → p=0.109375、0:0 与 3:3 → 1.0）与 JSON/HTML 断言（单测仍 39 条），`scripts/selfcheck.py` 增加 `sign_test_p` / `cell_sign_test` / `exact-binomial-two-sided` 检查，中英文 README 与项目页同步说明。
 
 ## v1.10.0 — 2026-12-24
