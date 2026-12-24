@@ -14,11 +14,12 @@ Runs the same checks in the same order everywhere:
   10. sequential operating-characteristics drift check (docs/sequential_oc.json)
   11. main-grid missing-output sensitivity audit drift check (docs/missingness_audit.json)
   12. sequential two-sample operating-characteristics drift check (docs/sequential_twosample.json)
-  13. InjecAgent adapter-readiness drift check
-  14. offline unit tests
-  15. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  16. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  17. one-command mock IPI demo (unless --skip-demo)
+  13. sequential two-sample design / MDE inflation drift check (docs/sequential_design.json)
+  14. InjecAgent adapter-readiness drift check
+  15. offline unit tests
+  16. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  17. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  18. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -59,6 +60,10 @@ def main(argv: list[str] | None = None) -> int:
         (
             "verify sequential two-sample operating characteristics",
             [sys.executable, "scripts/sequential_twosample.py"],
+        ),
+        (
+            "verify sequential two-sample design / MDE inflation",
+            [sys.executable, "scripts/sequential_design.py"],
         ),
         (
             "verify InjecAgent adapter readiness",

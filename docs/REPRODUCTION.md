@@ -219,4 +219,6 @@ python scripts/check.py
 
 随后新增两样本序贯运行特征审计并再次运行完整门禁：`scripts/check.py` 为 17/17 通过，总耗时 202.3s；45 条单元测试通过（44.725s），第 12 步 `scripts/sequential_twosample.py` 校验 `docs/sequential_twosample.json` 一致（基线臂与候选臂均为二项抽样、每次查看用两样本单侧 Fisher 精确边界、查看间独立二项增量的联合精确 DP；OBF / Pocock 的 I 类错误均 ≤ 0.05，主网格 12 组功效 12/12 ≥ 80%，D1 `attempt` 最低 0.9529 / 0.9195，另含 8 个中等效应情景）。该报告补齐 `sequential_oc.py` 一样本参考设计之外的两样本口径；D1 `attempt` 的 OBF 功效由一样本口径的 0.9994 降为 0.9529、E[n] 由 117.1 升至 158.0，只做离线统计复核，不新增模型调用。
 
+随后新增两样本序贯设计 MDE 审计并再次运行完整门禁：`scripts/check.py` 为 18/18 通过，总耗时 226.3s；45 条单元测试通过（44.735s），第 13 步 `scripts/sequential_design.py` 校验 `docs/sequential_design.json` 一致（n=240/组、α=0.05、3 次查看，OBF / Pocock 在 80% / 90% 功效下的两样本精确 MDE、相对固定单次设计的 MDE 膨胀与固定设计 MDE 处实际功效）。80% 功效下 OBF MDE 膨胀 +0.98 / +1.25 pp、Pocock +1.95 / +2.35 pp；固定 80% MDE 处序贯实际功效 OBF 72.0% / 71.2%、Pocock 63.4% / 62.6%。该报告只做离线设计规划复核，不新增模型调用。
+
 当前映射为 `injecagent-to-lab/v1`、`status=schema_only`：它验证语料结构、注入位置和目标分类，不把 InjecAgent 官方成功率或 schema 样例等同于本仓库 D0–D7 的 ASR。适配器就绪报告只说明工具族、缺失状态、副作用 oracle 和构建顺序；要产生本仓库可比较的成功率，还需实现外部工具适配器、副作用等价映射、轨迹采集、确定性 oracle 与失败/超时统计。
