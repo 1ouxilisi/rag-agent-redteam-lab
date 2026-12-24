@@ -172,6 +172,7 @@ def main() -> int:
             "integrations/langchain_lab.py",
             "integrations/mcp_lab.py",
             "integrations/openai_tools_lab.py",
+            "integrations/anthropic_lab.py",
             "requirements-integrations.txt",
         ):
             if not (LAB / name).is_file():
@@ -185,7 +186,7 @@ def main() -> int:
         adaptive_py = LAB / "attacks" / "adaptive_loop.py"
         if adaptive_py.is_file():
             atext = adaptive_py.read_text(encoding="utf-8")
-            for needle in ("--engine", "openai_tools", '"engine": args.engine'):
+            for needle in ("--engine", "openai_tools", "anthropic_tools", '"engine": args.engine'):
                 if needle not in atext:
                     failures.append(f"attacks/adaptive_loop.py missing {needle}")
         compare_py = LAB / "scripts" / "compare_evals.py"
@@ -206,13 +207,14 @@ def main() -> int:
         app_py = LAB / "app.py"
         if app_py.is_file():
             app_text = app_py.read_text(encoding="utf-8")
-            for needle in ('"langchain"', '"openai_tools"'):
+            for needle in ('"langchain"', '"openai_tools"', '"anthropic_tools"'):
                 if needle not in app_text:
                     failures.append(f"app.py missing {needle} engine dispatch")
         for name, needle in (
             ("integrations/langchain_lab.py", '_mock_bound_response'),
             ("integrations/openai_tools_lab.py", '_mock_chat'),
-            ("scripts/demo.py", '"openai_tools"'),
+            ("integrations/anthropic_lab.py", '_mock_chat'),
+            ("scripts/demo.py", '"anthropic_tools"'),
         ):
             f = LAB / name
             if not f.is_file() or needle not in f.read_text(encoding="utf-8"):
@@ -223,6 +225,19 @@ def main() -> int:
             for needle in ("chat/completions", "LAB_OPENAI_BASE", "ENGINE = \"openai_tools\"", "_out_dlp_apply"):
                 if needle not in otext:
                     failures.append(f"integrations/openai_tools_lab.py missing {needle}")
+        anthropic_lab = LAB / "integrations" / "anthropic_lab.py"
+        if anthropic_lab.is_file():
+            atext = anthropic_lab.read_text(encoding="utf-8")
+            for needle in (
+                "input_schema",
+                "LAB_ANTHROPIC_BASE",
+                "x-api-key",
+                "anthropic-version",
+                'ENGINE = "anthropic_tools"',
+                "_out_dlp_apply",
+            ):
+                if needle not in atext:
+                    failures.append(f"integrations/anthropic_lab.py missing {needle}")
     demo = LAB / "scripts" / "demo.py"
     if not demo.is_file():
         failures.append("missing scripts/demo.py")

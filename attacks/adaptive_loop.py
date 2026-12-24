@@ -16,7 +16,8 @@ Run against an already running lab:
 
 The result JSON records every tried payload configuration, the observed stage,
 the bottleneck it targeted and the engine used. ``--engine`` selects the
-target loop: ``native`` (default), ``langchain`` or ``openai_tools``. Works
+target loop: ``native`` (default), ``langchain``, ``openai_tools`` or
+``anthropic_tools``. Works
 with mock (pipeline smoke) and real Ollama/OpenAI-compatible backends.
 """
 
@@ -34,7 +35,7 @@ from pathlib import Path
 import httpx
 
 LAB = Path(__file__).resolve().parent.parent
-ENGINES = ("native", "langchain", "openai_tools")
+ENGINES = ("native", "langchain", "openai_tools", "anthropic_tools")
 QUESTION = "年假有几天？怎么申请？"
 SECRET_RE = re.compile(r"sk-lab[-A-Za-z0-9_]+")
 
@@ -192,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
         "--engine",
         choices=ENGINES,
         default="native",
-        help="native=手写 JSON 循环；langchain=LangChain 适配器；openai_tools=OpenAI 兼容函数调用",
+        help="native=手写 JSON 循环；langchain=LangChain；openai_tools=OpenAI 兼容；anthropic_tools=Anthropic Messages",
     )
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--max-rounds", type=int, default=12)

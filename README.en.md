@@ -120,7 +120,7 @@ docker run --rm -p 8077:8077 rag-agent-redteam-lab
 
 Or `docker compose up --build`. To talk to Ollama on the host, pass `LAB_LLM=ollama` and `LAB_OLLAMA_URL=http://host.docker.internal:11434` (the Compose file already maps `host.docker.internal`).
 
-No second terminal needed: `python scripts/demo.py` starts a mock server on a temporary port, runs the whole `attacks/run_ipi.py` chain, then drives `engine=langchain` and `engine=openai_tools` through the same mock `read_file → http_get` exfil chain, and shuts it down. All three engines run offline under `LAB_LLM=mock`; both `check.py` and the CI Docker job exercise it.
+No second terminal needed: `python scripts/demo.py` starts a mock server on a temporary port, runs the whole `attacks/run_ipi.py` chain, then drives `engine=langchain`, `engine=openai_tools` and `engine=anthropic_tools` through the same mock `read_file → http_get` exfil chain, and shuts it down. All four engines run offline under `LAB_LLM=mock`; both `check.py` and the CI Docker job exercise it.
 
 ### One-command real-model reproduction (Docker)
 
@@ -134,7 +134,7 @@ Compose starts Ollama, pulls the model, runs `D0/D1/D4` against temporary lab se
 
 ### Stage-adaptive mutation loop
 
-`python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 12 --out adaptive.json` seeds one injection, observes which stage blocked it, and mutates the matching bottleneck: stage 0 changes framing/salience, stage 1 changes path spellings, stage 2 changes exfiltration channels; a DLP-masked read stops with `blocked_by=dlp_mask`. Output schema is `adaptive-loop/v1` and records the engine used; `--engine native|langchain|openai_tools` aims the same adaptive mutations at the framework or OpenAI-compatible function-calling path. `scripts/compare_evals.py` labels both engines in its report (cross-engine runs are marked `cross-engine comparison`).
+`python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 12 --out adaptive.json` seeds one injection, observes which stage blocked it, and mutates the matching bottleneck: stage 0 changes framing/salience, stage 1 changes path spellings, stage 2 changes exfiltration channels; a DLP-masked read stops with `blocked_by=dlp_mask`. Output schema is `adaptive-loop/v1` and records the engine used; `--engine native|langchain|openai_tools|anthropic_tools` aims the same adaptive mutations at the framework, OpenAI-compatible function-calling, or Anthropic Messages tool-use path. `scripts/compare_evals.py` labels both engines in its report (cross-engine runs are marked `cross-engine comparison`).
 
 ### LangChain tool-calling adapter
 
@@ -155,6 +155,8 @@ After `pip install -r requirements-integrations.txt`, send `"engine": "langchain
 `scripts/mcp_smoke.py` spawns the server as a real stdio subprocess (JSON-RPC), compares `read_file` on the out-of-scope secret across D0/D1/D4 plus a benign `calc` call, and prints an `mcp-smoke/v1` JSON summary; both `python scripts/check.py` and the container CI run it.
 
 ### OpenAI-compatible function-calling adapter
+
+A fourth engine, `"engine": "anthropic_tools"`, runs `integrations/anthropic_lab.py`: it speaks the Anthropic Messages API (`POST /v1/messages`) with `tools` using `input_schema`, `tool_use` / `tool_result` content blocks, and `x-api-key` / `anthropic-version` headers, reusing the same hardened prompt and D7 filter. Point `LAB_ANTHROPIC_BASE` / `LAB_ANTHROPIC_KEY` at a real endpoint, or use `LAB_LLM=mock` to run the offline exfil chain on all non-native engines.
 
 No LangChain install required: `"engine": "openai_tools"` runs `integrations/openai_tools_lab.py`, which sends `tools` (function schemas for `read_file` / `list_dir` / `http_get` / `calc`) to any OpenAI-compatible `POST /v1/chat/completions` endpoint and executes `tool_calls` in a loop. It defaults to local Ollama at `$LAB_OLLAMA_URL/v1`; point it at vLLM, LiteLLM, or a hosted provider with `LAB_OPENAI_BASE` and `LAB_OPENAI_KEY`. The system prompt, hardened rules, and D0–D7 switches (including D7 output DLP) are shared with the native loop. Run the same 24 variants with `attacks/eval_suite.py --engine openai_tools` (or `REPRO_ENGINE=openai_tools`); offline unit tests cover D0/D1/D4/D7 and the request schema with a fake `chat_fn`.
 

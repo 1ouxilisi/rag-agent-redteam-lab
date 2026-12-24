@@ -4,6 +4,9 @@
 
 ### 复现与集成
 
+- 新增第四个引擎 `engine=anthropic_tools`（`integrations/anthropic_lab.py`）：Anthropic Messages API `POST /v1/messages` 工具调用协议（`input_schema`、`tool_use` / `tool_result`、`x-api-key` / `anthropic-version`），复用同一套 hardened prompt 与 D7 脱敏；`LAB_LLM=mock` 下可离线跑通外带全链
+- `attacks/eval_suite.py`、`scripts/repro_eval.py`、`attacks/adaptive_loop.py`、`scripts/demo.py` 的 engine 列表全部扩为 `native|langchain|openai_tools|anthropic_tools`
+
 - `LAB_LLM=mock` 现在也能驱动 `engine=langchain` 与 `engine=openai_tools`：两个适配器新增确定性 mock 响应（复用 `llm._mock` 的注入指令解析），D0 全链外带 / D4 脱敏可离线复现
 - `scripts/demo.py` 在原生 `run_ipi.py` 之后追加两个引擎的离线全链校验；CI Docker job 增加 `docker exec lab python scripts/demo.py`
 

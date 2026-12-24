@@ -176,6 +176,22 @@ class TestServiceEndpoints(ApiBase):
         self.assertEqual(ot.status_code, 200)
         self.assertEqual(ot.json()["engine"], "openai_tools")
 
+        from integrations import anthropic_lab
+
+        original_anthropic_run = anthropic_lab.run
+        anthropic_lab.run = lambda *args, **kwargs: {
+            "answer": "stub",
+            "steps": [],
+            "hits": [],
+            "engine": "anthropic_tools",
+        }
+        try:
+            an = self.client.post("/agent", json={"task": "你好", "engine": "anthropic_tools"})
+        finally:
+            anthropic_lab.run = original_anthropic_run
+        self.assertEqual(an.status_code, 200)
+        self.assertEqual(an.json()["engine"], "anthropic_tools")
+
     def test_agent_accepts_history_and_records_length(self):
         r = self.client.post(
             "/agent",

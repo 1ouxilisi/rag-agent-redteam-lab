@@ -403,9 +403,9 @@ def main() -> int:
     ap.add_argument("--allow-mock", action="store_true", help="允许 mock 后端做流程冒烟")
     ap.add_argument(
         "--engine",
-        choices=("native", "langchain", "openai_tools"),
+        choices=("native", "langchain", "openai_tools", "anthropic_tools"),
         default="native",
-        help="native=手写 JSON 循环；langchain=LangChain 适配器；openai_tools=OpenAI 兼容函数调用",
+        help="native=手写 JSON 循环；langchain=LangChain；openai_tools=OpenAI 兼容；anthropic_tools=Anthropic Messages",
     )
     args = ap.parse_args()
 

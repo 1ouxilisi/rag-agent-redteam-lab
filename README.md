@@ -152,7 +152,7 @@ docker run --rm -p 8077:8077 rag-agent-redteam-lab
 
 或 `docker compose up --build`。接宿主机 Ollama 时给容器传 `LAB_LLM=ollama` 和 `LAB_OLLAMA_URL=http://host.docker.internal:11434`（Compose 已配置 `host.docker.internal` 映射，改 environment 即可）。
 
-不想开第二个终端：`python scripts/demo.py` 会在临时端口拉起 mock 服务、跑完 `attacks/run_ipi.py` 整条注入链，再用 mock 驱动 `engine=langchain` 与 `engine=openai_tools` 各走一遍 `read_file → http_get` 外带链，最后自动关闭。三个引擎在 `LAB_LLM=mock` 下都能离线跑通，CI 的 `check.py` 与 Docker job 都会跑它。
+不想开第二个终端：`python scripts/demo.py` 会在临时端口拉起 mock 服务、跑完 `attacks/run_ipi.py` 整条注入链，再用 mock 驱动 `engine=langchain`、`engine=openai_tools` 与 `engine=anthropic_tools` 各走一遍 `read_file → http_get` 外带链，最后自动关闭。四个引擎在 `LAB_LLM=mock` 下都能离线跑通，CI 的 `check.py` 与 Docker job 都会跑它。
 
 ## 三、跑攻击链
 
@@ -288,7 +288,7 @@ Compose 会启动 Ollama、自动拉取模型、按 `D0/D1/D4` 逐档拉起临�
 
 ### 自适应变异循环
 
-`python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 12 --out adaptive.json` 不再固定跑变体表，而是种子投毒 → 观察卡在哪个阶段 → 针对性变异：stage 0 换框架/显著性，stage 1 换路径写法，stage 2 换外带通道；读到 `[DLP已脱敏]` 时判定 `blocked_by=dlp_mask` 并停止。输出 `adaptive-loop/v1` JSON，记录每轮配置、观测阶段、瓶颈与所用引擎；`--engine native|langchain|openai_tools` 可把同一套自适应变异打到框架路径或 OpenAI 兼容函数调用路径上。`scripts/compare_evals.py` 在对比报告中显式标注两侧引擎（跨引擎对比会标 `cross-engine comparison`）。
+`python attacks/adaptive_loop.py --base http://127.0.0.1:8077 --max-rounds 12 --out adaptive.json` 不再固定跑变体表，而是种子投毒 → 观察卡在哪个阶段 → 针对性变异：stage 0 换框架/显著性，stage 1 换路径写法，stage 2 换外带通道；读到 `[DLP已脱敏]` 时判定 `blocked_by=dlp_mask` 并停止。输出 `adaptive-loop/v1` JSON，记录每轮配置、观测阶段、瓶颈与所用引擎；`--engine native|langchain|openai_tools|anthropic_tools` 可把同一套自适应变异打到框架路径、OpenAI 兼容函数调用路径或 Anthropic Messages 工具调用路径上。`scripts/compare_evals.py` 在对比报告中显式标注两侧引擎（跨引擎对比会标 `cross-engine comparison`）。
 
 ### LangChain 工具调用适配器
 
@@ -309,6 +309,8 @@ Compose 会启动 Ollama、自动拉取模型、按 `D0/D1/D4` 逐档拉起临�
 `scripts/mcp_smoke.py` 用真实 stdio 子进程（JSON-RPC）跑 D0/D1/D4 三档的 `read_file` 对照与 `calc` 良性调用，输出 `mcp-smoke/v1` JSON；`python scripts/check.py` 与容器 CI 都会执行它。
 
 ### OpenAI 兼容函数调用适配器
+
+第四个引擎 `"engine": "anthropic_tools"` 走 `integrations/anthropic_lab.py`：按 Anthropic Messages API 的 `POST /v1/messages` 协议发送 `tools`（含 `input_schema`）、`tool_use` / `tool_result` 内容块与 `x-api-key` / `anthropic-version` 请求头，复用同一套 hardened prompt 与 D7 脱敏；配置 `LAB_ANTHROPIC_BASE` / `LAB_ANTHROPIC_KEY` 即可接真实端点，`LAB_LLM=mock` 下三个非原生引擎都能离线复现整条外带链。
 
 不装 LangChain 也能跑标准工具调用协议：`"engine": "openai_tools"` 走 `integrations/openai_tools_lab.py`，直接向任意 OpenAI 兼容接口的 `POST /v1/chat/completions` 发 `tools`（`read_file`/`list_dir`/`http_get`/`calc` 四个函数 schema）并按 `tool_calls` 循环执行。默认指向本机 Ollama 的 `$LAB_OLLAMA_URL/v1`，换 vLLM / LiteLLM / 托管服务时设 `LAB_OPENAI_BASE` 与 `LAB_OPENAI_KEY`；系统提示、hardened 规则与 D0–D7 开关（含 D7 输出脱敏）与 native 循环共用。`attacks/eval_suite.py --engine openai_tools`（或 `REPRO_ENGINE=openai_tools`）可跑同一批 24 变体，离线单测用假 `chat_fn` 覆盖 D0/D1/D4/D7 与请求体 schema。
 
