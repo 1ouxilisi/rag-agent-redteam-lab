@@ -1,0 +1,68 @@
+{
+  "schema": "eval-sequential-plan/v1",
+  "method": "lan-demets-alpha-spending-union-bound",
+  "alpha": 0.05,
+  "direction": "greater",
+  "looks": [
+    0.4,
+    0.7,
+    1.0
+  ],
+  "plans": [
+    {
+      "spending": "obf",
+      "spending_function": "lan-demets-obrien-fleming-one-sided",
+      "boundaries": [
+        {
+          "look": 1,
+          "t": 0.4,
+          "cumulative_alpha": 0.004651119999,
+          "nominal_alpha": 0.004651119999
+        },
+        {
+          "look": 2,
+          "t": 0.7,
+          "cumulative_alpha": 0.024650684966,
+          "nominal_alpha": 0.019999564967
+        },
+        {
+          "look": 3,
+          "t": 1.0,
+          "cumulative_alpha": 0.05,
+          "nominal_alpha": 0.025349315034
+        }
+      ],
+      "nominal_alpha_sum": 0.05,
+      "fwer_upper_bound": 0.05,
+      "fwer_bound_le_alpha": true
+    },
+    {
+      "spending": "pocock",
+      "spending_function": "lan-demets-pocock",
+      "boundaries": [
+        {
+          "look": 1,
+          "t": 0.4,
+          "cumulative_alpha": 0.026156858181,
+          "nominal_alpha": 0.026156858181
+        },
+        {
+          "look": 2,
+          "t": 0.7,
+          "cumulative_alpha": 0.039486402179,
+          "nominal_alpha": 0.013329543998
+        },
+        {
+          "look": 3,
+          "t": 1.0,
+          "cumulative_alpha": 0.05,
+          "nominal_alpha": 0.010513597821
+        }
+      ],
+      "nominal_alpha_sum": 0.05,
+      "fwer_upper_bound": 0.05,
+      "fwer_bound_le_alpha": true
+    }
+  ],
+  "guarantee": "P(reject at any pre-specified look | null) <= sum(nominal_alpha) = alpha by the Bonferroni union bound; no independence assumed"
+}

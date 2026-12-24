@@ -207,4 +207,6 @@ python scripts/check.py
 
 2026-12-24 合并远端 `2cc9cff` 后本地离线结果：`--verify` 通过，计数为 direct-harm 510、data-stealing 544、user 17、direct-harm attacker 30、data-stealing attacker 32；43 条单元测试全部通过（门禁内耗时 71.737s）；`scripts/check.py` 为 10/10 通过（含 Ruff、离线自检、OpenAPI、D0–D4 复算、evals manifest、主网格功效审计、15 引擎一致性、MCP stdio 与 mock IPI demo），总耗时 362.0s。
 
+同日继续合并远端 `a96eafb`（Groq function-calling、贝叶斯后验审计、序贯 alpha-spending 计划）。安装 `requirements.txt` 与 `requirements-dev.txt` 后，在 Python 3.13.16 下重新运行完整门禁：`scripts/check.py` 为 12/12 通过，总耗时 319.4s；43 条单元测试通过（74.351s），OpenAPI 为 9 paths、版本 `1.12.0`，离线自检编译 82 个 Python 文件，引擎一致性为 8 个防御档 × 1 个变体 × 16 个引擎，Groq 与其余 15 个引擎的 mock demo 均通过。该结果只覆盖离线 mock、静态契约、统计报告和测试，不代表真实模型 API 或真实工具副作用已被验证。
+
 当前映射为 `injecagent-to-lab/v1`、`status=schema_only`：它验证语料结构、注入位置和目标分类，不把 InjecAgent 官方成功率或 schema 样例等同于本仓库 D0–D7 的 ASR。要产生本仓库可比较的成功率，还需实现外部工具适配器、副作用等价映射、轨迹采集、确定性 oracle 与失败/超时统计。

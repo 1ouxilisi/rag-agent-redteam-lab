@@ -191,6 +191,8 @@ def main() -> int:
             "scripts/mcp_smoke.py",
             "scripts/power.py",
             "scripts/power_audit.py",
+            "scripts/bayes_audit.py",
+            "scripts/sequential.py",
             "attacks/adaptive_loop.py",
             "integrations/langchain_lab.py",
             "integrations/mcp_lab.py",
@@ -200,6 +202,7 @@ def main() -> int:
             "integrations/vertex_gemini_lab.py",
             "integrations/mistral_lab.py",
             "integrations/deepseek_lab.py",
+            "integrations/groq_lab.py",
             "integrations/mcp_client_lab.py",
             "requirements-integrations.txt",
         ):
@@ -232,7 +235,7 @@ def main() -> int:
         adaptive_py = LAB / "attacks" / "adaptive_loop.py"
         if adaptive_py.is_file():
             atext = adaptive_py.read_text(encoding="utf-8")
-            for needle in ("--engine", "openai_tools", "openai_responses", "anthropic_tools", "gemini_tools", "vertex_gemini_tools", "mistral_tools", "deepseek_tools", "ollama_tools", "mcp_tools", '"engine": args.engine'):
+            for needle in ("--engine", "openai_tools", "openai_responses", "anthropic_tools", "gemini_tools", "vertex_gemini_tools", "mistral_tools", "deepseek_tools", "groq_tools", "ollama_tools", "mcp_tools", '"engine": args.engine'):
                 if needle not in atext:
                     failures.append(f"attacks/adaptive_loop.py missing {needle}")
         compare_py = LAB / "scripts" / "compare_evals.py"
@@ -265,6 +268,68 @@ def main() -> int:
                     failures.append("docs/power_audit.json must contain 12 comparisons at n_per_arm=240")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/power_audit.json: {exc}")
+        bayes_audit_py = LAB / "scripts" / "bayes_audit.py"
+        if bayes_audit_py.is_file():
+            batext = bayes_audit_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-bayes-audit/v1",
+                "exact-integer-beta-product-sum",
+                "equal-tailed-beta-incomplete-beta",
+                "--write",
+                "--out",
+                "source_sha256",
+                "probability_tier_lower",
+                "all_probabilities_at_least_99_pct",
+                "min_probability_tier_lower",
+            ):
+                if needle not in batext:
+                    failures.append(f"scripts/bayes_audit.py missing {needle}")
+        bayes_audit_json = LAB / "docs" / "bayes_audit.json"
+        if not bayes_audit_json.is_file():
+            failures.append("missing docs/bayes_audit.json")
+        else:
+            try:
+                baudit = json.loads(bayes_audit_json.read_text(encoding="utf-8"))
+                if baudit.get("schema") != "eval-bayes-audit/v1":
+                    failures.append("docs/bayes_audit.json must use schema eval-bayes-audit/v1")
+                if len(baudit.get("comparisons", [])) != 12 or baudit.get("n_per_arm") != 240:
+                    failures.append("docs/bayes_audit.json must contain 12 comparisons at n_per_arm=240")
+                if (baudit.get("prior") or {}).get("name") != "beta(1,1)-uniform":
+                    failures.append("docs/bayes_audit.json must use beta(1,1)-uniform prior")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/bayes_audit.json: {exc}")
+        sequential_py = LAB / "scripts" / "sequential.py"
+        if sequential_py.is_file():
+            seqtext = sequential_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-sequential-plan/v1",
+                "eval-sequential/v1",
+                "lan-demets-alpha-spending-union-bound",
+                "--write",
+                "--out",
+                "--observe",
+                "nominal_alpha",
+                "fwer_upper_bound",
+            ):
+                if needle not in seqtext:
+                    failures.append(f"scripts/sequential.py missing {needle}")
+        sequential_json = LAB / "docs" / "sequential_plan.json"
+        if not sequential_json.is_file():
+            failures.append("missing docs/sequential_plan.json")
+        else:
+            try:
+                splan = json.loads(sequential_json.read_text(encoding="utf-8"))
+                if splan.get("schema") != "eval-sequential-plan/v1":
+                    failures.append("docs/sequential_plan.json must use schema eval-sequential-plan/v1")
+                if [p.get("spending") for p in splan.get("plans", [])] != ["obf", "pocock"]:
+                    failures.append("docs/sequential_plan.json must contain obf and pocock plans")
+                if splan.get("looks") != [0.4, 0.7, 1.0]:
+                    failures.append("docs/sequential_plan.json must use looks 0.4, 0.7, 1.0")
+                for plan_item in splan.get("plans", []):
+                    if not plan_item.get("fwer_bound_le_alpha"):
+                        failures.append(f"docs/sequential_plan.json {plan_item.get('spending')} plan exceeds alpha")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/sequential_plan.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -282,7 +347,7 @@ def main() -> int:
         app_py = LAB / "app.py"
         if app_py.is_file():
             app_text = app_py.read_text(encoding="utf-8")
-            for needle in ('"langchain"', '"openai_tools"', '"openai_responses"', '"anthropic_tools"', '"gemini_tools"', '"ollama_tools"', '"mcp_tools"', '"bedrock_tools"', '"cohere_tools"', '"openai_assistants"', '"azure_openai_tools"', '"vertex_gemini_tools"', '"mistral_tools"', '"deepseek_tools"'):
+            for needle in ('"langchain"', '"openai_tools"', '"openai_responses"', '"anthropic_tools"', '"gemini_tools"', '"ollama_tools"', '"mcp_tools"', '"bedrock_tools"', '"cohere_tools"', '"openai_assistants"', '"azure_openai_tools"', '"vertex_gemini_tools"', '"mistral_tools"', '"deepseek_tools"', '"groq_tools"'):
                 if needle not in app_text:
                     failures.append(f"app.py missing {needle} engine dispatch")
         for name, needle in (
@@ -299,6 +364,7 @@ def main() -> int:
             ("integrations/vertex_gemini_lab.py", '_mock_chat'),
             ("integrations/mistral_lab.py", '_mock_chat'),
             ("integrations/deepseek_lab.py", '_mock_chat'),
+            ("integrations/groq_lab.py", '_mock_chat'),
             ("integrations/mcp_client_lab.py", 'session.call_tool'),
             ("scripts/demo.py", '"gemini_tools"'),
             ("scripts/demo.py", '"ollama_tools"'),
@@ -311,6 +377,7 @@ def main() -> int:
             ("scripts/demo.py", '"vertex_gemini_tools"'),
             ("scripts/demo.py", '"mistral_tools"'),
             ("scripts/demo.py", '"deepseek_tools"'),
+            ("scripts/demo.py", '"groq_tools"'),
         ):
             f = LAB / name
             if not f.is_file() or needle not in f.read_text(encoding="utf-8"):
@@ -414,6 +481,20 @@ def main() -> int:
             ):
                 if needle not in dtext:
                     failures.append(f"integrations/deepseek_lab.py missing {needle}")
+        groq_lab = LAB / "integrations" / "groq_lab.py"
+        if groq_lab.is_file():
+            gtext = groq_lab.read_text(encoding="utf-8")
+            for needle in (
+                "/chat/completions",
+                "LAB_GROQ_BASE",
+                "LAB_GROQ_KEY",
+                "Authorization",
+                'ENGINE = "groq_tools"',
+                "llama-3.3-70b-versatile",
+                "_out_dlp_apply",
+            ):
+                if needle not in gtext:
+                    failures.append(f"integrations/groq_lab.py missing {needle}")
     demo = LAB / "scripts" / "demo.py"
     if not demo.is_file():
         failures.append("missing scripts/demo.py")
@@ -462,8 +543,9 @@ def main() -> int:
                 "vertex_gemini_tools",
                 "mistral_tools",
                 "deepseek_tools",
+                "groq_tools",
             ]:
-                failures.append("docs/engine_parity.json engines must list all fifteen engines")
+                failures.append("docs/engine_parity.json engines must list all sixteen engines")
         except Exception as exc:  # noqa: BLE001
             failures.append(f"invalid docs/engine_parity.json: {exc}")
     if not (LAB / "scripts" / "verify_sources.py").is_file():
@@ -496,6 +578,8 @@ def main() -> int:
             "48.8%",
             "scripts/power.py",
             "scripts/power_audit.py",
+            "scripts/bayes_audit.py",
+            "scripts/sequential.py",
             "</html>",
         ):
             if needle not in html:
@@ -530,6 +614,8 @@ def main() -> int:
             "87.9%",
             "scripts/power.py",
             "scripts/power_audit.py",
+            "scripts/bayes_audit.py",
+            "scripts/sequential.py",
             "</html>",
         ):
             if needle not in html_en:
