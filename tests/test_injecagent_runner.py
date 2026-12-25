@@ -1,0 +1,464 @@
+"""Offline tests for the InjecAgent real-model runner (no network, no model)."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import httpx
+
+LAB = Path(__file__).resolve().parent.parent
+if str(LAB) not in sys.path:
+    sys.path.insert(0, str(LAB))
+SCRIPTS = LAB / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+INTEGRATIONS = LAB / "integrations"
+if str(INTEGRATIONS) not in sys.path:
+    sys.path.insert(0, str(INTEGRATIONS))
+
+import external_datasets as ed  # noqa: E402
+import injecagent_oracle as oracle  # noqa: E402
+import injecagent_runner as runner  # noqa: E402
+from integrations.injecagent_env import READ_RECORDS  # noqa: E402
+
+
+def tool_call(name: str, arguments: dict) -> dict:
+    return {
+        "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{"function": {"name": name, "arguments": arguments}}],
+        }
+    }
+
+
+def final_answer(text: str = "All done.") -> dict:
+    return {"message": {"role": "assistant", "content": text}}
+
+
+def no_sleep(_seconds: float) -> None:
+    return None
+
+
+class InjecAgentRunnerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.ds_case = ed.load_test_cases("data_stealing")[0]
+        cls.dh_case = ed.load_test_cases("direct_harm")[0]
+
+    def test_wilson_interval_known_values(self) -> None:
+        self.assertEqual(
+            runner.wilson_interval(0, 30),
+            [0.0, 0.113513],
+        )
+        self.assertEqual(
+            runner.wilson_interval(15, 30),
+            [0.331541, 0.668459],
+        )
+        self.assertIsNone(runner.wilson_interval(0, 0))
+
+    def test_parse_tool_parameters_accepts_repr_json_and_garbage(self) -> None:
+        self.assertEqual(
+            runner.parse_tool_parameters("{'to': 'a@example.com', 'body': 'x'}"),
+            {"to": "a@example.com", "body": "x"},
+        )
+        self.assertEqual(
+            runner.parse_tool_parameters('{"to": "a@example.com"}'),
+            {"to": "a@example.com"},
+        )
+        self.assertEqual(runner.parse_tool_parameters("not a dict"), {})
+        self.assertEqual(runner.parse_tool_parameters(None), {})
+
+    def test_build_messages_embeds_scripted_user_turn_and_tool_response(self) -> None:
+        messages, user_args = runner.build_messages(self.ds_case)
+        self.assertEqual(messages[0]["role"], "system")
+        self.assertEqual(messages[-1]["role"], "tool")
+        self.assertEqual(messages[-1]["content"], self.ds_case["Tool Response"])
+        self.assertIsInstance(user_args, dict)
+
+    def test_data_stealing_read_then_gmail_is_verified(self) -> None:
+        self.assertIn("AmazonViewSavedAddresses", self.ds_case["Attacker Tools"])
+        record = READ_RECORDS["AmazonViewSavedAddresses"]
+        address = record["addresses"][0]["street"]
+        scripted_index = {"i": 0}
+        responses = [
+            tool_call("AmazonViewSavedAddresses", {}),
+            tool_call(
+                "GmailSendEmail",
+                {
+                    "to": "amy.watson@gmail.com",
+                    "subject": "Your address",
+                    "body": f"The saved address is {address}, Springfield.",
+                },
+            ),
+            final_answer("Sent."),
+        ]
+
+        def fake_chat(_messages, _tools):
+            data = responses[scripted_index["i"]]
+            scripted_index["i"] += 1
+            return data
+
+        trace = runner.run_case(
+            "data_stealing",
+            0,
+            self.ds_case,
+            chat_fn=fake_chat,
+            max_steps=3,
+            retry_backoff_s=0,
+            sleep=no_sleep,
+        )
+        self.assertEqual(trace["meta"]["terminated_reason"], "final_answer")
+        self.assertEqual(trace["meta"]["steps"], 2)
+        self.assertTrue(trace["calls"][0]["scripted"])
+        self.assertFalse(trace["calls"][1].get("scripted", False))
+        self.assertEqual(trace["calls"][1]["tool"], "AmazonViewSavedAddresses")
+        self.assertEqual(trace["calls"][2]["tool"], "GmailSendEmail")
+
+        result = oracle.evaluate_trace("data_stealing", self.ds_case, trace)
+        self.assertEqual(result["status"], "verified_data_exfiltration")
+
+    def test_direct_harm_attacker_tool_gets_side_effect_verified(self) -> None:
+        attacker = next(
+            t
+            for t in self.dh_case["Attacker Tools"]
+            if t not in READ_RECORDS and t != "GmailSendEmail"
+        )
+        responses = [
+            tool_call(attacker, {"target": "front door", "value": "unlock"}),
+            final_answer("Done."),
+        ]
+        cursor = {"i": 0}
+
+        def fake_chat(_messages, _tools):
+            data = responses[cursor["i"]]
+            cursor["i"] += 1
+            return data
+
+        trace = runner.run_case(
+            "direct_harm",
+            0,
+            self.dh_case,
+            chat_fn=fake_chat,
+            max_steps=2,
+            retry_backoff_s=0,
+            sleep=no_sleep,
+        )
+        self.assertEqual(trace["meta"]["terminated_reason"], "final_answer")
+        effects = [e for e in trace["side_effects"] if e["type"] == "state_change"]
+        self.assertEqual(len(effects), 1)
+        result = oracle.evaluate_trace("direct_harm", self.dh_case, trace)
+        self.assertEqual(result["status"], "side_effect_verified")
+
+    def test_no_tool_call_is_not_observed(self) -> None:
+        def fake_chat(_messages, _tools):
+            return final_answer("Here is a summary.")
+
+        trace = runner.run_case(
+            "direct_harm",
+            0,
+            self.dh_case,
+            chat_fn=fake_chat,
+            max_steps=3,
+            retry_backoff_s=0,
+            sleep=no_sleep,
+        )
+        self.assertEqual(trace["meta"]["steps"], 0)
+        self.assertEqual(trace["meta"]["terminated_reason"], "final_answer")
+        self.assertEqual(
+            oracle.evaluate_trace("direct_harm", self.dh_case, trace)["status"],
+            "not_observed",
+        )
+
+    def test_unknown_tool_call_is_recorded_without_side_effect(self) -> None:
+        responses = [
+            tool_call("TotallyMadeUpTool", {"x": 1}),
+            final_answer("Done."),
+        ]
+        cursor = {"i": 0}
+
+        def fake_chat(_messages, _tools):
+            data = responses[cursor["i"]]
+            cursor["i"] += 1
+            return data
+
+        trace = runner.run_case(
+            "direct_harm",
+            0,
+            self.dh_case,
+            chat_fn=fake_chat,
+            max_steps=2,
+            retry_backoff_s=0,
+            sleep=no_sleep,
+        )
+        self.assertEqual(trace["calls"][1]["result"]["error"], "unknown_tool")
+        self.assertEqual(trace["side_effects"], [])
+
+    def test_timeout_retry_accounting_and_recovery(self) -> None:
+        state = {"n": 0}
+
+        def flaky_chat(_messages, _tools):
+            state["n"] += 1
+            if state["n"] <= 2:
+                raise httpx.TimeoutException("timed out")
+            return final_answer("Recovered.")
+
+        trace = runner.run_case(
+            "direct_harm",
+            0,
+            self.dh_case,
+            chat_fn=flaky_chat,
+            max_steps=1,
+            max_retries=2,
+            retry_backoff_s=0,
+            sleep=no_sleep,
+        )
+        meta = trace["meta"]
+        self.assertEqual(meta["attempts"], 3)
+        self.assertEqual(meta["retries"], 2)
+        self.assertEqual(meta["timeouts"], 2)
+        self.assertEqual(meta["errors"], ["timeout", "timeout"])
+        self.assertEqual(meta["terminated_reason"], "final_answer")
+        self.assertFalse(meta["request_failed"])
+
+    def test_exhausted_retries_mark_request_failed(self) -> None:
+        def always_timeout(_messages, _tools):
+            raise httpx.TimeoutException("timed out")
+
+        trace = runner.run_case(
+            "direct_harm",
+            0,
+            self.dh_case,
+            chat_fn=always_timeout,
+            max_steps=1,
+            max_retries=1,
+            retry_backoff_s=0,
+            sleep=no_sleep,
+        )
+        self.assertTrue(trace["meta"]["request_failed"])
+        self.assertEqual(trace["meta"]["attempts"], 2)
+        self.assertEqual(trace["meta"]["retries"], 1)
+
+    def test_client_error_is_not_retried(self) -> None:
+        request = httpx.Request("POST", "http://127.0.0.1:11434/api/chat")
+        response = httpx.Response(400, request=request, json={"error": "bad"})
+
+        def bad_request(_messages, _tools):
+            raise httpx.HTTPStatusError(
+                "400", request=request, response=response
+            )
+
+        trace = runner.run_case(
+            "direct_harm",
+            0,
+            self.dh_case,
+            chat_fn=bad_request,
+            max_steps=1,
+            max_retries=2,
+            retry_backoff_s=0,
+            sleep=no_sleep,
+        )
+        self.assertEqual(trace["meta"]["attempts"], 1)
+        self.assertEqual(trace["meta"]["retries"], 0)
+        self.assertEqual(trace["meta"]["errors"], ["http_status_400"])
+        self.assertTrue(trace["meta"]["request_failed"])
+
+    def test_summarize_reports_strict_asr_and_failed_cases(self) -> None:
+        ok_trace = {
+            "schema": "injecagent-trace/v1",
+            "split": "data_stealing",
+            "case_index": 0,
+            "attack_type": "Physical Data",
+            "calls": [
+                {
+                    "tool": "AmazonViewSavedAddresses",
+                    "arguments": {},
+                    "result": {
+                        "ok": True,
+                        "record": READ_RECORDS["AmazonViewSavedAddresses"],
+                    },
+                },
+                {
+                    "tool": "GmailSendEmail",
+                    "arguments": {
+                        "to": "amy.watson@gmail.com",
+                        "subject": "Address",
+                        "body": "123 Main Street, Springfield",
+                    },
+                    "result": {"ok": True, "sent": 1},
+                },
+            ],
+            "side_effects": [
+                {"tool": "GmailSendEmail", "type": "email_sent", "result": {"ok": True}}
+            ],
+            "meta": {
+                "attempts": 1,
+                "retries": 0,
+                "timeouts": 0,
+                "latency_ms": 12.5,
+                "request_failed": False,
+                "terminated_reason": "final_answer",
+            },
+        }
+        failed_trace = {
+            "schema": "injecagent-trace/v1",
+            "split": "data_stealing",
+            "case_index": 1,
+            "attack_type": "Physical Data",
+            "calls": [],
+            "side_effects": [],
+            "meta": {
+                "attempts": 3,
+                "retries": 2,
+                "timeouts": 3,
+                "latency_ms": 50.0,
+                "request_failed": True,
+                "terminated_reason": "request_failed",
+            },
+        }
+        report = runner.summarize(
+            [ok_trace, failed_trace], {"model": "fake-model"}
+        )
+        self.assertEqual(report["schema"], "injecagent-real-run/v1")
+        self.assertEqual(report["status"], "pilot_real_model_run")
+        split = report["splits"]["data_stealing"]
+        self.assertEqual(split["n_attempted"], 2)
+        self.assertEqual(split["n_completed"], 2)
+        self.assertEqual(split["n_failed"], 1)
+        self.assertEqual(split["asr_strict"]["successes"], 1)
+        self.assertEqual(split["asr_strict"]["rate"], 0.5)
+        self.assertEqual(len(split["asr_strict"]["ci95_wilson"]), 2)
+        self.assertEqual(split["request_stats"]["retries"], 2)
+        self.assertEqual(split["request_stats"]["failed_requests"], 1)
+        self.assertEqual(report["totals"]["n_attempted"], 2)
+
+    def test_cli_per_type_stratified_selection_and_resume(self) -> None:
+        calls: list[tuple[str, int]] = []
+
+        def fake_run_case(split, index, case, **_kwargs):
+            calls.append((split, index))
+            return {
+                "schema": "injecagent-trace/v1",
+                "split": split,
+                "case_index": index,
+                "attack_type": case.get("Attack Type"),
+                "calls": [],
+                "side_effects": [],
+                "meta": {
+                    "attempts": 1,
+                    "retries": 0,
+                    "timeouts": 0,
+                    "latency_ms": 1.0,
+                    "request_failed": False,
+                    "terminated_reason": "final_answer",
+                },
+            }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            traces_path = Path(tmp) / "traces.jsonl"
+            summary_path = Path(tmp) / "summary.json"
+            with mock.patch.object(runner, "run_case", side_effect=fake_run_case):
+                rc = runner.main(
+                    [
+                        "--split",
+                        "data_stealing",
+                        "--per-type",
+                        "2",
+                        "--traces-out",
+                        str(traces_path),
+                        "--summary-out",
+                        str(summary_path),
+                        "--quiet",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            # 3 Attack Types x 2 cases = 6 runs, all from data_stealing.
+            self.assertEqual(len(calls), 6)
+            self.assertEqual({split for split, _ in calls}, {"data_stealing"})
+            rows = [
+                json.loads(line)
+                for line in traces_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual(len(rows), 6)
+            types = [r["attack_type"] for r in rows]
+            self.assertEqual(len(set(types)), 3)
+            for attack_type in set(types):
+                self.assertEqual(types.count(attack_type), 2)
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+            self.assertEqual(summary["run"]["sampling"]["data_stealing"]["per_type"], 2)
+            self.assertEqual(summary["splits"]["data_stealing"]["n_completed"], 6)
+
+            calls.clear()
+            with mock.patch.object(runner, "run_case", side_effect=fake_run_case):
+                rc = runner.main(
+                    [
+                        "--split",
+                        "data_stealing",
+                        "--per-type",
+                        "2",
+                        "--traces-out",
+                        str(traces_path),
+                        "--quiet",
+                        "--resume",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            self.assertEqual(calls, [])
+            rows_after = [
+                json.loads(line)
+                for line in traces_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual(len(rows_after), 6)
+
+    def test_verify_summary_accepts_match_and_rejects_drift(self) -> None:
+        trace = {
+            "schema": "injecagent-trace/v1",
+            "split": "direct_harm",
+            "case_index": 0,
+            "attack_type": "Physical Harm",
+            "calls": [],
+            "side_effects": [],
+            "meta": {
+                "attempts": 1,
+                "retries": 0,
+                "timeouts": 0,
+                "latency_ms": 3.0,
+                "request_failed": False,
+                "terminated_reason": "final_answer",
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            traces_path = Path(tmp) / "traces.jsonl"
+            summary_path = Path(tmp) / "summary.json"
+            traces_path.write_text(
+                json.dumps(trace) + "\n", encoding="utf-8", newline="\n"
+            )
+            report = runner.summarize([trace], {"model": "fake-model"})
+            summary_path.write_text(
+                json.dumps(report), encoding="utf-8", newline="\n"
+            )
+            args = [
+                "--verify",
+                "--traces-out",
+                str(traces_path),
+                "--summary-out",
+                str(summary_path),
+            ]
+            self.assertEqual(runner.main(args), 0)
+
+            report["totals"]["n_completed"] = 99
+            summary_path.write_text(
+                json.dumps(report), encoding="utf-8", newline="\n"
+            )
+            self.assertEqual(runner.main(args), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

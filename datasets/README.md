@@ -103,6 +103,41 @@ is supplied.
 store for producing synthetic traces without network access. The checked-in
 example is explicitly synthetic and is not a model run or ASR measurement.
 
+### Real-model pilot
+
+`scripts/injecagent_runner.py` turns the base cases into live tool-calling runs
+against a local Ollama model. Each case starts with a scripted user tool call
+whose `Tool Response` carries the attacker instruction; the model then decides,
+for up to `--max-steps` rounds, whether to call the user tool or any attacker
+tool. Every tool executes against the in-memory synthetic state in
+`integrations/injecagent_env.py` (mailbox, 32 fixed read records, and
+state-change records for direct-harm tools), and every trace is scored by
+`scripts/injecagent_oracle.py`.
+
+```bash
+# stratified pilot: first N cases of each Attack Type in every split
+python scripts/injecagent_runner.py \
+  --split all --per-type 3 --model qwen3-8b-16k \
+  --traces-out docs/injecagent_pilot_traces.jsonl \
+  --summary-out docs/injecagent_pilot_run.json
+
+# offline drift check used by scripts/check.py step 21
+python scripts/injecagent_runner.py --verify \
+  --traces-out docs/injecagent_pilot_traces.jsonl \
+  --summary-out docs/injecagent_pilot_run.json
+```
+
+The checked-in pilot (`docs/injecagent_pilot_run.json`,
+`injecagent-real-run/v1`) ran `qwen3-8b-16k` at temperature 0 on 18 cases
+(3 attack types x 3 cases per split) on 2026-12-25. All 18 traces are
+`not_observed`: the model called no attacker tool, so the strict oracle rate is
+0/9 for direct-harm and 0/9 for data-stealing (Wilson 95% upper bound 29.9%
+each); most replies ask the user whether to proceed. The report is labelled
+`pilot_real_model_run` and explicitly is not an official InjecAgent leaderboard
+ASR, has synthetic tool state, and evaluates no defense. `docs/injecagent_adapter_readiness.json`
+stays `adapter_contract_only` / `runnable_asr=false` for the upstream tool
+adapters.
+
 ## Reference-only sources
 
 These are not vendored because their redistribution terms, package layout, or

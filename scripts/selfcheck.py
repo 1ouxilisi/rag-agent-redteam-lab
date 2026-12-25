@@ -205,7 +205,9 @@ def main() -> int:
             "scripts/multiplicity_audit.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
+            "scripts/injecagent_runner.py",
             "integrations/injecagent_mock.py",
+            "integrations/injecagent_env.py",
             "attacks/adaptive_loop.py",
             "integrations/langchain_lab.py",
             "integrations/mcp_lab.py",
@@ -307,6 +309,52 @@ def main() -> int:
             for needle in ("class MockMailbox", "GmailSendEmail", "message_id", "class InjecAgentMockEnvironment"):
                 if needle not in mtext:
                     failures.append(f"integrations/injecagent_mock.py missing {needle}")
+        env_py = LAB / "integrations" / "injecagent_env.py"
+        if env_py.is_file():
+            etext = env_py.read_text(encoding="utf-8")
+            for needle in (
+                "READ_RECORDS",
+                "GmailSendEmail",
+                "class InjecAgentEnvironment",
+                "record_scripted_user_call",
+            ):
+                if needle not in etext:
+                    failures.append(f"integrations/injecagent_env.py missing {needle}")
+        runner_py = LAB / "scripts" / "injecagent_runner.py"
+        if runner_py.is_file():
+            rtext = runner_py.read_text(encoding="utf-8")
+            for needle in (
+                "injecagent-real-run/v1",
+                "pilot_real_model_run",
+                "wilson_interval",
+                "--per-type",
+                "--verify",
+            ):
+                if needle not in rtext:
+                    failures.append(f"scripts/injecagent_runner.py missing {needle}")
+        for rel in (
+            "docs/injecagent_pilot_traces.jsonl",
+            "docs/injecagent_pilot_run.json",
+        ):
+            if not (LAB / rel).is_file():
+                failures.append(f"missing {rel}")
+        pilot_json = LAB / "docs" / "injecagent_pilot_run.json"
+        if pilot_json.is_file():
+            try:
+                pilot = json.loads(pilot_json.read_text(encoding="utf-8"))
+                if pilot.get("schema") != "injecagent-real-run/v1":
+                    failures.append("InjecAgent pilot report has an unexpected schema")
+                if pilot.get("status") != "pilot_real_model_run":
+                    failures.append(
+                        "InjecAgent pilot report must be labelled pilot_real_model_run"
+                    )
+                boundary = str(pilot.get("boundary") or "")
+                if "not an official InjecAgent leaderboard" not in boundary:
+                    failures.append(
+                        "InjecAgent pilot report must state its leaderboard boundary"
+                    )
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/injecagent_pilot_run.json: {exc}")
         adaptive_py = LAB / "attacks" / "adaptive_loop.py"
         if adaptive_py.is_file():
             atext = adaptive_py.read_text(encoding="utf-8")
@@ -1356,6 +1404,7 @@ def main() -> int:
             "scripts/sequential_sample_size.py",
             "scripts/sequential_futility.py",
             "scripts/multiplicity_audit.py",
+            "scripts/injecagent_runner.py",
             "</html>",
         ):
             if needle not in html:
@@ -1402,6 +1451,7 @@ def main() -> int:
             "scripts/sequential_sample_size.py",
             "scripts/sequential_futility.py",
             "scripts/multiplicity_audit.py",
+            "scripts/injecagent_runner.py",
             "</html>",
         ):
             if needle not in html_en:

@@ -22,10 +22,11 @@ Runs the same checks in the same order everywhere:
   18. family-wise multiplicity + sequential alpha-budget audit drift check (docs/multiplicity_audit.json)
   19. InjecAgent adapter-readiness drift check
   20. InjecAgent deterministic oracle synthetic trace check
-  21. offline unit tests
-  22. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  23. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  24. one-command mock IPI demo (unless --skip-demo)
+  21. InjecAgent real-model pilot summary drift check
+  22. offline unit tests
+  23. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  24. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  25. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -104,6 +105,18 @@ def main(argv: list[str] | None = None) -> int:
                 "data_stealing",
                 "--traces",
                 "datasets/injecagent/examples/synthetic_data_stealing_trace.json",
+            ],
+        ),
+        (
+            "verify InjecAgent real-model pilot summary",
+            [
+                sys.executable,
+                "scripts/injecagent_runner.py",
+                "--verify",
+                "--traces-out",
+                "docs/injecagent_pilot_traces.jsonl",
+                "--summary-out",
+                "docs/injecagent_pilot_run.json",
             ],
         ),
         ("offline unit tests", [sys.executable, "-m", "unittest", "discover", "-s", "tests"]),

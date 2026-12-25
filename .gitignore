@@ -2,6 +2,7 @@
 *.err
 *.bak_*
 *.jsonl
+!docs/injecagent_pilot_traces.jsonl
 __pycache__/
 *.pyc
 .pytest_cache/

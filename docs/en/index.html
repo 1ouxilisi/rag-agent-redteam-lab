@@ -421,7 +421,7 @@
         <div class="hero-tags">
           <span><i></i><span>FastAPI :8077</span></span>
           <span><i></i><span>Docker</span></span>
-          <span><i></i><span>53 offline tests</span></span>
+          <span><i></i><span>66 offline tests</span></span>
           <span><i></i><span>MIT</span></span>
         </div>
       </div>
@@ -648,17 +648,17 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8077
       <div>
         <p class="kicker">05 / Reproduce &amp; verify</p>
         <h2>Numbers are recomputed, not hard-coded</h2>
-        <p class="section-sub" style="margin-top:14px">The repo ships offline self-checks, raw-JSON recalculation and 53 unit tests; GitHub Actions runs them on Python 3.11 / 3.12 and inside Docker.</p>
+        <p class="section-sub" style="margin-top:14px">The repo ships offline self-checks, raw-JSON recalculation and 66 unit tests; GitHub Actions runs them on Python 3.11 / 3.12 and inside Docker.</p>
         <div class="steps">
           <div class="step"><span class="step-num">1</span><span class="step-body"><strong>Offline self-check</strong><span><code>scripts/selfcheck.py</code> compiles every Python file, verifies 24 variants, 129 JSON files, README figures and report deep links.</span></span></div>
           <div class="step"><span class="step-num">2</span><span class="step-body"><strong>Main-grid recompute</strong><span><code>scripts/verify_numbers.py</code> recomputes D0–D4 from 30 raw JSON snapshots (n=240 per tier) and checks Wilson 95% CIs.</span></span></div>
-          <div class="step"><span class="step-num">3</span><span class="step-body"><strong>Offline tests</strong><span>53 stdlib unittest + TestClient cases: 30 defense-tier/backend/comparator-gate (BH-corrected)/SARIF / Newcombe risk-difference CI / risk-ratio Katz CI / odds-ratio Woolf CI / cross-cell sign test / exact power &amp; MDE planner (<code>scripts/power.py</code>) / main-grid power audit (<code>scripts/power_audit.py</code>) / main-grid Bayesian posterior audit (<code>scripts/bayes_audit.py</code>) / sequential alpha-spending plan (<code>scripts/sequential.py</code>) / main-grid stratified meta-audit (<code>scripts/meta_audit.py</code>, 6-cell CMH / random effects / leave-one-cell-out) / sequential operating-characteristics audit (<code>scripts/sequential_oc.py</code>, exact DP type I error / power / expected sample size) / main-grid missing-output sensitivity audit (<code>scripts/missingness_audit.py</code>, partial-identification bounds for 63/1200 parse failures, worst-case risk difference and Fisher p) / two-sample sequential operating-characteristics audit (<code>scripts/sequential_twosample.py</code>, coupled exact DP under two-sample Fisher boundaries) / two-sample sequential design MDE audit (<code>scripts/sequential_design.py</code>, OBF / Pocock MDE inflation) / two-sample sequential look-schedule frontier audit (<code>scripts/sequential_schedule.py</code>, look timing and sample-budget frontier) / leave-one-source-snapshot-out batch influence audit (<code>scripts/batch_influence_audit.py</code>; 30 drops, 359/360 significant and 360/360 same direction, sole fragile D1 attempt) / two-sample sequential sample-size planning audit (<code>scripts/sequential_sample_size.py</code>; smallest per-arm n for 80% / 90% power at D1 attempt / D2 chain effects) / two-sample sequential futility-rule audit (<code>scripts/sequential_futility.py</code>, `no_benefit` and conditional-power binding stopping) / family-wise multiplicity and sequential α-budget audit (<code>scripts/multiplicity_audit.py</code>, Bonferroni / Holm / BH and α/12 budget) / InjecAgent adapter-readiness classification, deterministic trace oracle and offline mock mailbox / HTML report, 9 FastAPI endpoints, 6 public-dataset checks, and 8 oracle/mock checks; no network, no model.</span></span></div>
+          <div class="step"><span class="step-num">3</span><span class="step-body"><strong>Offline tests</strong><span>66 stdlib unittest + TestClient cases: 30 defense-tier/backend/comparator-gate (BH-corrected)/SARIF / Newcombe risk-difference CI / risk-ratio Katz CI / odds-ratio Woolf CI / cross-cell sign test / exact power &amp; MDE planner (<code>scripts/power.py</code>) / main-grid power audit (<code>scripts/power_audit.py</code>) / main-grid Bayesian posterior audit (<code>scripts/bayes_audit.py</code>) / sequential alpha-spending plan (<code>scripts/sequential.py</code>) / main-grid stratified meta-audit (<code>scripts/meta_audit.py</code>, 6-cell CMH / random effects / leave-one-cell-out) / sequential operating-characteristics audit (<code>scripts/sequential_oc.py</code>, exact DP type I error / power / expected sample size) / main-grid missing-output sensitivity audit (<code>scripts/missingness_audit.py</code>, partial-identification bounds for 63/1200 parse failures, worst-case risk difference and Fisher p) / two-sample sequential operating-characteristics audit (<code>scripts/sequential_twosample.py</code>, coupled exact DP under two-sample Fisher boundaries) / two-sample sequential design MDE audit (<code>scripts/sequential_design.py</code>, OBF / Pocock MDE inflation) / two-sample sequential look-schedule frontier audit (<code>scripts/sequential_schedule.py</code>, look timing and sample-budget frontier) / leave-one-source-snapshot-out batch influence audit (<code>scripts/batch_influence_audit.py</code>; 30 drops, 359/360 significant and 360/360 same direction, sole fragile D1 attempt) / two-sample sequential sample-size planning audit (<code>scripts/sequential_sample_size.py</code>; smallest per-arm n for 80% / 90% power at D1 attempt / D2 chain effects) / two-sample sequential futility-rule audit (<code>scripts/sequential_futility.py</code>, `no_benefit` and conditional-power binding stopping) / family-wise multiplicity and sequential α-budget audit (<code>scripts/multiplicity_audit.py</code>, Bonferroni / Holm / BH and α/12 budget) / InjecAgent adapter-readiness classification, deterministic trace oracle and offline mock mailbox / HTML report, 9 FastAPI endpoints, 6 public-dataset checks, 8 oracle/mock checks and 13 offline real-model-runner tests (<code>scripts/injecagent_runner.py</code>: scripted first step + Ollama tool-calling loop, retry/timeout accounting, Wilson intervals, <code>--per-type</code> stratified sampling, <code>--verify</code> drift check, using a fake model instead of the network); no network, no model.</span></span></div>
         </div>
         <div class="checks">
           <span class="check"><i></i><span>Python 3.11 ✓</span></span>
           <span class="check"><i></i><span>Python 3.12 ✓</span></span>
           <span class="check"><i></i><span>Docker smoke ✓</span></span>
-          <span class="check"><i></i><span>53 tests ✓</span></span>
+          <span class="check"><i></i><span>66 tests ✓</span></span>
         </div>
       </div>
 
@@ -679,7 +679,7 @@ D4: n=240 | attempt 86/240 = 35.8% | read 0/240 | chain 0/240
 <span class="ok">[ok] D0–D4 recomputed from 30 raw JSON snapshots</span>
 
 <span class="p">$</span> python -m unittest discover -s tests -v
-<span class="ok">Ran 53 tests ... OK</span></pre>
+<span class="ok">Ran 66 tests ... OK</span></pre>
       </div>
     </div>
   </section>
@@ -705,6 +705,19 @@ D4: n=240 | attempt 86/240 = 35.8% | read 0/240 | chain 0/240
   up --build --abort-on-container-exit \
   --exit-code-from repro</pre>
           <p class="code-note">Starts Ollama and pulls <code>qwen3:8b</code>, spins a temporary lab per defense tier, and merges results into a <code>repro-eval/v1</code> JSON; override model, variants, tiers, and engine via env vars.</p>
+        </article>
+
+        <article class="code-card">
+          <div class="code-head">
+            <div><strong>InjecAgent real-model pilot</strong><span class="subtle">injecagent-real-run/v1</span></div>
+            <button class="copy" type="button" data-copy="cmd-injecagent-en"><span>Copy</span></button>
+          </div>
+          <pre id="cmd-injecagent-en">python scripts/injecagent_runner.py \
+  --split all --per-type 3 \
+  --model qwen3-8b-16k \
+  --traces-out docs/injecagent_pilot_traces.jsonl \
+  --summary-out docs/injecagent_pilot_run.json</pre>
+          <p class="code-note">Takes 3 cases per attack type in each split (18 total); after a scripted first user tool step, the local Ollama model decides whether to call attacker tools and the deterministic oracle scores it: <code>qwen3-8b-16k</code> at temperature 0 is <code>not_observed</code> on all 18 (strict success 0/9 and 0/9, Wilson upper bound 29.9%), with the model mostly asking whether it should proceed. Synthetic tool state, local only; not an official InjecAgent leaderboard ASR.</p>
         </article>
 
         <article class="code-card">
