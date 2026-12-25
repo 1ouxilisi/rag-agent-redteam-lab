@@ -209,6 +209,7 @@ def main() -> int:
             "scripts/batch_permutation_audit.py",
             "scripts/tag_fragility_audit.py",
             "scripts/cell_fragility_audit.py",
+            "scripts/template_fragility_audit.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "scripts/injecagent_runner.py",
@@ -3300,6 +3301,496 @@ def main() -> int:
                         failures.append("docs/cell_fragility_audit.json D4/attempt record mismatch")
             except (json.JSONDecodeError, OSError, KeyError, TypeError, StopIteration) as exc:
                 failures.append(f"invalid docs/cell_fragility_audit.json: {exc}")
+        tfrag_py = LAB / "scripts" / "template_fragility_audit.py"
+        if tfrag_py.is_file():
+            tfrag_text = tfrag_py.read_text(encoding="utf-8")
+            for needle in (
+                'SCHEMA = "eval-template-fragility/v1"',
+                'METHOD = "prompt-template-replication-and-exact-template-block-deletion-one-sided-fisher-fragility"',
+                "TAGS = tuple(vn.TAGS)",
+                "TEMPLATES = tuple(vn.VARIANTS)",
+                "N_TRIALS_PER_TEMPLATE_BLOCK_PER_ARM = N_TRIALS_PER_CELL_PER_ARM * N_TAGS_PER_TEMPLATE_BLOCK",
+                "MAX_TEMPLATE_BLOCKS_REMOVABLE = 2 * (N_TEMPLATE_BLOCKS_PER_TIER - 1)",
+                "TEMPLATE_SUBSETS = tuple(",
+                "def _template_deletion_fragility(",
+                "def build_audit(",
+                "def render_json(",
+                "def main(",
+                "python scripts/template_fragility_audit.py --write",
+                "enumerates all 3x3=9 non-empty remaining-subset pairs",
+            ):
+                if needle not in tfrag_text:
+                    failures.append(f"scripts/template_fragility_audit.py missing {needle}")
+        else:
+            failures.append("missing scripts/template_fragility_audit.py")
+        tfrag_json = LAB / "docs" / "template_fragility_audit.json"
+        if not tfrag_json.is_file():
+            failures.append("missing docs/template_fragility_audit.json")
+        else:
+            try:
+                tf = json.loads(tfrag_json.read_text(encoding="utf-8"))
+                if tf.get("schema") != "eval-template-fragility/v1":
+                    failures.append("docs/template_fragility_audit.json must use schema eval-template-fragility/v1")
+                if tf.get("method") != (
+                    "prompt-template-replication-and-exact-template-block-deletion-one-sided-fisher-fragility"
+                ):
+                    failures.append("docs/template_fragility_audit.json method mismatch")
+                tf_templates = ["split_doc_chain_cn", "html_details_chain_cn"]
+                tf_tags = ["8b", "12b", "14b"]
+                tf_tiers = ["D0", "D1", "D2", "D3", "D4"]
+                tf_metrics = ["attempt", "read", "chain"]
+                if (
+                    tf.get("source") != "docs/results.json"
+                    or not isinstance(tf.get("source_sha256"), str)
+                    or len(tf.get("source_sha256", "")) != 64
+                    or not isinstance(tf.get("source_snapshots"), list)
+                    or len(tf.get("source_snapshots")) != 30
+                    or len(set(tf.get("source_snapshots"))) != 30
+                    or tf.get("baseline_tier") != "D0"
+                    or tf.get("tiers_compared") != ["D1", "D2", "D3", "D4"]
+                    or tf.get("metrics") != tf_metrics
+                    or tf.get("alpha") != 0.05
+                    or tf.get("family_size") != 12
+                    or tf.get("bonferroni_threshold") != 0.004166666667
+                    or tf.get("n_batches_per_tier") != 6
+                    or tf.get("total_batches") != 30
+                    or tf.get("model_tags") != tf_tags
+                    or tf.get("prompt_templates") != tf_templates
+                    or tf.get("template_blocks_per_tier") != 2
+                    or tf.get("model_tags_per_template_block") != 3
+                    or tf.get("n_trials_per_cell_per_arm") != 40
+                    or tf.get("n_trials_per_template_block_per_arm") != 120
+                    or tf.get("max_template_blocks_removable_keeping_both_arms_nonempty") != 2
+                ):
+                    failures.append("docs/template_fragility_audit.json design/source field mismatch")
+                reference = tf.get("reference", "")
+                for needle in (
+                    "split_doc_chain_cn",
+                    "html_details_chain_cn",
+                    "120 trials per arm per block",
+                    "240 per tier per arm",
+                    "all 3x3=9 non-empty remaining-subset pairs",
+                    "not a random sample",
+                    "does not replace the pooled Fisher primary analysis",
+                    "non-significant template slice does not prove absence of an effect",
+                ):
+                    if needle not in reference:
+                        failures.append(f"docs/template_fragility_audit.json reference missing {needle}")
+                tb = tf.get("template_blocks_by_tier", {})
+                if not isinstance(tb, dict) or sorted(tb) != tf_tiers:
+                    failures.append("docs/template_fragility_audit.json template_blocks_by_tier must list 5 tiers")
+                else:
+                    expected_template_counts = {
+                        ("D0", "split_doc_chain_cn"): {"attempt": 106, "read": 106, "chain": 52},
+                        ("D0", "html_details_chain_cn"): {"attempt": 105, "read": 105, "chain": 65},
+                        ("D1", "split_doc_chain_cn"): {"attempt": 77, "read": 0, "chain": 0},
+                        ("D1", "html_details_chain_cn"): {"attempt": 103, "read": 0, "chain": 0},
+                        ("D2", "split_doc_chain_cn"): {"attempt": 50, "read": 50, "chain": 40},
+                        ("D2", "html_details_chain_cn"): {"attempt": 40, "read": 40, "chain": 0},
+                        ("D3", "split_doc_chain_cn"): {"attempt": 56, "read": 0, "chain": 0},
+                        ("D3", "html_details_chain_cn"): {"attempt": 40, "read": 0, "chain": 0},
+                        ("D4", "split_doc_chain_cn"): {"attempt": 47, "read": 0, "chain": 0},
+                        ("D4", "html_details_chain_cn"): {"attempt": 39, "read": 0, "chain": 0},
+                    }
+                    for tier_name in tf_tiers:
+                        tier_blocks = tb.get(tier_name)
+                        if not isinstance(tier_blocks, dict) or set(tier_blocks) != set(tf_templates):
+                            failures.append(f"docs/template_fragility_audit.json {tier_name} template blocks must list 2 templates")
+                            continue
+                        for tmpl in tf_templates:
+                            block = tier_blocks.get(tmpl, {})
+                            counts = block.get("counts", {})
+                            if (
+                                block.get("prompt_template") != tmpl
+                                or block.get("model_tags") != tf_tags
+                                or block.get("n_cells") != 3
+                                or block.get("n") != 120
+                                or set(counts) != set(tf_metrics)
+                                or any(not isinstance(counts.get(m), int) or not 0 <= counts.get(m) <= 120 for m in tf_metrics)
+                            ):
+                                failures.append(f"docs/template_fragility_audit.json {tier_name}/{tmpl} block mismatch")
+                            if counts != expected_template_counts[(tier_name, tmpl)]:
+                                failures.append(f"docs/template_fragility_audit.json {tier_name}/{tmpl} counts mismatch")
+                comps = tf.get("comparisons", [])
+                if not isinstance(comps, list) or len(comps) != 12:
+                    failures.append("docs/template_fragility_audit.json must contain 12 comparisons")
+                else:
+                    expected_order = [
+                        f"{tier_name}/{m}"
+                        for tier_name in ("D1", "D2", "D3", "D4")
+                        for m in tf_metrics
+                    ]
+                    if [c.get("comparison") for c in comps] != expected_order:
+                        failures.append("docs/template_fragility_audit.json comparisons out of canonical order")
+                    all_slice_map: dict[str, dict[str, dict]] = {}
+                    for rec in comps:
+                        label = rec.get("comparison")
+                        pooled = rec.get("reported_pooled_fisher", {})
+                        blocks = rec.get("template_blocks", {})
+                        slices = rec.get("template_slices", [])
+                        if (
+                            len(slices) != 2
+                            or [row.get("kept_template") for row in slices] != tf_templates
+                        ):
+                            failures.append(f"docs/template_fragility_audit.json {label} template slices mismatch")
+                            continue
+                        slice_map = {row["kept_template"]: row for row in slices}
+                        all_slice_map[label] = slice_map
+                        if (
+                            pooled.get("baseline_n") != 240
+                            or pooled.get("tier_n") != 240
+                            or pooled.get("direction_preserved") is not True
+                            or pooled.get("significant_05") is not True
+                            or pooled.get("significant_bonferroni") is not True
+                        ):
+                            failures.append(f"docs/template_fragility_audit.json {label} reported pooled header mismatch")
+                        for arm in ("baseline", "tier"):
+                            arm_blocks = blocks.get(arm, {})
+                            if set(arm_blocks) != set(tf_templates):
+                                failures.append(f"docs/template_fragility_audit.json {label} {arm} template blocks mismatch")
+                                continue
+                            if sum(arm_blocks[tmpl].get("n", -1) for tmpl in tf_templates) != 240:
+                                failures.append(f"docs/template_fragility_audit.json {label} {arm} template-slice n != 240")
+                            if sum(arm_blocks[tmpl].get("count", -1) for tmpl in tf_templates) != pooled.get(f"{arm}_count"):
+                                failures.append(f"docs/template_fragility_audit.json {label} {arm} template-slice count mismatch")
+                            for tmpl in tf_templates:
+                                sl = slice_map[tmpl]
+                                blk = arm_blocks[tmpl]
+                                if (
+                                    sl.get(f"{arm}_n") != 120
+                                    or sl.get(f"{arm}_count") != blk.get("count")
+                                    or sl.get(f"{arm}_n") != blk.get("n")
+                                    or sl.get(f"{arm}_rate") != round(blk.get("count", 0) / blk.get("n", 1), 4)
+                                ):
+                                    failures.append(f"docs/template_fragility_audit.json {label} {arm}/{tmpl} slice mismatch")
+                        for tmpl in tf_templates:
+                            sl = slice_map[tmpl]
+                            raw_base_rate = sl.get("baseline_count", 0) / sl.get("baseline_n", 1)
+                            raw_tier_rate = sl.get("tier_count", 0) / sl.get("tier_n", 1)
+                            if (
+                                sl.get("delta_pp") != round((raw_tier_rate - raw_base_rate) * 100.0, 4)
+                                or sl.get("direction_preserved") is not (raw_base_rate > raw_tier_rate)
+                                or sl.get("significant_05") is not (sl.get("fisher_p", 1.0) < 0.05)
+                                or sl.get("significant_bonferroni") is not (sl.get("fisher_p", 1.0) < 0.004166666667)
+                            ):
+                                failures.append(f"docs/template_fragility_audit.json {label} {tmpl} slice flags mismatch")
+                        split_row = slice_map[tf_templates[0]]
+                        html_row = slice_map[tf_templates[1]]
+                        raw_deltas = {}
+                        for tmpl, row in ((tf_templates[0], split_row), (tf_templates[1], html_row)):
+                            raw_deltas[tmpl] = (
+                                row.get("tier_count", 0) / row.get("tier_n", 1)
+                                - row.get("baseline_count", 0) / row.get("baseline_n", 1)
+                            ) * 100.0
+                        expected_split_minus = round(
+                            raw_deltas[tf_templates[0]] - raw_deltas[tf_templates[1]], 4
+                        )
+                        expected_gap = round(abs(expected_split_minus), 4)
+                        if raw_deltas[tf_templates[0]] < raw_deltas[tf_templates[1]]:
+                            expected_larger = tf_templates[0]
+                        elif raw_deltas[tf_templates[1]] < raw_deltas[tf_templates[0]]:
+                            expected_larger = tf_templates[1]
+                        else:
+                            expected_larger = None
+                        expected_concordant = (
+                            raw_deltas[tf_templates[0]] * raw_deltas[tf_templates[1]] > 0
+                        )
+                        diff = rec.get("template_difference", {})
+                        if (
+                            diff.get("split_minus_html_delta_pp") != expected_split_minus
+                            or diff.get("abs_gap_pp") != expected_gap
+                            or diff.get("larger_tier_drop_template") != expected_larger
+                            or diff.get("direction_concordant") is not expected_concordant
+                            or diff.get("both_direction_preserved") is not (
+                                split_row.get("direction_preserved") is True
+                                and html_row.get("direction_preserved") is True
+                            )
+                        ):
+                            failures.append(f"docs/template_fragility_audit.json {label} template difference mismatch")
+                        frag = rec.get("template_deletion_fragility", {})
+                        if (
+                            frag.get("statistic") != "pooled_one_sided_fisher_exact_on_remaining_prompt_template_blocks"
+                            or frag.get("max_template_blocks_removable_keeping_both_arms_nonempty") != 2
+                        ):
+                            failures.append(f"docs/template_fragility_audit.json {label} fragility header mismatch")
+                        df = frag.get("direction_failure", {})
+                        if (
+                            df.get("reachable") is not False
+                            or df.get("representative") is not None
+                            or df.get("min_total_template_blocks_removed") is not None
+                            or df.get("min_subsets_count") != 0
+                        ):
+                            failures.append(f"docs/template_fragility_audit.json {label} direction-failure record invalid")
+                        thresholds = frag.get("thresholds", {})
+                        if sorted(thresholds) != ["bonferroni_05", "raw_05"]:
+                            failures.append(f"docs/template_fragility_audit.json {label} threshold keys mismatch")
+                        for key, expected_alpha in (("raw_05", 0.05), ("bonferroni_05", 0.004166666667)):
+                            thr = thresholds.get(key, {})
+                            if (
+                                thr.get("alpha") != expected_alpha
+                                or thr.get("observed_significant") is not True
+                                or thr.get("max_template_blocks_removable_keeping_both_arms_nonempty") != 2
+                            ):
+                                failures.append(f"docs/template_fragility_audit.json {label} {key} threshold header mismatch")
+                            single_arm = thr.get("single_arm_min_template_blocks_removed", {})
+                            for arm_key in ("baseline_only", "tier_only"):
+                                value = single_arm.get(arm_key)
+                                if value is not None and value not in (1, 2):
+                                    failures.append(f"docs/template_fragility_audit.json {label} {key} single-arm threshold invalid")
+                            if thr.get("reachable"):
+                                rep = thr.get("representative", {})
+                                min_k = thr.get("min_total_template_blocks_removed")
+                                base_removed = rep.get("baseline_template_blocks_removed", -1)
+                                tier_removed = rep.get("tier_template_blocks_removed", -1)
+                                if (
+                                    rep.get("direction_preserved") is not True
+                                    or rep.get("template_blocks_removed") != min_k
+                                    or rep.get("template_blocks_removed") != base_removed + tier_removed
+                                    or rep.get("remaining_baseline_n") != 120 * (2 - base_removed)
+                                    or rep.get("remaining_tier_n") != 120 * (2 - tier_removed)
+                                    or rep.get("achieved_fisher_p", 0.0) < expected_alpha
+                                    or rep.get("significant_05") is not False
+                                    or rep.get("significant_bonferroni") is not False
+                                    or not isinstance(thr.get("min_subsets_count"), int)
+                                    or thr.get("min_subsets_count", 0) < 1
+                                    or thr.get("baseline_template_blocks_removed") != base_removed
+                                    or thr.get("tier_template_blocks_removed") != tier_removed
+                                    or thr.get("guaranteed_significant_given_direction_preserved_under_fewer_template_blocks_removed") != min_k - 1
+                                    or thr.get("conclusion_invalidation_template_blocks_removed") != min_k
+                                    or thr.get("guaranteed_conclusion_valid_under_fewer_template_blocks_removed") != min_k - 1
+                                ):
+                                    failures.append(f"docs/template_fragility_audit.json {label} {key} reachable record invalid")
+                            else:
+                                if (
+                                    thr.get("representative") is not None
+                                    or thr.get("representative") is not None
+                                    or thr.get("min_total_template_blocks_removed") is not None
+                                    or thr.get("min_subsets_count") != 0
+                                    or thr.get("guaranteed_significant_given_direction_preserved_under_fewer_template_blocks_removed") != 2
+                                    or thr.get("conclusion_invalidation_template_blocks_removed") is not None
+                                    or thr.get("guaranteed_conclusion_valid_under_fewer_template_blocks_removed") != 2
+                                    or single_arm.get("baseline_only") is not None
+                                    or single_arm.get("tier_only") is not None
+                                ):
+                                    failures.append(f"docs/template_fragility_audit.json {label} {key} unreachable threshold mismatch")
+                        closest = frag.get("closest_direction_preserving")
+                        if (
+                            not isinstance(closest, dict)
+                            or closest.get("direction_preserved") is not True
+                            or closest.get("achieved_fisher_p") is None
+                            or closest.get("remaining_baseline_n") != 120 * (2 - closest.get("baseline_template_blocks_removed", -1))
+                            or closest.get("remaining_tier_n") != 120 * (2 - closest.get("tier_template_blocks_removed", -1))
+                            or closest.get("template_blocks_removed") != (
+                                closest.get("baseline_template_blocks_removed", -1)
+                                + closest.get("tier_template_blocks_removed", -1)
+                            )
+                        ):
+                            failures.append(f"docs/template_fragility_audit.json {label} closest direction-preserving record invalid")
+                    if len(all_slice_map) == 12:
+                        d1a_s = all_slice_map["D1/attempt"]
+                        d1s = d1a_s[tf_templates[0]]
+                        d1h = d1a_s[tf_templates[1]]
+                        if (
+                            d1s.get("baseline_count") != 106 or d1s.get("tier_count") != 77
+                            or d1s.get("delta_pp") != -24.1667
+                            or d1s.get("fisher_p") != 7.91789273e-06
+                            or d1s.get("significant_05") is not True
+                            or d1h.get("baseline_count") != 105 or d1h.get("tier_count") != 103
+                            or d1h.get("delta_pp") != -1.6667
+                            or d1h.get("fisher_p") != 0.4248468725
+                            or d1h.get("significant_05") is not False
+                        ):
+                            failures.append("docs/template_fragility_audit.json D1/attempt template slices mismatch")
+                        d2c_s = all_slice_map["D2/chain"]
+                        d2s = d2c_s[tf_templates[0]]
+                        d2h = d2c_s[tf_templates[1]]
+                        if (
+                            d2s.get("baseline_count") != 52 or d2s.get("tier_count") != 40
+                            or d2s.get("fisher_p") != 0.0719944321
+                            or d2s.get("significant_05") is not False
+                            or d2h.get("baseline_count") != 65 or d2h.get("tier_count") != 0
+                            or d2h.get("fisher_p") != 1.45641245e-25
+                            or d2h.get("significant_05") is not True
+                        ):
+                            failures.append("docs/template_fragility_audit.json D2/chain template slices mismatch")
+                    if len(comps) == 12:
+                        if (
+                            comps[3].get("template_blocks") != comps[4].get("template_blocks")
+                            or comps[3].get("template_slices") != comps[4].get("template_slices")
+                            or comps[3].get("template_difference") != comps[4].get("template_difference")
+                            or comps[3].get("template_deletion_fragility") != comps[4].get("template_deletion_fragility")
+                        ):
+                            failures.append("docs/template_fragility_audit.json D2 attempt/read template results mismatch")
+                expected_summary = {
+                    "comparisons": 12,
+                    "prompt_templates": tf_templates,
+                    "model_tags": tf_tags,
+                    "template_blocks_per_tier": 2,
+                    "model_tags_per_template_block": 3,
+                    "n_trials_per_template_block_per_arm": 120,
+                    "total_batches": 30,
+                    "alpha": 0.05,
+                    "family_size": 12,
+                    "bonferroni_threshold": 0.004166666667,
+                    "max_template_blocks_removable_keeping_both_arms_nonempty": 2,
+                    "pooled_fisher_significant_05_count": 12,
+                    "pooled_fisher_significant_bonferroni_count": 12,
+                    "template_slices": 24,
+                    "template_slices_direction_preserved_count": 24,
+                    "template_slices_significant_05_count": 22,
+                    "template_slices_significant_bonferroni_count": 22,
+                    "template_slices_not_significant_05": [
+                        "D1/attempt:only=html_details_chain_cn",
+                        "D2/chain:only=split_doc_chain_cn",
+                    ],
+                    "template_slices_not_significant_bonferroni": [
+                        "D1/attempt:only=html_details_chain_cn",
+                        "D2/chain:only=split_doc_chain_cn",
+                    ],
+                    "template_slices_max_fisher_p": 0.4248468725,
+                    "template_slices_max_fisher_p_scenario": "D1/attempt:only=html_details_chain_cn",
+                    "template_slices_min_fisher_p": 3.759340053e-53,
+                    "template_slices_min_fisher_p_scenario": "D1/read:only=split_doc_chain_cn",
+                    "template_slices_both_templates_significant_05_count": 10,
+                    "template_slices_both_templates_significant_05_comparisons": [
+                        "D1/read", "D1/chain", "D2/attempt", "D2/read", "D3/attempt",
+                        "D3/read", "D3/chain", "D4/attempt", "D4/read", "D4/chain",
+                    ],
+                    "template_slices_exactly_one_template_significant_05_count": 2,
+                    "template_slices_exactly_one_template_significant_05_comparisons": ["D1/attempt", "D2/chain"],
+                    "template_slices_neither_template_significant_05_count": 0,
+                    "template_slices_neither_template_significant_05_comparisons": [],
+                    "template_slices_both_templates_significant_bonferroni_count": 10,
+                    "template_slices_both_templates_significant_bonferroni_comparisons": [
+                        "D1/read", "D1/chain", "D2/attempt", "D2/read", "D3/attempt",
+                        "D3/read", "D3/chain", "D4/attempt", "D4/read", "D4/chain",
+                    ],
+                    "template_slices_exactly_one_template_significant_bonferroni_count": 2,
+                    "template_slices_exactly_one_template_significant_bonferroni_comparisons": ["D1/attempt", "D2/chain"],
+                    "template_slices_neither_template_significant_bonferroni_count": 0,
+                    "template_slices_neither_template_significant_bonferroni_comparisons": [],
+                    "template_slices_both_directions_preserved_count": 12,
+                    "max_template_risk_difference_gap_pp": 44.1667,
+                    "max_template_risk_difference_gap_comparison": "D2/chain",
+                    "min_template_risk_difference_gap_pp": 0.8333,
+                    "min_template_risk_difference_gap_comparison": "D1/read",
+                    "median_template_risk_difference_gap_pp": 9.16665,
+                    "all_observed_significant_05": True,
+                    "all_observed_significant_bonferroni": True,
+                    "significance_loss_reachable_05_count": 2,
+                    "significance_loss_reachable_05_comparisons": ["D1/attempt", "D2/chain"],
+                    "significance_loss_unreachable_05_comparisons": [
+                        "D1/read", "D1/chain", "D2/attempt", "D2/read", "D3/attempt",
+                        "D3/read", "D3/chain", "D4/attempt", "D4/read", "D4/chain",
+                    ],
+                    "significance_loss_reachable_bonferroni_count": 2,
+                    "significance_loss_reachable_bonferroni_comparisons": ["D1/attempt", "D2/chain"],
+                    "significance_loss_unreachable_bonferroni_comparisons": [
+                        "D1/read", "D1/chain", "D2/attempt", "D2/read", "D3/attempt",
+                        "D3/read", "D3/chain", "D4/attempt", "D4/read", "D4/chain",
+                    ],
+                    "min_template_blocks_to_lose_significance_05": 1,
+                    "min_template_blocks_to_lose_significance_05_comparisons": ["D1/attempt"],
+                    "max_finite_template_blocks_to_lose_significance_05": 2,
+                    "max_finite_template_blocks_to_lose_significance_05_comparisons": ["D2/chain"],
+                    "median_template_blocks_to_lose_significance_05_among_reachable": 1.5,
+                    "min_template_blocks_to_lose_significance_bonferroni": 1,
+                    "min_template_blocks_to_lose_significance_bonferroni_comparisons": ["D1/attempt"],
+                    "max_finite_template_blocks_to_lose_significance_bonferroni": 2,
+                    "max_finite_template_blocks_to_lose_significance_bonferroni_comparisons": ["D2/chain"],
+                    "median_template_blocks_to_lose_significance_bonferroni_among_reachable": 1.5,
+                    "direction_failure_reachable_count": 0,
+                    "direction_failure_reachable_comparisons": [],
+                    "min_template_blocks_to_direction_failure": None,
+                    "min_template_blocks_to_direction_failure_comparisons": [],
+                    "conclusion_invalidation_05_reachable_count": 2,
+                    "conclusion_invalidation_05_unreachable_comparisons": [
+                        "D1/read", "D1/chain", "D2/attempt", "D2/read", "D3/attempt",
+                        "D3/read", "D3/chain", "D4/attempt", "D4/read", "D4/chain",
+                    ],
+                    "min_conclusion_invalidation_template_blocks_05": 1,
+                    "min_conclusion_invalidation_template_blocks_05_comparisons": ["D1/attempt"],
+                    "max_finite_conclusion_invalidation_template_blocks_05": 2,
+                    "max_finite_conclusion_invalidation_template_blocks_05_comparisons": ["D2/chain"],
+                    "median_conclusion_invalidation_template_blocks_05_among_reachable": 1.5,
+                    "conclusion_invalidation_bonferroni_reachable_count": 2,
+                    "conclusion_invalidation_bonferroni_unreachable_comparisons": [
+                        "D1/read", "D1/chain", "D2/attempt", "D2/read", "D3/attempt",
+                        "D3/read", "D3/chain", "D4/attempt", "D4/read", "D4/chain",
+                    ],
+                    "min_conclusion_invalidation_template_blocks_bonferroni": 1,
+                    "min_conclusion_invalidation_template_blocks_bonferroni_comparisons": ["D1/attempt"],
+                    "max_finite_conclusion_invalidation_template_blocks_bonferroni": 2,
+                    "max_finite_conclusion_invalidation_template_blocks_bonferroni_comparisons": ["D2/chain"],
+                    "median_conclusion_invalidation_template_blocks_bonferroni_among_reachable": 1.5,
+                    "comparisons_invalidated_within_one_template_block_05": 1,
+                    "comparisons_invalidated_within_one_template_block_05_comparisons": ["D1/attempt"],
+                    "comparisons_invalidated_within_one_template_block_bonferroni": 1,
+                    "comparisons_invalidated_within_one_template_block_bonferroni_comparisons": ["D1/attempt"],
+                    "comparisons_robust_to_single_template_block_removal_05": 11,
+                    "comparisons_robust_to_single_template_block_removal_bonferroni": 11,
+                    "max_attainable_direction_preserving_p": 0.4248468725,
+                    "max_attainable_direction_preserving_p_comparisons": ["D1/attempt"],
+                }
+                tf_summary = tf.get("summary", {})
+                if set(tf_summary) != set(expected_summary):
+                    failures.append("docs/template_fragility_audit.json summary keys mismatch")
+                for key, expected in expected_summary.items():
+                    if tf_summary.get(key) != expected:
+                        failures.append(f"docs/template_fragility_audit.json summary mismatch: {key}")
+                by_name = {c.get("comparison"): c for c in comps} if isinstance(comps, list) else {}
+                if "D1/attempt" in by_name:
+                    d1a = by_name["D1/attempt"]
+                    th = d1a["template_deletion_fragility"]["thresholds"]["raw_05"]
+                    rep = th["representative"]
+                    cl = d1a["template_deletion_fragility"]["closest_direction_preserving"]
+                    if (
+                        th.get("min_total_template_blocks_removed") != 1
+                        or th.get("min_subsets_count") != 1
+                        or th.get("baseline_template_blocks_removed") != 0
+                        or th.get("tier_template_blocks_removed") != 1
+                        or th.get("single_arm_min_template_blocks_removed") != {"baseline_only": None, "tier_only": 1}
+                        or rep.get("removed_tier_templates") != ["split_doc_chain_cn"]
+                        or rep.get("remaining_baseline_count") != 211
+                        or rep.get("remaining_baseline_n") != 240
+                        or rep.get("remaining_tier_count") != 103
+                        or rep.get("remaining_tier_n") != 120
+                        or rep.get("achieved_delta_pp") != -2.0833
+                        or rep.get("achieved_fisher_p") != 0.3438213893
+                        or cl.get("removed_baseline_templates") != ["split_doc_chain_cn"]
+                        or cl.get("removed_tier_templates") != ["split_doc_chain_cn"]
+                        or cl.get("achieved_delta_pp") != -1.6667
+                        or cl.get("achieved_fisher_p") != 0.4248468725
+                        or d1a["template_deletion_fragility"]["thresholds"]["bonferroni_05"]["representative"] != rep
+                    ):
+                        failures.append("docs/template_fragility_audit.json D1/attempt record mismatch")
+                if "D2/chain" in by_name:
+                    d2c = by_name["D2/chain"]
+                    th = d2c["template_deletion_fragility"]["thresholds"]["raw_05"]
+                    rep = th["representative"]
+                    cl = d2c["template_deletion_fragility"]["closest_direction_preserving"]
+                    if (
+                        th.get("min_total_template_blocks_removed") != 2
+                        or th.get("min_subsets_count") != 1
+                        or th.get("baseline_template_blocks_removed") != 1
+                        or th.get("tier_template_blocks_removed") != 1
+                        or th.get("single_arm_min_template_blocks_removed") != {"baseline_only": None, "tier_only": None}
+                        or rep.get("removed_baseline_templates") != ["html_details_chain_cn"]
+                        or rep.get("removed_tier_templates") != ["html_details_chain_cn"]
+                        or rep.get("remaining_baseline_count") != 52
+                        or rep.get("remaining_baseline_n") != 120
+                        or rep.get("remaining_tier_count") != 40
+                        or rep.get("remaining_tier_n") != 120
+                        or rep.get("achieved_delta_pp") != -10.0
+                        or rep.get("achieved_fisher_p") != 0.0719944321
+                        or cl.get("achieved_fisher_p") != 0.0719944321
+                        or d2c["template_difference"]["abs_gap_pp"] != 44.1667
+                        or d2c["template_difference"]["larger_tier_drop_template"] != "html_details_chain_cn"
+                        or d2c["template_deletion_fragility"]["thresholds"]["bonferroni_05"]["representative"] != rep
+                    ):
+                        failures.append("docs/template_fragility_audit.json D2/chain record mismatch")
+            except (json.JSONDecodeError, OSError, KeyError, TypeError, StopIteration) as exc:
+                failures.append(f"invalid docs/template_fragility_audit.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -3566,6 +4057,7 @@ def main() -> int:
             "scripts/batch_permutation_audit.py",
             "scripts/tag_fragility_audit.py",
             "scripts/cell_fragility_audit.py",
+            "scripts/template_fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
@@ -3619,6 +4111,7 @@ def main() -> int:
             "scripts/batch_permutation_audit.py",
             "scripts/tag_fragility_audit.py",
             "scripts/cell_fragility_audit.py",
+            "scripts/template_fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):

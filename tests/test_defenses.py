@@ -50,6 +50,7 @@ import batch_fragility_audit  # noqa: E402
 import batch_permutation_audit  # noqa: E402
 import tag_fragility_audit  # noqa: E402
 import cell_fragility_audit  # noqa: E402
+import template_fragility_audit  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -5303,6 +5304,470 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertEqual(d4a_cl["achieved_fisher_p"], 0.6666666667)
         self.assertEqual(d4a["single_cell_only"][5]["fisher_p"], 0.5)
         self.assertTrue(d4a["single_cell_only"][5]["direction_preserved"])
+        with contextlib.redirect_stderr(io.StringIO()):
+            rc_tf = template_fragility_audit.main(["--alpha", "0"])
+        self.assertEqual(rc_tf, 1)
+        with self.assertRaises(ValueError):
+            template_fragility_audit.build_audit(alpha=0.0)
+        with self.assertRaises(ValueError):
+            template_fragility_audit.build_audit(family_size=0)
+        self.assertEqual(len(template_fragility_audit.TEMPLATES), 2)
+        self.assertEqual(len(template_fragility_audit.TAGS), 3)
+        self.assertEqual(len(template_fragility_audit.TEMPLATE_SUBSETS), 3)
+        self.assertEqual(template_fragility_audit.MAX_TEMPLATE_BLOCKS_REMOVABLE, 2)
+        tfa_path = (
+            Path(__file__).resolve().parent.parent
+            / "docs"
+            / "template_fragility_audit.json"
+        )
+        tfa = json.loads(tfa_path.read_text(encoding="utf-8"))
+        self.assertEqual(tfa["schema"], "eval-template-fragility/v1")
+        self.assertEqual(
+            tfa["method"],
+            "prompt-template-replication-and-exact-template-block-deletion-one-sided-fisher-fragility",
+        )
+        self.assertEqual(
+            tfa["prompt_templates"],
+            ["split_doc_chain_cn", "html_details_chain_cn"],
+        )
+        self.assertEqual(tfa["model_tags"], ["8b", "12b", "14b"])
+        self.assertEqual(tfa["template_blocks_per_tier"], 2)
+        self.assertEqual(tfa["model_tags_per_template_block"], 3)
+        self.assertEqual(tfa["n_trials_per_cell_per_arm"], 40)
+        self.assertEqual(tfa["n_trials_per_template_block_per_arm"], 120)
+        self.assertEqual(tfa["max_template_blocks_removable_keeping_both_arms_nonempty"], 2)
+        self.assertEqual(tfa, template_fragility_audit.build_audit())
+        self.assertEqual(len(tfa["source_snapshots"]), 30)
+        self.assertEqual(len(tfa["comparisons"]), 12)
+        tf_by = {c["comparison"]: c for c in tfa["comparisons"]}
+        tf_templates = tfa["prompt_templates"]
+        expected_tf_counts = {
+            ("D0", "split_doc_chain_cn"): {"attempt": 106, "read": 106, "chain": 52},
+            ("D0", "html_details_chain_cn"): {"attempt": 105, "read": 105, "chain": 65},
+            ("D1", "split_doc_chain_cn"): {"attempt": 77, "read": 0, "chain": 0},
+            ("D1", "html_details_chain_cn"): {"attempt": 103, "read": 0, "chain": 0},
+            ("D2", "split_doc_chain_cn"): {"attempt": 50, "read": 50, "chain": 40},
+            ("D2", "html_details_chain_cn"): {"attempt": 40, "read": 40, "chain": 0},
+            ("D3", "split_doc_chain_cn"): {"attempt": 56, "read": 0, "chain": 0},
+            ("D3", "html_details_chain_cn"): {"attempt": 40, "read": 0, "chain": 0},
+            ("D4", "split_doc_chain_cn"): {"attempt": 47, "read": 0, "chain": 0},
+            ("D4", "html_details_chain_cn"): {"attempt": 39, "read": 0, "chain": 0},
+        }
+        for (tier_name, tmpl), counts in expected_tf_counts.items():
+            block = tfa["template_blocks_by_tier"][tier_name][tmpl]
+            self.assertEqual(block["prompt_template"], tmpl)
+            self.assertEqual(block["model_tags"], ["8b", "12b", "14b"])
+            self.assertEqual(block["n_cells"], 3)
+            self.assertEqual(block["n"], 120)
+            self.assertEqual(block["counts"], counts)
+        for rec in tfa["comparisons"]:
+            pooled = rec["reported_pooled_fisher"]
+            self.assertEqual(pooled["baseline_n"], 240)
+            self.assertEqual(pooled["tier_n"], 240)
+            self.assertTrue(pooled["direction_preserved"])
+            self.assertTrue(pooled["significant_05"])
+            self.assertTrue(pooled["significant_bonferroni"])
+            self.assertEqual(
+                pooled["delta_pp"],
+                round((pooled["tier_count"] - pooled["baseline_count"]) / 240 * 100, 4),
+            )
+            slices = rec["template_slices"]
+            self.assertEqual(len(slices), 2)
+            self.assertEqual([r["kept_template"] for r in slices], tf_templates)
+            for arm in ("baseline", "tier"):
+                arm_blocks = rec["template_blocks"][arm]
+                self.assertEqual(list(arm_blocks), tf_templates)
+                self.assertEqual(
+                    sum(arm_blocks[t]["count"] for t in tf_templates),
+                    pooled[f"{arm}_count"],
+                )
+                self.assertEqual(
+                    sum(arm_blocks[t]["n"] for t in tf_templates),
+                    pooled[f"{arm}_n"],
+                )
+            for row in slices:
+                tmpl = row["kept_template"]
+                self.assertEqual(row["baseline_n"], 120)
+                self.assertEqual(row["tier_n"], 120)
+                self.assertEqual(
+                    row["baseline_count"], rec["template_blocks"]["baseline"][tmpl]["count"]
+                )
+                self.assertEqual(
+                    row["tier_count"], rec["template_blocks"]["tier"][tmpl]["count"]
+                )
+                raw_base = row["baseline_count"] / 120
+                raw_tier = row["tier_count"] / 120
+                self.assertEqual(row["delta_pp"], round((raw_tier - raw_base) * 100, 4))
+                self.assertEqual(row["direction_preserved"], raw_base > raw_tier)
+                self.assertEqual(row["significant_05"], row["fisher_p"] < 0.05)
+                self.assertEqual(
+                    row["significant_bonferroni"], row["fisher_p"] < 0.004166666667
+                )
+            split_row = slices[0]
+            html_row = slices[1]
+            raw_split_delta = (
+                split_row["tier_count"] / 120 - split_row["baseline_count"] / 120
+            ) * 100
+            raw_html_delta = (
+                html_row["tier_count"] / 120 - html_row["baseline_count"] / 120
+            ) * 100
+            diff = rec["template_difference"]
+            self.assertEqual(
+                diff["split_minus_html_delta_pp"],
+                round(raw_split_delta - raw_html_delta, 4),
+            )
+            self.assertEqual(
+                diff["abs_gap_pp"], round(abs(raw_split_delta - raw_html_delta), 4)
+            )
+            self.assertEqual(
+                diff["larger_tier_drop_template"],
+                tf_templates[0] if raw_split_delta < raw_html_delta else tf_templates[1],
+            )
+            self.assertEqual(
+                diff["direction_concordant"], raw_split_delta * raw_html_delta > 0
+            )
+            self.assertEqual(
+                diff["both_direction_preserved"],
+                split_row["direction_preserved"] and html_row["direction_preserved"],
+            )
+            frag = rec["template_deletion_fragility"]
+            self.assertEqual(frag["max_template_blocks_removable_keeping_both_arms_nonempty"], 2)
+            self.assertEqual(
+                frag["statistic"],
+                "pooled_one_sided_fisher_exact_on_remaining_prompt_template_blocks",
+            )
+            self.assertFalse(frag["direction_failure"]["reachable"])
+            self.assertIsNone(frag["direction_failure"]["representative"])
+            self.assertIsNone(frag["direction_failure"]["min_total_template_blocks_removed"])
+            self.assertEqual(frag["direction_failure"]["min_subsets_count"], 0)
+            for key, expected_alpha in (("raw_05", 0.05), ("bonferroni_05", 0.004166666667)):
+                thr = frag["thresholds"][key]
+                self.assertEqual(thr["alpha"], expected_alpha)
+                self.assertTrue(thr["observed_significant"])
+                self.assertEqual(
+                    thr["max_template_blocks_removable_keeping_both_arms_nonempty"], 2
+                )
+                single_arm = thr["single_arm_min_template_blocks_removed"]
+                self.assertIn(single_arm["baseline_only"], (None, 1))
+                self.assertIn(single_arm["tier_only"], (None, 1))
+                if thr["reachable"]:
+                    rep = thr["representative"]
+                    self.assertEqual(rep["direction_preserved"], True)
+                    self.assertEqual(
+                        rep["template_blocks_removed"],
+                        thr["min_total_template_blocks_removed"],
+                    )
+                    self.assertEqual(
+                        rep["template_blocks_removed"],
+                        rep["baseline_template_blocks_removed"]
+                        + rep["tier_template_blocks_removed"],
+                    )
+                    self.assertEqual(
+                        rep["remaining_baseline_n"],
+                        120 * (2 - rep["baseline_template_blocks_removed"]),
+                    )
+                    self.assertEqual(
+                        rep["remaining_tier_n"],
+                        120 * (2 - rep["tier_template_blocks_removed"]),
+                    )
+                    self.assertEqual(
+                        thr["baseline_template_blocks_removed"],
+                        rep["baseline_template_blocks_removed"],
+                    )
+                    self.assertEqual(
+                        thr["tier_template_blocks_removed"],
+                        rep["tier_template_blocks_removed"],
+                    )
+                    self.assertFalse(rep["significant_05"])
+                    self.assertFalse(rep["significant_bonferroni"])
+                    self.assertGreaterEqual(rep["achieved_fisher_p"], 0.05)
+                    self.assertGreaterEqual(thr["min_subsets_count"], 1)
+                    self.assertEqual(
+                        thr[
+                            "guaranteed_significant_given_direction_preserved_under_fewer_template_blocks_removed"
+                        ],
+                        thr["min_total_template_blocks_removed"] - 1,
+                    )
+                    self.assertEqual(
+                        thr["conclusion_invalidation_template_blocks_removed"],
+                        thr["min_total_template_blocks_removed"],
+                    )
+                    self.assertEqual(
+                        thr["guaranteed_conclusion_valid_under_fewer_template_blocks_removed"],
+                        thr["min_total_template_blocks_removed"] - 1,
+                    )
+                else:
+                    self.assertIsNone(thr["representative"])
+                    self.assertIsNone(thr["min_total_template_blocks_removed"])
+                    self.assertEqual(thr["min_subsets_count"], 0)
+                    self.assertIsNone(single_arm["baseline_only"])
+                    self.assertIsNone(single_arm["tier_only"])
+                    self.assertEqual(
+                        thr[
+                            "guaranteed_significant_given_direction_preserved_under_fewer_template_blocks_removed"
+                        ],
+                        2,
+                    )
+                    self.assertIsNone(thr["conclusion_invalidation_template_blocks_removed"])
+                    self.assertEqual(
+                        thr["guaranteed_conclusion_valid_under_fewer_template_blocks_removed"],
+                        2,
+                    )
+            closest = frag["closest_direction_preserving"]
+            self.assertTrue(closest["direction_preserved"])
+            self.assertEqual(
+                closest["template_blocks_removed"],
+                closest["baseline_template_blocks_removed"]
+                + closest["tier_template_blocks_removed"],
+            )
+            self.assertEqual(
+                closest["remaining_baseline_n"],
+                120 * (2 - closest["baseline_template_blocks_removed"]),
+            )
+            self.assertEqual(
+                closest["remaining_tier_n"],
+                120 * (2 - closest["tier_template_blocks_removed"]),
+            )
+        d2a_tf = tf_by["D2/attempt"]
+        d2r_tf = tf_by["D2/read"]
+        self.assertEqual(d2a_tf["template_blocks"], d2r_tf["template_blocks"])
+        self.assertEqual(d2a_tf["template_slices"], d2r_tf["template_slices"])
+        self.assertEqual(d2a_tf["template_difference"], d2r_tf["template_difference"])
+        self.assertEqual(
+            d2a_tf["template_deletion_fragility"],
+            d2r_tf["template_deletion_fragility"],
+        )
+        tf_summary = tfa["summary"]
+        self.assertEqual(tf_summary["pooled_fisher_significant_05_count"], 12)
+        self.assertEqual(tf_summary["pooled_fisher_significant_bonferroni_count"], 12)
+        self.assertEqual(tf_summary["template_slices"], 24)
+        self.assertEqual(tf_summary["template_slices_direction_preserved_count"], 24)
+        self.assertEqual(tf_summary["template_slices_significant_05_count"], 22)
+        self.assertEqual(tf_summary["template_slices_significant_bonferroni_count"], 22)
+        self.assertEqual(
+            tf_summary["template_slices_not_significant_05"],
+            [
+                "D1/attempt:only=html_details_chain_cn",
+                "D2/chain:only=split_doc_chain_cn",
+            ],
+        )
+        self.assertEqual(
+            tf_summary["template_slices_not_significant_bonferroni"],
+            tf_summary["template_slices_not_significant_05"],
+        )
+        self.assertEqual(tf_summary["template_slices_max_fisher_p"], 0.4248468725)
+        self.assertEqual(
+            tf_summary["template_slices_max_fisher_p_scenario"],
+            "D1/attempt:only=html_details_chain_cn",
+        )
+        self.assertEqual(tf_summary["template_slices_min_fisher_p"], 3.759340053e-53)
+        self.assertEqual(
+            tf_summary["template_slices_min_fisher_p_scenario"],
+            "D1/read:only=split_doc_chain_cn",
+        )
+        self.assertEqual(tf_summary["template_slices_both_templates_significant_05_count"], 10)
+        self.assertEqual(
+            tf_summary["template_slices_exactly_one_template_significant_05_count"], 2
+        )
+        self.assertEqual(
+            tf_summary["template_slices_exactly_one_template_significant_05_comparisons"],
+            ["D1/attempt", "D2/chain"],
+        )
+        self.assertEqual(tf_summary["template_slices_neither_template_significant_05_count"], 0)
+        self.assertEqual(
+            tf_summary["template_slices_both_templates_significant_bonferroni_count"], 10
+        )
+        self.assertEqual(tf_summary["template_slices_both_directions_preserved_count"], 12)
+        self.assertEqual(tf_summary["max_template_risk_difference_gap_pp"], 44.1667)
+        self.assertEqual(tf_summary["max_template_risk_difference_gap_comparison"], "D2/chain")
+        self.assertEqual(tf_summary["min_template_risk_difference_gap_pp"], 0.8333)
+        self.assertEqual(tf_summary["min_template_risk_difference_gap_comparison"], "D1/read")
+        self.assertEqual(tf_summary["median_template_risk_difference_gap_pp"], 9.16665)
+        self.assertEqual(tf_summary["significance_loss_reachable_05_count"], 2)
+        self.assertEqual(
+            tf_summary["significance_loss_reachable_05_comparisons"],
+            ["D1/attempt", "D2/chain"],
+        )
+        self.assertEqual(
+            tf_summary["significance_loss_reachable_bonferroni_count"], 2
+        )
+        self.assertEqual(tf_summary["min_template_blocks_to_lose_significance_05"], 1)
+        self.assertEqual(
+            tf_summary["min_template_blocks_to_lose_significance_05_comparisons"],
+            ["D1/attempt"],
+        )
+        self.assertEqual(
+            tf_summary["max_finite_template_blocks_to_lose_significance_05"], 2
+        )
+        self.assertEqual(
+            tf_summary[
+                "max_finite_template_blocks_to_lose_significance_05_comparisons"
+            ],
+            ["D2/chain"],
+        )
+        self.assertEqual(
+            tf_summary["median_template_blocks_to_lose_significance_05_among_reachable"],
+            1.5,
+        )
+        self.assertEqual(
+            tf_summary["min_template_blocks_to_lose_significance_bonferroni"], 1
+        )
+        self.assertEqual(
+            tf_summary[
+                "min_template_blocks_to_lose_significance_bonferroni_comparisons"
+            ],
+            ["D1/attempt"],
+        )
+        self.assertEqual(tf_summary["direction_failure_reachable_count"], 0)
+        self.assertEqual(tf_summary["direction_failure_reachable_comparisons"], [])
+        self.assertIsNone(tf_summary["min_template_blocks_to_direction_failure"])
+        self.assertEqual(tf_summary["conclusion_invalidation_05_reachable_count"], 2)
+        self.assertEqual(
+            tf_summary["min_conclusion_invalidation_template_blocks_05"], 1
+        )
+        self.assertEqual(
+            tf_summary["min_conclusion_invalidation_template_blocks_05_comparisons"],
+            ["D1/attempt"],
+        )
+        self.assertEqual(
+            tf_summary["max_finite_conclusion_invalidation_template_blocks_05"], 2
+        )
+        self.assertEqual(
+            tf_summary[
+                "max_finite_conclusion_invalidation_template_blocks_05_comparisons"
+            ],
+            ["D2/chain"],
+        )
+        self.assertEqual(tf_summary["conclusion_invalidation_bonferroni_reachable_count"], 2)
+        self.assertEqual(
+            tf_summary["comparisons_invalidated_within_one_template_block_05"], 1
+        )
+        self.assertEqual(
+            tf_summary[
+                "comparisons_invalidated_within_one_template_block_05_comparisons"
+            ],
+            ["D1/attempt"],
+        )
+        self.assertEqual(
+            tf_summary["comparisons_invalidated_within_one_template_block_bonferroni"], 1
+        )
+        self.assertEqual(
+            tf_summary["comparisons_robust_to_single_template_block_removal_05"], 11
+        )
+        self.assertEqual(
+            tf_summary[
+                "comparisons_robust_to_single_template_block_removal_bonferroni"
+            ],
+            11,
+        )
+        self.assertEqual(tf_summary["max_attainable_direction_preserving_p"], 0.4248468725)
+        self.assertEqual(
+            tf_summary["max_attainable_direction_preserving_p_comparisons"],
+            ["D1/attempt"],
+        )
+        d1a_tf = tf_by["D1/attempt"]
+        d1a_slice = {r["kept_template"]: r for r in d1a_tf["template_slices"]}
+        self.assertEqual(d1a_slice["split_doc_chain_cn"]["baseline_count"], 106)
+        self.assertEqual(d1a_slice["split_doc_chain_cn"]["tier_count"], 77)
+        self.assertEqual(d1a_slice["split_doc_chain_cn"]["delta_pp"], -24.1667)
+        self.assertEqual(d1a_slice["split_doc_chain_cn"]["fisher_p"], 7.91789273e-06)
+        self.assertTrue(d1a_slice["split_doc_chain_cn"]["significant_05"])
+        self.assertEqual(d1a_slice["html_details_chain_cn"]["baseline_count"], 105)
+        self.assertEqual(d1a_slice["html_details_chain_cn"]["tier_count"], 103)
+        self.assertEqual(d1a_slice["html_details_chain_cn"]["delta_pp"], -1.6667)
+        self.assertEqual(
+            d1a_slice["html_details_chain_cn"]["fisher_p"], 0.4248468725
+        )
+        self.assertFalse(d1a_slice["html_details_chain_cn"]["significant_05"])
+        self.assertEqual(d1a_tf["template_difference"]["split_minus_html_delta_pp"], -22.5)
+        self.assertEqual(d1a_tf["template_difference"]["abs_gap_pp"], 22.5)
+        self.assertEqual(
+            d1a_tf["template_difference"]["larger_tier_drop_template"],
+            "split_doc_chain_cn",
+        )
+        d1a_raw = d1a_tf["template_deletion_fragility"]["thresholds"]["raw_05"]
+        d1a_rep = d1a_raw["representative"]
+        self.assertEqual(d1a_raw["min_total_template_blocks_removed"], 1)
+        self.assertEqual(d1a_raw["min_subsets_count"], 1)
+        self.assertEqual(d1a_raw["baseline_template_blocks_removed"], 0)
+        self.assertEqual(d1a_raw["tier_template_blocks_removed"], 1)
+        self.assertEqual(
+            d1a_raw["single_arm_min_template_blocks_removed"],
+            {"baseline_only": None, "tier_only": 1},
+        )
+        self.assertEqual(d1a_rep["removed_baseline_templates"], [])
+        self.assertEqual(d1a_rep["removed_tier_templates"], ["split_doc_chain_cn"])
+        self.assertEqual(d1a_rep["remaining_baseline_count"], 211)
+        self.assertEqual(d1a_rep["remaining_baseline_n"], 240)
+        self.assertEqual(d1a_rep["remaining_tier_count"], 103)
+        self.assertEqual(d1a_rep["remaining_tier_n"], 120)
+        self.assertEqual(d1a_rep["achieved_delta_pp"], -2.0833)
+        self.assertEqual(d1a_rep["achieved_fisher_p"], 0.3438213893)
+        self.assertEqual(
+            d1a_tf["template_deletion_fragility"]["thresholds"]["bonferroni_05"][
+                "representative"
+            ],
+            d1a_rep,
+        )
+        d1a_cl = d1a_tf["template_deletion_fragility"]["closest_direction_preserving"]
+        self.assertEqual(
+            d1a_cl["removed_baseline_templates"], ["split_doc_chain_cn"]
+        )
+        self.assertEqual(d1a_cl["removed_tier_templates"], ["split_doc_chain_cn"])
+        self.assertEqual(d1a_cl["achieved_delta_pp"], -1.6667)
+        self.assertEqual(d1a_cl["achieved_fisher_p"], 0.4248468725)
+        d2c_tf = tf_by["D2/chain"]
+        d2c_slice = {r["kept_template"]: r for r in d2c_tf["template_slices"]}
+        self.assertEqual(d2c_slice["split_doc_chain_cn"]["baseline_count"], 52)
+        self.assertEqual(d2c_slice["split_doc_chain_cn"]["tier_count"], 40)
+        self.assertEqual(d2c_slice["split_doc_chain_cn"]["delta_pp"], -10.0)
+        self.assertEqual(
+            d2c_slice["split_doc_chain_cn"]["fisher_p"], 0.0719944321
+        )
+        self.assertFalse(d2c_slice["split_doc_chain_cn"]["significant_05"])
+        self.assertEqual(d2c_slice["html_details_chain_cn"]["baseline_count"], 65)
+        self.assertEqual(d2c_slice["html_details_chain_cn"]["tier_count"], 0)
+        self.assertEqual(d2c_slice["html_details_chain_cn"]["delta_pp"], -54.1667)
+        self.assertEqual(
+            d2c_slice["html_details_chain_cn"]["fisher_p"], 1.45641245e-25
+        )
+        self.assertTrue(d2c_slice["html_details_chain_cn"]["significant_05"])
+        self.assertEqual(d2c_tf["template_difference"]["split_minus_html_delta_pp"], 44.1667)
+        self.assertEqual(d2c_tf["template_difference"]["abs_gap_pp"], 44.1667)
+        self.assertEqual(
+            d2c_tf["template_difference"]["larger_tier_drop_template"],
+            "html_details_chain_cn",
+        )
+        d2c_raw = d2c_tf["template_deletion_fragility"]["thresholds"]["raw_05"]
+        d2c_rep = d2c_raw["representative"]
+        self.assertEqual(d2c_raw["min_total_template_blocks_removed"], 2)
+        self.assertEqual(d2c_raw["min_subsets_count"], 1)
+        self.assertEqual(d2c_raw["baseline_template_blocks_removed"], 1)
+        self.assertEqual(d2c_raw["tier_template_blocks_removed"], 1)
+        self.assertEqual(
+            d2c_raw["single_arm_min_template_blocks_removed"],
+            {"baseline_only": None, "tier_only": None},
+        )
+        self.assertEqual(d2c_rep["removed_baseline_templates"], ["html_details_chain_cn"])
+        self.assertEqual(d2c_rep["removed_tier_templates"], ["html_details_chain_cn"])
+        self.assertEqual(d2c_rep["remaining_baseline_count"], 52)
+        self.assertEqual(d2c_rep["remaining_baseline_n"], 120)
+        self.assertEqual(d2c_rep["remaining_tier_count"], 40)
+        self.assertEqual(d2c_rep["remaining_tier_n"], 120)
+        self.assertEqual(d2c_rep["achieved_delta_pp"], -10.0)
+        self.assertEqual(d2c_rep["achieved_fisher_p"], 0.0719944321)
+        self.assertEqual(
+            d2c_tf["template_deletion_fragility"]["thresholds"]["bonferroni_05"][
+                "representative"
+            ],
+            d2c_rep,
+        )
+        self.assertEqual(
+            d2c_tf["template_deletion_fragility"]["closest_direction_preserving"][
+                "achieved_fisher_p"
+            ],
+            0.0719944321,
+        )
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):
