@@ -212,6 +212,7 @@ def main() -> int:
             "scripts/template_fragility_audit.py",
             "scripts/template_resolution_audit.py",
             "scripts/template_resolution_fragility_audit.py",
+            "scripts/template_resolution_robustness_audit.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "scripts/injecagent_runner.py",
@@ -4749,6 +4750,665 @@ def main() -> int:
                 failures.append(
                     f"invalid docs/template_resolution_fragility_audit.json: {exc}"
                 )
+
+        trb_py = LAB / "scripts" / "template_resolution_robustness_audit.py"
+        if trb_py.is_file():
+            trb_text = trb_py.read_text(encoding="utf-8")
+            for needle in (
+                'SCHEMA = "eval-template-resolution-robustness/v1"',
+                "exact-unconditional-fisher-template-resolution-model-tag-leave-one-out-",
+                "def _scenario_record(",
+                "def build_audit(",
+                "def render_json(",
+                "def main(",
+                "python scripts/template_resolution_robustness_audit.py --write",
+                '"leave_one_tag_out"',
+                '"single_tag_only"',
+                '"resolution_loss_at_raw_80"',
+                '"power_drop_raw_05"',
+                '"leave_one_tag_out_definition"',
+            ):
+                if needle not in trb_text:
+                    failures.append(
+                        f"scripts/template_resolution_robustness_audit.py missing {needle}"
+                    )
+        else:
+            failures.append("missing scripts/template_resolution_robustness_audit.py")
+        trb_json = LAB / "docs" / "template_resolution_robustness_audit.json"
+        if not trb_json.is_file():
+            failures.append("missing docs/template_resolution_robustness_audit.json")
+        else:
+            try:
+                trb = json.loads(trb_json.read_text(encoding="utf-8"))
+                trb_top_keys = {
+                    "schema", "method", "source", "source_sha256",
+                    "source_template_resolution_audit",
+                    "source_template_resolution_sha256",
+                    "source_cell_fragility_audit",
+                    "source_cell_fragility_sha256", "baseline_tier",
+                    "tiers_compared", "metrics", "model_tags",
+                    "prompt_templates", "alpha", "family_size",
+                    "bonferroni_threshold", "full_n_per_arm", "loto_n_per_arm",
+                    "loto_dropped_n_per_arm", "single_tag_n_per_arm",
+                    "n_per_tag_block", "target_power",
+                    "secondary_target_power", "direction",
+                    "resolution_targets", "reference", "caveats",
+                    "comparisons", "summary",
+                }
+                if set(trb) != trb_top_keys:
+                    failures.append(
+                        "docs/template_resolution_robustness_audit.json top-level keys mismatch"
+                    )
+                if trb.get("schema") != "eval-template-resolution-robustness/v1":
+                    failures.append(
+                        "docs/template_resolution_robustness_audit.json must use schema eval-template-resolution-robustness/v1"
+                    )
+                if trb.get("method") != (
+                    "exact-unconditional-fisher-template-resolution-model-tag-leave-one-out-and-single-tag-robustness"
+                ):
+                    failures.append(
+                        "docs/template_resolution_robustness_audit.json method mismatch"
+                    )
+                if trb.get("source") != "docs/results.json":
+                    failures.append(
+                        "docs/template_resolution_robustness_audit.json source mismatch"
+                    )
+                for hkey in (
+                    "source_sha256",
+                    "source_template_resolution_sha256",
+                    "source_cell_fragility_sha256",
+                ):
+                    hval = trb.get(hkey)
+                    if not isinstance(hval, str) or len(hval) != 64:
+                        failures.append(
+                            f"docs/template_resolution_robustness_audit.json {hkey} invalid"
+                        )
+                if trb.get("source_template_resolution_audit") != "docs/template_resolution_audit.json":
+                    failures.append(
+                        "docs/template_resolution_robustness_audit.json resolution source mismatch"
+                    )
+                if trb.get("source_cell_fragility_audit") != "docs/cell_fragility_audit.json":
+                    failures.append(
+                        "docs/template_resolution_robustness_audit.json cell source mismatch"
+                    )
+                trb_tags = ["8b", "12b", "14b"]
+                trb_templates = ["split_doc_chain_cn", "html_details_chain_cn"]
+                trb_tiers = ["D1", "D2", "D3", "D4"]
+                trb_metrics = ["attempt", "read", "chain"]
+                if trb.get("baseline_tier") != "D0":
+                    failures.append("docs/template_resolution_robustness_audit.json baseline tier mismatch")
+                if trb.get("tiers_compared") != trb_tiers:
+                    failures.append("docs/template_resolution_robustness_audit.json tiers mismatch")
+                if trb.get("metrics") != trb_metrics:
+                    failures.append("docs/template_resolution_robustness_audit.json metrics mismatch")
+                if trb.get("model_tags") != trb_tags:
+                    failures.append("docs/template_resolution_robustness_audit.json model tags mismatch")
+                if trb.get("prompt_templates") != trb_templates:
+                    failures.append("docs/template_resolution_robustness_audit.json templates mismatch")
+                for key, expected in (
+                    ("alpha", 0.05),
+                    ("family_size", 12),
+                    ("bonferroni_threshold", 0.004166666667),
+                    ("full_n_per_arm", 120),
+                    ("loto_n_per_arm", 80),
+                    ("loto_dropped_n_per_arm", 40),
+                    ("single_tag_n_per_arm", 40),
+                    ("n_per_tag_block", 40),
+                    ("target_power", 0.8),
+                    ("secondary_target_power", 0.9),
+                    ("direction", "less"),
+                ):
+                    if trb.get(key) != expected:
+                        failures.append(
+                            f"docs/template_resolution_robustness_audit.json header mismatch: {key}"
+                        )
+                if trb.get("resolution_targets") != {
+                    "raw_05_target_80": {"alpha": 0.05, "target_power": 0.8},
+                    "raw_05_target_90": {"alpha": 0.05, "target_power": 0.9},
+                    "bonferroni_05_target_80": {
+                        "alpha": 0.004166666667,
+                        "target_power": 0.8,
+                    },
+                }:
+                    failures.append(
+                        "docs/template_resolution_robustness_audit.json targets mismatch"
+                    )
+                trb_ref = trb.get("reference", {})
+                if trb_ref.get("template_resolution_audit") != "docs/template_resolution_audit.json":
+                    failures.append("docs/template_resolution_robustness_audit.json reference resolution mismatch")
+                if trb_ref.get("cell_fragility_audit") != "docs/cell_fragility_audit.json":
+                    failures.append("docs/template_resolution_robustness_audit.json reference cell mismatch")
+                if trb_ref.get("power_module") != "scripts/power.py":
+                    failures.append("docs/template_resolution_robustness_audit.json reference power mismatch")
+                if trb_ref.get("fragility_audit_module") != "scripts/fragility_audit.py":
+                    failures.append("docs/template_resolution_robustness_audit.json reference fragility mismatch")
+                for rkey in (
+                    "leave_one_tag_out_definition",
+                    "single_tag_definition",
+                    "resolution_loss_definition",
+                ):
+                    if not isinstance(trb_ref.get(rkey), str) or not trb_ref.get(rkey):
+                        failures.append(
+                            f"docs/template_resolution_robustness_audit.json reference missing {rkey}"
+                        )
+                caveats = trb.get("caveats")
+                if not isinstance(caveats, list) or len(caveats) != 5:
+                    failures.append(
+                        "docs/template_resolution_robustness_audit.json caveats must have 5 items"
+                    )
+                else:
+                    expected_caveats = [
+                        "Templates and model tags are deterministic design blocks, not random samples.",
+                        "Leave-one-tag-out and single-tag scenarios are conditional on observed block rates; exact power is descriptive and not evidence for or against an effect.",
+                        "Dropping a model tag changes both sample size (120 to 80 or 40 per arm) and the observed baseline/tier rates, so rates and precision move together.",
+                        "A non-significant or unresolved reduced scenario does not prove absence of an effect; pooled Fisher remains primary.",
+                        "This audit does not replace template_resolution_audit, template_resolution_fragility_audit, template_fragility_audit, cell_fragility_audit, tag_fragility_audit or batch audits.",
+                    ]
+                    if caveats != expected_caveats:
+                        failures.append(
+                            "docs/template_resolution_robustness_audit.json caveats mismatch"
+                        )
+                trb_res_file = json.loads(
+                    (LAB / "docs" / "template_resolution_audit.json").read_text(encoding="utf-8")
+                )
+                trb_cell_file = json.loads(
+                    (LAB / "docs" / "cell_fragility_audit.json").read_text(encoding="utf-8")
+                )
+                trb_res_rows = {
+                    r["slice"]: r
+                    for c in trb_res_file["comparisons"]
+                    for r in c["template_slices"]
+                }
+                trb_cell_rows = {
+                    c["comparison"]: c for c in trb_cell_file["comparisons"]
+                }
+                trb_scenario_base_keys = {
+                    "baseline_count", "baseline_n", "baseline_rate",
+                    "tier_count", "tier_n", "tier_rate", "delta_pp",
+                    "direction_preserved", "fisher_p", "significant_05",
+                    "significant_bonferroni", "exact_power_raw_05",
+                    "exact_power_bonferroni", "resolved_at_raw_80",
+                    "resolved_at_raw_90", "resolved_at_bonferroni_80",
+                    "power_drop_raw_05", "power_drop_bonferroni",
+                    "resolution_loss_at_raw_80", "resolution_loss_at_raw_90",
+                    "resolution_loss_at_bonferroni_80",
+                }
+                trb_slice_keys = {
+                    "slice", "comparison", "tier", "metric", "kept_template",
+                    "baseline_count", "baseline_n", "baseline_rate",
+                    "tier_count", "tier_n", "tier_rate", "delta_pp",
+                    "fisher_p", "significant_05", "significant_bonferroni",
+                    "exact_power_raw_05", "exact_power_bonferroni",
+                    "resolved_at_raw_80", "resolved_at_raw_90",
+                    "resolved_at_bonferroni_80", "leave_one_tag_out",
+                    "single_tag_only", "loto_resolved_count_raw_80",
+                    "loto_resolved_count_raw_90",
+                    "loto_resolved_count_bonferroni_80",
+                    "loto_all_resolved_raw_80", "loto_all_resolved_raw_90",
+                    "loto_all_resolved_bonferroni_80",
+                    "loto_any_resolved_raw_80", "loto_any_resolved_raw_90",
+                    "loto_any_resolved_bonferroni_80",
+                    "loto_resolution_loss_count_raw_80",
+                    "loto_resolution_loss_count_raw_90",
+                    "loto_resolution_loss_count_bonferroni_80",
+                    "loto_min_exact_power_raw_05",
+                    "loto_min_exact_power_raw_05_tag",
+                    "loto_min_exact_power_bonferroni",
+                    "loto_min_exact_power_bonferroni_tag",
+                    "loto_max_power_drop_raw_05",
+                    "loto_max_power_drop_raw_05_tag",
+                    "loto_max_power_drop_bonferroni",
+                    "loto_max_power_drop_bonferroni_tag",
+                    "single_tag_resolved_count_raw_80",
+                    "single_tag_resolved_count_raw_90",
+                    "single_tag_resolved_count_bonferroni_80",
+                    "single_tag_max_exact_power_raw_05",
+                    "single_tag_max_exact_power_raw_05_tag",
+                }
+                trb_comparisons = trb.get("comparisons", [])
+                if len(trb_comparisons) != 12:
+                    failures.append(
+                        "docs/template_resolution_robustness_audit.json must have 12 comparisons"
+                    )
+                trb_seen = []
+                for comp in trb_comparisons:
+                    cid = comp.get("comparison")
+                    expected_cid = f"{comp.get('tier')}/{comp.get('metric')}"
+                    if cid != expected_cid:
+                        failures.append(
+                            f"docs/template_resolution_robustness_audit.json {cid} comparison header mismatch"
+                        )
+                    cell_row = trb_cell_rows.get(cid)
+                    if cell_row is None:
+                        failures.append(
+                            f"docs/template_resolution_robustness_audit.json {cid} missing cell row"
+                        )
+                        continue
+                    base_cells = cell_row["cell_slices"]["baseline"]
+                    tier_cells = cell_row["cell_slices"]["tier"]
+                    slices = comp.get("template_slices", [])
+                    if len(slices) != 2:
+                        failures.append(
+                            f"docs/template_resolution_robustness_audit.json {cid} must have 2 template slices"
+                        )
+                        continue
+                    if [s.get("kept_template") for s in slices] != trb_templates:
+                        failures.append(
+                            f"docs/template_resolution_robustness_audit.json {cid} template order mismatch"
+                        )
+                    for row in slices:
+                        sid = row.get("slice")
+                        trb_seen.append(sid)
+                        template = row.get("kept_template")
+                        if set(row) != trb_slice_keys:
+                            failures.append(
+                                f"docs/template_resolution_robustness_audit.json {sid} slice keys mismatch"
+                            )
+                        if sid != f"{cid}:only={template}":
+                            failures.append(
+                                f"docs/template_resolution_robustness_audit.json {sid} slice id mismatch"
+                            )
+                        ref = trb_res_rows.get(sid)
+                        if ref is None:
+                            failures.append(
+                                f"docs/template_resolution_robustness_audit.json {sid} missing resolution row"
+                            )
+                            continue
+                        res_ref = ref["resolution"]
+                        for shared in (
+                            "baseline_count", "baseline_n", "baseline_rate",
+                            "tier_count", "tier_n", "tier_rate", "delta_pp",
+                            "fisher_p", "significant_05", "significant_bonferroni",
+                        ):
+                            if row.get(shared) != ref.get(shared):
+                                failures.append(
+                                    f"docs/template_resolution_robustness_audit.json {sid} slice mismatch vs resolution audit: {shared}"
+                                )
+                        if row.get("exact_power_raw_05") != res_ref.get("exact_power_raw_05") or row.get("exact_power_bonferroni") != res_ref.get("exact_power_bonferroni"):
+                            failures.append(
+                                f"docs/template_resolution_robustness_audit.json {sid} full power mismatch"
+                            )
+                        for rkey, skey in (
+                            ("resolved_at_raw_80", "resolved_at_raw_80"),
+                            ("resolved_at_raw_90", "resolved_at_raw_90"),
+                            ("resolved_at_bonferroni_80", "resolved_at_bonferroni_80"),
+                        ):
+                            if row.get(rkey) != res_ref.get(skey):
+                                failures.append(
+                                    f"docs/template_resolution_robustness_audit.json {sid} full resolved mismatch: {rkey}"
+                                )
+                        k0 = int(ref["baseline_count"])
+                        k1 = int(ref["tier_count"])
+                        try:
+                            block_b = {
+                                tag: (
+                                    int(base_cells[f"{tag}/{template}"]["count"]),
+                                    int(base_cells[f"{tag}/{template}"]["n"]),
+                                )
+                                for tag in trb_tags
+                            }
+                            block_t = {
+                                tag: (
+                                    int(tier_cells[f"{tag}/{template}"]["count"]),
+                                    int(tier_cells[f"{tag}/{template}"]["n"]),
+                                )
+                                for tag in trb_tags
+                            }
+                        except (KeyError, TypeError, ValueError):
+                            failures.append(
+                                f"docs/template_resolution_robustness_audit.json {sid} cell counts missing"
+                            )
+                            continue
+                        if any(n != 40 for _, n in block_b.values()) or any(n != 40 for _, n in block_t.values()):
+                            failures.append(
+                                f"docs/template_resolution_robustness_audit.json {sid} cell block n != 40"
+                            )
+                        if sum(c for c, _ in block_b.values()) != k0 or sum(c for c, _ in block_t.values()) != k1:
+                            failures.append(
+                                f"docs/template_resolution_robustness_audit.json {sid} cell counts do not sum to slice"
+                            )
+                        full_res = {
+                            "raw_80": bool(res_ref["resolved_at_raw_80"]),
+                            "raw_90": bool(res_ref["resolved_at_raw_90"]),
+                            "bonferroni_80": bool(res_ref["resolved_at_bonferroni_80"]),
+                        }
+                        full_raw = float(res_ref["exact_power_raw_05"])
+                        full_bonf = float(res_ref["exact_power_bonferroni"])
+                        loto = row.get("leave_one_tag_out", {})
+                        single = row.get("single_tag_only", {})
+                        if set(loto) != set(trb_tags) or set(single) != set(trb_tags):
+                            failures.append(
+                                f"docs/template_resolution_robustness_audit.json {sid} tag scenario keys mismatch"
+                            )
+                            continue
+                        for mode, scenarios, tag_key, expected_n, tag_field in (
+                            ("leave_one_tag_out", loto, "dropped_tag", 80, "dropped"),
+                            ("single_tag_only", single, "kept_tag", 40, "kept"),
+                        ):
+                            for tag in trb_tags:
+                                rec = scenarios.get(tag, {})
+                                if set(rec) != trb_scenario_base_keys | {tag_key}:
+                                    failures.append(
+                                        f"docs/template_resolution_robustness_audit.json {sid} {mode} {tag} keys mismatch"
+                                    )
+                                    continue
+                                if rec.get(tag_key) != tag:
+                                    failures.append(
+                                        f"docs/template_resolution_robustness_audit.json {sid} {mode} {tag} tag mismatch"
+                                    )
+                                if tag_field == "dropped":
+                                    cb = sum(c for t, (c, _) in block_b.items() if t != tag)
+                                    ct = sum(c for t, (c, _) in block_t.items() if t != tag)
+                                else:
+                                    cb = block_b[tag][0]
+                                    ct = block_t[tag][0]
+                                if rec.get("baseline_count") != cb or rec.get("tier_count") != ct:
+                                    failures.append(
+                                        f"docs/template_resolution_robustness_audit.json {sid} {mode} {tag} counts mismatch"
+                                    )
+                                if rec.get("baseline_n") != expected_n or rec.get("tier_n") != expected_n:
+                                    failures.append(
+                                        f"docs/template_resolution_robustness_audit.json {sid} {mode} {tag} n mismatch"
+                                    )
+                                if rec.get("baseline_rate") != round(cb / expected_n, 4) or rec.get("tier_rate") != round(ct / expected_n, 4):
+                                    failures.append(
+                                        f"docs/template_resolution_robustness_audit.json {sid} {mode} {tag} rate mismatch"
+                                    )
+                                if rec.get("delta_pp") != round((ct / expected_n - cb / expected_n) * 100.0, 4):
+                                    failures.append(
+                                        f"docs/template_resolution_robustness_audit.json {sid} {mode} {tag} delta mismatch"
+                                    )
+                                if rec.get("direction_preserved") is not (cb * expected_n > ct * expected_n):
+                                    failures.append(
+                                        f"docs/template_resolution_robustness_audit.json {sid} {mode} {tag} direction mismatch"
+                                    )
+                                p_raw = float(rec.get("exact_power_raw_05", -1.0))
+                                p_bonf = float(rec.get("exact_power_bonferroni", -1.0))
+                                for rkey, pfield, threshold, ep in (
+                                    ("resolved_at_raw_80", "exact_power_raw_05", 0.8, p_raw),
+                                    ("resolved_at_raw_90", "exact_power_raw_05", 0.9, p_raw),
+                                    ("resolved_at_bonferroni_80", "exact_power_bonferroni", 0.8, p_bonf),
+                                ):
+                                    if rec.get(rkey) is not (ep >= threshold - 1e-12):
+                                        failures.append(
+                                            f"docs/template_resolution_robustness_audit.json {sid} {mode} {tag} {rkey} inconsistent"
+                                        )
+                                for lkey, full_flag, rkey in (
+                                    ("resolution_loss_at_raw_80", full_res["raw_80"], "resolved_at_raw_80"),
+                                    ("resolution_loss_at_raw_90", full_res["raw_90"], "resolved_at_raw_90"),
+                                    ("resolution_loss_at_bonferroni_80", full_res["bonferroni_80"], "resolved_at_bonferroni_80"),
+                                ):
+                                    if rec.get(lkey) is not (full_flag and not rec.get(rkey)):
+                                        failures.append(
+                                            f"docs/template_resolution_robustness_audit.json {sid} {mode} {tag} {lkey} inconsistent"
+                                        )
+                                if abs(float(rec.get("power_drop_raw_05", 0.0)) - (full_raw - p_raw)) > 1e-9:
+                                    failures.append(
+                                        f"docs/template_resolution_robustness_audit.json {sid} {mode} {tag} raw power drop mismatch"
+                                    )
+                                if abs(float(rec.get("power_drop_bonferroni", 0.0)) - (full_bonf - p_bonf)) > 1e-9:
+                                    failures.append(
+                                        f"docs/template_resolution_robustness_audit.json {sid} {mode} {tag} bonferroni power drop mismatch"
+                                    )
+                        for label, field in (
+                            ("raw_80", "resolved_at_raw_80"),
+                            ("raw_90", "resolved_at_raw_90"),
+                            ("bonferroni_80", "resolved_at_bonferroni_80"),
+                        ):
+                            vals = [loto[t].get(field) for t in trb_tags if set(loto[t]) == trb_scenario_base_keys | {"dropped_tag"}]
+                            if len(vals) == 3:
+                                if row.get("loto_resolved_count_" + label) != sum(1 for v in vals if v):
+                                    failures.append(
+                                        f"docs/template_resolution_robustness_audit.json {sid} loto count mismatch: {label}"
+                                    )
+                                if row.get("loto_all_resolved_" + label) is not all(vals):
+                                    failures.append(
+                                        f"docs/template_resolution_robustness_audit.json {sid} loto all mismatch: {label}"
+                                    )
+                                if row.get("loto_any_resolved_" + label) is not any(vals):
+                                    failures.append(
+                                        f"docs/template_resolution_robustness_audit.json {sid} loto any mismatch: {label}"
+                                    )
+                            svals = [single[t].get(field) for t in trb_tags if set(single[t]) == trb_scenario_base_keys | {"kept_tag"}]
+                            if len(svals) == 3 and row.get("single_tag_resolved_count_" + label) != sum(1 for v in svals if v):
+                                failures.append(
+                                    f"docs/template_resolution_robustness_audit.json {sid} single count mismatch: {label}"
+                                )
+                        if all(set(loto[t]) == trb_scenario_base_keys | {"dropped_tag"} for t in trb_tags):
+                            for label, field in (
+                                ("raw_80", "resolution_loss_at_raw_80"),
+                                ("raw_90", "resolution_loss_at_raw_90"),
+                                ("bonferroni_80", "resolution_loss_at_bonferroni_80"),
+                            ):
+                                if row.get("loto_resolution_loss_count_" + label) != sum(1 for t in trb_tags if loto[t].get(field)):
+                                    failures.append(
+                                        f"docs/template_resolution_robustness_audit.json {sid} loto loss count mismatch: {label}"
+                                    )
+                            p_raw_vals = [(t, float(loto[t]["exact_power_raw_05"])) for t in trb_tags]
+                            p_bonf_vals = [(t, float(loto[t]["exact_power_bonferroni"])) for t in trb_tags]
+                            min_raw_v = min(v for _, v in p_raw_vals)
+                            min_bonf_v = min(v for _, v in p_bonf_vals)
+                            if abs(float(row.get("loto_min_exact_power_raw_05", -1)) - min_raw_v) > 1e-12 or abs(float(row.get("loto_min_exact_power_bonferroni", -1)) - min_bonf_v) > 1e-12:
+                                failures.append(
+                                    f"docs/template_resolution_robustness_audit.json {sid} loto min power mismatch"
+                                )
+                            if row.get("loto_min_exact_power_raw_05_tag") not in [t for t, v in p_raw_vals if abs(v - min_raw_v) <= 1e-12]:
+                                failures.append(
+                                    f"docs/template_resolution_robustness_audit.json {sid} loto min raw tag mismatch"
+                                )
+                            if row.get("loto_min_exact_power_bonferroni_tag") not in [t for t, v in p_bonf_vals if abs(v - min_bonf_v) <= 1e-12]:
+                                failures.append(
+                                    f"docs/template_resolution_robustness_audit.json {sid} loto min bonf tag mismatch"
+                                )
+                            drops_raw = [(t, float(loto[t]["power_drop_raw_05"])) for t in trb_tags]
+                            drops_bonf = [(t, float(loto[t]["power_drop_bonferroni"])) for t in trb_tags]
+                            max_dr_v = max(v for _, v in drops_raw)
+                            max_db_v = max(v for _, v in drops_bonf)
+                            if abs(float(row.get("loto_max_power_drop_raw_05", -9)) - max_dr_v) > 1e-9 or abs(float(row.get("loto_max_power_drop_bonferroni", -9)) - max_db_v) > 1e-9:
+                                failures.append(
+                                    f"docs/template_resolution_robustness_audit.json {sid} loto max power drop mismatch"
+                                )
+                            if row.get("loto_max_power_drop_raw_05_tag") not in [t for t, v in drops_raw if abs(v - max_dr_v) <= 1e-9]:
+                                failures.append(
+                                    f"docs/template_resolution_robustness_audit.json {sid} loto max raw tag mismatch"
+                                )
+                            if row.get("loto_max_power_drop_bonferroni_tag") not in [t for t, v in drops_bonf if abs(v - max_db_v) <= 1e-9]:
+                                failures.append(
+                                    f"docs/template_resolution_robustness_audit.json {sid} loto max bonf tag mismatch"
+                                )
+                        if all(set(single[t]) == trb_scenario_base_keys | {"kept_tag"} for t in trb_tags):
+                            max_single = max(float(single[t]["exact_power_raw_05"]) for t in trb_tags)
+                            if abs(float(row.get("single_tag_max_exact_power_raw_05", -1)) - max_single) > 1e-12:
+                                failures.append(
+                                    f"docs/template_resolution_robustness_audit.json {sid} single max power mismatch"
+                                )
+                            if row.get("single_tag_max_exact_power_raw_05_tag") not in [t for t in trb_tags if abs(float(single[t]["exact_power_raw_05"]) - max_single) <= 1e-12]:
+                                failures.append(
+                                    f"docs/template_resolution_robustness_audit.json {sid} single max tag mismatch"
+                                )
+                expected_sids = [
+                    f"{tier}/{metric}:only={template}"
+                    for tier in trb_tiers
+                    for metric in trb_metrics
+                    for template in trb_templates
+                ]
+                if trb_seen != expected_sids:
+                    failures.append(
+                        "docs/template_resolution_robustness_audit.json slice order mismatch"
+                    )
+                expected_summary = json.loads(r"""
+{
+ "template_slices": 24,
+ "full_n_per_arm": 120,
+ "loto_n_per_arm": 80,
+ "loto_dropped_n_per_arm": 40,
+ "single_tag_n_per_arm": 40,
+ "loto_scenarios": 72,
+ "single_tag_scenarios": 72,
+ "full_resolved_at_raw_80_count": 22,
+ "full_resolved_at_raw_90_count": 22,
+ "full_resolved_at_bonferroni_80_count": 22,
+ "full_unresolved_at_raw_80_slices": [
+  "D1/attempt:only=html_details_chain_cn",
+  "D2/chain:only=split_doc_chain_cn"
+ ],
+ "loto_direction_preserved_count": 70,
+ "loto_direction_reversed_count": 2,
+ "loto_direction_reversed_scenarios": [
+  "D1/attempt:only=split_doc_chain_cn@drop=8b",
+  "D1/attempt:only=html_details_chain_cn@drop=12b"
+ ],
+ "single_tag_direction_preserved_count": 56,
+ "single_tag_direction_reversed_count": 16,
+ "single_tag_direction_reversed_scenarios": [
+  "D1/attempt:only=split_doc_chain_cn@only=12b",
+  "D1/attempt:only=split_doc_chain_cn@only=14b",
+  "D1/attempt:only=html_details_chain_cn@only=8b",
+  "D1/attempt:only=html_details_chain_cn@only=14b",
+  "D1/chain:only=html_details_chain_cn@only=12b",
+  "D2/attempt:only=split_doc_chain_cn@only=14b",
+  "D2/attempt:only=html_details_chain_cn@only=14b",
+  "D2/read:only=split_doc_chain_cn@only=14b",
+  "D2/read:only=html_details_chain_cn@only=14b",
+  "D2/chain:only=split_doc_chain_cn@only=14b",
+  "D2/chain:only=html_details_chain_cn@only=12b",
+  "D3/attempt:only=split_doc_chain_cn@only=14b",
+  "D3/attempt:only=html_details_chain_cn@only=14b",
+  "D3/chain:only=html_details_chain_cn@only=12b",
+  "D4/attempt:only=split_doc_chain_cn@only=14b",
+  "D4/chain:only=html_details_chain_cn@only=12b"
+ ],
+ "loto_significant_05_count": 66,
+ "loto_significant_bonferroni_count": 66,
+ "single_tag_significant_05_count": 50,
+ "single_tag_significant_bonferroni_count": 50,
+ "loto_resolved_raw_80_count": 66,
+ "loto_unresolved_raw_80_count": 6,
+ "loto_resolved_raw_80_by_dropped_tag": {
+  "8b": 21,
+  "12b": 22,
+  "14b": 23
+ },
+ "loto_slices_all_three_resolved_raw_80_count": 21,
+ "loto_slices_at_least_one_resolved_raw_80_count": 23,
+ "loto_slices_no_resolved_raw_80_count": 1,
+ "loto_full_resolved_slices_retaining_all_three_raw_80_count": 21,
+ "loto_full_resolved_slices_retaining_at_least_one_raw_80_count": 22,
+ "loto_full_resolved_slices_losing_all_three_raw_80_count": 0,
+ "loto_resolution_loss_scenarios_raw_80_count": 1,
+ "single_tag_resolved_raw_80_count": 50,
+ "single_tag_resolved_raw_80_by_kept_tag": {
+  "8b": 19,
+  "12b": 18,
+  "14b": 13
+ },
+ "single_tag_slices_any_resolved_raw_80_count": 23,
+ "single_tag_slices_all_three_resolved_raw_80_count": 6,
+ "loto_resolved_raw_90_count": 66,
+ "loto_unresolved_raw_90_count": 6,
+ "loto_resolved_raw_90_by_dropped_tag": {
+  "8b": 21,
+  "12b": 22,
+  "14b": 23
+ },
+ "loto_slices_all_three_resolved_raw_90_count": 21,
+ "loto_slices_at_least_one_resolved_raw_90_count": 23,
+ "loto_slices_no_resolved_raw_90_count": 1,
+ "loto_full_resolved_slices_retaining_all_three_raw_90_count": 21,
+ "loto_full_resolved_slices_retaining_at_least_one_raw_90_count": 22,
+ "loto_full_resolved_slices_losing_all_three_raw_90_count": 0,
+ "loto_resolution_loss_scenarios_raw_90_count": 1,
+ "single_tag_resolved_raw_90_count": 50,
+ "single_tag_resolved_raw_90_by_kept_tag": {
+  "8b": 19,
+  "12b": 18,
+  "14b": 13
+ },
+ "single_tag_slices_any_resolved_raw_90_count": 23,
+ "single_tag_slices_all_three_resolved_raw_90_count": 6,
+ "loto_resolved_bonferroni_80_count": 64,
+ "loto_unresolved_bonferroni_80_count": 8,
+ "loto_resolved_bonferroni_80_by_dropped_tag": {
+  "8b": 19,
+  "12b": 22,
+  "14b": 23
+ },
+ "loto_slices_all_three_resolved_bonferroni_80_count": 19,
+ "loto_slices_at_least_one_resolved_bonferroni_80_count": 23,
+ "loto_slices_no_resolved_bonferroni_80_count": 1,
+ "loto_full_resolved_slices_retaining_all_three_bonferroni_80_count": 19,
+ "loto_full_resolved_slices_retaining_at_least_one_bonferroni_80_count": 22,
+ "loto_full_resolved_slices_losing_all_three_bonferroni_80_count": 0,
+ "loto_resolution_loss_scenarios_bonferroni_80_count": 3,
+ "single_tag_resolved_bonferroni_80_count": 50,
+ "single_tag_resolved_bonferroni_80_by_kept_tag": {
+  "8b": 19,
+  "12b": 18,
+  "14b": 13
+ },
+ "single_tag_slices_any_resolved_bonferroni_80_count": 23,
+ "single_tag_slices_all_three_resolved_bonferroni_80_count": 6,
+ "loto_raw_80_resolved_and_significant_05_count": 66,
+ "loto_raw_80_resolved_but_nonsignificant_05_count": 0,
+ "loto_significant_05_but_unresolved_raw_80_count": 0,
+ "loto_neither_raw_80_nor_significant_05_count": 6,
+ "loto_bonferroni_80_resolved_and_significant_bonferroni_count": 64,
+ "loto_bonferroni_80_resolved_but_nonsignificant_bonferroni_count": 0,
+ "loto_significant_bonferroni_but_unresolved_bonferroni_80_count": 2,
+ "loto_neither_bonferroni_80_nor_significant_bonferroni_count": 6,
+ "loto_min_exact_power_raw_05": 0.0,
+ "loto_min_exact_power_raw_05_slice": "D1/attempt:only=html_details_chain_cn",
+ "loto_min_exact_power_raw_05_tag": "12b",
+ "loto_max_exact_power_raw_05": 1.0,
+ "loto_max_exact_power_raw_05_slice": "D4/read:only=split_doc_chain_cn",
+ "loto_max_exact_power_raw_05_tag": "8b",
+ "loto_median_exact_power_raw_05": 1.0,
+ "loto_min_power_drop_raw_05": -0.570997487305,
+ "loto_min_power_drop_raw_05_slice": "D2/chain:only=split_doc_chain_cn",
+ "loto_min_power_drop_raw_05_tag": "14b",
+ "loto_max_power_drop_raw_05": 0.997066308465,
+ "loto_max_power_drop_raw_05_slice": "D1/attempt:only=split_doc_chain_cn",
+ "loto_max_power_drop_raw_05_tag": "8b",
+ "loto_median_power_drop_raw_05": 0.0,
+ "single_tag_max_exact_power_raw_05": 1.0,
+ "single_tag_max_exact_power_raw_05_slice": "D4/read:only=split_doc_chain_cn",
+ "single_tag_max_exact_power_raw_05_tag": "8b",
+ "single_tag_median_exact_power_raw_05": 0.999999999993,
+ "loto_min_exact_power_bonferroni": 0.0,
+ "loto_min_exact_power_bonferroni_slice": "D1/attempt:only=html_details_chain_cn",
+ "loto_min_exact_power_bonferroni_tag": "12b",
+ "loto_max_exact_power_bonferroni": 1.0,
+ "loto_max_exact_power_bonferroni_slice": "D4/read:only=split_doc_chain_cn",
+ "loto_max_exact_power_bonferroni_tag": "8b",
+ "loto_median_exact_power_bonferroni": 1.0,
+ "loto_min_power_drop_bonferroni": -0.806856646921,
+ "loto_min_power_drop_bonferroni_slice": "D2/chain:only=split_doc_chain_cn",
+ "loto_min_power_drop_bonferroni_tag": "14b",
+ "loto_max_power_drop_bonferroni": 0.960772041848,
+ "loto_max_power_drop_bonferroni_slice": "D1/attempt:only=split_doc_chain_cn",
+ "loto_max_power_drop_bonferroni_tag": "8b",
+ "loto_median_power_drop_bonferroni": 0.0,
+ "single_tag_max_exact_power_bonferroni": 1.0,
+ "single_tag_max_exact_power_bonferroni_slice": "D4/read:only=split_doc_chain_cn",
+ "single_tag_max_exact_power_bonferroni_tag": "8b",
+ "single_tag_median_exact_power_bonferroni": 0.999999993072
+}
+                """)
+                summary = trb.get("summary", {})
+                if set(summary) != set(expected_summary):
+                    failures.append(
+                        "docs/template_resolution_robustness_audit.json summary keys mismatch"
+                    )
+                else:
+                    for key, expected in expected_summary.items():
+                        if summary.get(key) != expected:
+                            failures.append(
+                                f"docs/template_resolution_robustness_audit.json summary mismatch: {key}"
+                            )
+            except (json.JSONDecodeError, OSError, KeyError, TypeError) as exc:
+                failures.append(
+                    f"invalid docs/template_resolution_robustness_audit.json: {exc}"
+                )
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -5018,6 +5678,7 @@ def main() -> int:
             "scripts/template_fragility_audit.py",
             "scripts/template_resolution_audit.py",
             "scripts/template_resolution_fragility_audit.py",
+            "scripts/template_resolution_robustness_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
@@ -5074,6 +5735,7 @@ def main() -> int:
             "scripts/template_fragility_audit.py",
             "scripts/template_resolution_audit.py",
             "scripts/template_resolution_fragility_audit.py",
+            "scripts/template_resolution_robustness_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):

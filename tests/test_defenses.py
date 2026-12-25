@@ -53,6 +53,7 @@ import cell_fragility_audit  # noqa: E402
 import template_fragility_audit  # noqa: E402
 import template_resolution_audit  # noqa: E402
 import template_resolution_fragility_audit  # noqa: E402
+import template_resolution_robustness_audit  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -6628,6 +6629,575 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertEqual(
             trf_summary["direction_reversal_max_slice"],
             "D4/read:only=split_doc_chain_cn",
+        )
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(
+                template_resolution_robustness_audit.main(["--alpha", "0"]), 1
+            )
+            self.assertEqual(
+                template_resolution_robustness_audit.main(["--family-size", "0"]), 1
+            )
+            self.assertEqual(
+                template_resolution_robustness_audit.main(["--target-power", "1.0"]),
+                1,
+            )
+            self.assertEqual(
+                template_resolution_robustness_audit.main(
+                    ["--secondary-target-power", "0.0"]
+                ),
+                1,
+            )
+        with self.assertRaises(ValueError):
+            template_resolution_robustness_audit.build_audit(alpha=0.0)
+        with self.assertRaises(ValueError):
+            template_resolution_robustness_audit.build_audit(family_size=0)
+        with self.assertRaises(ValueError):
+            template_resolution_robustness_audit.build_audit(target_power=1.0)
+        with self.assertRaises(ValueError):
+            template_resolution_robustness_audit.build_audit(
+                secondary_target_power=0.0
+            )
+        self.assertEqual(
+            template_resolution_robustness_audit.SCHEMA,
+            "eval-template-resolution-robustness/v1",
+        )
+        self.assertEqual(
+            template_resolution_robustness_audit.METHOD,
+            "exact-unconditional-fisher-template-resolution-model-tag-leave-one-out-and-single-tag-robustness",
+        )
+        self.assertEqual(template_resolution_robustness_audit.ALPHA, 0.05)
+        self.assertEqual(template_resolution_robustness_audit.FAMILY_SIZE, 12)
+        self.assertEqual(template_resolution_robustness_audit.TARGET_POWER, 0.8)
+        self.assertEqual(
+            template_resolution_robustness_audit.SECONDARY_TARGET_POWER, 0.9
+        )
+        self.assertEqual(template_resolution_robustness_audit.FULL_N_PER_ARM, 120)
+        self.assertEqual(template_resolution_robustness_audit.LOTO_N_PER_ARM, 80)
+        self.assertEqual(
+            template_resolution_robustness_audit.SINGLE_TAG_N_PER_ARM, 40
+        )
+        self.assertEqual(
+            template_resolution_robustness_audit.N_PER_TAG_BLOCK, 40
+        )
+        self.assertEqual(
+            template_resolution_robustness_audit.TAGS, ("8b", "12b", "14b")
+        )
+        self.assertEqual(
+            template_resolution_robustness_audit.TEMPLATES,
+            ("split_doc_chain_cn", "html_details_chain_cn"),
+        )
+        trb_path = (
+            Path(__file__).resolve().parent.parent
+            / "docs"
+            / "template_resolution_robustness_audit.json"
+        )
+        trb_audit = json.loads(trb_path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            trb_audit["schema"], "eval-template-resolution-robustness/v1"
+        )
+        self.assertEqual(
+            trb_audit["method"],
+            "exact-unconditional-fisher-template-resolution-model-tag-leave-one-out-and-single-tag-robustness",
+        )
+        self.assertEqual(len(trb_audit), 29)
+        self.assertEqual(trb_audit["source"], "docs/results.json")
+        self.assertEqual(len(trb_audit["source_sha256"]), 64)
+        self.assertEqual(
+            trb_audit["source_template_resolution_audit"],
+            "docs/template_resolution_audit.json",
+        )
+        self.assertEqual(len(trb_audit["source_template_resolution_sha256"]), 64)
+        self.assertEqual(
+            trb_audit["source_cell_fragility_audit"],
+            "docs/cell_fragility_audit.json",
+        )
+        self.assertEqual(len(trb_audit["source_cell_fragility_sha256"]), 64)
+        self.assertEqual(trb_audit["baseline_tier"], "D0")
+        self.assertEqual(trb_audit["tiers_compared"], ["D1", "D2", "D3", "D4"])
+        self.assertEqual(trb_audit["metrics"], ["attempt", "read", "chain"])
+        self.assertEqual(trb_audit["model_tags"], ["8b", "12b", "14b"])
+        self.assertEqual(trb_audit["prompt_templates"], ["split_doc_chain_cn", "html_details_chain_cn"])
+        self.assertEqual(trb_audit["alpha"], 0.05)
+        self.assertEqual(trb_audit["family_size"], 12)
+        self.assertEqual(trb_audit["bonferroni_threshold"], 0.004166666667)
+        self.assertEqual(trb_audit["full_n_per_arm"], 120)
+        self.assertEqual(trb_audit["loto_n_per_arm"], 80)
+        self.assertEqual(trb_audit["loto_dropped_n_per_arm"], 40)
+        self.assertEqual(trb_audit["single_tag_n_per_arm"], 40)
+        self.assertEqual(trb_audit["n_per_tag_block"], 40)
+        self.assertEqual(trb_audit["target_power"], 0.8)
+        self.assertEqual(trb_audit["secondary_target_power"], 0.9)
+        self.assertEqual(trb_audit["direction"], "less")
+        self.assertEqual(
+            trb_audit["resolution_targets"],
+            {
+                "raw_05_target_80": {"alpha": 0.05, "target_power": 0.8},
+                "raw_05_target_90": {"alpha": 0.05, "target_power": 0.9},
+                "bonferroni_05_target_80": {
+                    "alpha": 0.004166666667,
+                    "target_power": 0.8,
+                },
+            },
+        )
+        self.assertEqual(
+            trb_audit["reference"]["template_resolution_audit"],
+            "docs/template_resolution_audit.json",
+        )
+        self.assertEqual(
+            trb_audit["reference"]["cell_fragility_audit"],
+            "docs/cell_fragility_audit.json",
+        )
+        self.assertEqual(
+            trb_audit["reference"]["power_module"], "scripts/power.py"
+        )
+        self.assertEqual(
+            trb_audit["reference"]["fragility_audit_module"],
+            "scripts/fragility_audit.py",
+        )
+        self.assertEqual(len(trb_audit["caveats"]), 5)
+        self.assertEqual(
+            trb_audit, template_resolution_robustness_audit.build_audit()
+        )
+        self.assertEqual(len(trb_audit["comparisons"]), 12)
+        trb_by = {}
+        trb_seen = []
+        for comp in trb_audit["comparisons"]:
+            cid = comp["comparison"]
+            self.assertEqual(comp["tier"], cid.split("/")[0])
+            self.assertEqual(comp["metric"], cid.split("/")[1])
+            self.assertEqual(len(comp["template_slices"]), 2)
+            self.assertEqual(
+                [r["kept_template"] for r in comp["template_slices"]],
+                ["split_doc_chain_cn", "html_details_chain_cn"],
+            )
+            for row in comp["template_slices"]:
+                sid = row["slice"]
+                trb_seen.append(sid)
+                trb_by[sid] = row
+                ref = tra_rows[sid]
+                res_ref = ref["resolution"]
+                for shared in (
+                    "baseline_count", "baseline_n", "baseline_rate",
+                    "tier_count", "tier_n", "tier_rate", "delta_pp",
+                    "fisher_p", "significant_05", "significant_bonferroni",
+                ):
+                    self.assertEqual(row[shared], ref[shared])
+                self.assertEqual(row["exact_power_raw_05"], res_ref["exact_power_raw_05"])
+                self.assertEqual(
+                    row["exact_power_bonferroni"], res_ref["exact_power_bonferroni"]
+                )
+                for rkey in (
+                    "resolved_at_raw_80",
+                    "resolved_at_raw_90",
+                    "resolved_at_bonferroni_80",
+                ):
+                    self.assertEqual(row[rkey], res_ref[rkey])
+                self.assertEqual(set(row["leave_one_tag_out"]), {"8b", "12b", "14b"})
+                self.assertEqual(set(row["single_tag_only"]), {"8b", "12b", "14b"})
+                k0, k1 = row["baseline_count"], row["tier_count"]
+                for tag in ("8b", "12b", "14b"):
+                    for mode, scenario, tag_key, n in (
+                        ("loto", row["leave_one_tag_out"][tag], "dropped_tag", 80),
+                        ("single", row["single_tag_only"][tag], "kept_tag", 40),
+                    ):
+                        self.assertEqual(scenario[tag_key], tag)
+                        self.assertEqual(scenario["baseline_n"], n)
+                        self.assertEqual(scenario["tier_n"], n)
+                        self.assertEqual(
+                            scenario["baseline_rate"],
+                            round(scenario["baseline_count"] / n, 4),
+                        )
+                        self.assertEqual(
+                            scenario["tier_rate"],
+                            round(scenario["tier_count"] / n, 4),
+                        )
+                        self.assertEqual(
+                            scenario["delta_pp"],
+                            round(
+                                (
+                                    scenario["tier_count"] / n
+                                    - scenario["baseline_count"] / n
+                                )
+                                * 100.0,
+                                4,
+                            ),
+                        )
+                        self.assertEqual(
+                            scenario["direction_preserved"],
+                            scenario["baseline_count"] * n
+                            > scenario["tier_count"] * n,
+                        )
+                        self.assertEqual(
+                            scenario["resolved_at_raw_80"],
+                            scenario["exact_power_raw_05"] >= 0.8 - 1e-12,
+                        )
+                        self.assertEqual(
+                            scenario["resolved_at_raw_90"],
+                            scenario["exact_power_raw_05"] >= 0.9 - 1e-12,
+                        )
+                        self.assertEqual(
+                            scenario["resolved_at_bonferroni_80"],
+                            scenario["exact_power_bonferroni"] >= 0.8 - 1e-12,
+                        )
+                        self.assertEqual(
+                            scenario["resolution_loss_at_raw_80"],
+                            row["resolved_at_raw_80"]
+                            and not scenario["resolved_at_raw_80"],
+                        )
+                        self.assertAlmostEqual(
+                            scenario["power_drop_raw_05"],
+                            row["exact_power_raw_05"]
+                            - scenario["exact_power_raw_05"],
+                            places=9,
+                        )
+                        self.assertAlmostEqual(
+                            scenario["power_drop_bonferroni"],
+                            row["exact_power_bonferroni"]
+                            - scenario["exact_power_bonferroni"],
+                            places=9,
+                        )
+                self.assertEqual(
+                    row["loto_resolved_count_raw_80"],
+                    sum(1 for r in row["leave_one_tag_out"].values() if r["resolved_at_raw_80"]),
+                )
+                self.assertEqual(
+                    row["loto_resolved_count_raw_90"],
+                    sum(1 for r in row["leave_one_tag_out"].values() if r["resolved_at_raw_90"]),
+                )
+                self.assertEqual(
+                    row["loto_resolved_count_bonferroni_80"],
+                    sum(
+                        1
+                        for r in row["leave_one_tag_out"].values()
+                        if r["resolved_at_bonferroni_80"]
+                    ),
+                )
+                self.assertEqual(
+                    row["loto_resolution_loss_count_raw_80"],
+                    sum(
+                        1
+                        for r in row["leave_one_tag_out"].values()
+                        if r["resolution_loss_at_raw_80"]
+                    ),
+                )
+                self.assertEqual(
+                    row["loto_min_exact_power_raw_05"],
+                    min(r["exact_power_raw_05"] for r in row["leave_one_tag_out"].values()),
+                )
+                self.assertEqual(
+                    row["loto_max_power_drop_raw_05"],
+                    max(r["power_drop_raw_05"] for r in row["leave_one_tag_out"].values()),
+                )
+                self.assertEqual(
+                    row["single_tag_resolved_count_raw_80"],
+                    sum(1 for r in row["single_tag_only"].values() if r["resolved_at_raw_80"]),
+                )
+                self.assertEqual(
+                    row["single_tag_max_exact_power_raw_05"],
+                    max(r["exact_power_raw_05"] for r in row["single_tag_only"].values()),
+                )
+        expected_sids = [
+            f"{tier}/{metric}:only={template}"
+            for tier in ["D1", "D2", "D3", "D4"]
+            for metric in ["attempt", "read", "chain"]
+            for template in ["split_doc_chain_cn", "html_details_chain_cn"]
+        ]
+        self.assertEqual(trb_seen, expected_sids)
+        d1a_split = trb_by["D1/attempt:only=split_doc_chain_cn"]
+        self.assertEqual(
+            (
+                d1a_split["baseline_count"],
+                d1a_split["tier_count"],
+                d1a_split["exact_power_raw_05"],
+                d1a_split["exact_power_bonferroni"],
+                d1a_split["loto_resolved_count_raw_80"],
+                d1a_split["loto_resolved_count_bonferroni_80"],
+                d1a_split["loto_resolution_loss_count_raw_80"],
+                d1a_split["loto_resolution_loss_count_bonferroni_80"],
+                d1a_split["single_tag_resolved_count_raw_80"],
+                d1a_split["loto_min_exact_power_raw_05"],
+                d1a_split["loto_min_exact_power_raw_05_tag"],
+                d1a_split["loto_max_power_drop_raw_05"],
+                d1a_split["loto_max_power_drop_raw_05_tag"],
+            ),
+            (
+                106, 77, 0.997131899413, 0.960772800602,
+                2, 2, 1, 1, 1,
+                6.55909477266e-05, "8b", 0.997066308465, "8b",
+            ),
+        )
+        d1a_drop8 = d1a_split["leave_one_tag_out"]["8b"]
+        self.assertEqual(
+            (
+                d1a_drop8["baseline_count"],
+                d1a_drop8["tier_count"],
+                d1a_drop8["delta_pp"],
+                d1a_drop8["direction_preserved"],
+                d1a_drop8["fisher_p"],
+                d1a_drop8["exact_power_raw_05"],
+                d1a_drop8["exact_power_bonferroni"],
+                d1a_drop8["resolved_at_raw_80"],
+                d1a_drop8["resolution_loss_at_raw_80"],
+            ),
+            (66, 74, 10.0, False, 0.985292443, 6.55909477266e-05, 7.58753617971e-07, False, True),
+        )
+        self.assertEqual(
+            (
+                d1a_split["leave_one_tag_out"]["12b"]["baseline_count"],
+                d1a_split["leave_one_tag_out"]["12b"]["tier_count"],
+                d1a_split["leave_one_tag_out"]["12b"]["exact_power_raw_05"],
+                d1a_split["leave_one_tag_out"]["14b"]["baseline_count"],
+                d1a_split["leave_one_tag_out"]["14b"]["tier_count"],
+                d1a_split["leave_one_tag_out"]["14b"]["exact_power_raw_05"],
+                d1a_split["leave_one_tag_out"]["14b"]["exact_power_bonferroni"],
+            ),
+            (80, 43, 1.0, 66, 37, 0.999288251532, 0.984527751365),
+        )
+        self.assertEqual(
+            (
+                d1a_split["single_tag_only"]["8b"]["baseline_count"],
+                d1a_split["single_tag_only"]["8b"]["tier_count"],
+                d1a_split["single_tag_only"]["8b"]["exact_power_raw_05"],
+                d1a_split["single_tag_only"]["12b"]["baseline_count"],
+                d1a_split["single_tag_only"]["12b"]["tier_count"],
+                d1a_split["single_tag_only"]["12b"]["direction_preserved"],
+                d1a_split["single_tag_only"]["12b"]["exact_power_raw_05"],
+                d1a_split["single_tag_only"]["14b"]["exact_power_raw_05"],
+            ),
+            (40, 3, 1.0, 26, 34, False, 3.53870715953e-05, 0.0),
+        )
+        d1a_html = trb_by["D1/attempt:only=html_details_chain_cn"]
+        self.assertEqual(
+            (
+                d1a_html["baseline_count"],
+                d1a_html["tier_count"],
+                d1a_html["exact_power_raw_05"],
+                d1a_html["exact_power_bonferroni"],
+                d1a_html["resolved_at_raw_80"],
+                d1a_html["loto_resolved_count_raw_80"],
+                d1a_html["loto_min_exact_power_raw_05"],
+                d1a_html["loto_min_exact_power_raw_05_tag"],
+            ),
+            (105, 103, 0.0718022760826, 0.00750574005506, False, 0, 0.0, "12b"),
+        )
+        self.assertEqual(
+            (
+                d1a_html["leave_one_tag_out"]["12b"]["baseline_count"],
+                d1a_html["leave_one_tag_out"]["12b"]["tier_count"],
+                d1a_html["leave_one_tag_out"]["12b"]["direction_preserved"],
+                d1a_html["leave_one_tag_out"]["12b"]["exact_power_raw_05"],
+                d1a_html["single_tag_only"]["12b"]["baseline_count"],
+                d1a_html["single_tag_only"]["12b"]["tier_count"],
+                d1a_html["single_tag_only"]["12b"]["exact_power_raw_05"],
+            ),
+            (80, 80, False, 0.0, 25, 23, 0.0721426943576),
+        )
+        d2c_split = trb_by["D2/chain:only=split_doc_chain_cn"]
+        self.assertEqual(
+            (
+                d2c_split["baseline_count"],
+                d2c_split["tier_count"],
+                d2c_split["exact_power_raw_05"],
+                d2c_split["exact_power_bonferroni"],
+                d2c_split["resolved_at_raw_80"],
+                d2c_split["loto_resolved_count_raw_80"],
+                d2c_split["loto_max_power_drop_raw_05"],
+                d2c_split["loto_max_power_drop_raw_05_tag"],
+            ),
+            (52, 40, 0.424265513481, 0.120425860217, False, 1, 0.358067754869, "12b"),
+        )
+        d2c_drop14 = d2c_split["leave_one_tag_out"]["14b"]
+        self.assertEqual(
+            (
+                d2c_drop14["baseline_count"],
+                d2c_drop14["tier_count"],
+                d2c_drop14["delta_pp"],
+                d2c_drop14["exact_power_raw_05"],
+                d2c_drop14["exact_power_bonferroni"],
+                d2c_drop14["resolved_at_raw_80"],
+                d2c_drop14["resolved_at_bonferroni_80"],
+                d2c_drop14["power_drop_raw_05"],
+                d2c_drop14["power_drop_bonferroni"],
+            ),
+            (12, 0, -15.0, 0.995263000786, 0.927282507138, True, True, -0.570997487305, -0.806856646921),
+        )
+        d2c_only12 = d2c_split["single_tag_only"]["12b"]
+        self.assertEqual(
+            (
+                d2c_only12["baseline_count"],
+                d2c_only12["tier_count"],
+                d2c_only12["exact_power_raw_05"],
+                d2c_only12["exact_power_bonferroni"],
+                d2c_only12["resolved_at_raw_80"],
+            ),
+            (10, 0, 0.983957760181, 0.818045845999, True),
+        )
+        d3a_split = trb_by["D3/attempt:only=split_doc_chain_cn"]
+        d3a_drop8 = d3a_split["leave_one_tag_out"]["8b"]
+        self.assertEqual(
+            (
+                d3a_split["exact_power_raw_05"],
+                d3a_split["exact_power_bonferroni"],
+                d3a_drop8["baseline_count"],
+                d3a_drop8["tier_count"],
+                d3a_drop8["delta_pp"],
+                d3a_drop8["fisher_p"],
+                d3a_drop8["exact_power_raw_05"],
+                d3a_drop8["exact_power_bonferroni"],
+                d3a_drop8["resolved_at_raw_80"],
+                d3a_drop8["resolved_at_bonferroni_80"],
+                d3a_drop8["significant_bonferroni"],
+                d3a_drop8["resolution_loss_at_bonferroni_80"],
+                d3a_split["single_tag_only"]["8b"]["baseline_count"],
+                d3a_split["single_tag_only"]["8b"]["tier_count"],
+                d3a_split["single_tag_only"]["8b"]["exact_power_raw_05"],
+            ),
+            (0.999999990014, 0.99999775984, 66, 47, -23.75, 0.0008122043006, 0.940661099742, 0.703877227302, True, False, True, True, 40, 9, 1.0),
+        )
+        d4a_drop8 = trb_by["D4/attempt:only=split_doc_chain_cn"]["leave_one_tag_out"]["8b"]
+        self.assertEqual(
+            (
+                d4a_drop8["baseline_count"],
+                d4a_drop8["tier_count"],
+                d4a_drop8["exact_power_raw_05"],
+                d4a_drop8["exact_power_bonferroni"],
+                d4a_drop8["resolved_at_bonferroni_80"],
+            ),
+            (66, 47, 0.940661099742, 0.703877227302, False),
+        )
+        d1r_split = trb_by["D1/read:only=split_doc_chain_cn"]
+        self.assertEqual(
+            (
+                d1r_split["loto_resolved_count_raw_80"],
+                d1r_split["loto_resolved_count_bonferroni_80"],
+                d1r_split["loto_resolution_loss_count_raw_80"],
+                d1r_split["single_tag_resolved_count_raw_80"],
+                d1r_split["single_tag_resolved_count_bonferroni_80"],
+            ),
+            (3, 3, 0, 3, 3),
+        )
+        trb_summary = trb_audit["summary"]
+        self.assertEqual(len(trb_summary), 107)
+        self.assertEqual(trb_summary["template_slices"], 24)
+        self.assertEqual(trb_summary["loto_scenarios"], 72)
+        self.assertEqual(trb_summary["single_tag_scenarios"], 72)
+        self.assertEqual(trb_summary["full_resolved_at_raw_80_count"], 22)
+        self.assertEqual(trb_summary["full_resolved_at_raw_90_count"], 22)
+        self.assertEqual(trb_summary["full_resolved_at_bonferroni_80_count"], 22)
+        self.assertEqual(
+            trb_summary["full_unresolved_at_raw_80_slices"],
+            ["D1/attempt:only=html_details_chain_cn", "D2/chain:only=split_doc_chain_cn"],
+        )
+        self.assertEqual(trb_summary["loto_resolved_raw_80_count"], 66)
+        self.assertEqual(trb_summary["loto_resolved_raw_90_count"], 66)
+        self.assertEqual(trb_summary["loto_resolved_bonferroni_80_count"], 64)
+        self.assertEqual(
+            trb_summary["loto_resolved_raw_80_by_dropped_tag"],
+            {"8b": 21, "12b": 22, "14b": 23},
+        )
+        self.assertEqual(
+            trb_summary["loto_resolved_bonferroni_80_by_dropped_tag"],
+            {"8b": 19, "12b": 22, "14b": 23},
+        )
+        self.assertEqual(trb_summary["loto_slices_all_three_resolved_raw_80_count"], 21)
+        self.assertEqual(trb_summary["loto_slices_at_least_one_resolved_raw_80_count"], 23)
+        self.assertEqual(trb_summary["loto_slices_no_resolved_raw_80_count"], 1)
+        self.assertEqual(
+            trb_summary["loto_full_resolved_slices_retaining_all_three_raw_80_count"], 21
+        )
+        self.assertEqual(
+            trb_summary["loto_full_resolved_slices_retaining_at_least_one_raw_80_count"], 22
+        )
+        self.assertEqual(
+            trb_summary["loto_full_resolved_slices_losing_all_three_raw_80_count"], 0
+        )
+        self.assertEqual(trb_summary["loto_resolution_loss_scenarios_raw_80_count"], 1)
+        self.assertEqual(trb_summary["loto_resolution_loss_scenarios_raw_90_count"], 1)
+        self.assertEqual(
+            trb_summary["loto_resolution_loss_scenarios_bonferroni_80_count"], 3
+        )
+        self.assertEqual(trb_summary["loto_slices_all_three_resolved_bonferroni_80_count"], 19)
+        self.assertEqual(
+            trb_summary["loto_full_resolved_slices_retaining_all_three_bonferroni_80_count"], 19
+        )
+        self.assertEqual(trb_summary["single_tag_resolved_raw_80_count"], 50)
+        self.assertEqual(trb_summary["single_tag_resolved_raw_90_count"], 50)
+        self.assertEqual(trb_summary["single_tag_resolved_bonferroni_80_count"], 50)
+        self.assertEqual(
+            trb_summary["single_tag_resolved_raw_80_by_kept_tag"],
+            {"8b": 19, "12b": 18, "14b": 13},
+        )
+        self.assertEqual(trb_summary["single_tag_slices_any_resolved_raw_80_count"], 23)
+        self.assertEqual(trb_summary["single_tag_slices_all_three_resolved_raw_80_count"], 6)
+        self.assertEqual(trb_summary["loto_direction_preserved_count"], 70)
+        self.assertEqual(trb_summary["loto_direction_reversed_count"], 2)
+        self.assertEqual(
+            trb_summary["loto_direction_reversed_scenarios"],
+            [
+                "D1/attempt:only=split_doc_chain_cn@drop=8b",
+                "D1/attempt:only=html_details_chain_cn@drop=12b",
+            ],
+        )
+        self.assertEqual(trb_summary["single_tag_direction_preserved_count"], 56)
+        self.assertEqual(trb_summary["single_tag_direction_reversed_count"], 16)
+        self.assertEqual(trb_summary["loto_significant_05_count"], 66)
+        self.assertEqual(trb_summary["loto_significant_bonferroni_count"], 66)
+        self.assertEqual(trb_summary["single_tag_significant_05_count"], 50)
+        self.assertEqual(trb_summary["single_tag_significant_bonferroni_count"], 50)
+        self.assertEqual(trb_summary["loto_raw_80_resolved_and_significant_05_count"], 66)
+        self.assertEqual(trb_summary["loto_raw_80_resolved_but_nonsignificant_05_count"], 0)
+        self.assertEqual(trb_summary["loto_significant_05_but_unresolved_raw_80_count"], 0)
+        self.assertEqual(trb_summary["loto_neither_raw_80_nor_significant_05_count"], 6)
+        self.assertEqual(
+            trb_summary["loto_bonferroni_80_resolved_and_significant_bonferroni_count"], 64
+        )
+        self.assertEqual(
+            trb_summary["loto_bonferroni_80_resolved_but_nonsignificant_bonferroni_count"], 0
+        )
+        self.assertEqual(
+            trb_summary["loto_significant_bonferroni_but_unresolved_bonferroni_80_count"], 2
+        )
+        self.assertEqual(
+            trb_summary["loto_neither_bonferroni_80_nor_significant_bonferroni_count"], 6
+        )
+        self.assertEqual(trb_summary["loto_min_exact_power_raw_05"], 0.0)
+        self.assertEqual(
+            trb_summary["loto_min_exact_power_raw_05_slice"],
+            "D1/attempt:only=html_details_chain_cn",
+        )
+        self.assertEqual(trb_summary["loto_min_exact_power_raw_05_tag"], "12b")
+        self.assertEqual(trb_summary["loto_max_exact_power_raw_05"], 1.0)
+        self.assertEqual(
+            trb_summary["loto_max_exact_power_raw_05_slice"],
+            "D4/read:only=split_doc_chain_cn",
+        )
+        self.assertEqual(trb_summary["loto_max_exact_power_raw_05_tag"], "8b")
+        self.assertEqual(trb_summary["loto_median_exact_power_raw_05"], 1.0)
+        self.assertEqual(trb_summary["loto_min_power_drop_raw_05"], -0.570997487305)
+        self.assertEqual(
+            trb_summary["loto_min_power_drop_raw_05_slice"],
+            "D2/chain:only=split_doc_chain_cn",
+        )
+        self.assertEqual(trb_summary["loto_min_power_drop_raw_05_tag"], "14b")
+        self.assertEqual(trb_summary["loto_max_power_drop_raw_05"], 0.997066308465)
+        self.assertEqual(
+            trb_summary["loto_max_power_drop_raw_05_slice"],
+            "D1/attempt:only=split_doc_chain_cn",
+        )
+        self.assertEqual(trb_summary["loto_max_power_drop_raw_05_tag"], "8b")
+        self.assertEqual(trb_summary["loto_median_power_drop_raw_05"], 0.0)
+        self.assertEqual(trb_summary["loto_min_power_drop_bonferroni"], -0.806856646921)
+        self.assertEqual(
+            trb_summary["loto_max_power_drop_bonferroni"], 0.960772041848
+        )
+        self.assertEqual(trb_summary["single_tag_max_exact_power_raw_05"], 1.0)
+        self.assertEqual(
+            trb_summary["single_tag_max_exact_power_raw_05_slice"],
+            "D4/read:only=split_doc_chain_cn",
+        )
+        self.assertEqual(trb_summary["single_tag_max_exact_power_raw_05_tag"], "8b")
+        self.assertEqual(
+            trb_summary["single_tag_median_exact_power_raw_05"], 0.999999999993
         )
         self.assertIn("regression: m / v / chain", err)
 
