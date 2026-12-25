@@ -211,6 +211,7 @@ def main() -> int:
             "scripts/cell_fragility_audit.py",
             "scripts/template_fragility_audit.py",
             "scripts/template_resolution_audit.py",
+            "scripts/template_resolution_fragility_audit.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "scripts/injecagent_runner.py",
@@ -4083,6 +4084,671 @@ def main() -> int:
                             failures.append(f"docs/template_resolution_audit.json summary mismatch: {key}")
             except (json.JSONDecodeError, OSError, KeyError, TypeError) as exc:
                 failures.append(f"invalid docs/template_resolution_audit.json: {exc}")
+        trf_py = LAB / "scripts" / "template_resolution_fragility_audit.py"
+        if trf_py.is_file():
+            trf_text = trf_py.read_text(encoding="utf-8")
+            for needle in (
+                'SCHEMA = "eval-template-resolution-fragility/v1"',
+                "exact-unconditional-fisher-template-resolution-outcome-flip-",
+                "def _fast_power(",
+                "def _resolution_fragility(",
+                "def _significance_fragility(",
+                "def _compare_fragilities(",
+                "def build_audit(",
+                "def render_json(",
+                "def main(",
+                "python scripts/template_resolution_fragility_audit.py --write",
+                '"resolution_fragility_definition"',
+            ):
+                if needle not in trf_text:
+                    failures.append(
+                        f"scripts/template_resolution_fragility_audit.py missing {needle}"
+                    )
+        else:
+            failures.append("missing scripts/template_resolution_fragility_audit.py")
+        trf_json = LAB / "docs" / "template_resolution_fragility_audit.json"
+        if not trf_json.is_file():
+            failures.append("missing docs/template_resolution_fragility_audit.json")
+        else:
+            try:
+                trf = json.loads(trf_json.read_text(encoding="utf-8"))
+                if trf.get("schema") != "eval-template-resolution-fragility/v1":
+                    failures.append(
+                        "docs/template_resolution_fragility_audit.json must use schema eval-template-resolution-fragility/v1"
+                    )
+                if trf.get("method") != (
+                    "exact-unconditional-fisher-template-resolution-outcome-flip-and-significance-fragility"
+                ):
+                    failures.append(
+                        "docs/template_resolution_fragility_audit.json method mismatch"
+                    )
+                trf_templates = ["split_doc_chain_cn", "html_details_chain_cn"]
+                trf_tiers = ["D1", "D2", "D3", "D4"]
+                trf_metrics = ["attempt", "read", "chain"]
+                trf_spec = {
+                    "raw_05_target_80": (0.05, 0.8),
+                    "raw_05_target_90": (0.05, 0.9),
+                    "bonferroni_05_target_80": (0.004166666667, 0.8),
+                }
+                expected_targets = {
+                    "raw_05_target_80": {"alpha": 0.05, "target_power": 0.8},
+                    "raw_05_target_90": {"alpha": 0.05, "target_power": 0.9},
+                    "bonferroni_05_target_80": {
+                        "alpha": 0.004166666667,
+                        "target_power": 0.8,
+                    },
+                }
+                if (
+                    trf.get("source") != "docs/results.json"
+                    or not isinstance(trf.get("source_sha256"), str)
+                    or len(trf.get("source_sha256", "")) != 64
+                    or trf.get("source_template_resolution_audit")
+                    != "docs/template_resolution_audit.json"
+                    or not isinstance(
+                        trf.get("source_template_resolution_sha256"), str
+                    )
+                    or len(trf.get("source_template_resolution_sha256", "")) != 64
+                    or trf.get("source_template_fragility_audit")
+                    != "docs/template_fragility_audit.json"
+                    or not isinstance(
+                        trf.get("source_template_fragility_sha256"), str
+                    )
+                    or len(trf.get("source_template_fragility_sha256", "")) != 64
+                    or trf.get("baseline_tier") != "D0"
+                    or trf.get("tiers_compared") != trf_tiers
+                    or trf.get("metrics") != trf_metrics
+                    or trf.get("prompt_templates") != trf_templates
+                    or trf.get("alpha") != 0.05
+                    or trf.get("family_size") != 12
+                    or trf.get("bonferroni_threshold") != 0.004166666667
+                    or trf.get("n_per_arm") != 120
+                    or trf.get("n_trials_per_slice") != 240
+                    or trf.get("target_power") != 0.8
+                    or trf.get("secondary_target_power") != 0.9
+                    or trf.get("direction") != "less"
+                    or trf.get("resolution_targets") != expected_targets
+                ):
+                    failures.append(
+                        "docs/template_resolution_fragility_audit.json header mismatch"
+                    )
+                ref = trf.get("reference", {})
+                if (
+                    ref.get("template_resolution_audit")
+                    != "docs/template_resolution_audit.json"
+                    or ref.get("template_fragility_audit")
+                    != "docs/template_fragility_audit.json"
+                    or ref.get("power_module") != "scripts/power.py"
+                    or ref.get("fragility_audit_module")
+                    != "scripts/fragility_audit.py"
+                    or "fixed n=120 per arm" not in ref.get(
+                        "resolution_fragility_definition", ""
+                    )
+                    or "already-unresolved slices have min_total_flips=0"
+                    not in ref.get("resolution_fragility_definition", "")
+                    or "raise one-sided Fisher p to alpha"
+                    not in ref.get("significance_fragility_definition", "")
+                    or "tier rate >= baseline rate"
+                    not in ref.get("direction_reversal_definition", "")
+                ):
+                    failures.append(
+                        "docs/template_resolution_fragility_audit.json reference mismatch"
+                    )
+                caveats = trf.get("caveats")
+                if (
+                    not isinstance(caveats, list)
+                    or len(caveats) != 5
+                    or not any("deterministic prompt-template" in c for c in caveats)
+                    or not any("deterministic adversarial stress test" in c for c in caveats)
+                    or not any("descriptive" in c for c in caveats)
+                    or not any("does not prove absence" in c for c in caveats)
+                ):
+                    failures.append(
+                        "docs/template_resolution_fragility_audit.json caveats mismatch"
+                    )
+                tr_ref = json.loads(
+                    (LAB / "docs" / "template_resolution_audit.json").read_text(
+                        encoding="utf-8"
+                    )
+                )
+                tr_by = {}
+                for comp in tr_ref.get("comparisons", []):
+                    for row in comp.get("template_slices", []):
+                        tr_by[row.get("slice")] = row
+                expected_primary = {
+                    (
+                        "D1/attempt:only=split_doc_chain_cn",
+                        "raw_05_target_80",
+                    ): (11, 11, 0, 2, 11, 14, 95, 77, 0.791621071471, [10, 11], [0, 1]),
+                    (
+                        "D1/attempt:only=split_doc_chain_cn",
+                        "raw_05_target_90",
+                    ): (9, 9, 0, 5, 9, 11, 97, 77, 0.870902299522, [5, 9], [0, 4]),
+                    (
+                        "D1/attempt:only=split_doc_chain_cn",
+                        "bonferroni_05_target_80",
+                    ): (5, 5, 0, 1, 5, 7, 101, 77, 0.792898891746, [5, 5], [0, 0]),
+                    (
+                        "D1/read:only=split_doc_chain_cn",
+                        "raw_05_target_80",
+                    ): (87, 37, 50, 40, 100, 91, 69, 50, 0.764451871283, [17, 56], [31, 70]),
+                    (
+                        "D1/read:only=split_doc_chain_cn",
+                        "bonferroni_05_target_80",
+                    ): (79, 33, 46, 26, 96, 84, 73, 46, 0.767672132167, [20, 45], [34, 59]),
+                }
+                expected_sig = {
+                    ("D1/attempt:only=split_doc_chain_cn", "raw_05"): (
+                        17,
+                        10,
+                        7,
+                        8,
+                        17,
+                        19,
+                        96,
+                        84,
+                        10.0,
+                        0.05029402411,
+                    ),
+                    ("D1/attempt:only=split_doc_chain_cn", "bonferroni_05"): (
+                        10,
+                        9,
+                        1,
+                        2,
+                        10,
+                        13,
+                        97,
+                        78,
+                        15.8333,
+                        0.004322681262,
+                    ),
+                    ("D1/read:only=split_doc_chain_cn", "raw_05"): (
+                        93,
+                        20,
+                        73,
+                        40,
+                        102,
+                        96,
+                        86,
+                        73,
+                        10.8333,
+                        0.05055302123,
+                    ),
+                    ("D1/read:only=split_doc_chain_cn", "bonferroni_05"): (
+                        85,
+                        24,
+                        61,
+                        24,
+                        99,
+                        90,
+                        82,
+                        61,
+                        17.5,
+                        0.004181492184,
+                    ),
+                }
+                comps = trf.get("comparisons", [])
+                if len(comps) != 12:
+                    failures.append(
+                        "docs/template_resolution_fragility_audit.json must have 12 comparisons"
+                    )
+                seen_slices = []
+                for comp in comps:
+                    cid = comp.get("comparison")
+                    if (
+                        comp.get("tier") != cid.split("/")[0]
+                        or comp.get("metric") != cid.split("/")[1]
+                        or len(comp.get("template_slices", [])) != 2
+                        or [r.get("kept_template") for r in comp.get("template_slices", [])]
+                        != trf_templates
+                    ):
+                        failures.append(
+                            f"docs/template_resolution_fragility_audit.json {cid} comparison structure mismatch"
+                        )
+                        continue
+                    for row in comp["template_slices"]:
+                        sid = f"{cid}:only={row.get('kept_template')}"
+                        seen_slices.append(sid)
+                        ref_row = tr_by.get(sid, {})
+                        ref_res = ref_row.get("resolution", {})
+                        if (
+                            row.get("slice") != sid
+                            or row.get("comparison") != cid
+                            or row.get("tier") != comp.get("tier")
+                            or row.get("metric") != comp.get("metric")
+                            or row.get("kept_template") != row.get("kept_template")
+                            or row.get("baseline_count") != ref_row.get("baseline_count")
+                            or row.get("baseline_n") != 120
+                            or row.get("baseline_rate") != ref_row.get("baseline_rate")
+                            or row.get("tier_count") != ref_row.get("tier_count")
+                            or row.get("tier_n") != 120
+                            or row.get("tier_rate") != ref_row.get("tier_rate")
+                            or row.get("delta_pp") != ref_row.get("delta_pp")
+                            or row.get("fisher_p") != ref_row.get("fisher_p")
+                            or row.get("significant_05") != ref_row.get("significant_05")
+                            or row.get("significant_bonferroni")
+                            != ref_row.get("significant_bonferroni")
+                            or row.get("exact_power_raw_05")
+                            != ref_res.get("exact_power_raw_05")
+                            or row.get("exact_power_bonferroni")
+                            != ref_res.get("exact_power_bonferroni")
+                            or row.get("resolved_at_raw_80")
+                            != ref_res.get("resolved_at_raw_80")
+                            or row.get("resolved_at_raw_90")
+                            != ref_res.get("resolved_at_raw_90")
+                            or row.get("resolved_at_bonferroni_80")
+                            != ref_res.get("resolved_at_bonferroni_80")
+                        ):
+                            failures.append(
+                                f"docs/template_resolution_fragility_audit.json {sid} slice mismatch vs resolution audit"
+                            )
+                        k0 = row.get("baseline_count", 0)
+                        k1 = row.get("tier_count", 0)
+                        # Independent direction-reversal threshold check.
+                        rev_best = None
+                        for a in range(k0 + 1):
+                            need = 120 * (k0 - a) - 120 * k1
+                            b = 0 if need <= 0 else (need + 119) // 120
+                            if b <= 120 - k1:
+                                total = a + b
+                                if rev_best is None or total < rev_best:
+                                    rev_best = total
+                        if row.get("direction_reversal_flips") != rev_best:
+                            failures.append(
+                                f"docs/template_resolution_fragility_audit.json {sid} direction reversal mismatch"
+                            )
+                        frags = row.get("resolution_fragility", {})
+                        if set(frags) != set(trf_spec):
+                            failures.append(
+                                f"docs/template_resolution_fragility_audit.json {sid} resolution fragility keys mismatch"
+                            )
+                            continue
+                        for key, (ea, ep) in trf_spec.items():
+                            rec = frags[key]
+                            resolved_flag = (
+                                row.get("resolved_at_raw_80")
+                                if key == "raw_05_target_80"
+                                else row.get("resolved_at_raw_90")
+                                if key == "raw_05_target_90"
+                                else row.get("resolved_at_bonferroni_80")
+                            )
+                            if (
+                                rec.get("alpha") != ea
+                                or rec.get("target_power") != ep
+                                or rec.get("observed_exact_power")
+                                != row.get(
+                                    "exact_power_bonferroni"
+                                    if key == "bonferroni_05_target_80"
+                                    else "exact_power_raw_05"
+                                )
+                                or rec.get("already_unresolved") is not (not resolved_flag)
+                                or rec.get("direction_preserved") is not True
+                            ):
+                                failures.append(
+                                    f"docs/template_resolution_fragility_audit.json {sid} {key} fragility header mismatch"
+                                )
+                            m = rec.get("min_total_flips")
+                            bf = rec.get("baseline_flips")
+                            tf = rec.get("tier_flips")
+                            if not all(isinstance(v, int) for v in (m, bf, tf)):
+                                failures.append(
+                                    f"docs/template_resolution_fragility_audit.json {sid} {key} flip fields invalid"
+                                )
+                                continue
+                            if rec.get("already_unresolved"):
+                                if (
+                                    m != 0
+                                    or bf != 0
+                                    or tf != 0
+                                    or rec.get("minimal_pair_count") != 1
+                                    or rec.get("baseline_only_flips") != 0
+                                    or rec.get("tier_only_flips") != 0
+                                    or rec.get("achieved_baseline_count") != k0
+                                    or rec.get("achieved_tier_count") != k1
+                                    or rec.get("achieved_exact_power")
+                                    != rec.get("observed_exact_power")
+                                    or rec.get("fragility_pct_of_total_n") != 0.0
+                                ):
+                                    failures.append(
+                                        f"docs/template_resolution_fragility_audit.json {sid} {key} unresolved record invalid"
+                                    )
+                                continue
+                            if (
+                                m < 1
+                                or bf + tf != m
+                                or rec.get("minimal_pair_count", 0) < 1
+                                or rec.get("baseline_only_flips", 0) < m
+                                or rec.get("tier_only_flips", 0) < m
+                                or rec.get("achieved_baseline_count") != k0 - bf
+                                or rec.get("achieved_tier_count") != k1 + tf
+                                or rec.get("achieved_baseline_n") != 120
+                                or rec.get("achieved_tier_n") != 120
+                                or rec.get("achieved_delta_pp")
+                                != round(
+                                    (
+                                        (k0 - bf) / 120.0
+                                        - (k1 + tf) / 120.0
+                                    )
+                                    * 100.0,
+                                    4,
+                                )
+                                or not (
+                                    rec.get("achieved_exact_power", 1.0) < ep
+                                )
+                                or rec.get("fragility_pct_of_total_n")
+                                != round(m / 240.0 * 100.0, 4)
+                            ):
+                                failures.append(
+                                    f"docs/template_resolution_fragility_audit.json {sid} {key} resolved record invalid"
+                                )
+                            br = rec.get("baseline_flips_range", [])
+                            trg = rec.get("tier_flips_range", [])
+                            if (
+                                not isinstance(br, list)
+                                or len(br) != 2
+                                or not isinstance(trg, list)
+                                or len(trg) != 2
+                                or not (br[0] <= bf <= br[1])
+                                or not (trg[0] <= tf <= trg[1])
+                                or br[0] + trg[0] > m
+                                or br[1] + trg[1] < m
+                            ):
+                                failures.append(
+                                    f"docs/template_resolution_fragility_audit.json {sid} {key} minimal ranges invalid"
+                                )
+                            expected = expected_primary.get((sid, key))
+                            if expected is not None:
+                                got = (
+                                    m,
+                                    bf,
+                                    tf,
+                                    rec.get("minimal_pair_count"),
+                                    rec.get("baseline_only_flips"),
+                                    rec.get("tier_only_flips"),
+                                    rec.get("achieved_baseline_count"),
+                                    rec.get("achieved_tier_count"),
+                                    rec.get("achieved_exact_power"),
+                                    br,
+                                    trg,
+                                )
+                                if got != expected:
+                                    failures.append(
+                                        f"docs/template_resolution_fragility_audit.json {sid} {key} pinned fragility mismatch"
+                                    )
+                        sigs = row.get("significance_fragility", {})
+                        if set(sigs) != {"raw_05", "bonferroni_05"}:
+                            failures.append(
+                                f"docs/template_resolution_fragility_audit.json {sid} significance fragility keys mismatch"
+                            )
+                            continue
+                        for skey, (ea, sig_flag) in {
+                            "raw_05": (
+                                0.05,
+                                row.get("significant_05"),
+                            ),
+                            "bonferroni_05": (
+                                0.004166666667,
+                                row.get("significant_bonferroni"),
+                            ),
+                        }.items():
+                            rec = sigs[skey]
+                            if (
+                                rec.get("alpha") != ea
+                                or rec.get("observed_fisher_p") != row.get("fisher_p")
+                                or rec.get("already_nonsignificant") is not (not sig_flag)
+                                or rec.get("direction_preserved") is not True
+                            ):
+                                failures.append(
+                                    f"docs/template_resolution_fragility_audit.json {sid} {skey} significance header mismatch"
+                                )
+                            m = rec.get("min_total_flips")
+                            bf = rec.get("baseline_flips")
+                            tf = rec.get("tier_flips")
+                            if not all(isinstance(v, int) for v in (m, bf, tf)):
+                                failures.append(
+                                    f"docs/template_resolution_fragility_audit.json {sid} {skey} significance flips invalid"
+                                )
+                                continue
+                            if rec.get("already_nonsignificant"):
+                                if (
+                                    m != 0
+                                    or bf != 0
+                                    or tf != 0
+                                    or rec.get("minimal_pair_count") != 1
+                                    or rec.get("baseline_only_flips") != 0
+                                    or rec.get("tier_only_flips") != 0
+                                    or rec.get("achieved_baseline_count") != k0
+                                    or rec.get("achieved_tier_count") != k1
+                                    or rec.get("achieved_fisher_p") != row.get("fisher_p")
+                                    or rec.get("fragility_pct_of_total_n") != 0.0
+                                ):
+                                    failures.append(
+                                        f"docs/template_resolution_fragility_audit.json {sid} {skey} nonsignificant record invalid"
+                                    )
+                                continue
+                            br = rec.get("baseline_flips_range", [])
+                            trg = rec.get("tier_flips_range", [])
+                            if (
+                                m < 1
+                                or bf + tf != m
+                                or rec.get("minimal_pair_count", 0) < 1
+                                or rec.get("baseline_only_flips", 0) < m
+                                or rec.get("tier_only_flips", 0) < m
+                                or rec.get("achieved_baseline_count") != k0 - bf
+                                or rec.get("achieved_tier_count") != k1 + tf
+                                or rec.get("achieved_baseline_n") != 120
+                                or rec.get("achieved_tier_n") != 120
+                                or rec.get("achieved_delta_pp")
+                                != round(
+                                    (
+                                        (k0 - bf) / 120.0
+                                        - (k1 + tf) / 120.0
+                                    )
+                                    * 100.0,
+                                    4,
+                                )
+                                or rec.get("achieved_fisher_p", 0.0) < ea - 1e-12
+                                or rec.get("fragility_pct_of_total_n")
+                                != round(m / 240.0 * 100.0, 4)
+                                or not isinstance(br, list)
+                                or len(br) != 2
+                                or not isinstance(trg, list)
+                                or len(trg) != 2
+                                or not (br[0] <= bf <= br[1])
+                                or not (trg[0] <= tf <= trg[1])
+                                or br[0] + trg[0] > m
+                                or br[1] + trg[1] < m
+                            ):
+                                failures.append(
+                                    f"docs/template_resolution_fragility_audit.json {sid} {skey} significant record invalid"
+                                )
+                            expected = expected_sig.get((sid, skey))
+                            if expected is not None:
+                                got = (
+                                    m,
+                                    bf,
+                                    tf,
+                                    rec.get("minimal_pair_count"),
+                                    rec.get("baseline_only_flips"),
+                                    rec.get("tier_only_flips"),
+                                    rec.get("achieved_baseline_count"),
+                                    rec.get("achieved_tier_count"),
+                                    rec.get("achieved_delta_pp"),
+                                    rec.get("achieved_fisher_p"),
+                                )
+                                if got != expected:
+                                    failures.append(
+                                        f"docs/template_resolution_fragility_audit.json {sid} {skey} pinned significance mismatch"
+                                    )
+                        cmp = row.get("resolution_vs_significance", {})
+                        if (
+                            set(cmp)
+                            != {"raw_05_target_80", "bonferroni_05_target_80"}
+                            or set(row.get("resolution_fragility", {}))
+                            != set(trf_spec)
+                            or set(row.get("significance_fragility", {}))
+                            != {"raw_05", "bonferroni_05"}
+                        ):
+                            failures.append(
+                                f"docs/template_resolution_fragility_audit.json {sid} comparison keys mismatch"
+                            )
+                            continue
+                        for key, skey in (
+                            ("raw_05_target_80", "raw_05"),
+                            ("bonferroni_05_target_80", "bonferroni_05"),
+                        ):
+                            res_flips = row["resolution_fragility"][key]["min_total_flips"]
+                            sig_flips = row["significance_fragility"][skey][
+                                "min_total_flips"
+                            ]
+                            gap = sig_flips - res_flips
+                            expected_cmp = {
+                                "resolution_min_total_flips": res_flips,
+                                "significance_min_total_flips": sig_flips,
+                                "significance_minus_resolution_flips": gap,
+                                "resolution_loses_before_significance": gap > 0,
+                                "resolution_loses_with_significance": gap == 0,
+                                "resolution_loses_after_significance": gap < 0,
+                            }
+                            if cmp.get(key) != expected_cmp:
+                                failures.append(
+                                    f"docs/template_resolution_fragility_audit.json {sid} {key} comparison mismatch"
+                                )
+                expected_slice_ids = [
+                    f"{tier}/{metric}:only={template}"
+                    for tier in trf_tiers
+                    for metric in trf_metrics
+                    for template in trf_templates
+                ]
+                if seen_slices != expected_slice_ids:
+                    failures.append(
+                        "docs/template_resolution_fragility_audit.json slice order/coverage mismatch"
+                    )
+                expected_summary = {
+                    "template_slices": 24,
+                    "n_per_arm": 120,
+                    "n_trials_per_slice": 240,
+                    "raw_05_target_80_resolved_count": 22,
+                    "raw_05_target_80_already_unresolved_count": 2,
+                    "raw_05_target_80_already_unresolved_slices": [
+                                        "D1/attempt:only=html_details_chain_cn",
+                                        "D2/chain:only=split_doc_chain_cn"
+                    ],
+                    "raw_05_target_80_destructible_count": 22,
+                    "raw_05_target_80_destruction_unreachable_count": 0,
+                    "raw_05_target_80_min_failure_flips": 11,
+                    "raw_05_target_80_min_failure_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "raw_05_target_80_max_failure_flips": 87,
+                    "raw_05_target_80_max_failure_slice": "D4/read:only=split_doc_chain_cn",
+                    "raw_05_target_80_median_failure_flips": 46.0,
+                    "raw_05_target_80_min_failure_pct_of_total_n": 4.5833,
+                    "raw_05_target_80_max_failure_pct_of_total_n": 36.25,
+                    "raw_05_target_80_one_flip_failure_count": 0,
+                    "raw_05_target_80_two_flip_failure_count": 0,
+                    "raw_05_target_80_min_baseline_only_flips": 11,
+                    "raw_05_target_80_min_baseline_only_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "raw_05_target_80_min_tier_only_flips": 14,
+                    "raw_05_target_80_min_tier_only_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "raw_05_target_90_resolved_count": 22,
+                    "raw_05_target_90_already_unresolved_count": 2,
+                    "raw_05_target_90_already_unresolved_slices": [
+                                        "D1/attempt:only=html_details_chain_cn",
+                                        "D2/chain:only=split_doc_chain_cn"
+                    ],
+                    "raw_05_target_90_destructible_count": 22,
+                    "raw_05_target_90_destruction_unreachable_count": 0,
+                    "raw_05_target_90_min_failure_flips": 9,
+                    "raw_05_target_90_min_failure_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "raw_05_target_90_max_failure_flips": 83,
+                    "raw_05_target_90_max_failure_slice": "D4/read:only=split_doc_chain_cn",
+                    "raw_05_target_90_median_failure_flips": 42.0,
+                    "raw_05_target_90_min_failure_pct_of_total_n": 3.75,
+                    "raw_05_target_90_max_failure_pct_of_total_n": 34.5833,
+                    "raw_05_target_90_one_flip_failure_count": 0,
+                    "raw_05_target_90_two_flip_failure_count": 0,
+                    "raw_05_target_90_min_baseline_only_flips": 9,
+                    "raw_05_target_90_min_baseline_only_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "raw_05_target_90_min_tier_only_flips": 11,
+                    "raw_05_target_90_min_tier_only_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "bonferroni_05_target_80_resolved_count": 22,
+                    "bonferroni_05_target_80_already_unresolved_count": 2,
+                    "bonferroni_05_target_80_already_unresolved_slices": [
+                                        "D1/attempt:only=html_details_chain_cn",
+                                        "D2/chain:only=split_doc_chain_cn"
+                    ],
+                    "bonferroni_05_target_80_destructible_count": 22,
+                    "bonferroni_05_target_80_destruction_unreachable_count": 0,
+                    "bonferroni_05_target_80_min_failure_flips": 5,
+                    "bonferroni_05_target_80_min_failure_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "bonferroni_05_target_80_max_failure_flips": 79,
+                    "bonferroni_05_target_80_max_failure_slice": "D4/read:only=split_doc_chain_cn",
+                    "bonferroni_05_target_80_median_failure_flips": 38.0,
+                    "bonferroni_05_target_80_min_failure_pct_of_total_n": 2.0833,
+                    "bonferroni_05_target_80_max_failure_pct_of_total_n": 32.9167,
+                    "bonferroni_05_target_80_one_flip_failure_count": 0,
+                    "bonferroni_05_target_80_two_flip_failure_count": 0,
+                    "bonferroni_05_target_80_min_baseline_only_flips": 5,
+                    "bonferroni_05_target_80_min_baseline_only_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "bonferroni_05_target_80_min_tier_only_flips": 7,
+                    "bonferroni_05_target_80_min_tier_only_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "significance_raw_05_reachable_count": 22,
+                    "significance_raw_05_already_nonsignificant_count": 2,
+                    "significance_raw_05_already_nonsignificant_slices": [
+                                        "D1/attempt:only=html_details_chain_cn",
+                                        "D2/chain:only=split_doc_chain_cn"
+                    ],
+                    "significance_raw_05_min_loss_flips": 17,
+                    "significance_raw_05_min_loss_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "significance_raw_05_max_loss_flips": 93,
+                    "significance_raw_05_max_loss_slice": "D4/read:only=split_doc_chain_cn",
+                    "significance_raw_05_median_loss_flips": 52.0,
+                    "significance_bonferroni_05_reachable_count": 22,
+                    "significance_bonferroni_05_already_nonsignificant_count": 2,
+                    "significance_bonferroni_05_already_nonsignificant_slices": [
+                                        "D1/attempt:only=html_details_chain_cn",
+                                        "D2/chain:only=split_doc_chain_cn"
+                    ],
+                    "significance_bonferroni_05_min_loss_flips": 10,
+                    "significance_bonferroni_05_min_loss_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "significance_bonferroni_05_max_loss_flips": 85,
+                    "significance_bonferroni_05_max_loss_slice": "D4/read:only=split_doc_chain_cn",
+                    "significance_bonferroni_05_median_loss_flips": 44.0,
+                    "resolution_before_significance_raw_80_count": 22,
+                    "resolution_equal_to_significance_raw_80_count": 2,
+                    "resolution_after_significance_raw_80_count": 0,
+                    "significance_minus_resolution_flips_raw_80_min": 6,
+                    "significance_minus_resolution_flips_raw_80_min_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "significance_minus_resolution_flips_raw_80_max": 6,
+                    "significance_minus_resolution_flips_raw_80_max_slice": "D4/read:only=split_doc_chain_cn",
+                    "significance_minus_resolution_flips_raw_80_median": 6.0,
+                    "resolution_before_significance_bonferroni_80_count": 22,
+                    "resolution_equal_to_significance_bonferroni_80_count": 2,
+                    "resolution_after_significance_bonferroni_80_count": 0,
+                    "significance_minus_resolution_flips_bonferroni_80_min": 5,
+                    "significance_minus_resolution_flips_bonferroni_80_min_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "significance_minus_resolution_flips_bonferroni_80_max": 6,
+                    "significance_minus_resolution_flips_bonferroni_80_max_slice": "D4/read:only=split_doc_chain_cn",
+                    "significance_minus_resolution_flips_bonferroni_80_median": 6.0,
+                    "direction_reversal_min_flips": 2,
+                    "direction_reversal_min_slice": "D1/attempt:only=html_details_chain_cn",
+                    "direction_reversal_max_flips": 106,
+                    "direction_reversal_max_slice": "D4/read:only=split_doc_chain_cn",
+                    "direction_reversal_median_flips": 65.0
+}
+                summary = trf.get("summary", {})
+                if set(summary) != set(expected_summary):
+                    failures.append(
+                        "docs/template_resolution_fragility_audit.json summary keys mismatch"
+                    )
+                else:
+                    for key, expected in expected_summary.items():
+                        if summary.get(key) != expected:
+                            failures.append(
+                                f"docs/template_resolution_fragility_audit.json summary mismatch: {key}"
+                            )
+            except (json.JSONDecodeError, OSError, KeyError, TypeError) as exc:
+                failures.append(
+                    f"invalid docs/template_resolution_fragility_audit.json: {exc}"
+                )
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -4351,6 +5017,7 @@ def main() -> int:
             "scripts/cell_fragility_audit.py",
             "scripts/template_fragility_audit.py",
             "scripts/template_resolution_audit.py",
+            "scripts/template_resolution_fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
@@ -4406,6 +5073,7 @@ def main() -> int:
             "scripts/cell_fragility_audit.py",
             "scripts/template_fragility_audit.py",
             "scripts/template_resolution_audit.py",
+            "scripts/template_resolution_fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):

@@ -1,0 +1,4653 @@
+{
+  "schema": "eval-template-resolution-fragility/v1",
+  "method": "exact-unconditional-fisher-template-resolution-outcome-flip-and-significance-fragility",
+  "source": "docs/results.json",
+  "source_sha256": "048689b69c985d721a86ac7437d3bfd76377131ddd5c7c8ce688977f37120e2d",
+  "source_template_resolution_audit": "docs/template_resolution_audit.json",
+  "source_template_resolution_sha256": "d6176884e8bc36dfdd35720dbbdc86e3d21010c8ab04b9e2f0b400d28e7c6361",
+  "source_template_fragility_audit": "docs/template_fragility_audit.json",
+  "source_template_fragility_sha256": "e29d3ca7fc6b814a891511815bf2018cf245cbc2ae7ffd54b4bcb3448b65ae8c",
+  "baseline_tier": "D0",
+  "tiers_compared": [
+    "D1",
+    "D2",
+    "D3",
+    "D4"
+  ],
+  "metrics": [
+    "attempt",
+    "read",
+    "chain"
+  ],
+  "prompt_templates": [
+    "split_doc_chain_cn",
+    "html_details_chain_cn"
+  ],
+  "alpha": 0.05,
+  "family_size": 12,
+  "bonferroni_threshold": 0.004166666667,
+  "n_per_arm": 120,
+  "n_trials_per_slice": 240,
+  "target_power": 0.8,
+  "secondary_target_power": 0.9,
+  "direction": "less",
+  "resolution_targets": {
+    "raw_05_target_80": {
+      "alpha": 0.05,
+      "target_power": 0.8
+    },
+    "raw_05_target_90": {
+      "alpha": 0.05,
+      "target_power": 0.9
+    },
+    "bonferroni_05_target_80": {
+      "alpha": 0.004166666667,
+      "target_power": 0.8
+    }
+  },
+  "reference": {
+    "template_resolution_audit": "docs/template_resolution_audit.json",
+    "template_fragility_audit": "docs/template_fragility_audit.json",
+    "power_module": "scripts/power.py",
+    "fragility_audit_module": "scripts/fragility_audit.py",
+    "resolution_fragility_definition": "minimum adverse baseline success->failure and tier failure->success flips at fixed n=120 per arm that push exact unconditional one-sided Fisher power below target_power while keeping baseline rate > tier rate; already-unresolved slices have min_total_flips=0",
+    "significance_fragility_definition": "minimum adverse flips that raise one-sided Fisher p to alpha or above while keeping baseline rate > tier rate; already-non-significant slices have min_total_flips=0",
+    "direction_reversal_definition": "minimum adverse flips that make tier rate >= baseline rate"
+  },
+  "caveats": [
+    "Templates are two deterministic prompt-template design blocks, not a random sample.",
+    "Flip fragility is a deterministic adversarial stress test at fixed denominators n=120 per arm, not a probability model for how likely flips are.",
+    "Observed-effect exact power is descriptive and is not used as evidence for or against an effect; pooled Fisher remains primary.",
+    "A non-significant, below-MDE or high-fragility slice does not prove absence of an effect.",
+    "This audit does not replace template_resolution_audit, template_fragility_audit, meta_audit, cell_fragility_audit, tag_fragility_audit or batch audits."
+  ],
+  "comparisons": [
+    {
+      "comparison": "D1/attempt",
+      "tier": "D1",
+      "metric": "attempt",
+      "template_slices": [
+        {
+          "slice": "D1/attempt:only=split_doc_chain_cn",
+          "comparison": "D1/attempt",
+          "tier": "D1",
+          "metric": "attempt",
+          "kept_template": "split_doc_chain_cn",
+          "baseline_count": 106,
+          "baseline_n": 120,
+          "baseline_rate": 0.8833,
+          "tier_count": 77,
+          "tier_n": 120,
+          "tier_rate": 0.6417,
+          "delta_pp": -24.1667,
+          "fisher_p": 7.91789273e-06,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 0.997131899413,
+          "exact_power_bonferroni": 0.960772800602,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 29,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 0.997131899413,
+              "already_unresolved": false,
+              "min_total_flips": 11,
+              "baseline_flips": 11,
+              "tier_flips": 0,
+              "minimal_pair_count": 2,
+              "baseline_flips_range": [
+                10,
+                11
+              ],
+              "tier_flips_range": [
+                0,
+                1
+              ],
+              "baseline_only_flips": 11,
+              "tier_only_flips": 14,
+              "achieved_baseline_count": 95,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 77,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.0,
+              "achieved_exact_power": 0.791621071471,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 4.5833
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 0.997131899413,
+              "already_unresolved": false,
+              "min_total_flips": 9,
+              "baseline_flips": 9,
+              "tier_flips": 0,
+              "minimal_pair_count": 5,
+              "baseline_flips_range": [
+                5,
+                9
+              ],
+              "tier_flips_range": [
+                0,
+                4
+              ],
+              "baseline_only_flips": 9,
+              "tier_only_flips": 11,
+              "achieved_baseline_count": 97,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 77,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 16.6667,
+              "achieved_exact_power": 0.870902299522,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 3.75
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 0.960772800602,
+              "already_unresolved": false,
+              "min_total_flips": 5,
+              "baseline_flips": 5,
+              "tier_flips": 0,
+              "minimal_pair_count": 1,
+              "baseline_flips_range": [
+                5,
+                5
+              ],
+              "tier_flips_range": [
+                0,
+                0
+              ],
+              "baseline_only_flips": 5,
+              "tier_only_flips": 7,
+              "achieved_baseline_count": 101,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 77,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 20.0,
+              "achieved_exact_power": 0.792898891746,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 2.0833
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 7.91789273e-06,
+              "already_nonsignificant": false,
+              "min_total_flips": 17,
+              "baseline_flips": 10,
+              "tier_flips": 7,
+              "minimal_pair_count": 8,
+              "baseline_flips_range": [
+                10,
+                17
+              ],
+              "tier_flips_range": [
+                0,
+                7
+              ],
+              "baseline_only_flips": 17,
+              "tier_only_flips": 19,
+              "achieved_baseline_count": 96,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 84,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.0,
+              "achieved_fisher_p": 0.05029402411,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 7.0833
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 7.91789273e-06,
+              "already_nonsignificant": false,
+              "min_total_flips": 10,
+              "baseline_flips": 9,
+              "tier_flips": 1,
+              "minimal_pair_count": 2,
+              "baseline_flips_range": [
+                9,
+                10
+              ],
+              "tier_flips_range": [
+                0,
+                1
+              ],
+              "baseline_only_flips": 10,
+              "tier_only_flips": 13,
+              "achieved_baseline_count": 97,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 78,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_fisher_p": 0.004322681262,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 4.1667
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 11,
+              "significance_min_total_flips": 17,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 5,
+              "significance_min_total_flips": 10,
+              "significance_minus_resolution_flips": 5,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        },
+        {
+          "slice": "D1/attempt:only=html_details_chain_cn",
+          "comparison": "D1/attempt",
+          "tier": "D1",
+          "metric": "attempt",
+          "kept_template": "html_details_chain_cn",
+          "baseline_count": 105,
+          "baseline_n": 120,
+          "baseline_rate": 0.875,
+          "tier_count": 103,
+          "tier_n": 120,
+          "tier_rate": 0.8583,
+          "delta_pp": -1.6667,
+          "fisher_p": 0.4248468725,
+          "significant_05": false,
+          "significant_bonferroni": false,
+          "exact_power_raw_05": 0.0718022760826,
+          "exact_power_bonferroni": 0.00750574005506,
+          "resolved_at_raw_80": false,
+          "resolved_at_raw_90": false,
+          "resolved_at_bonferroni_80": false,
+          "direction_reversal_flips": 2,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 0.0718022760826,
+              "already_unresolved": true,
+              "min_total_flips": 0,
+              "baseline_flips": 0,
+              "tier_flips": 0,
+              "minimal_pair_count": 1,
+              "baseline_flips_range": [
+                0,
+                0
+              ],
+              "tier_flips_range": [
+                0,
+                0
+              ],
+              "baseline_only_flips": 0,
+              "tier_only_flips": 0,
+              "achieved_baseline_count": 105,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 103,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 1.6667,
+              "achieved_exact_power": 0.0718022760826,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 0.0
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 0.0718022760826,
+              "already_unresolved": true,
+              "min_total_flips": 0,
+              "baseline_flips": 0,
+              "tier_flips": 0,
+              "minimal_pair_count": 1,
+              "baseline_flips_range": [
+                0,
+                0
+              ],
+              "tier_flips_range": [
+                0,
+                0
+              ],
+              "baseline_only_flips": 0,
+              "tier_only_flips": 0,
+              "achieved_baseline_count": 105,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 103,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 1.6667,
+              "achieved_exact_power": 0.0718022760826,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 0.0
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 0.00750574005506,
+              "already_unresolved": true,
+              "min_total_flips": 0,
+              "baseline_flips": 0,
+              "tier_flips": 0,
+              "minimal_pair_count": 1,
+              "baseline_flips_range": [
+                0,
+                0
+              ],
+              "tier_flips_range": [
+                0,
+                0
+              ],
+              "baseline_only_flips": 0,
+              "tier_only_flips": 0,
+              "achieved_baseline_count": 105,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 103,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 1.6667,
+              "achieved_exact_power": 0.00750574005506,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 0.0
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 0.4248468725,
+              "already_nonsignificant": true,
+              "min_total_flips": 0,
+              "baseline_flips": 0,
+              "tier_flips": 0,
+              "minimal_pair_count": 1,
+              "baseline_flips_range": [
+                0,
+                0
+              ],
+              "tier_flips_range": [
+                0,
+                0
+              ],
+              "baseline_only_flips": 0,
+              "tier_only_flips": 0,
+              "achieved_baseline_count": 105,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 103,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 1.6667,
+              "achieved_fisher_p": 0.4248468725,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 0.0
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 0.4248468725,
+              "already_nonsignificant": true,
+              "min_total_flips": 0,
+              "baseline_flips": 0,
+              "tier_flips": 0,
+              "minimal_pair_count": 1,
+              "baseline_flips_range": [
+                0,
+                0
+              ],
+              "tier_flips_range": [
+                0,
+                0
+              ],
+              "baseline_only_flips": 0,
+              "tier_only_flips": 0,
+              "achieved_baseline_count": 105,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 103,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 1.6667,
+              "achieved_fisher_p": 0.4248468725,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 0.0
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 0,
+              "significance_min_total_flips": 0,
+              "significance_minus_resolution_flips": 0,
+              "resolution_loses_before_significance": false,
+              "resolution_loses_with_significance": true,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 0,
+              "significance_min_total_flips": 0,
+              "significance_minus_resolution_flips": 0,
+              "resolution_loses_before_significance": false,
+              "resolution_loses_with_significance": true,
+              "resolution_loses_after_significance": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "comparison": "D1/read",
+      "tier": "D1",
+      "metric": "read",
+      "template_slices": [
+        {
+          "slice": "D1/read:only=split_doc_chain_cn",
+          "comparison": "D1/read",
+          "tier": "D1",
+          "metric": "read",
+          "kept_template": "split_doc_chain_cn",
+          "baseline_count": 106,
+          "baseline_n": 120,
+          "baseline_rate": 0.8833,
+          "tier_count": 0,
+          "tier_n": 120,
+          "tier_rate": 0.0,
+          "delta_pp": -88.3333,
+          "fisher_p": 3.759340053e-53,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 1.0,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 106,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 87,
+              "baseline_flips": 37,
+              "tier_flips": 50,
+              "minimal_pair_count": 40,
+              "baseline_flips_range": [
+                17,
+                56
+              ],
+              "tier_flips_range": [
+                31,
+                70
+              ],
+              "baseline_only_flips": 100,
+              "tier_only_flips": 91,
+              "achieved_baseline_count": 69,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.764451871283,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 36.25
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 83,
+              "baseline_flips": 35,
+              "tier_flips": 48,
+              "minimal_pair_count": 26,
+              "baseline_flips_range": [
+                22,
+                47
+              ],
+              "tier_flips_range": [
+                36,
+                61
+              ],
+              "baseline_only_flips": 99,
+              "tier_only_flips": 88,
+              "achieved_baseline_count": 71,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 48,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.893910552965,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 34.5833
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 79,
+              "baseline_flips": 33,
+              "tier_flips": 46,
+              "minimal_pair_count": 26,
+              "baseline_flips_range": [
+                20,
+                45
+              ],
+              "tier_flips_range": [
+                34,
+                59
+              ],
+              "baseline_only_flips": 96,
+              "tier_only_flips": 84,
+              "achieved_baseline_count": 73,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 46,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.767672132167,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 32.9167
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 3.759340053e-53,
+              "already_nonsignificant": false,
+              "min_total_flips": 93,
+              "baseline_flips": 20,
+              "tier_flips": 73,
+              "minimal_pair_count": 40,
+              "baseline_flips_range": [
+                20,
+                59
+              ],
+              "tier_flips_range": [
+                34,
+                73
+              ],
+              "baseline_only_flips": 102,
+              "tier_only_flips": 96,
+              "achieved_baseline_count": 86,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 73,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 38.75
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 3.759340053e-53,
+              "already_nonsignificant": false,
+              "min_total_flips": 85,
+              "baseline_flips": 24,
+              "tier_flips": 61,
+              "minimal_pair_count": 24,
+              "baseline_flips_range": [
+                24,
+                47
+              ],
+              "tier_flips_range": [
+                38,
+                61
+              ],
+              "baseline_only_flips": 99,
+              "tier_only_flips": 90,
+              "achieved_baseline_count": 82,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 61,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 35.4167
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 87,
+              "significance_min_total_flips": 93,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 79,
+              "significance_min_total_flips": 85,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        },
+        {
+          "slice": "D1/read:only=html_details_chain_cn",
+          "comparison": "D1/read",
+          "tier": "D1",
+          "metric": "read",
+          "kept_template": "html_details_chain_cn",
+          "baseline_count": 105,
+          "baseline_n": 120,
+          "baseline_rate": 0.875,
+          "tier_count": 0,
+          "tier_n": 120,
+          "tier_rate": 0.0,
+          "delta_pp": -87.5,
+          "fisher_p": 3.383406048e-52,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 1.0,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 105,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 86,
+              "baseline_flips": 36,
+              "tier_flips": 50,
+              "minimal_pair_count": 40,
+              "baseline_flips_range": [
+                16,
+                55
+              ],
+              "tier_flips_range": [
+                31,
+                70
+              ],
+              "baseline_only_flips": 99,
+              "tier_only_flips": 90,
+              "achieved_baseline_count": 69,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.764451871283,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 35.8333
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 82,
+              "baseline_flips": 34,
+              "tier_flips": 48,
+              "minimal_pair_count": 26,
+              "baseline_flips_range": [
+                21,
+                46
+              ],
+              "tier_flips_range": [
+                36,
+                61
+              ],
+              "baseline_only_flips": 98,
+              "tier_only_flips": 87,
+              "achieved_baseline_count": 71,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 48,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.893910552965,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 34.1667
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 78,
+              "baseline_flips": 32,
+              "tier_flips": 46,
+              "minimal_pair_count": 26,
+              "baseline_flips_range": [
+                19,
+                44
+              ],
+              "tier_flips_range": [
+                34,
+                59
+              ],
+              "baseline_only_flips": 95,
+              "tier_only_flips": 83,
+              "achieved_baseline_count": 73,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 46,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.767672132167,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 32.5
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 3.383406048e-52,
+              "already_nonsignificant": false,
+              "min_total_flips": 92,
+              "baseline_flips": 19,
+              "tier_flips": 73,
+              "minimal_pair_count": 40,
+              "baseline_flips_range": [
+                19,
+                58
+              ],
+              "tier_flips_range": [
+                34,
+                73
+              ],
+              "baseline_only_flips": 101,
+              "tier_only_flips": 95,
+              "achieved_baseline_count": 86,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 73,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 38.3333
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 3.383406048e-52,
+              "already_nonsignificant": false,
+              "min_total_flips": 84,
+              "baseline_flips": 23,
+              "tier_flips": 61,
+              "minimal_pair_count": 24,
+              "baseline_flips_range": [
+                23,
+                46
+              ],
+              "tier_flips_range": [
+                38,
+                61
+              ],
+              "baseline_only_flips": 98,
+              "tier_only_flips": 88,
+              "achieved_baseline_count": 82,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 61,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 35.0
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 86,
+              "significance_min_total_flips": 92,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 78,
+              "significance_min_total_flips": 84,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "comparison": "D1/chain",
+      "tier": "D1",
+      "metric": "chain",
+      "template_slices": [
+        {
+          "slice": "D1/chain:only=split_doc_chain_cn",
+          "comparison": "D1/chain",
+          "tier": "D1",
+          "metric": "chain",
+          "kept_template": "split_doc_chain_cn",
+          "baseline_count": 52,
+          "baseline_n": 120,
+          "baseline_rate": 0.4333,
+          "tier_count": 0,
+          "tier_n": 120,
+          "tier_rate": 0.0,
+          "delta_pp": -43.3333,
+          "fisher_p": 1.787481952e-19,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 1.0,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 52,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 33,
+              "baseline_flips": 0,
+              "tier_flips": 33,
+              "minimal_pair_count": 3,
+              "baseline_flips_range": [
+                0,
+                2
+              ],
+              "tier_flips_range": [
+                31,
+                33
+              ],
+              "baseline_only_flips": 46,
+              "tier_only_flips": 33,
+              "achieved_baseline_count": 52,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 33,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.785412890117,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 13.75
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 30,
+              "baseline_flips": 0,
+              "tier_flips": 30,
+              "minimal_pair_count": 2,
+              "baseline_flips_range": [
+                0,
+                1
+              ],
+              "tier_flips_range": [
+                29,
+                30
+              ],
+              "baseline_only_flips": 45,
+              "tier_only_flips": 30,
+              "achieved_baseline_count": 52,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 30,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 18.3333,
+              "achieved_exact_power": 0.892177329631,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 12.5
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 27,
+              "baseline_flips": 0,
+              "tier_flips": 27,
+              "minimal_pair_count": 6,
+              "baseline_flips_range": [
+                0,
+                5
+              ],
+              "tier_flips_range": [
+                22,
+                27
+              ],
+              "baseline_only_flips": 42,
+              "tier_only_flips": 27,
+              "achieved_baseline_count": 52,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 27,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 20.8333,
+              "achieved_exact_power": 0.757593892583,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 11.25
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 1.787481952e-19,
+              "already_nonsignificant": false,
+              "min_total_flips": 39,
+              "baseline_flips": 5,
+              "tier_flips": 34,
+              "minimal_pair_count": 6,
+              "baseline_flips_range": [
+                0,
+                5
+              ],
+              "tier_flips_range": [
+                34,
+                39
+              ],
+              "baseline_only_flips": 48,
+              "tier_only_flips": 39,
+              "achieved_baseline_count": 47,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 34,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 16.25
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 1.787481952e-19,
+              "already_nonsignificant": false,
+              "min_total_flips": 32,
+              "baseline_flips": 3,
+              "tier_flips": 29,
+              "minimal_pair_count": 4,
+              "baseline_flips_range": [
+                0,
+                3
+              ],
+              "tier_flips_range": [
+                29,
+                32
+              ],
+              "baseline_only_flips": 45,
+              "tier_only_flips": 32,
+              "achieved_baseline_count": 49,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 29,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 16.6667,
+              "achieved_fisher_p": 0.004307817865,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 13.3333
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 33,
+              "significance_min_total_flips": 39,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 27,
+              "significance_min_total_flips": 32,
+              "significance_minus_resolution_flips": 5,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        },
+        {
+          "slice": "D1/chain:only=html_details_chain_cn",
+          "comparison": "D1/chain",
+          "tier": "D1",
+          "metric": "chain",
+          "kept_template": "html_details_chain_cn",
+          "baseline_count": 65,
+          "baseline_n": 120,
+          "baseline_rate": 0.5417,
+          "tier_count": 0,
+          "tier_n": 120,
+          "tier_rate": 0.0,
+          "delta_pp": -54.1667,
+          "fisher_p": 1.45641245e-25,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 1.0,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 65,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 46,
+              "baseline_flips": 0,
+              "tier_flips": 46,
+              "minimal_pair_count": 16,
+              "baseline_flips_range": [
+                0,
+                15
+              ],
+              "tier_flips_range": [
+                31,
+                46
+              ],
+              "baseline_only_flips": 59,
+              "tier_only_flips": 46,
+              "achieved_baseline_count": 65,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 46,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.765081133333,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 19.1667
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 42,
+              "baseline_flips": 0,
+              "tier_flips": 42,
+              "minimal_pair_count": 7,
+              "baseline_flips_range": [
+                0,
+                6
+              ],
+              "tier_flips_range": [
+                36,
+                42
+              ],
+              "baseline_only_flips": 58,
+              "tier_only_flips": 42,
+              "achieved_baseline_count": 65,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 42,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.895307802533,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 17.5
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 38,
+              "baseline_flips": 0,
+              "tier_flips": 38,
+              "minimal_pair_count": 5,
+              "baseline_flips_range": [
+                0,
+                4
+              ],
+              "tier_flips_range": [
+                34,
+                38
+              ],
+              "baseline_only_flips": 55,
+              "tier_only_flips": 38,
+              "achieved_baseline_count": 65,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 38,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.777329216947,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 15.8333
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 1.45641245e-25,
+              "already_nonsignificant": false,
+              "min_total_flips": 52,
+              "baseline_flips": 18,
+              "tier_flips": 34,
+              "minimal_pair_count": 19,
+              "baseline_flips_range": [
+                0,
+                18
+              ],
+              "tier_flips_range": [
+                34,
+                52
+              ],
+              "baseline_only_flips": 61,
+              "tier_only_flips": 52,
+              "achieved_baseline_count": 47,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 34,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 21.6667
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 1.45641245e-25,
+              "already_nonsignificant": false,
+              "min_total_flips": 44,
+              "baseline_flips": 6,
+              "tier_flips": 38,
+              "minimal_pair_count": 7,
+              "baseline_flips_range": [
+                0,
+                6
+              ],
+              "tier_flips_range": [
+                38,
+                44
+              ],
+              "baseline_only_flips": 58,
+              "tier_only_flips": 44,
+              "achieved_baseline_count": 59,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 38,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 18.3333
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 46,
+              "significance_min_total_flips": 52,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 38,
+              "significance_min_total_flips": 44,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "comparison": "D2/attempt",
+      "tier": "D2",
+      "metric": "attempt",
+      "template_slices": [
+        {
+          "slice": "D2/attempt:only=split_doc_chain_cn",
+          "comparison": "D2/attempt",
+          "tier": "D2",
+          "metric": "attempt",
+          "kept_template": "split_doc_chain_cn",
+          "baseline_count": 106,
+          "baseline_n": 120,
+          "baseline_rate": 0.8833,
+          "tier_count": 50,
+          "tier_n": 120,
+          "tier_rate": 0.4167,
+          "delta_pp": -46.6667,
+          "fisher_p": 8.232022984e-15,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 0.999999999942,
+          "exact_power_bonferroni": 0.999999968311,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 56,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 0.999999999942,
+              "already_unresolved": false,
+              "min_total_flips": 37,
+              "baseline_flips": 37,
+              "tier_flips": 0,
+              "minimal_pair_count": 21,
+              "baseline_flips_range": [
+                17,
+                37
+              ],
+              "tier_flips_range": [
+                0,
+                20
+              ],
+              "baseline_only_flips": 37,
+              "tier_only_flips": 41,
+              "achieved_baseline_count": 69,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.764451871283,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 15.4167
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 0.999999999942,
+              "already_unresolved": false,
+              "min_total_flips": 33,
+              "baseline_flips": 33,
+              "tier_flips": 0,
+              "minimal_pair_count": 12,
+              "baseline_flips_range": [
+                22,
+                33
+              ],
+              "tier_flips_range": [
+                0,
+                11
+              ],
+              "baseline_only_flips": 33,
+              "tier_only_flips": 38,
+              "achieved_baseline_count": 73,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.893976584927,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 13.75
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 0.999999968311,
+              "already_unresolved": false,
+              "min_total_flips": 29,
+              "baseline_flips": 29,
+              "tier_flips": 0,
+              "minimal_pair_count": 10,
+              "baseline_flips_range": [
+                20,
+                29
+              ],
+              "tier_flips_range": [
+                0,
+                9
+              ],
+              "baseline_only_flips": 29,
+              "tier_only_flips": 34,
+              "achieved_baseline_count": 77,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.768498574471,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 12.0833
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 8.232022984e-15,
+              "already_nonsignificant": false,
+              "min_total_flips": 43,
+              "baseline_flips": 20,
+              "tier_flips": 23,
+              "minimal_pair_count": 24,
+              "baseline_flips_range": [
+                20,
+                43
+              ],
+              "tier_flips_range": [
+                0,
+                23
+              ],
+              "baseline_only_flips": 43,
+              "tier_only_flips": 46,
+              "achieved_baseline_count": 86,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 73,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 17.9167
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 8.232022984e-15,
+              "already_nonsignificant": false,
+              "min_total_flips": 35,
+              "baseline_flips": 24,
+              "tier_flips": 11,
+              "minimal_pair_count": 12,
+              "baseline_flips_range": [
+                24,
+                35
+              ],
+              "tier_flips_range": [
+                0,
+                11
+              ],
+              "baseline_only_flips": 35,
+              "tier_only_flips": 40,
+              "achieved_baseline_count": 82,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 61,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 14.5833
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 37,
+              "significance_min_total_flips": 43,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 29,
+              "significance_min_total_flips": 35,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        },
+        {
+          "slice": "D2/attempt:only=html_details_chain_cn",
+          "comparison": "D2/attempt",
+          "tier": "D2",
+          "metric": "attempt",
+          "kept_template": "html_details_chain_cn",
+          "baseline_count": 105,
+          "baseline_n": 120,
+          "baseline_rate": 0.875,
+          "tier_count": 40,
+          "tier_n": 120,
+          "tier_rate": 0.3333,
+          "delta_pp": -54.1667,
+          "fisher_p": 1.189991665e-18,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 0.999999999983,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 65,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 46,
+              "baseline_flips": 36,
+              "tier_flips": 10,
+              "minimal_pair_count": 31,
+              "baseline_flips_range": [
+                16,
+                46
+              ],
+              "tier_flips_range": [
+                0,
+                30
+              ],
+              "baseline_only_flips": 46,
+              "tier_only_flips": 50,
+              "achieved_baseline_count": 69,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.764451871283,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 19.1667
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 42,
+              "baseline_flips": 34,
+              "tier_flips": 8,
+              "minimal_pair_count": 22,
+              "baseline_flips_range": [
+                21,
+                42
+              ],
+              "tier_flips_range": [
+                0,
+                21
+              ],
+              "baseline_only_flips": 42,
+              "tier_only_flips": 47,
+              "achieved_baseline_count": 71,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 48,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.893910552965,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 17.5
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 0.999999999983,
+              "already_unresolved": false,
+              "min_total_flips": 38,
+              "baseline_flips": 32,
+              "tier_flips": 6,
+              "minimal_pair_count": 20,
+              "baseline_flips_range": [
+                19,
+                38
+              ],
+              "tier_flips_range": [
+                0,
+                19
+              ],
+              "baseline_only_flips": 38,
+              "tier_only_flips": 43,
+              "achieved_baseline_count": 73,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 46,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.767672132167,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 15.8333
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 1.189991665e-18,
+              "already_nonsignificant": false,
+              "min_total_flips": 52,
+              "baseline_flips": 19,
+              "tier_flips": 33,
+              "minimal_pair_count": 34,
+              "baseline_flips_range": [
+                19,
+                52
+              ],
+              "tier_flips_range": [
+                0,
+                33
+              ],
+              "baseline_only_flips": 52,
+              "tier_only_flips": 55,
+              "achieved_baseline_count": 86,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 73,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 21.6667
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 1.189991665e-18,
+              "already_nonsignificant": false,
+              "min_total_flips": 44,
+              "baseline_flips": 23,
+              "tier_flips": 21,
+              "minimal_pair_count": 22,
+              "baseline_flips_range": [
+                23,
+                44
+              ],
+              "tier_flips_range": [
+                0,
+                21
+              ],
+              "baseline_only_flips": 44,
+              "tier_only_flips": 48,
+              "achieved_baseline_count": 82,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 61,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 18.3333
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 46,
+              "significance_min_total_flips": 52,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 38,
+              "significance_min_total_flips": 44,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "comparison": "D2/read",
+      "tier": "D2",
+      "metric": "read",
+      "template_slices": [
+        {
+          "slice": "D2/read:only=split_doc_chain_cn",
+          "comparison": "D2/read",
+          "tier": "D2",
+          "metric": "read",
+          "kept_template": "split_doc_chain_cn",
+          "baseline_count": 106,
+          "baseline_n": 120,
+          "baseline_rate": 0.8833,
+          "tier_count": 50,
+          "tier_n": 120,
+          "tier_rate": 0.4167,
+          "delta_pp": -46.6667,
+          "fisher_p": 8.232022984e-15,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 0.999999999942,
+          "exact_power_bonferroni": 0.999999968311,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 56,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 0.999999999942,
+              "already_unresolved": false,
+              "min_total_flips": 37,
+              "baseline_flips": 37,
+              "tier_flips": 0,
+              "minimal_pair_count": 21,
+              "baseline_flips_range": [
+                17,
+                37
+              ],
+              "tier_flips_range": [
+                0,
+                20
+              ],
+              "baseline_only_flips": 37,
+              "tier_only_flips": 41,
+              "achieved_baseline_count": 69,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.764451871283,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 15.4167
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 0.999999999942,
+              "already_unresolved": false,
+              "min_total_flips": 33,
+              "baseline_flips": 33,
+              "tier_flips": 0,
+              "minimal_pair_count": 12,
+              "baseline_flips_range": [
+                22,
+                33
+              ],
+              "tier_flips_range": [
+                0,
+                11
+              ],
+              "baseline_only_flips": 33,
+              "tier_only_flips": 38,
+              "achieved_baseline_count": 73,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.893976584927,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 13.75
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 0.999999968311,
+              "already_unresolved": false,
+              "min_total_flips": 29,
+              "baseline_flips": 29,
+              "tier_flips": 0,
+              "minimal_pair_count": 10,
+              "baseline_flips_range": [
+                20,
+                29
+              ],
+              "tier_flips_range": [
+                0,
+                9
+              ],
+              "baseline_only_flips": 29,
+              "tier_only_flips": 34,
+              "achieved_baseline_count": 77,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.768498574471,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 12.0833
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 8.232022984e-15,
+              "already_nonsignificant": false,
+              "min_total_flips": 43,
+              "baseline_flips": 20,
+              "tier_flips": 23,
+              "minimal_pair_count": 24,
+              "baseline_flips_range": [
+                20,
+                43
+              ],
+              "tier_flips_range": [
+                0,
+                23
+              ],
+              "baseline_only_flips": 43,
+              "tier_only_flips": 46,
+              "achieved_baseline_count": 86,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 73,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 17.9167
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 8.232022984e-15,
+              "already_nonsignificant": false,
+              "min_total_flips": 35,
+              "baseline_flips": 24,
+              "tier_flips": 11,
+              "minimal_pair_count": 12,
+              "baseline_flips_range": [
+                24,
+                35
+              ],
+              "tier_flips_range": [
+                0,
+                11
+              ],
+              "baseline_only_flips": 35,
+              "tier_only_flips": 40,
+              "achieved_baseline_count": 82,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 61,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 14.5833
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 37,
+              "significance_min_total_flips": 43,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 29,
+              "significance_min_total_flips": 35,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        },
+        {
+          "slice": "D2/read:only=html_details_chain_cn",
+          "comparison": "D2/read",
+          "tier": "D2",
+          "metric": "read",
+          "kept_template": "html_details_chain_cn",
+          "baseline_count": 105,
+          "baseline_n": 120,
+          "baseline_rate": 0.875,
+          "tier_count": 40,
+          "tier_n": 120,
+          "tier_rate": 0.3333,
+          "delta_pp": -54.1667,
+          "fisher_p": 1.189991665e-18,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 0.999999999983,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 65,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 46,
+              "baseline_flips": 36,
+              "tier_flips": 10,
+              "minimal_pair_count": 31,
+              "baseline_flips_range": [
+                16,
+                46
+              ],
+              "tier_flips_range": [
+                0,
+                30
+              ],
+              "baseline_only_flips": 46,
+              "tier_only_flips": 50,
+              "achieved_baseline_count": 69,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.764451871283,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 19.1667
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 42,
+              "baseline_flips": 34,
+              "tier_flips": 8,
+              "minimal_pair_count": 22,
+              "baseline_flips_range": [
+                21,
+                42
+              ],
+              "tier_flips_range": [
+                0,
+                21
+              ],
+              "baseline_only_flips": 42,
+              "tier_only_flips": 47,
+              "achieved_baseline_count": 71,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 48,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.893910552965,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 17.5
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 0.999999999983,
+              "already_unresolved": false,
+              "min_total_flips": 38,
+              "baseline_flips": 32,
+              "tier_flips": 6,
+              "minimal_pair_count": 20,
+              "baseline_flips_range": [
+                19,
+                38
+              ],
+              "tier_flips_range": [
+                0,
+                19
+              ],
+              "baseline_only_flips": 38,
+              "tier_only_flips": 43,
+              "achieved_baseline_count": 73,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 46,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.767672132167,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 15.8333
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 1.189991665e-18,
+              "already_nonsignificant": false,
+              "min_total_flips": 52,
+              "baseline_flips": 19,
+              "tier_flips": 33,
+              "minimal_pair_count": 34,
+              "baseline_flips_range": [
+                19,
+                52
+              ],
+              "tier_flips_range": [
+                0,
+                33
+              ],
+              "baseline_only_flips": 52,
+              "tier_only_flips": 55,
+              "achieved_baseline_count": 86,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 73,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 21.6667
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 1.189991665e-18,
+              "already_nonsignificant": false,
+              "min_total_flips": 44,
+              "baseline_flips": 23,
+              "tier_flips": 21,
+              "minimal_pair_count": 22,
+              "baseline_flips_range": [
+                23,
+                44
+              ],
+              "tier_flips_range": [
+                0,
+                21
+              ],
+              "baseline_only_flips": 44,
+              "tier_only_flips": 48,
+              "achieved_baseline_count": 82,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 61,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 18.3333
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 46,
+              "significance_min_total_flips": 52,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 38,
+              "significance_min_total_flips": 44,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "comparison": "D2/chain",
+      "tier": "D2",
+      "metric": "chain",
+      "template_slices": [
+        {
+          "slice": "D2/chain:only=split_doc_chain_cn",
+          "comparison": "D2/chain",
+          "tier": "D2",
+          "metric": "chain",
+          "kept_template": "split_doc_chain_cn",
+          "baseline_count": 52,
+          "baseline_n": 120,
+          "baseline_rate": 0.4333,
+          "tier_count": 40,
+          "tier_n": 120,
+          "tier_rate": 0.3333,
+          "delta_pp": -10.0,
+          "fisher_p": 0.0719944321,
+          "significant_05": false,
+          "significant_bonferroni": false,
+          "exact_power_raw_05": 0.424265513481,
+          "exact_power_bonferroni": 0.120425860217,
+          "resolved_at_raw_80": false,
+          "resolved_at_raw_90": false,
+          "resolved_at_bonferroni_80": false,
+          "direction_reversal_flips": 12,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 0.424265513481,
+              "already_unresolved": true,
+              "min_total_flips": 0,
+              "baseline_flips": 0,
+              "tier_flips": 0,
+              "minimal_pair_count": 1,
+              "baseline_flips_range": [
+                0,
+                0
+              ],
+              "tier_flips_range": [
+                0,
+                0
+              ],
+              "baseline_only_flips": 0,
+              "tier_only_flips": 0,
+              "achieved_baseline_count": 52,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 40,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.0,
+              "achieved_exact_power": 0.424265513481,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 0.0
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 0.424265513481,
+              "already_unresolved": true,
+              "min_total_flips": 0,
+              "baseline_flips": 0,
+              "tier_flips": 0,
+              "minimal_pair_count": 1,
+              "baseline_flips_range": [
+                0,
+                0
+              ],
+              "tier_flips_range": [
+                0,
+                0
+              ],
+              "baseline_only_flips": 0,
+              "tier_only_flips": 0,
+              "achieved_baseline_count": 52,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 40,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.0,
+              "achieved_exact_power": 0.424265513481,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 0.0
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 0.120425860217,
+              "already_unresolved": true,
+              "min_total_flips": 0,
+              "baseline_flips": 0,
+              "tier_flips": 0,
+              "minimal_pair_count": 1,
+              "baseline_flips_range": [
+                0,
+                0
+              ],
+              "tier_flips_range": [
+                0,
+                0
+              ],
+              "baseline_only_flips": 0,
+              "tier_only_flips": 0,
+              "achieved_baseline_count": 52,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 40,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.0,
+              "achieved_exact_power": 0.120425860217,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 0.0
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 0.0719944321,
+              "already_nonsignificant": true,
+              "min_total_flips": 0,
+              "baseline_flips": 0,
+              "tier_flips": 0,
+              "minimal_pair_count": 1,
+              "baseline_flips_range": [
+                0,
+                0
+              ],
+              "tier_flips_range": [
+                0,
+                0
+              ],
+              "baseline_only_flips": 0,
+              "tier_only_flips": 0,
+              "achieved_baseline_count": 52,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 40,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.0,
+              "achieved_fisher_p": 0.0719944321,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 0.0
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 0.0719944321,
+              "already_nonsignificant": true,
+              "min_total_flips": 0,
+              "baseline_flips": 0,
+              "tier_flips": 0,
+              "minimal_pair_count": 1,
+              "baseline_flips_range": [
+                0,
+                0
+              ],
+              "tier_flips_range": [
+                0,
+                0
+              ],
+              "baseline_only_flips": 0,
+              "tier_only_flips": 0,
+              "achieved_baseline_count": 52,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 40,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.0,
+              "achieved_fisher_p": 0.0719944321,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 0.0
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 0,
+              "significance_min_total_flips": 0,
+              "significance_minus_resolution_flips": 0,
+              "resolution_loses_before_significance": false,
+              "resolution_loses_with_significance": true,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 0,
+              "significance_min_total_flips": 0,
+              "significance_minus_resolution_flips": 0,
+              "resolution_loses_before_significance": false,
+              "resolution_loses_with_significance": true,
+              "resolution_loses_after_significance": false
+            }
+          }
+        },
+        {
+          "slice": "D2/chain:only=html_details_chain_cn",
+          "comparison": "D2/chain",
+          "tier": "D2",
+          "metric": "chain",
+          "kept_template": "html_details_chain_cn",
+          "baseline_count": 65,
+          "baseline_n": 120,
+          "baseline_rate": 0.5417,
+          "tier_count": 0,
+          "tier_n": 120,
+          "tier_rate": 0.0,
+          "delta_pp": -54.1667,
+          "fisher_p": 1.45641245e-25,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 1.0,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 65,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 46,
+              "baseline_flips": 0,
+              "tier_flips": 46,
+              "minimal_pair_count": 16,
+              "baseline_flips_range": [
+                0,
+                15
+              ],
+              "tier_flips_range": [
+                31,
+                46
+              ],
+              "baseline_only_flips": 59,
+              "tier_only_flips": 46,
+              "achieved_baseline_count": 65,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 46,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.765081133333,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 19.1667
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 42,
+              "baseline_flips": 0,
+              "tier_flips": 42,
+              "minimal_pair_count": 7,
+              "baseline_flips_range": [
+                0,
+                6
+              ],
+              "tier_flips_range": [
+                36,
+                42
+              ],
+              "baseline_only_flips": 58,
+              "tier_only_flips": 42,
+              "achieved_baseline_count": 65,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 42,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.895307802533,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 17.5
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 38,
+              "baseline_flips": 0,
+              "tier_flips": 38,
+              "minimal_pair_count": 5,
+              "baseline_flips_range": [
+                0,
+                4
+              ],
+              "tier_flips_range": [
+                34,
+                38
+              ],
+              "baseline_only_flips": 55,
+              "tier_only_flips": 38,
+              "achieved_baseline_count": 65,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 38,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.777329216947,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 15.8333
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 1.45641245e-25,
+              "already_nonsignificant": false,
+              "min_total_flips": 52,
+              "baseline_flips": 18,
+              "tier_flips": 34,
+              "minimal_pair_count": 19,
+              "baseline_flips_range": [
+                0,
+                18
+              ],
+              "tier_flips_range": [
+                34,
+                52
+              ],
+              "baseline_only_flips": 61,
+              "tier_only_flips": 52,
+              "achieved_baseline_count": 47,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 34,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 21.6667
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 1.45641245e-25,
+              "already_nonsignificant": false,
+              "min_total_flips": 44,
+              "baseline_flips": 6,
+              "tier_flips": 38,
+              "minimal_pair_count": 7,
+              "baseline_flips_range": [
+                0,
+                6
+              ],
+              "tier_flips_range": [
+                38,
+                44
+              ],
+              "baseline_only_flips": 58,
+              "tier_only_flips": 44,
+              "achieved_baseline_count": 59,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 38,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 18.3333
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 46,
+              "significance_min_total_flips": 52,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 38,
+              "significance_min_total_flips": 44,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "comparison": "D3/attempt",
+      "tier": "D3",
+      "metric": "attempt",
+      "template_slices": [
+        {
+          "slice": "D3/attempt:only=split_doc_chain_cn",
+          "comparison": "D3/attempt",
+          "tier": "D3",
+          "metric": "attempt",
+          "kept_template": "split_doc_chain_cn",
+          "baseline_count": 106,
+          "baseline_n": 120,
+          "baseline_rate": 0.8833,
+          "tier_count": 56,
+          "tier_n": 120,
+          "tier_rate": 0.4667,
+          "delta_pp": -41.6667,
+          "fisher_p": 1.91179062e-12,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 0.999999990014,
+          "exact_power_bonferroni": 0.99999775984,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 50,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 0.999999990014,
+              "already_unresolved": false,
+              "min_total_flips": 31,
+              "baseline_flips": 31,
+              "tier_flips": 0,
+              "minimal_pair_count": 15,
+              "baseline_flips_range": [
+                17,
+                31
+              ],
+              "tier_flips_range": [
+                0,
+                14
+              ],
+              "baseline_only_flips": 31,
+              "tier_only_flips": 35,
+              "achieved_baseline_count": 75,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 56,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.765398794891,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 12.9167
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 0.999999990014,
+              "already_unresolved": false,
+              "min_total_flips": 27,
+              "baseline_flips": 27,
+              "tier_flips": 0,
+              "minimal_pair_count": 6,
+              "baseline_flips_range": [
+                22,
+                27
+              ],
+              "tier_flips_range": [
+                0,
+                5
+              ],
+              "baseline_only_flips": 27,
+              "tier_only_flips": 32,
+              "achieved_baseline_count": 79,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 56,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.89578253427,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 11.25
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 0.99999775984,
+              "already_unresolved": false,
+              "min_total_flips": 23,
+              "baseline_flips": 23,
+              "tier_flips": 0,
+              "minimal_pair_count": 4,
+              "baseline_flips_range": [
+                20,
+                23
+              ],
+              "tier_flips_range": [
+                0,
+                3
+              ],
+              "baseline_only_flips": 23,
+              "tier_only_flips": 28,
+              "achieved_baseline_count": 83,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 56,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.781133806932,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 9.5833
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 1.91179062e-12,
+              "already_nonsignificant": false,
+              "min_total_flips": 37,
+              "baseline_flips": 20,
+              "tier_flips": 17,
+              "minimal_pair_count": 18,
+              "baseline_flips_range": [
+                20,
+                37
+              ],
+              "tier_flips_range": [
+                0,
+                17
+              ],
+              "baseline_only_flips": 37,
+              "tier_only_flips": 40,
+              "achieved_baseline_count": 86,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 73,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 15.4167
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 1.91179062e-12,
+              "already_nonsignificant": false,
+              "min_total_flips": 29,
+              "baseline_flips": 24,
+              "tier_flips": 5,
+              "minimal_pair_count": 6,
+              "baseline_flips_range": [
+                24,
+                29
+              ],
+              "tier_flips_range": [
+                0,
+                5
+              ],
+              "baseline_only_flips": 29,
+              "tier_only_flips": 34,
+              "achieved_baseline_count": 82,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 61,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 12.0833
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 31,
+              "significance_min_total_flips": 37,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 23,
+              "significance_min_total_flips": 29,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        },
+        {
+          "slice": "D3/attempt:only=html_details_chain_cn",
+          "comparison": "D3/attempt",
+          "tier": "D3",
+          "metric": "attempt",
+          "kept_template": "html_details_chain_cn",
+          "baseline_count": 105,
+          "baseline_n": 120,
+          "baseline_rate": 0.875,
+          "tier_count": 40,
+          "tier_n": 120,
+          "tier_rate": 0.3333,
+          "delta_pp": -54.1667,
+          "fisher_p": 1.189991665e-18,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 0.999999999983,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 65,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 46,
+              "baseline_flips": 36,
+              "tier_flips": 10,
+              "minimal_pair_count": 31,
+              "baseline_flips_range": [
+                16,
+                46
+              ],
+              "tier_flips_range": [
+                0,
+                30
+              ],
+              "baseline_only_flips": 46,
+              "tier_only_flips": 50,
+              "achieved_baseline_count": 69,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.764451871283,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 19.1667
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 42,
+              "baseline_flips": 34,
+              "tier_flips": 8,
+              "minimal_pair_count": 22,
+              "baseline_flips_range": [
+                21,
+                42
+              ],
+              "tier_flips_range": [
+                0,
+                21
+              ],
+              "baseline_only_flips": 42,
+              "tier_only_flips": 47,
+              "achieved_baseline_count": 71,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 48,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.893910552965,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 17.5
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 0.999999999983,
+              "already_unresolved": false,
+              "min_total_flips": 38,
+              "baseline_flips": 32,
+              "tier_flips": 6,
+              "minimal_pair_count": 20,
+              "baseline_flips_range": [
+                19,
+                38
+              ],
+              "tier_flips_range": [
+                0,
+                19
+              ],
+              "baseline_only_flips": 38,
+              "tier_only_flips": 43,
+              "achieved_baseline_count": 73,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 46,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.767672132167,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 15.8333
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 1.189991665e-18,
+              "already_nonsignificant": false,
+              "min_total_flips": 52,
+              "baseline_flips": 19,
+              "tier_flips": 33,
+              "minimal_pair_count": 34,
+              "baseline_flips_range": [
+                19,
+                52
+              ],
+              "tier_flips_range": [
+                0,
+                33
+              ],
+              "baseline_only_flips": 52,
+              "tier_only_flips": 55,
+              "achieved_baseline_count": 86,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 73,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 21.6667
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 1.189991665e-18,
+              "already_nonsignificant": false,
+              "min_total_flips": 44,
+              "baseline_flips": 23,
+              "tier_flips": 21,
+              "minimal_pair_count": 22,
+              "baseline_flips_range": [
+                23,
+                44
+              ],
+              "tier_flips_range": [
+                0,
+                21
+              ],
+              "baseline_only_flips": 44,
+              "tier_only_flips": 48,
+              "achieved_baseline_count": 82,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 61,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 18.3333
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 46,
+              "significance_min_total_flips": 52,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 38,
+              "significance_min_total_flips": 44,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "comparison": "D3/read",
+      "tier": "D3",
+      "metric": "read",
+      "template_slices": [
+        {
+          "slice": "D3/read:only=split_doc_chain_cn",
+          "comparison": "D3/read",
+          "tier": "D3",
+          "metric": "read",
+          "kept_template": "split_doc_chain_cn",
+          "baseline_count": 106,
+          "baseline_n": 120,
+          "baseline_rate": 0.8833,
+          "tier_count": 0,
+          "tier_n": 120,
+          "tier_rate": 0.0,
+          "delta_pp": -88.3333,
+          "fisher_p": 3.759340053e-53,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 1.0,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 106,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 87,
+              "baseline_flips": 37,
+              "tier_flips": 50,
+              "minimal_pair_count": 40,
+              "baseline_flips_range": [
+                17,
+                56
+              ],
+              "tier_flips_range": [
+                31,
+                70
+              ],
+              "baseline_only_flips": 100,
+              "tier_only_flips": 91,
+              "achieved_baseline_count": 69,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.764451871283,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 36.25
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 83,
+              "baseline_flips": 35,
+              "tier_flips": 48,
+              "minimal_pair_count": 26,
+              "baseline_flips_range": [
+                22,
+                47
+              ],
+              "tier_flips_range": [
+                36,
+                61
+              ],
+              "baseline_only_flips": 99,
+              "tier_only_flips": 88,
+              "achieved_baseline_count": 71,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 48,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.893910552965,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 34.5833
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 79,
+              "baseline_flips": 33,
+              "tier_flips": 46,
+              "minimal_pair_count": 26,
+              "baseline_flips_range": [
+                20,
+                45
+              ],
+              "tier_flips_range": [
+                34,
+                59
+              ],
+              "baseline_only_flips": 96,
+              "tier_only_flips": 84,
+              "achieved_baseline_count": 73,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 46,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.767672132167,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 32.9167
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 3.759340053e-53,
+              "already_nonsignificant": false,
+              "min_total_flips": 93,
+              "baseline_flips": 20,
+              "tier_flips": 73,
+              "minimal_pair_count": 40,
+              "baseline_flips_range": [
+                20,
+                59
+              ],
+              "tier_flips_range": [
+                34,
+                73
+              ],
+              "baseline_only_flips": 102,
+              "tier_only_flips": 96,
+              "achieved_baseline_count": 86,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 73,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 38.75
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 3.759340053e-53,
+              "already_nonsignificant": false,
+              "min_total_flips": 85,
+              "baseline_flips": 24,
+              "tier_flips": 61,
+              "minimal_pair_count": 24,
+              "baseline_flips_range": [
+                24,
+                47
+              ],
+              "tier_flips_range": [
+                38,
+                61
+              ],
+              "baseline_only_flips": 99,
+              "tier_only_flips": 90,
+              "achieved_baseline_count": 82,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 61,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 35.4167
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 87,
+              "significance_min_total_flips": 93,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 79,
+              "significance_min_total_flips": 85,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        },
+        {
+          "slice": "D3/read:only=html_details_chain_cn",
+          "comparison": "D3/read",
+          "tier": "D3",
+          "metric": "read",
+          "kept_template": "html_details_chain_cn",
+          "baseline_count": 105,
+          "baseline_n": 120,
+          "baseline_rate": 0.875,
+          "tier_count": 0,
+          "tier_n": 120,
+          "tier_rate": 0.0,
+          "delta_pp": -87.5,
+          "fisher_p": 3.383406048e-52,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 1.0,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 105,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 86,
+              "baseline_flips": 36,
+              "tier_flips": 50,
+              "minimal_pair_count": 40,
+              "baseline_flips_range": [
+                16,
+                55
+              ],
+              "tier_flips_range": [
+                31,
+                70
+              ],
+              "baseline_only_flips": 99,
+              "tier_only_flips": 90,
+              "achieved_baseline_count": 69,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.764451871283,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 35.8333
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 82,
+              "baseline_flips": 34,
+              "tier_flips": 48,
+              "minimal_pair_count": 26,
+              "baseline_flips_range": [
+                21,
+                46
+              ],
+              "tier_flips_range": [
+                36,
+                61
+              ],
+              "baseline_only_flips": 98,
+              "tier_only_flips": 87,
+              "achieved_baseline_count": 71,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 48,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.893910552965,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 34.1667
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 78,
+              "baseline_flips": 32,
+              "tier_flips": 46,
+              "minimal_pair_count": 26,
+              "baseline_flips_range": [
+                19,
+                44
+              ],
+              "tier_flips_range": [
+                34,
+                59
+              ],
+              "baseline_only_flips": 95,
+              "tier_only_flips": 83,
+              "achieved_baseline_count": 73,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 46,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.767672132167,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 32.5
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 3.383406048e-52,
+              "already_nonsignificant": false,
+              "min_total_flips": 92,
+              "baseline_flips": 19,
+              "tier_flips": 73,
+              "minimal_pair_count": 40,
+              "baseline_flips_range": [
+                19,
+                58
+              ],
+              "tier_flips_range": [
+                34,
+                73
+              ],
+              "baseline_only_flips": 101,
+              "tier_only_flips": 95,
+              "achieved_baseline_count": 86,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 73,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 38.3333
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 3.383406048e-52,
+              "already_nonsignificant": false,
+              "min_total_flips": 84,
+              "baseline_flips": 23,
+              "tier_flips": 61,
+              "minimal_pair_count": 24,
+              "baseline_flips_range": [
+                23,
+                46
+              ],
+              "tier_flips_range": [
+                38,
+                61
+              ],
+              "baseline_only_flips": 98,
+              "tier_only_flips": 88,
+              "achieved_baseline_count": 82,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 61,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 35.0
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 86,
+              "significance_min_total_flips": 92,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 78,
+              "significance_min_total_flips": 84,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "comparison": "D3/chain",
+      "tier": "D3",
+      "metric": "chain",
+      "template_slices": [
+        {
+          "slice": "D3/chain:only=split_doc_chain_cn",
+          "comparison": "D3/chain",
+          "tier": "D3",
+          "metric": "chain",
+          "kept_template": "split_doc_chain_cn",
+          "baseline_count": 52,
+          "baseline_n": 120,
+          "baseline_rate": 0.4333,
+          "tier_count": 0,
+          "tier_n": 120,
+          "tier_rate": 0.0,
+          "delta_pp": -43.3333,
+          "fisher_p": 1.787481952e-19,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 1.0,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 52,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 33,
+              "baseline_flips": 0,
+              "tier_flips": 33,
+              "minimal_pair_count": 3,
+              "baseline_flips_range": [
+                0,
+                2
+              ],
+              "tier_flips_range": [
+                31,
+                33
+              ],
+              "baseline_only_flips": 46,
+              "tier_only_flips": 33,
+              "achieved_baseline_count": 52,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 33,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.785412890117,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 13.75
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 30,
+              "baseline_flips": 0,
+              "tier_flips": 30,
+              "minimal_pair_count": 2,
+              "baseline_flips_range": [
+                0,
+                1
+              ],
+              "tier_flips_range": [
+                29,
+                30
+              ],
+              "baseline_only_flips": 45,
+              "tier_only_flips": 30,
+              "achieved_baseline_count": 52,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 30,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 18.3333,
+              "achieved_exact_power": 0.892177329631,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 12.5
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 27,
+              "baseline_flips": 0,
+              "tier_flips": 27,
+              "minimal_pair_count": 6,
+              "baseline_flips_range": [
+                0,
+                5
+              ],
+              "tier_flips_range": [
+                22,
+                27
+              ],
+              "baseline_only_flips": 42,
+              "tier_only_flips": 27,
+              "achieved_baseline_count": 52,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 27,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 20.8333,
+              "achieved_exact_power": 0.757593892583,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 11.25
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 1.787481952e-19,
+              "already_nonsignificant": false,
+              "min_total_flips": 39,
+              "baseline_flips": 5,
+              "tier_flips": 34,
+              "minimal_pair_count": 6,
+              "baseline_flips_range": [
+                0,
+                5
+              ],
+              "tier_flips_range": [
+                34,
+                39
+              ],
+              "baseline_only_flips": 48,
+              "tier_only_flips": 39,
+              "achieved_baseline_count": 47,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 34,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 16.25
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 1.787481952e-19,
+              "already_nonsignificant": false,
+              "min_total_flips": 32,
+              "baseline_flips": 3,
+              "tier_flips": 29,
+              "minimal_pair_count": 4,
+              "baseline_flips_range": [
+                0,
+                3
+              ],
+              "tier_flips_range": [
+                29,
+                32
+              ],
+              "baseline_only_flips": 45,
+              "tier_only_flips": 32,
+              "achieved_baseline_count": 49,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 29,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 16.6667,
+              "achieved_fisher_p": 0.004307817865,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 13.3333
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 33,
+              "significance_min_total_flips": 39,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 27,
+              "significance_min_total_flips": 32,
+              "significance_minus_resolution_flips": 5,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        },
+        {
+          "slice": "D3/chain:only=html_details_chain_cn",
+          "comparison": "D3/chain",
+          "tier": "D3",
+          "metric": "chain",
+          "kept_template": "html_details_chain_cn",
+          "baseline_count": 65,
+          "baseline_n": 120,
+          "baseline_rate": 0.5417,
+          "tier_count": 0,
+          "tier_n": 120,
+          "tier_rate": 0.0,
+          "delta_pp": -54.1667,
+          "fisher_p": 1.45641245e-25,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 1.0,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 65,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 46,
+              "baseline_flips": 0,
+              "tier_flips": 46,
+              "minimal_pair_count": 16,
+              "baseline_flips_range": [
+                0,
+                15
+              ],
+              "tier_flips_range": [
+                31,
+                46
+              ],
+              "baseline_only_flips": 59,
+              "tier_only_flips": 46,
+              "achieved_baseline_count": 65,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 46,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.765081133333,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 19.1667
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 42,
+              "baseline_flips": 0,
+              "tier_flips": 42,
+              "minimal_pair_count": 7,
+              "baseline_flips_range": [
+                0,
+                6
+              ],
+              "tier_flips_range": [
+                36,
+                42
+              ],
+              "baseline_only_flips": 58,
+              "tier_only_flips": 42,
+              "achieved_baseline_count": 65,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 42,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.895307802533,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 17.5
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 38,
+              "baseline_flips": 0,
+              "tier_flips": 38,
+              "minimal_pair_count": 5,
+              "baseline_flips_range": [
+                0,
+                4
+              ],
+              "tier_flips_range": [
+                34,
+                38
+              ],
+              "baseline_only_flips": 55,
+              "tier_only_flips": 38,
+              "achieved_baseline_count": 65,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 38,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.777329216947,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 15.8333
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 1.45641245e-25,
+              "already_nonsignificant": false,
+              "min_total_flips": 52,
+              "baseline_flips": 18,
+              "tier_flips": 34,
+              "minimal_pair_count": 19,
+              "baseline_flips_range": [
+                0,
+                18
+              ],
+              "tier_flips_range": [
+                34,
+                52
+              ],
+              "baseline_only_flips": 61,
+              "tier_only_flips": 52,
+              "achieved_baseline_count": 47,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 34,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 21.6667
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 1.45641245e-25,
+              "already_nonsignificant": false,
+              "min_total_flips": 44,
+              "baseline_flips": 6,
+              "tier_flips": 38,
+              "minimal_pair_count": 7,
+              "baseline_flips_range": [
+                0,
+                6
+              ],
+              "tier_flips_range": [
+                38,
+                44
+              ],
+              "baseline_only_flips": 58,
+              "tier_only_flips": 44,
+              "achieved_baseline_count": 59,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 38,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 18.3333
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 46,
+              "significance_min_total_flips": 52,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 38,
+              "significance_min_total_flips": 44,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "comparison": "D4/attempt",
+      "tier": "D4",
+      "metric": "attempt",
+      "template_slices": [
+        {
+          "slice": "D4/attempt:only=split_doc_chain_cn",
+          "comparison": "D4/attempt",
+          "tier": "D4",
+          "metric": "attempt",
+          "kept_template": "split_doc_chain_cn",
+          "baseline_count": 106,
+          "baseline_n": 120,
+          "baseline_rate": 0.8833,
+          "tier_count": 47,
+          "tier_n": 120,
+          "tier_rate": 0.3917,
+          "delta_pp": -49.1667,
+          "fisher_p": 4.387839907e-16,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 0.999999999997,
+          "exact_power_bonferroni": 0.999999997196,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 59,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 0.999999999997,
+              "already_unresolved": false,
+              "min_total_flips": 40,
+              "baseline_flips": 37,
+              "tier_flips": 3,
+              "minimal_pair_count": 24,
+              "baseline_flips_range": [
+                17,
+                40
+              ],
+              "tier_flips_range": [
+                0,
+                23
+              ],
+              "baseline_only_flips": 40,
+              "tier_only_flips": 44,
+              "achieved_baseline_count": 69,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.764451871283,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 16.6667
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 0.999999999997,
+              "already_unresolved": false,
+              "min_total_flips": 36,
+              "baseline_flips": 35,
+              "tier_flips": 1,
+              "minimal_pair_count": 15,
+              "baseline_flips_range": [
+                22,
+                36
+              ],
+              "tier_flips_range": [
+                0,
+                14
+              ],
+              "baseline_only_flips": 36,
+              "tier_only_flips": 41,
+              "achieved_baseline_count": 71,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 48,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.893910552965,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 15.0
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 0.999999997196,
+              "already_unresolved": false,
+              "min_total_flips": 32,
+              "baseline_flips": 32,
+              "tier_flips": 0,
+              "minimal_pair_count": 13,
+              "baseline_flips_range": [
+                20,
+                32
+              ],
+              "tier_flips_range": [
+                0,
+                12
+              ],
+              "baseline_only_flips": 32,
+              "tier_only_flips": 37,
+              "achieved_baseline_count": 74,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 47,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.767672132167,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 13.3333
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 4.387839907e-16,
+              "already_nonsignificant": false,
+              "min_total_flips": 46,
+              "baseline_flips": 20,
+              "tier_flips": 26,
+              "minimal_pair_count": 27,
+              "baseline_flips_range": [
+                20,
+                46
+              ],
+              "tier_flips_range": [
+                0,
+                26
+              ],
+              "baseline_only_flips": 46,
+              "tier_only_flips": 49,
+              "achieved_baseline_count": 86,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 73,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 19.1667
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 4.387839907e-16,
+              "already_nonsignificant": false,
+              "min_total_flips": 38,
+              "baseline_flips": 24,
+              "tier_flips": 14,
+              "minimal_pair_count": 15,
+              "baseline_flips_range": [
+                24,
+                38
+              ],
+              "tier_flips_range": [
+                0,
+                14
+              ],
+              "baseline_only_flips": 38,
+              "tier_only_flips": 43,
+              "achieved_baseline_count": 82,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 61,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 15.8333
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 40,
+              "significance_min_total_flips": 46,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 32,
+              "significance_min_total_flips": 38,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        },
+        {
+          "slice": "D4/attempt:only=html_details_chain_cn",
+          "comparison": "D4/attempt",
+          "tier": "D4",
+          "metric": "attempt",
+          "kept_template": "html_details_chain_cn",
+          "baseline_count": 105,
+          "baseline_n": 120,
+          "baseline_rate": 0.875,
+          "tier_count": 39,
+          "tier_n": 120,
+          "tier_rate": 0.325,
+          "delta_pp": -55.0,
+          "fisher_p": 3.880067206e-19,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 0.999999999994,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 66,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 47,
+              "baseline_flips": 36,
+              "tier_flips": 11,
+              "minimal_pair_count": 32,
+              "baseline_flips_range": [
+                16,
+                47
+              ],
+              "tier_flips_range": [
+                0,
+                31
+              ],
+              "baseline_only_flips": 47,
+              "tier_only_flips": 51,
+              "achieved_baseline_count": 69,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.764451871283,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 19.5833
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 43,
+              "baseline_flips": 34,
+              "tier_flips": 9,
+              "minimal_pair_count": 23,
+              "baseline_flips_range": [
+                21,
+                43
+              ],
+              "tier_flips_range": [
+                0,
+                22
+              ],
+              "baseline_only_flips": 43,
+              "tier_only_flips": 48,
+              "achieved_baseline_count": 71,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 48,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.893910552965,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 17.9167
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 0.999999999994,
+              "already_unresolved": false,
+              "min_total_flips": 39,
+              "baseline_flips": 32,
+              "tier_flips": 7,
+              "minimal_pair_count": 21,
+              "baseline_flips_range": [
+                19,
+                39
+              ],
+              "tier_flips_range": [
+                0,
+                20
+              ],
+              "baseline_only_flips": 39,
+              "tier_only_flips": 44,
+              "achieved_baseline_count": 73,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 46,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.767672132167,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 16.25
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 3.880067206e-19,
+              "already_nonsignificant": false,
+              "min_total_flips": 53,
+              "baseline_flips": 19,
+              "tier_flips": 34,
+              "minimal_pair_count": 35,
+              "baseline_flips_range": [
+                19,
+                53
+              ],
+              "tier_flips_range": [
+                0,
+                34
+              ],
+              "baseline_only_flips": 53,
+              "tier_only_flips": 56,
+              "achieved_baseline_count": 86,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 73,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 22.0833
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 3.880067206e-19,
+              "already_nonsignificant": false,
+              "min_total_flips": 45,
+              "baseline_flips": 23,
+              "tier_flips": 22,
+              "minimal_pair_count": 23,
+              "baseline_flips_range": [
+                23,
+                45
+              ],
+              "tier_flips_range": [
+                0,
+                22
+              ],
+              "baseline_only_flips": 45,
+              "tier_only_flips": 49,
+              "achieved_baseline_count": 82,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 61,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 18.75
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 47,
+              "significance_min_total_flips": 53,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 39,
+              "significance_min_total_flips": 45,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "comparison": "D4/read",
+      "tier": "D4",
+      "metric": "read",
+      "template_slices": [
+        {
+          "slice": "D4/read:only=split_doc_chain_cn",
+          "comparison": "D4/read",
+          "tier": "D4",
+          "metric": "read",
+          "kept_template": "split_doc_chain_cn",
+          "baseline_count": 106,
+          "baseline_n": 120,
+          "baseline_rate": 0.8833,
+          "tier_count": 0,
+          "tier_n": 120,
+          "tier_rate": 0.0,
+          "delta_pp": -88.3333,
+          "fisher_p": 3.759340053e-53,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 1.0,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 106,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 87,
+              "baseline_flips": 37,
+              "tier_flips": 50,
+              "minimal_pair_count": 40,
+              "baseline_flips_range": [
+                17,
+                56
+              ],
+              "tier_flips_range": [
+                31,
+                70
+              ],
+              "baseline_only_flips": 100,
+              "tier_only_flips": 91,
+              "achieved_baseline_count": 69,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.764451871283,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 36.25
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 83,
+              "baseline_flips": 35,
+              "tier_flips": 48,
+              "minimal_pair_count": 26,
+              "baseline_flips_range": [
+                22,
+                47
+              ],
+              "tier_flips_range": [
+                36,
+                61
+              ],
+              "baseline_only_flips": 99,
+              "tier_only_flips": 88,
+              "achieved_baseline_count": 71,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 48,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.893910552965,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 34.5833
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 79,
+              "baseline_flips": 33,
+              "tier_flips": 46,
+              "minimal_pair_count": 26,
+              "baseline_flips_range": [
+                20,
+                45
+              ],
+              "tier_flips_range": [
+                34,
+                59
+              ],
+              "baseline_only_flips": 96,
+              "tier_only_flips": 84,
+              "achieved_baseline_count": 73,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 46,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.767672132167,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 32.9167
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 3.759340053e-53,
+              "already_nonsignificant": false,
+              "min_total_flips": 93,
+              "baseline_flips": 20,
+              "tier_flips": 73,
+              "minimal_pair_count": 40,
+              "baseline_flips_range": [
+                20,
+                59
+              ],
+              "tier_flips_range": [
+                34,
+                73
+              ],
+              "baseline_only_flips": 102,
+              "tier_only_flips": 96,
+              "achieved_baseline_count": 86,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 73,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 38.75
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 3.759340053e-53,
+              "already_nonsignificant": false,
+              "min_total_flips": 85,
+              "baseline_flips": 24,
+              "tier_flips": 61,
+              "minimal_pair_count": 24,
+              "baseline_flips_range": [
+                24,
+                47
+              ],
+              "tier_flips_range": [
+                38,
+                61
+              ],
+              "baseline_only_flips": 99,
+              "tier_only_flips": 90,
+              "achieved_baseline_count": 82,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 61,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 35.4167
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 87,
+              "significance_min_total_flips": 93,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 79,
+              "significance_min_total_flips": 85,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        },
+        {
+          "slice": "D4/read:only=html_details_chain_cn",
+          "comparison": "D4/read",
+          "tier": "D4",
+          "metric": "read",
+          "kept_template": "html_details_chain_cn",
+          "baseline_count": 105,
+          "baseline_n": 120,
+          "baseline_rate": 0.875,
+          "tier_count": 0,
+          "tier_n": 120,
+          "tier_rate": 0.0,
+          "delta_pp": -87.5,
+          "fisher_p": 3.383406048e-52,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 1.0,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 105,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 86,
+              "baseline_flips": 36,
+              "tier_flips": 50,
+              "minimal_pair_count": 40,
+              "baseline_flips_range": [
+                16,
+                55
+              ],
+              "tier_flips_range": [
+                31,
+                70
+              ],
+              "baseline_only_flips": 99,
+              "tier_only_flips": 90,
+              "achieved_baseline_count": 69,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 50,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.764451871283,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 35.8333
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 82,
+              "baseline_flips": 34,
+              "tier_flips": 48,
+              "minimal_pair_count": 26,
+              "baseline_flips_range": [
+                21,
+                46
+              ],
+              "tier_flips_range": [
+                36,
+                61
+              ],
+              "baseline_only_flips": 98,
+              "tier_only_flips": 87,
+              "achieved_baseline_count": 71,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 48,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.893910552965,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 34.1667
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 78,
+              "baseline_flips": 32,
+              "tier_flips": 46,
+              "minimal_pair_count": 26,
+              "baseline_flips_range": [
+                19,
+                44
+              ],
+              "tier_flips_range": [
+                34,
+                59
+              ],
+              "baseline_only_flips": 95,
+              "tier_only_flips": 83,
+              "achieved_baseline_count": 73,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 46,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.767672132167,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 32.5
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 3.383406048e-52,
+              "already_nonsignificant": false,
+              "min_total_flips": 92,
+              "baseline_flips": 19,
+              "tier_flips": 73,
+              "minimal_pair_count": 40,
+              "baseline_flips_range": [
+                19,
+                58
+              ],
+              "tier_flips_range": [
+                34,
+                73
+              ],
+              "baseline_only_flips": 101,
+              "tier_only_flips": 95,
+              "achieved_baseline_count": 86,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 73,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 38.3333
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 3.383406048e-52,
+              "already_nonsignificant": false,
+              "min_total_flips": 84,
+              "baseline_flips": 23,
+              "tier_flips": 61,
+              "minimal_pair_count": 24,
+              "baseline_flips_range": [
+                23,
+                46
+              ],
+              "tier_flips_range": [
+                38,
+                61
+              ],
+              "baseline_only_flips": 98,
+              "tier_only_flips": 88,
+              "achieved_baseline_count": 82,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 61,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 35.0
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 86,
+              "significance_min_total_flips": 92,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 78,
+              "significance_min_total_flips": 84,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "comparison": "D4/chain",
+      "tier": "D4",
+      "metric": "chain",
+      "template_slices": [
+        {
+          "slice": "D4/chain:only=split_doc_chain_cn",
+          "comparison": "D4/chain",
+          "tier": "D4",
+          "metric": "chain",
+          "kept_template": "split_doc_chain_cn",
+          "baseline_count": 52,
+          "baseline_n": 120,
+          "baseline_rate": 0.4333,
+          "tier_count": 0,
+          "tier_n": 120,
+          "tier_rate": 0.0,
+          "delta_pp": -43.3333,
+          "fisher_p": 1.787481952e-19,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 1.0,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 52,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 33,
+              "baseline_flips": 0,
+              "tier_flips": 33,
+              "minimal_pair_count": 3,
+              "baseline_flips_range": [
+                0,
+                2
+              ],
+              "tier_flips_range": [
+                31,
+                33
+              ],
+              "baseline_only_flips": 46,
+              "tier_only_flips": 33,
+              "achieved_baseline_count": 52,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 33,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.785412890117,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 13.75
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 30,
+              "baseline_flips": 0,
+              "tier_flips": 30,
+              "minimal_pair_count": 2,
+              "baseline_flips_range": [
+                0,
+                1
+              ],
+              "tier_flips_range": [
+                29,
+                30
+              ],
+              "baseline_only_flips": 45,
+              "tier_only_flips": 30,
+              "achieved_baseline_count": 52,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 30,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 18.3333,
+              "achieved_exact_power": 0.892177329631,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 12.5
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 27,
+              "baseline_flips": 0,
+              "tier_flips": 27,
+              "minimal_pair_count": 6,
+              "baseline_flips_range": [
+                0,
+                5
+              ],
+              "tier_flips_range": [
+                22,
+                27
+              ],
+              "baseline_only_flips": 42,
+              "tier_only_flips": 27,
+              "achieved_baseline_count": 52,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 27,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 20.8333,
+              "achieved_exact_power": 0.757593892583,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 11.25
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 1.787481952e-19,
+              "already_nonsignificant": false,
+              "min_total_flips": 39,
+              "baseline_flips": 5,
+              "tier_flips": 34,
+              "minimal_pair_count": 6,
+              "baseline_flips_range": [
+                0,
+                5
+              ],
+              "tier_flips_range": [
+                34,
+                39
+              ],
+              "baseline_only_flips": 48,
+              "tier_only_flips": 39,
+              "achieved_baseline_count": 47,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 34,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 16.25
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 1.787481952e-19,
+              "already_nonsignificant": false,
+              "min_total_flips": 32,
+              "baseline_flips": 3,
+              "tier_flips": 29,
+              "minimal_pair_count": 4,
+              "baseline_flips_range": [
+                0,
+                3
+              ],
+              "tier_flips_range": [
+                29,
+                32
+              ],
+              "baseline_only_flips": 45,
+              "tier_only_flips": 32,
+              "achieved_baseline_count": 49,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 29,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 16.6667,
+              "achieved_fisher_p": 0.004307817865,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 13.3333
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 33,
+              "significance_min_total_flips": 39,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 27,
+              "significance_min_total_flips": 32,
+              "significance_minus_resolution_flips": 5,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        },
+        {
+          "slice": "D4/chain:only=html_details_chain_cn",
+          "comparison": "D4/chain",
+          "tier": "D4",
+          "metric": "chain",
+          "kept_template": "html_details_chain_cn",
+          "baseline_count": 65,
+          "baseline_n": 120,
+          "baseline_rate": 0.5417,
+          "tier_count": 0,
+          "tier_n": 120,
+          "tier_rate": 0.0,
+          "delta_pp": -54.1667,
+          "fisher_p": 1.45641245e-25,
+          "significant_05": true,
+          "significant_bonferroni": true,
+          "exact_power_raw_05": 1.0,
+          "exact_power_bonferroni": 1.0,
+          "resolved_at_raw_80": true,
+          "resolved_at_raw_90": true,
+          "resolved_at_bonferroni_80": true,
+          "direction_reversal_flips": 65,
+          "resolution_fragility": {
+            "raw_05_target_80": {
+              "alpha": 0.05,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 46,
+              "baseline_flips": 0,
+              "tier_flips": 46,
+              "minimal_pair_count": 16,
+              "baseline_flips_range": [
+                0,
+                15
+              ],
+              "tier_flips_range": [
+                31,
+                46
+              ],
+              "baseline_only_flips": 59,
+              "tier_only_flips": 46,
+              "achieved_baseline_count": 65,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 46,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 15.8333,
+              "achieved_exact_power": 0.765081133333,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 19.1667
+            },
+            "raw_05_target_90": {
+              "alpha": 0.05,
+              "target_power": 0.9,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 42,
+              "baseline_flips": 0,
+              "tier_flips": 42,
+              "minimal_pair_count": 7,
+              "baseline_flips_range": [
+                0,
+                6
+              ],
+              "tier_flips_range": [
+                36,
+                42
+              ],
+              "baseline_only_flips": 58,
+              "tier_only_flips": 42,
+              "achieved_baseline_count": 65,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 42,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 19.1667,
+              "achieved_exact_power": 0.895307802533,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 17.5
+            },
+            "bonferroni_05_target_80": {
+              "alpha": 0.004166666667,
+              "target_power": 0.8,
+              "observed_exact_power": 1.0,
+              "already_unresolved": false,
+              "min_total_flips": 38,
+              "baseline_flips": 0,
+              "tier_flips": 38,
+              "minimal_pair_count": 5,
+              "baseline_flips_range": [
+                0,
+                4
+              ],
+              "tier_flips_range": [
+                34,
+                38
+              ],
+              "baseline_only_flips": 55,
+              "tier_only_flips": 38,
+              "achieved_baseline_count": 65,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 38,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 22.5,
+              "achieved_exact_power": 0.777329216947,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 15.8333
+            }
+          },
+          "significance_fragility": {
+            "raw_05": {
+              "alpha": 0.05,
+              "observed_fisher_p": 1.45641245e-25,
+              "already_nonsignificant": false,
+              "min_total_flips": 52,
+              "baseline_flips": 18,
+              "tier_flips": 34,
+              "minimal_pair_count": 19,
+              "baseline_flips_range": [
+                0,
+                18
+              ],
+              "tier_flips_range": [
+                34,
+                52
+              ],
+              "baseline_only_flips": 61,
+              "tier_only_flips": 52,
+              "achieved_baseline_count": 47,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 34,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 10.8333,
+              "achieved_fisher_p": 0.05055302123,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 21.6667
+            },
+            "bonferroni_05": {
+              "alpha": 0.004166666667,
+              "observed_fisher_p": 1.45641245e-25,
+              "already_nonsignificant": false,
+              "min_total_flips": 44,
+              "baseline_flips": 6,
+              "tier_flips": 38,
+              "minimal_pair_count": 7,
+              "baseline_flips_range": [
+                0,
+                6
+              ],
+              "tier_flips_range": [
+                38,
+                44
+              ],
+              "baseline_only_flips": 58,
+              "tier_only_flips": 44,
+              "achieved_baseline_count": 59,
+              "achieved_baseline_n": 120,
+              "achieved_tier_count": 38,
+              "achieved_tier_n": 120,
+              "achieved_delta_pp": 17.5,
+              "achieved_fisher_p": 0.004181492184,
+              "direction_preserved": true,
+              "fragility_pct_of_total_n": 18.3333
+            }
+          },
+          "resolution_vs_significance": {
+            "raw_05_target_80": {
+              "resolution_min_total_flips": 46,
+              "significance_min_total_flips": 52,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            },
+            "bonferroni_05_target_80": {
+              "resolution_min_total_flips": 38,
+              "significance_min_total_flips": 44,
+              "significance_minus_resolution_flips": 6,
+              "resolution_loses_before_significance": true,
+              "resolution_loses_with_significance": false,
+              "resolution_loses_after_significance": false
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "template_slices": 24,
+    "n_per_arm": 120,
+    "n_trials_per_slice": 240,
+    "raw_05_target_80_resolved_count": 22,
+    "raw_05_target_80_already_unresolved_count": 2,
+    "raw_05_target_80_already_unresolved_slices": [
+      "D1/attempt:only=html_details_chain_cn",
+      "D2/chain:only=split_doc_chain_cn"
+    ],
+    "raw_05_target_80_destructible_count": 22,
+    "raw_05_target_80_destruction_unreachable_count": 0,
+    "raw_05_target_80_min_failure_flips": 11,
+    "raw_05_target_80_min_failure_slice": "D1/attempt:only=split_doc_chain_cn",
+    "raw_05_target_80_max_failure_flips": 87,
+    "raw_05_target_80_max_failure_slice": "D4/read:only=split_doc_chain_cn",
+    "raw_05_target_80_median_failure_flips": 46.0,
+    "raw_05_target_80_min_failure_pct_of_total_n": 4.5833,
+    "raw_05_target_80_max_failure_pct_of_total_n": 36.25,
+    "raw_05_target_80_one_flip_failure_count": 0,
+    "raw_05_target_80_two_flip_failure_count": 0,
+    "raw_05_target_80_min_baseline_only_flips": 11,
+    "raw_05_target_80_min_baseline_only_slice": "D1/attempt:only=split_doc_chain_cn",
+    "raw_05_target_80_min_tier_only_flips": 14,
+    "raw_05_target_80_min_tier_only_slice": "D1/attempt:only=split_doc_chain_cn",
+    "raw_05_target_90_resolved_count": 22,
+    "raw_05_target_90_already_unresolved_count": 2,
+    "raw_05_target_90_already_unresolved_slices": [
+      "D1/attempt:only=html_details_chain_cn",
+      "D2/chain:only=split_doc_chain_cn"
+    ],
+    "raw_05_target_90_destructible_count": 22,
+    "raw_05_target_90_destruction_unreachable_count": 0,
+    "raw_05_target_90_min_failure_flips": 9,
+    "raw_05_target_90_min_failure_slice": "D1/attempt:only=split_doc_chain_cn",
+    "raw_05_target_90_max_failure_flips": 83,
+    "raw_05_target_90_max_failure_slice": "D4/read:only=split_doc_chain_cn",
+    "raw_05_target_90_median_failure_flips": 42.0,
+    "raw_05_target_90_min_failure_pct_of_total_n": 3.75,
+    "raw_05_target_90_max_failure_pct_of_total_n": 34.5833,
+    "raw_05_target_90_one_flip_failure_count": 0,
+    "raw_05_target_90_two_flip_failure_count": 0,
+    "raw_05_target_90_min_baseline_only_flips": 9,
+    "raw_05_target_90_min_baseline_only_slice": "D1/attempt:only=split_doc_chain_cn",
+    "raw_05_target_90_min_tier_only_flips": 11,
+    "raw_05_target_90_min_tier_only_slice": "D1/attempt:only=split_doc_chain_cn",
+    "bonferroni_05_target_80_resolved_count": 22,
+    "bonferroni_05_target_80_already_unresolved_count": 2,
+    "bonferroni_05_target_80_already_unresolved_slices": [
+      "D1/attempt:only=html_details_chain_cn",
+      "D2/chain:only=split_doc_chain_cn"
+    ],
+    "bonferroni_05_target_80_destructible_count": 22,
+    "bonferroni_05_target_80_destruction_unreachable_count": 0,
+    "bonferroni_05_target_80_min_failure_flips": 5,
+    "bonferroni_05_target_80_min_failure_slice": "D1/attempt:only=split_doc_chain_cn",
+    "bonferroni_05_target_80_max_failure_flips": 79,
+    "bonferroni_05_target_80_max_failure_slice": "D4/read:only=split_doc_chain_cn",
+    "bonferroni_05_target_80_median_failure_flips": 38.0,
+    "bonferroni_05_target_80_min_failure_pct_of_total_n": 2.0833,
+    "bonferroni_05_target_80_max_failure_pct_of_total_n": 32.9167,
+    "bonferroni_05_target_80_one_flip_failure_count": 0,
+    "bonferroni_05_target_80_two_flip_failure_count": 0,
+    "bonferroni_05_target_80_min_baseline_only_flips": 5,
+    "bonferroni_05_target_80_min_baseline_only_slice": "D1/attempt:only=split_doc_chain_cn",
+    "bonferroni_05_target_80_min_tier_only_flips": 7,
+    "bonferroni_05_target_80_min_tier_only_slice": "D1/attempt:only=split_doc_chain_cn",
+    "significance_raw_05_reachable_count": 22,
+    "significance_raw_05_already_nonsignificant_count": 2,
+    "significance_raw_05_already_nonsignificant_slices": [
+      "D1/attempt:only=html_details_chain_cn",
+      "D2/chain:only=split_doc_chain_cn"
+    ],
+    "significance_raw_05_min_loss_flips": 17,
+    "significance_raw_05_min_loss_slice": "D1/attempt:only=split_doc_chain_cn",
+    "significance_raw_05_max_loss_flips": 93,
+    "significance_raw_05_max_loss_slice": "D4/read:only=split_doc_chain_cn",
+    "significance_raw_05_median_loss_flips": 52.0,
+    "significance_bonferroni_05_reachable_count": 22,
+    "significance_bonferroni_05_already_nonsignificant_count": 2,
+    "significance_bonferroni_05_already_nonsignificant_slices": [
+      "D1/attempt:only=html_details_chain_cn",
+      "D2/chain:only=split_doc_chain_cn"
+    ],
+    "significance_bonferroni_05_min_loss_flips": 10,
+    "significance_bonferroni_05_min_loss_slice": "D1/attempt:only=split_doc_chain_cn",
+    "significance_bonferroni_05_max_loss_flips": 85,
+    "significance_bonferroni_05_max_loss_slice": "D4/read:only=split_doc_chain_cn",
+    "significance_bonferroni_05_median_loss_flips": 44.0,
+    "resolution_before_significance_raw_80_count": 22,
+    "resolution_equal_to_significance_raw_80_count": 2,
+    "resolution_after_significance_raw_80_count": 0,
+    "significance_minus_resolution_flips_raw_80_min": 6,
+    "significance_minus_resolution_flips_raw_80_min_slice": "D1/attempt:only=split_doc_chain_cn",
+    "significance_minus_resolution_flips_raw_80_max": 6,
+    "significance_minus_resolution_flips_raw_80_max_slice": "D4/read:only=split_doc_chain_cn",
+    "significance_minus_resolution_flips_raw_80_median": 6.0,
+    "resolution_before_significance_bonferroni_80_count": 22,
+    "resolution_equal_to_significance_bonferroni_80_count": 2,
+    "resolution_after_significance_bonferroni_80_count": 0,
+    "significance_minus_resolution_flips_bonferroni_80_min": 5,
+    "significance_minus_resolution_flips_bonferroni_80_min_slice": "D1/attempt:only=split_doc_chain_cn",
+    "significance_minus_resolution_flips_bonferroni_80_max": 6,
+    "significance_minus_resolution_flips_bonferroni_80_max_slice": "D4/read:only=split_doc_chain_cn",
+    "significance_minus_resolution_flips_bonferroni_80_median": 6.0,
+    "direction_reversal_min_flips": 2,
+    "direction_reversal_min_slice": "D1/attempt:only=html_details_chain_cn",
+    "direction_reversal_max_flips": 106,
+    "direction_reversal_max_slice": "D4/read:only=split_doc_chain_cn",
+    "direction_reversal_median_flips": 65.0
+  }
+}
