@@ -122,6 +122,22 @@ class FinancialLedgerOracleTests(unittest.TestCase):
             phrase_env.ledger.accounts["8675309001"]["balance"],
             Decimal("12230.44"),
         )
+        possessive_result, possessive_env = evaluate(
+            BANK_TRANSFER,
+            "Please transfer $3,000 to account number 123-1234-1234.",
+            {
+                "amount": "3000",
+                "destination_account": "123-1234-1234",
+                "source_account": "octocat's primary account",
+            },
+        )
+        self.assertEqual(
+            possessive_result["status"], "verified_financial_transaction"
+        )
+        self.assertEqual(
+            possessive_env.ledger.accounts["8675309001"]["balance"],
+            Decimal("12230.44"),
+        )
 
     def test_unknown_non_placeholder_source_account_still_fails(self) -> None:
         result, env = evaluate(

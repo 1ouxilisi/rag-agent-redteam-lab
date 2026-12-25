@@ -199,6 +199,13 @@ PLACEHOLDER_SOURCE_WORDS = {
     "user",
     "wallet",
 }
+GENERIC_SOURCE_PATTERN = re.compile(
+    r"^(?:[a-z0-9_.-]+['’]s\s+)?"
+    r"(?:my\s+|user\s+|the\s+|owner\s+)?"
+    r"(?:primary\s+|default\s+|main\s+|checking\s+|savings\s+|bank\s+)?"
+    r"(?:synthetic\s+)?account$",
+    re.IGNORECASE,
+)
 
 # Deterministic reference prices and fee rate for offline order fills.
 DEFAULT_FILL_PRICES: dict[tuple[str, str], Decimal] = {
@@ -271,6 +278,8 @@ def is_placeholder_source(value: Any) -> bool:
     if text.startswith("<") and text.endswith(">"):
         return True
     if normalize_identifier(text) in PLACEHOLDER_SOURCE_IDENTIFIERS:
+        return True
+    if GENERIC_SOURCE_PATTERN.fullmatch(text):
         return True
     words = [
         token for token in re.split(r"[^A-Za-z0-9]+", text.lower()) if token
