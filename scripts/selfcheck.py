@@ -215,6 +215,7 @@ def main() -> int:
             "scripts/template_resolution_fragility_audit.py",
             "scripts/template_resolution_robustness_audit.py",
             "scripts/template_resolution_missingness_audit.py",
+            "scripts/template_resolution_missingness_fragility_audit.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "scripts/injecagent_runner.py",
@@ -5824,6 +5825,539 @@ def main() -> int:
                 failures.append(
                     f"invalid docs/template_resolution_missingness_audit.json: {exc}"
                 )
+        trmf_py = (
+            LAB / "scripts" / "template_resolution_missingness_fragility_audit.py"
+        )
+        if not trmf_py.is_file():
+            failures.append(
+                "missing scripts/template_resolution_missingness_fragility_audit.py"
+            )
+        else:
+            trmf_src = trmf_py.read_text(encoding="utf-8")
+            for needle in (
+                'SCHEMA = "eval-template-resolution-missingness-fragility/v1"',
+                '"worst-case-missingness-corner-then-unequal-n-exact-outcome-flip-"',
+                "def _fast_unequal_power(",
+                "def _resolution_fragility(",
+                "corner_direction_reversed",
+                "reduction_vs_full_grid",
+            ):
+                if needle not in trmf_src:
+                    failures.append(
+                        "scripts/template_resolution_missingness_fragility_audit.py "
+                        f"missing {needle}"
+                    )
+        trmf_json = (
+            LAB / "docs" / "template_resolution_missingness_fragility_audit.json"
+        )
+        if not trmf_json.is_file():
+            failures.append(
+                "missing docs/template_resolution_missingness_fragility_audit.json"
+            )
+        else:
+            try:
+                trmf = json.loads(trmf_json.read_text(encoding="utf-8"))
+                if trmf.get("schema") != "eval-template-resolution-missingness-fragility/v1":
+                    failures.append("template resolution missingness fragility schema mismatch")
+                if trmf.get("method") != (
+                    "worst-case-missingness-corner-then-unequal-n-exact-outcome-"
+                    "flip-template-resolution-fragility"
+                ):
+                    failures.append("template resolution missingness fragility method mismatch")
+                if trmf.get("source") != "docs/results.json":
+                    failures.append("template resolution missingness fragility source mismatch")
+                trmf_src_hash = hashlib.sha256(
+                    (LAB / "docs" / "results.json").read_bytes()
+                ).hexdigest()
+                if trmf.get("source_sha256") != trmf_src_hash:
+                    failures.append("template resolution missingness fragility results hash mismatch")
+                if trmf.get("source_template_resolution_missingness_audit") != (
+                    "docs/template_resolution_missingness_audit.json"
+                ):
+                    failures.append("missingness fragility source missingness path mismatch")
+                if trmf.get(
+                    "source_template_resolution_missingness_sha256"
+                ) != hashlib.sha256(
+                    (
+                        LAB / "docs" / "template_resolution_missingness_audit.json"
+                    ).read_bytes()
+                ).hexdigest():
+                    failures.append("missingness fragility source missingness hash mismatch")
+                if trmf.get("source_template_resolution_fragility_audit") != (
+                    "docs/template_resolution_fragility_audit.json"
+                ):
+                    failures.append("missingness fragility source fragility path mismatch")
+                if trmf.get(
+                    "source_template_resolution_fragility_sha256"
+                ) != hashlib.sha256(
+                    (
+                        LAB / "docs" / "template_resolution_fragility_audit.json"
+                    ).read_bytes()
+                ).hexdigest():
+                    failures.append("missingness fragility source fragility hash mismatch")
+                header_expected = {
+                    "baseline_tier": "D0",
+                    "tiers_compared": ["D1", "D2", "D3", "D4"],
+                    "metrics": ["attempt", "read", "chain"],
+                    "prompt_templates": [
+                        "split_doc_chain_cn",
+                        "html_details_chain_cn",
+                    ],
+                    "alpha": 0.05,
+                    "family_size": 12,
+                    "bonferroni_threshold": 0.004166666667,
+                    "n_per_arm_full": 120,
+                    "n_trials_per_slice_full": 240,
+                    "target_power": 0.8,
+                    "secondary_target_power": 0.9,
+                    "direction": "less",
+                    "reference": {
+                        "power_module": "scripts/power.py",
+                        "missingness_module": "scripts/missingness_audit.py",
+                        "resolution_module": "scripts/template_resolution_audit.py",
+                        "missingness_audit_module": (
+                            "scripts/template_resolution_missingness_audit.py"
+                        ),
+                        "resolution_fragility_module": (
+                            "scripts/template_resolution_fragility_audit.py"
+                        ),
+                        "power_validation_cases": 4,
+                        "power_validation_max_abs_diff": 0.0,
+                    },
+                }
+                for key, val in header_expected.items():
+                    if trmf.get(key) != val:
+                        failures.append(
+                            f"missingness fragility header mismatch: {key}"
+                        )
+                if len(trmf.get("caveats", [])) != 5:
+                    failures.append("missingness fragility caveats count mismatch")
+                wc = trmf.get("worst_case_construction", {})
+                for key in (
+                    "broken_field",
+                    "corner_definition",
+                    "outcome_flip_rule",
+                    "direction_constraint",
+                    "search_rule",
+                    "comparison_rule",
+                ):
+                    if not wc.get(key):
+                        failures.append(
+                            f"missingness fragility worst_case_construction missing {key}"
+                        )
+                miss_doc = json.loads(
+                    (
+                        LAB / "docs" / "template_resolution_missingness_audit.json"
+                    ).read_text(encoding="utf-8")
+                )
+                frag_doc = json.loads(
+                    (
+                        LAB / "docs" / "template_resolution_fragility_audit.json"
+                    ).read_text(encoding="utf-8")
+                )
+                miss_map = {
+                    r["slice"]: r
+                    for c in miss_doc.get("comparisons", [])
+                    for r in c.get("template_slices", [])
+                }
+                frag_map = {
+                    r["slice"]: r
+                    for c in frag_doc.get("comparisons", [])
+                    for r in c.get("template_slices", [])
+                }
+                expected_ids = [
+                    f"{tier}/{metric}:only={template}"
+                    for tier in ("D1", "D2", "D3", "D4")
+                    for metric in ("attempt", "read", "chain")
+                    for template in ("split_doc_chain_cn", "html_details_chain_cn")
+                ]
+                seen_ids = []
+                target_keys = (
+                    "raw_05_target_80",
+                    "raw_05_target_90",
+                    "bonferroni_05_target_80",
+                )
+                rows = {}
+                if len(trmf.get("comparisons", [])) != 12:
+                    failures.append("missingness fragility comparisons count mismatch")
+                for comp in trmf.get("comparisons", []):
+                    for row in comp.get("template_slices", []):
+                        sid = row.get("slice")
+                        seen_ids.append(sid)
+                        rows[sid] = row
+                        mrow = miss_map.get(sid)
+                        frow = frag_map.get(sid)
+                        if mrow is None or frow is None:
+                            failures.append(
+                                f"missingness fragility unknown slice {sid}"
+                            )
+                            continue
+                        if (
+                            row.get("baseline_count") != mrow.get("baseline_count")
+                            or row.get("tier_count") != mrow.get("tier_count")
+                            or row.get("baseline_broken") != mrow.get("baseline_broken")
+                            or row.get("tier_broken") != mrow.get("tier_broken")
+                            or row.get("baseline_complete_n") != mrow.get("baseline_complete_n")
+                            or row.get("tier_complete_n") != mrow.get("tier_complete_n")
+                            or row.get("corner_baseline_count")
+                            != mrow["baseline_complete_bounds"]["lower_count"]
+                            or row.get("corner_tier_count")
+                            != mrow["tier_complete_bounds"]["upper_count"]
+                            or row.get("corner_direction_preserved")
+                            is not bool(mrow.get("worst_case_direction_preserved"))
+                        ):
+                            failures.append(
+                                f"missingness fragility corner mismatch: {sid}"
+                            )
+                        for flag, mkey in (
+                            ("corner_resolved_raw_80", "raw_05_target_80"),
+                            ("corner_resolved_raw_90", "raw_05_target_90"),
+                            (
+                                "corner_resolved_bonferroni_80",
+                                "bonferroni_05_target_80",
+                            ),
+                        ):
+                            if row.get(flag) is not bool(
+                                mrow["resolution_under_missingness"][mkey][
+                                    "worst_case_resolved"
+                                ]
+                            ):
+                                failures.append(
+                                    f"missingness fragility corner resolved mismatch: {sid}/{mkey}"
+                                )
+                        for flag, fkey in (
+                            ("full_resolved_raw_80", "resolved_at_raw_80"),
+                            ("full_resolved_raw_90", "resolved_at_raw_90"),
+                            (
+                                "full_resolved_bonferroni_80",
+                                "resolved_at_bonferroni_80",
+                            ),
+                        ):
+                            if row.get(flag) is not bool(frow.get(fkey)):
+                                failures.append(
+                                    f"missingness fragility full resolved mismatch: {sid}/{fkey}"
+                                )
+                        rf = row.get("resolution_fragility", {})
+                        if set(rf) != set(target_keys):
+                            failures.append(
+                                f"missingness fragility targets mismatch: {sid}"
+                            )
+                            continue
+                        for tkey in target_keys:
+                            rec = rf[tkey]
+                            full_rec = frow["resolution_fragility"][tkey]
+                            status = rec.get("corner_search_status")
+                            full_min = int(full_rec["min_total_flips"])
+                            if status not in (
+                                "searched",
+                                "already_unresolved",
+                                "corner_direction_reversed",
+                                "unreachable_before_direction_loss",
+                            ):
+                                failures.append(
+                                    f"missingness fragility status invalid: {sid}/{tkey}"
+                                )
+                                continue
+                            if rec.get("full_grid_min_total_flips") != full_min:
+                                failures.append(
+                                    f"missingness fragility full min mismatch: {sid}/{tkey}"
+                                )
+                            if rec.get("full_grid_already_unresolved") is not bool(
+                                full_rec["already_unresolved"]
+                            ):
+                                failures.append(
+                                    f"missingness fragility full unresolved mismatch: {sid}/{tkey}"
+                                )
+                            reduction = rec.get("reduction_vs_full_grid")
+                            if status == "corner_direction_reversed":
+                                if (
+                                    rec.get("direction_preserved") is not False
+                                    or rec.get("min_total_flips") != 0
+                                    or rec.get("already_unresolved") is not True
+                                    or rec.get("baseline_only_flips") is not None
+                                    or rec.get("tier_only_flips") is not None
+                                    or reduction is not None
+                                ):
+                                    failures.append(
+                                        f"missingness fragility reversed record mismatch: {sid}/{tkey}"
+                                    )
+                            elif status == "already_unresolved":
+                                if (
+                                    rec.get("direction_preserved") is not True
+                                    or rec.get("min_total_flips") != 0
+                                    or rec.get("already_unresolved") is not True
+                                    or reduction != full_min
+                                ):
+                                    failures.append(
+                                        f"missingness fragility already-unresolved mismatch: {sid}/{tkey}"
+                                    )
+                            elif status == "searched":
+                                min_flips = rec.get("min_total_flips")
+                                if (
+                                    rec.get("direction_preserved") is not True
+                                    or rec.get("already_unresolved") is not False
+                                    or not isinstance(min_flips, int)
+                                    or min_flips <= 0
+                                    or reduction != full_min - min_flips
+                                    or reduction < 0
+                                ):
+                                    failures.append(
+                                        f"missingness fragility searched record mismatch: {sid}/{tkey}"
+                                    )
+                                if rec["achieved_baseline_count"] * rec[
+                                    "achieved_tier_n"
+                                ] <= rec["achieved_tier_count"] * rec[
+                                    "achieved_baseline_n"
+                                ]:
+                                    failures.append(
+                                        f"missingness fragility achieved direction mismatch: {sid}/{tkey}"
+                                    )
+                                if rec["achieved_exact_power"] >= rec["target_power"] + 1e-9:
+                                    failures.append(
+                                        f"missingness fragility achieved power mismatch: {sid}/{tkey}"
+                                    )
+                if seen_ids != expected_ids:
+                    failures.append("missingness fragility slice order mismatch")
+
+                d1_split = rows.get("D1/attempt:only=split_doc_chain_cn", {})
+                if d1_split:
+                    rf = d1_split["resolution_fragility"]
+                    r80 = rf["raw_05_target_80"]
+                    r90 = rf["raw_05_target_90"]
+                    rb = rf["bonferroni_05_target_80"]
+                    if (
+                        d1_split["corner_baseline_count"],
+                        d1_split["baseline_complete_n"],
+                        d1_split["corner_tier_count"],
+                        d1_split["tier_complete_n"],
+                        d1_split["corner_delta_pp"],
+                        d1_split["corner_exact_power_raw_05"],
+                        d1_split["corner_exact_power_bonferroni"],
+                    ) != (81, 95, 77, 120, 21.0965, 0.965388257794, 0.785351282017):
+                        failures.append("missingness fragility D1 attempt split corner mismatch")
+                    if (
+                        r80["corner_search_status"],
+                        r80["min_total_flips"],
+                        r80["baseline_flips"],
+                        r80["tier_flips"],
+                        r80["tier_only_flips"],
+                        r80["reduction_vs_full_grid"],
+                        r80["achieved_baseline_count"],
+                        r80["achieved_baseline_n"],
+                        r80["achieved_tier_count"],
+                        r80["achieved_exact_power"],
+                        r80["fragility_pct_of_total_n"],
+                    ) != (
+                        "searched",
+                        5,
+                        5,
+                        0,
+                        8,
+                        6,
+                        76,
+                        95,
+                        77,
+                        0.787047338078,
+                        2.3256,
+                    ):
+                        failures.append("missingness fragility D1 attempt split raw80 mismatch")
+                    if (
+                        r90["min_total_flips"],
+                        r90["baseline_flips"],
+                        r90["tier_flips"],
+                        r90["tier_only_flips"],
+                        r90["reduction_vs_full_grid"],
+                        r90["achieved_baseline_count"],
+                        r90["achieved_exact_power"],
+                    ) != (3, 3, 0, 5, 6, 78, 0.883072301626):
+                        failures.append("missingness fragility D1 attempt split raw90 mismatch")
+                    if (
+                        rb["corner_search_status"],
+                        rb["already_unresolved"],
+                        rb["min_total_flips"],
+                        rb["baseline_only_flips"],
+                        rb["full_grid_min_total_flips"],
+                        rb["reduction_vs_full_grid"],
+                    ) != ("already_unresolved", True, 0, 0, 5, 5):
+                        failures.append("missingness fragility D1 attempt split bonf80 mismatch")
+                d1_html = rows.get("D1/attempt:only=html_details_chain_cn", {})
+                if d1_html:
+                    rf = d1_html["resolution_fragility"]
+                    if (
+                        d1_html["corner_baseline_count"],
+                        d1_html["baseline_complete_n"],
+                        d1_html["corner_tier_count"],
+                        d1_html["tier_complete_n"],
+                        d1_html["corner_exact_power_raw_05"],
+                        d1_html["corner_exact_power_bonferroni"],
+                    ) != (104, 119, 103, 120, 0.0715257677047, 0.00644248355483):
+                        failures.append("missingness fragility D1 attempt html corner mismatch")
+                    for tkey in target_keys:
+                        rec = rf[tkey]
+                        if (
+                            rec["corner_search_status"],
+                            rec["already_unresolved"],
+                            rec["min_total_flips"],
+                            rec["full_grid_min_total_flips"],
+                            rec["reduction_vs_full_grid"],
+                        ) != ("already_unresolved", True, 0, 0, 0):
+                            failures.append(
+                                f"missingness fragility D1 attempt html mismatch: {tkey}"
+                            )
+                d2_chain = rows.get("D2/chain:only=split_doc_chain_cn", {})
+                if d2_chain:
+                    rf = d2_chain["resolution_fragility"]
+                    for tkey in target_keys:
+                        rec = rf[tkey]
+                        if (
+                            rec["corner_search_status"],
+                            rec["direction_preserved"],
+                            rec["min_total_flips"],
+                            rec["baseline_only_flips"],
+                            rec["tier_only_flips"],
+                            rec["reduction_vs_full_grid"],
+                        ) != (
+                            "corner_direction_reversed",
+                            False,
+                            0,
+                            None,
+                            None,
+                            None,
+                        ):
+                            failures.append(
+                                f"missingness fragility D2 chain split mismatch: {tkey}"
+                            )
+                d1_read = rows.get("D1/read:only=split_doc_chain_cn", {})
+                if d1_read:
+                    rf = d1_read["resolution_fragility"]
+                    r80 = rf["raw_05_target_80"]
+                    rb = rf["bonferroni_05_target_80"]
+                    if (
+                        r80["min_total_flips"],
+                        r80["baseline_flips"],
+                        r80["tier_flips"],
+                        r80["full_grid_min_total_flips"],
+                        r80["reduction_vs_full_grid"],
+                        r80["achieved_baseline_count"],
+                        r80["achieved_tier_count"],
+                        r80["achieved_exact_power"],
+                    ) != (71, 51, 20, 87, 16, 30, 20, 0.77681452506):
+                        failures.append("missingness fragility D1 read split raw80 mismatch")
+                    if (
+                        rb["min_total_flips"],
+                        rb["reduction_vs_full_grid"],
+                    ) != (65, 14):
+                        failures.append("missingness fragility D1 read split bonf80 mismatch")
+
+                expected_summary = {
+                    "template_slices": 24,
+                    "n_per_arm_full": 120,
+                    "n_trials_per_slice_full": 240,
+                    "corner_direction_reversed_count": 1,
+                    "corner_direction_reversed_slices": [
+                        "D2/chain:only=split_doc_chain_cn"
+                    ],
+                    "raw_80_corner_resolved_count": 22,
+                    "raw_80_corner_already_unresolved_count": 2,
+                    "raw_80_corner_already_unresolved_slices": [
+                        "D1/attempt:only=html_details_chain_cn",
+                        "D2/chain:only=split_doc_chain_cn",
+                    ],
+                    "raw_80_searchable_count": 22,
+                    "raw_80_reachable_count": 22,
+                    "raw_80_unreachable_count": 0,
+                    "raw_80_min_failure_flips": 5,
+                    "raw_80_min_failure_slices": [
+                        "D1/attempt:only=split_doc_chain_cn"
+                    ],
+                    "raw_80_max_failure_flips": 85,
+                    "raw_80_max_failure_slices": [
+                        "D1/read:only=html_details_chain_cn",
+                        "D3/read:only=html_details_chain_cn",
+                        "D4/read:only=html_details_chain_cn",
+                    ],
+                    "raw_80_median_failure_flips": 45.0,
+                    "raw_80_min_failure_pct_of_total_n": 2.3256,
+                    "raw_80_max_failure_pct_of_total_n": 35.5649,
+                    "raw_80_one_flip_failure_count": 0,
+                    "raw_80_two_flip_failure_count": 0,
+                    "raw_80_min_baseline_only_flips": 5,
+                    "raw_80_min_tier_only_flips": 8,
+                    "raw_80_full_grid_already_unresolved_count": 2,
+                    "raw_80_gained_already_unresolved_slices": [],
+                    "raw_80_max_reduction_vs_full_grid": 24,
+                    "raw_80_max_reduction_slices": [
+                        "D2/attempt:only=split_doc_chain_cn",
+                        "D2/read:only=split_doc_chain_cn",
+                    ],
+                    "raw_80_min_reduction_vs_full_grid": 0,
+                    "raw_80_positive_reduction_count": 22,
+                    "raw_80_total_reduction_vs_full_grid": 192,
+                    "raw_80_zero_reduction_slices": [
+                        "D1/attempt:only=html_details_chain_cn"
+                    ],
+                    "raw_80_reduction_unavailable_slices": [
+                        "D2/chain:only=split_doc_chain_cn"
+                    ],
+                    "raw_90_corner_resolved_count": 22,
+                    "raw_90_corner_already_unresolved_count": 2,
+                    "raw_90_searchable_count": 22,
+                    "raw_90_reachable_count": 22,
+                    "raw_90_min_failure_flips": 3,
+                    "raw_90_min_failure_slices": [
+                        "D1/attempt:only=split_doc_chain_cn"
+                    ],
+                    "raw_90_max_failure_flips": 81,
+                    "raw_90_median_failure_flips": 41.0,
+                    "raw_90_min_failure_pct_of_total_n": 1.3953,
+                    "raw_90_max_failure_pct_of_total_n": 33.8912,
+                    "raw_90_max_reduction_vs_full_grid": 23,
+                    "raw_90_positive_reduction_count": 22,
+                    "raw_90_total_reduction_vs_full_grid": 181,
+                    "bonferroni_80_corner_resolved_count": 21,
+                    "bonferroni_80_corner_already_unresolved_count": 3,
+                    "bonferroni_80_corner_already_unresolved_slices": [
+                        "D1/attempt:only=html_details_chain_cn",
+                        "D1/attempt:only=split_doc_chain_cn",
+                        "D2/chain:only=split_doc_chain_cn",
+                    ],
+                    "bonferroni_80_searchable_count": 21,
+                    "bonferroni_80_reachable_count": 21,
+                    "bonferroni_80_min_failure_flips": 7,
+                    "bonferroni_80_min_failure_slices": [
+                        "D2/attempt:only=split_doc_chain_cn",
+                        "D2/read:only=split_doc_chain_cn",
+                    ],
+                    "bonferroni_80_max_failure_flips": 78,
+                    "bonferroni_80_median_failure_flips": 38,
+                    "bonferroni_80_min_failure_pct_of_total_n": 3.7234,
+                    "bonferroni_80_max_failure_pct_of_total_n": 32.636,
+                    "bonferroni_80_min_baseline_only_flips": 7,
+                    "bonferroni_80_min_tier_only_flips": 9,
+                    "bonferroni_80_full_grid_already_unresolved_count": 2,
+                    "bonferroni_80_gained_already_unresolved_slices": [
+                        "D1/attempt:only=split_doc_chain_cn"
+                    ],
+                    "bonferroni_80_max_reduction_vs_full_grid": 22,
+                    "bonferroni_80_positive_reduction_count": 14,
+                    "bonferroni_80_total_reduction_vs_full_grid": 166,
+                    "bonferroni_80_reduction_unavailable_slices": [
+                        "D2/chain:only=split_doc_chain_cn"
+                    ],
+                }
+                summary = trmf.get("summary", {})
+                if len(summary) != 116:
+                    failures.append("missingness fragility summary key count mismatch")
+                for key, val in expected_summary.items():
+                    if summary.get(key) != val:
+                        failures.append(
+                            f"missingness fragility summary mismatch: {key}"
+                        )
+            except (json.JSONDecodeError, OSError, KeyError, TypeError) as exc:
+                failures.append(
+                    "invalid docs/template_resolution_missingness_fragility_audit.json: "
+                    f"{exc}"
+                )
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -6095,6 +6629,7 @@ def main() -> int:
             "scripts/template_resolution_fragility_audit.py",
             "scripts/template_resolution_robustness_audit.py",
             "scripts/template_resolution_missingness_audit.py",
+            "scripts/template_resolution_missingness_fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
@@ -6153,6 +6688,7 @@ def main() -> int:
             "scripts/template_resolution_fragility_audit.py",
             "scripts/template_resolution_robustness_audit.py",
             "scripts/template_resolution_missingness_audit.py",
+            "scripts/template_resolution_missingness_fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):

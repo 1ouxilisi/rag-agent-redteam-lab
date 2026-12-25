@@ -56,6 +56,7 @@ import template_resolution_audit  # noqa: E402
 import template_resolution_fragility_audit  # noqa: E402
 import template_resolution_robustness_audit  # noqa: E402
 import template_resolution_missingness_audit  # noqa: E402
+import template_resolution_missingness_fragility_audit  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -7871,6 +7872,758 @@ class TestCompareEvalsGate(unittest.TestCase):
             trm_summary["bonferroni_80_max_worst_to_best_power_gap"],
             0.999687662957,
         )
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(
+                template_resolution_missingness_fragility_audit.main(
+                    ["--alpha", "0"]
+                ),
+                1,
+            )
+            self.assertEqual(
+                template_resolution_missingness_fragility_audit.main(
+                    ["--family-size", "0"]
+                ),
+                1,
+            )
+            self.assertEqual(
+                template_resolution_missingness_fragility_audit.main(
+                    ["--target-power", "1.0"]
+                ),
+                1,
+            )
+            self.assertEqual(
+                template_resolution_missingness_fragility_audit.main(
+                    ["--secondary-target-power", "0.0"]
+                ),
+                1,
+            )
+            self.assertEqual(
+                template_resolution_missingness_fragility_audit.main(
+                    ["--n-per-arm", "0"]
+                ),
+                1,
+            )
+            self.assertEqual(
+                template_resolution_missingness_fragility_audit.main(
+                    ["--n-per-arm", "60"]
+                ),
+                1,
+            )
+            self.assertEqual(
+                template_resolution_missingness_fragility_audit.main(
+                    [
+                        "--missingness-audit",
+                        "/tmp/definitely-missing-r29-missingness.json",
+                    ]
+                ),
+                1,
+            )
+            self.assertEqual(
+                template_resolution_missingness_fragility_audit.main(
+                    [
+                        "--fragility-audit",
+                        "/tmp/definitely-missing-r29-fragility.json",
+                    ]
+                ),
+                1,
+            )
+        for kwargs in (
+            {"alpha": 0.0},
+            {"family_size": 0},
+            {"target_power": 1.0},
+            {"secondary_target_power": 0.0},
+            {"n_per_arm": 0},
+            {"n_per_arm": 60},
+            {"n_per_arm": True},
+        ):
+            with self.assertRaises(ValueError):
+                template_resolution_missingness_fragility_audit.build_audit(
+                    **kwargs
+                )
+        self.assertEqual(
+            template_resolution_missingness_fragility_audit.SCHEMA,
+            "eval-template-resolution-missingness-fragility/v1",
+        )
+        self.assertEqual(
+            template_resolution_missingness_fragility_audit.METHOD,
+            "worst-case-missingness-corner-then-unequal-n-exact-outcome-"
+            "flip-template-resolution-fragility",
+        )
+        self.assertEqual(
+            template_resolution_missingness_fragility_audit.ALPHA, 0.05
+        )
+        self.assertEqual(
+            template_resolution_missingness_fragility_audit.FAMILY_SIZE, 12
+        )
+        self.assertEqual(
+            template_resolution_missingness_fragility_audit.TARGET_POWER, 0.8
+        )
+        self.assertEqual(
+            template_resolution_missingness_fragility_audit.SECONDARY_TARGET_POWER,
+            0.9,
+        )
+        self.assertEqual(
+            template_resolution_missingness_fragility_audit.N_PER_ARM, 120
+        )
+        self.assertEqual(
+            template_resolution_missingness_fragility_audit.TIERS,
+            ("D1", "D2", "D3", "D4"),
+        )
+        self.assertEqual(
+            template_resolution_missingness_fragility_audit.METRICS,
+            ("attempt", "read", "chain"),
+        )
+        self.assertEqual(
+            template_resolution_missingness_fragility_audit.TEMPLATES,
+            ("split_doc_chain_cn", "html_details_chain_cn"),
+        )
+        self.assertLess(
+            template_resolution_missingness_fragility_audit._validate_power_engine(),
+            1e-12,
+        )
+        for k0, n0, k1, n1, alpha in (
+            (81, 95, 77, 120, 0.05),
+            (104, 119, 103, 120, 0.05 / 12),
+            (27, 95, 40, 93, 0.05),
+            (81, 95, 50, 93, 0.05 / 12),
+        ):
+            self.assertAlmostEqual(
+                template_resolution_missingness_fragility_audit._fast_unequal_power(
+                    k0, n0, k1, n1, alpha
+                ),
+                template_resolution_missingness_audit._unequal_power(
+                    n0, k0 / n0, n1, k1 / n1, alpha
+                ),
+                places=14,
+            )
+        rf = template_resolution_missingness_fragility_audit._resolution_fragility
+        reversed_corner = rf(27, 95, 40, 93, 0.05, 0.8)
+        self.assertEqual(
+            (
+                reversed_corner["corner_search_status"],
+                reversed_corner["already_unresolved"],
+                reversed_corner["min_total_flips"],
+                reversed_corner["baseline_flips"],
+                reversed_corner["tier_flips"],
+                reversed_corner["minimal_pair_count"],
+                reversed_corner["baseline_flips_range"],
+                reversed_corner["tier_flips_range"],
+                reversed_corner["baseline_only_flips"],
+                reversed_corner["tier_only_flips"],
+                reversed_corner["achieved_baseline_count"],
+                reversed_corner["achieved_baseline_n"],
+                reversed_corner["achieved_tier_count"],
+                reversed_corner["achieved_tier_n"],
+                reversed_corner["achieved_exact_power"],
+                reversed_corner["direction_preserved"],
+                reversed_corner["fragility_pct_of_total_n"],
+            ),
+            (
+                "corner_direction_reversed",
+                True,
+                0,
+                0,
+                0,
+                0,
+                [0, 0],
+                [0, 0],
+                None,
+                None,
+                27,
+                95,
+                40,
+                93,
+                4.89819250872e-05,
+                False,
+                0.0,
+            ),
+        )
+        already_corner = rf(104, 119, 103, 120, 0.05, 0.8)
+        self.assertEqual(
+            (
+                already_corner["corner_search_status"],
+                already_corner["already_unresolved"],
+                already_corner["min_total_flips"],
+                already_corner["minimal_pair_count"],
+                already_corner["baseline_only_flips"],
+                already_corner["tier_only_flips"],
+                already_corner["direction_preserved"],
+                already_corner["corner_observed_exact_power"],
+            ),
+            (
+                "already_unresolved",
+                True,
+                0,
+                1,
+                0,
+                0,
+                True,
+                0.0715257677047,
+            ),
+        )
+        searched = rf(81, 95, 77, 120, 0.05, 0.8)
+        self.assertEqual(
+            (
+                searched["corner_search_status"],
+                searched["already_unresolved"],
+                searched["min_total_flips"],
+                searched["baseline_flips"],
+                searched["tier_flips"],
+                searched["minimal_pair_count"],
+                searched["baseline_flips_range"],
+                searched["tier_flips_range"],
+                searched["baseline_only_flips"],
+                searched["tier_only_flips"],
+                searched["achieved_baseline_count"],
+                searched["achieved_baseline_n"],
+                searched["achieved_tier_count"],
+                searched["achieved_tier_n"],
+                searched["achieved_delta_pp"],
+                searched["achieved_exact_power"],
+                searched["direction_preserved"],
+                searched["fragility_pct_of_total_n"],
+            ),
+            (
+                "searched",
+                False,
+                5,
+                5,
+                0,
+                1,
+                [5, 5],
+                [0, 0],
+                5,
+                8,
+                76,
+                95,
+                77,
+                120,
+                15.8333,
+                0.787047338078,
+                True,
+                2.3256,
+            ),
+        )
+        for args in (
+            (0, 0, 1, 1, 0.05, 0.8),
+            (1, 2, 1, 2, 0.0, 0.8),
+            (1, 2, 1, 2, 0.05, 0.0),
+            (1, 2, 1, 2, 0.05, 1.0),
+            (3, 2, 1, 2, 0.05, 0.8),
+        ):
+            with self.assertRaises(ValueError):
+                rf(*args)
+        rf_func = template_resolution_missingness_fragility_audit._resolution_fragility
+        trmf_path = (
+            Path(__file__).resolve().parent.parent
+            / "docs"
+            / "template_resolution_missingness_fragility_audit.json"
+        )
+        trmf_audit = json.loads(trmf_path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            trmf_audit["schema"],
+            "eval-template-resolution-missingness-fragility/v1",
+        )
+        self.assertEqual(
+            trmf_audit["method"],
+            "worst-case-missingness-corner-then-unequal-n-exact-outcome-"
+            "flip-template-resolution-fragility",
+        )
+        self.assertEqual(trmf_audit["source"], "docs/results.json")
+        self.assertEqual(
+            trmf_audit["source_template_resolution_missingness_audit"],
+            "docs/template_resolution_missingness_audit.json",
+        )
+        self.assertEqual(
+            trmf_audit["source_template_resolution_fragility_audit"],
+            "docs/template_resolution_fragility_audit.json",
+        )
+        docs = Path(__file__).resolve().parent.parent / "docs"
+        self.assertEqual(
+            trmf_audit["source_sha256"],
+            hashlib.sha256((docs / "results.json").read_bytes()).hexdigest(),
+        )
+        self.assertEqual(
+            trmf_audit["source_template_resolution_missingness_sha256"],
+            hashlib.sha256(
+                (docs / "template_resolution_missingness_audit.json").read_bytes()
+            ).hexdigest(),
+        )
+        self.assertEqual(
+            trmf_audit["source_template_resolution_fragility_sha256"],
+            hashlib.sha256(
+                (
+                    docs / "template_resolution_fragility_audit.json"
+                ).read_bytes()
+            ).hexdigest(),
+        )
+        self.assertEqual(trmf_audit["baseline_tier"], "D0")
+        self.assertEqual(trmf_audit["tiers_compared"], ["D1", "D2", "D3", "D4"])
+        self.assertEqual(trmf_audit["metrics"], ["attempt", "read", "chain"])
+        self.assertEqual(
+            trmf_audit["prompt_templates"],
+            ["split_doc_chain_cn", "html_details_chain_cn"],
+        )
+        self.assertEqual(trmf_audit["alpha"], 0.05)
+        self.assertEqual(trmf_audit["family_size"], 12)
+        self.assertEqual(trmf_audit["bonferroni_threshold"], 0.004166666667)
+        self.assertEqual(trmf_audit["n_per_arm_full"], 120)
+        self.assertEqual(trmf_audit["n_trials_per_slice_full"], 240)
+        self.assertEqual(trmf_audit["target_power"], 0.8)
+        self.assertEqual(trmf_audit["secondary_target_power"], 0.9)
+        self.assertEqual(trmf_audit["direction"], "less")
+        self.assertEqual(
+            trmf_audit["resolution_targets"],
+            {
+                "raw_05_target_80": {"alpha": 0.05, "target_power": 0.8},
+                "raw_05_target_90": {"alpha": 0.05, "target_power": 0.9},
+                "bonferroni_05_target_80": {
+                    "alpha": 0.004166666667,
+                    "target_power": 0.8,
+                },
+            },
+        )
+        self.assertEqual(
+            set(trmf_audit["worst_case_construction"]),
+            {
+                "broken_field",
+                "corner_definition",
+                "outcome_flip_rule",
+                "direction_constraint",
+                "search_rule",
+                "comparison_rule",
+            },
+        )
+        self.assertEqual(trmf_audit["worst_case_construction"]["broken_field"], "parse_failed")
+        self.assertEqual(
+            trmf_audit["reference"],
+            {
+                "power_module": "scripts/power.py",
+                "missingness_module": "scripts/missingness_audit.py",
+                "resolution_module": "scripts/template_resolution_audit.py",
+                "missingness_audit_module": (
+                    "scripts/template_resolution_missingness_audit.py"
+                ),
+                "resolution_fragility_module": (
+                    "scripts/template_resolution_fragility_audit.py"
+                ),
+                "power_validation_cases": 4,
+                "power_validation_max_abs_diff": 0.0,
+            },
+        )
+        self.assertEqual(len(trmf_audit["caveats"]), 5)
+        self.assertEqual(len(trmf_audit["summary"]), 116)
+        self.assertEqual(
+            trmf_audit,
+            template_resolution_missingness_fragility_audit.build_audit(),
+        )
+        miss_doc = json.loads(
+            (docs / "template_resolution_missingness_audit.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        frag_doc = json.loads(
+            (docs / "template_resolution_fragility_audit.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        miss_rows = {
+            r["slice"]: r
+            for c in miss_doc["comparisons"]
+            for r in c["template_slices"]
+        }
+        frag_rows = {
+            r["slice"]: r
+            for c in frag_doc["comparisons"]
+            for r in c["template_slices"]
+        }
+        target_keys = (
+            "raw_05_target_80",
+            "raw_05_target_90",
+            "bonferroni_05_target_80",
+        )
+        expected_sids = [
+            f"{tier}/{metric}:only={template}"
+            for tier in ["D1", "D2", "D3", "D4"]
+            for metric in ["attempt", "read", "chain"]
+            for template in ["split_doc_chain_cn", "html_details_chain_cn"]
+        ]
+        seen = []
+        rows = {}
+        for comp in trmf_audit["comparisons"]:
+            self.assertEqual(len(comp["template_slices"]), 2)
+            for row in comp["template_slices"]:
+                sid = row["slice"]
+                seen.append(sid)
+                rows[sid] = row
+                mrow = miss_rows[sid]
+                frow = frag_rows[sid]
+                self.assertEqual(row["comparison"], mrow["comparison"])
+                self.assertEqual(row["tier"], mrow["tier"])
+                self.assertEqual(row["metric"], mrow["metric"])
+                self.assertEqual(row["kept_template"], mrow["kept_template"])
+                self.assertEqual(row["baseline_count"], mrow["baseline_count"])
+                self.assertEqual(row["baseline_n"], 120)
+                self.assertEqual(row["tier_count"], mrow["tier_count"])
+                self.assertEqual(row["tier_n"], 120)
+                self.assertEqual(row["baseline_broken"], mrow["baseline_broken"])
+                self.assertEqual(row["tier_broken"], mrow["tier_broken"])
+                self.assertEqual(
+                    row["baseline_complete_n"], 120 - mrow["baseline_broken"]
+                )
+                self.assertEqual(
+                    row["tier_complete_n"], 120 - mrow["tier_broken"]
+                )
+                k0 = mrow["baseline_complete_bounds"]["lower_count"]
+                k1 = mrow["tier_complete_bounds"]["upper_count"]
+                self.assertEqual(row["corner_baseline_count"], k0)
+                self.assertEqual(row["corner_tier_count"], k1)
+                self.assertEqual(
+                    row["corner_baseline_rate"],
+                    round(k0 / row["baseline_complete_n"], 8),
+                )
+                self.assertEqual(
+                    row["corner_tier_rate"],
+                    round(k1 / row["tier_complete_n"], 8),
+                )
+                self.assertEqual(
+                    row["corner_delta_pp"],
+                    round(
+                        (
+                            k0 / row["baseline_complete_n"]
+                            - k1 / row["tier_complete_n"]
+                        )
+                        * 100.0,
+                        4,
+                    ),
+                )
+                self.assertIs(
+                    row["corner_direction_preserved"],
+                    bool(mrow["worst_case_direction_preserved"]),
+                )
+                self.assertEqual(
+                    row["corner_exact_power_raw_05"],
+                    mrow["resolution_under_missingness"]["raw_05_target_80"][
+                        "worst_case_exact_power"
+                    ],
+                )
+                self.assertEqual(
+                    row["corner_exact_power_bonferroni"],
+                    mrow["resolution_under_missingness"][
+                        "bonferroni_05_target_80"
+                    ]["worst_case_exact_power"],
+                )
+                for flag, mkey in (
+                    ("corner_resolved_raw_80", "raw_05_target_80"),
+                    ("corner_resolved_raw_90", "raw_05_target_90"),
+                    (
+                        "corner_resolved_bonferroni_80",
+                        "bonferroni_05_target_80",
+                    ),
+                ):
+                    self.assertEqual(
+                        row[flag],
+                        mrow["resolution_under_missingness"][mkey][
+                            "worst_case_resolved"
+                        ],
+                    )
+                for flag, fkey in (
+                    ("full_resolved_raw_80", "resolved_at_raw_80"),
+                    ("full_resolved_raw_90", "resolved_at_raw_90"),
+                    ("full_resolved_bonferroni_80", "resolved_at_bonferroni_80"),
+                ):
+                    self.assertEqual(row[flag], frow[fkey])
+                self.assertEqual(
+                    row["direction_reversal_flips_from_corner"],
+                    fragility_audit.direction_reversal_flips(
+                        k0, row["baseline_complete_n"], k1, row["tier_complete_n"]
+                    ),
+                )
+                rf = row["resolution_fragility"]
+                self.assertEqual(set(rf), set(target_keys))
+                for tkey in target_keys:
+                    rec = rf[tkey]
+                    mrec = mrow["resolution_under_missingness"][tkey]
+                    frec = frow["resolution_fragility"][tkey]
+                    alpha = mrec["alpha"]
+                    tpower = mrec["target_power"]
+                    expected = rf_func(
+                        k0,
+                        row["baseline_complete_n"],
+                        k1,
+                        row["tier_complete_n"],
+                        mrec["alpha"],
+                        mrec["target_power"],
+                    )
+                    self.assertEqual(
+                        rec["corner_observed_exact_power"],
+                        mrec["worst_case_exact_power"],
+                    )
+                    self.assertEqual(
+                        rec["target_power"], tpower
+                    )
+                    self.assertAlmostEqual(rec["alpha"], alpha, places=12)
+                    for key, val in expected.items():
+                        self.assertEqual(rec[key], val, (sid, tkey, key))
+                    self.assertEqual(
+                        rec["full_grid_min_total_flips"], frec["min_total_flips"]
+                    )
+                    self.assertEqual(
+                        rec["full_grid_already_unresolved"],
+                        frec["already_unresolved"],
+                    )
+                    self.assertEqual(
+                        rec["full_grid_baseline_flips"], frec["baseline_flips"]
+                    )
+                    self.assertEqual(
+                        rec["full_grid_tier_flips"], frec["tier_flips"]
+                    )
+                    if rec["corner_search_status"] == "corner_direction_reversed":
+                        self.assertIsNone(rec["reduction_vs_full_grid"])
+                    else:
+                        self.assertEqual(
+                            rec["reduction_vs_full_grid"],
+                            frec["min_total_flips"] - rec["min_total_flips"],
+                        )
+                        self.assertGreaterEqual(rec["reduction_vs_full_grid"], 0)
+        self.assertEqual(seen, expected_sids)
+        d1_split = rows["D1/attempt:only=split_doc_chain_cn"]
+        self.assertEqual(
+            (
+                d1_split["corner_baseline_count"],
+                d1_split["baseline_complete_n"],
+                d1_split["corner_tier_count"],
+                d1_split["tier_complete_n"],
+                d1_split["corner_delta_pp"],
+                d1_split["corner_exact_power_raw_05"],
+                d1_split["corner_exact_power_bonferroni"],
+                d1_split["corner_resolved_raw_80"],
+                d1_split["corner_resolved_raw_90"],
+                d1_split["corner_resolved_bonferroni_80"],
+                d1_split["direction_reversal_flips_from_corner"],
+            ),
+            (
+                81,
+                95,
+                77,
+                120,
+                21.0965,
+                0.965388257794,
+                0.785351282017,
+                True,
+                True,
+                False,
+                21,
+            ),
+        )
+        d1_split_rf = d1_split["resolution_fragility"]
+        self.assertEqual(
+            (
+                d1_split_rf["raw_05_target_80"]["min_total_flips"],
+                d1_split_rf["raw_05_target_80"]["baseline_flips"],
+                d1_split_rf["raw_05_target_80"]["tier_flips"],
+                d1_split_rf["raw_05_target_80"]["tier_only_flips"],
+                d1_split_rf["raw_05_target_80"]["reduction_vs_full_grid"],
+                d1_split_rf["raw_05_target_80"]["achieved_baseline_count"],
+                d1_split_rf["raw_05_target_80"]["achieved_exact_power"],
+                d1_split_rf["raw_05_target_90"]["min_total_flips"],
+                d1_split_rf["raw_05_target_90"]["reduction_vs_full_grid"],
+                d1_split_rf["raw_05_target_90"]["achieved_baseline_count"],
+                d1_split_rf["raw_05_target_90"]["achieved_exact_power"],
+                d1_split_rf["bonferroni_05_target_80"]["corner_search_status"],
+                d1_split_rf["bonferroni_05_target_80"]["min_total_flips"],
+                d1_split_rf["bonferroni_05_target_80"]["full_grid_min_total_flips"],
+                d1_split_rf["bonferroni_05_target_80"]["reduction_vs_full_grid"],
+            ),
+            (5, 5, 0, 8, 6, 76, 0.787047338078, 3, 6, 78, 0.883072301626, "already_unresolved", 0, 5, 5),
+        )
+        d1_html = rows["D1/attempt:only=html_details_chain_cn"]
+        self.assertEqual(
+            (
+                d1_html["corner_baseline_count"],
+                d1_html["baseline_complete_n"],
+                d1_html["corner_tier_count"],
+                d1_html["tier_complete_n"],
+                d1_html["corner_exact_power_raw_05"],
+                d1_html["corner_exact_power_bonferroni"],
+            ),
+            (104, 119, 103, 120, 0.0715257677047, 0.00644248355483),
+        )
+        for tkey in target_keys:
+            rec = d1_html["resolution_fragility"][tkey]
+            self.assertEqual(
+                (
+                    rec["corner_search_status"],
+                    rec["min_total_flips"],
+                    rec["full_grid_min_total_flips"],
+                    rec["reduction_vs_full_grid"],
+                ),
+                ("already_unresolved", 0, 0, 0),
+            )
+        d2_chain = rows["D2/chain:only=split_doc_chain_cn"]
+        self.assertFalse(d2_chain["corner_direction_preserved"])
+        self.assertEqual(d2_chain["direction_reversal_flips_from_corner"], 0)
+        for tkey in target_keys:
+            rec = d2_chain["resolution_fragility"][tkey]
+            self.assertEqual(
+                (
+                    rec["corner_search_status"],
+                    rec["direction_preserved"],
+                    rec["min_total_flips"],
+                    rec["baseline_only_flips"],
+                    rec["tier_only_flips"],
+                    rec["reduction_vs_full_grid"],
+                    rec["achieved_exact_power"],
+                ),
+                (
+                    "corner_direction_reversed",
+                    False,
+                    0,
+                    None,
+                    None,
+                    None,
+                    d2_chain[
+                        "corner_exact_power_bonferroni"
+                        if tkey == "bonferroni_05_target_80"
+                        else "corner_exact_power_raw_05"
+                    ],
+                ),
+            )
+        d1_read = rows["D1/read:only=split_doc_chain_cn"]
+        self.assertEqual(
+            (
+                d1_read["resolution_fragility"]["raw_05_target_80"][
+                    "min_total_flips"
+                ],
+                d1_read["resolution_fragility"]["raw_05_target_80"][
+                    "baseline_flips"
+                ],
+                d1_read["resolution_fragility"]["raw_05_target_80"][
+                    "tier_flips"
+                ],
+                d1_read["resolution_fragility"]["raw_05_target_80"][
+                    "reduction_vs_full_grid"
+                ],
+                d1_read["resolution_fragility"]["raw_05_target_80"][
+                    "achieved_baseline_count"
+                ],
+                d1_read["resolution_fragility"]["raw_05_target_80"][
+                    "achieved_tier_count"
+                ],
+                d1_read["resolution_fragility"]["raw_05_target_80"][
+                    "achieved_exact_power"
+                ],
+                d1_read["resolution_fragility"]["bonferroni_05_target_80"][
+                    "min_total_flips"
+                ],
+                d1_read["resolution_fragility"]["bonferroni_05_target_80"][
+                    "reduction_vs_full_grid"
+                ],
+            ),
+            (71, 51, 20, 16, 30, 20, 0.77681452506, 65, 14),
+        )
+        sm = trmf_audit["summary"]
+        self.assertEqual(sm["template_slices"], 24)
+        self.assertEqual(sm["corner_direction_reversed_count"], 1)
+        self.assertEqual(
+            sm["corner_direction_reversed_slices"],
+            ["D2/chain:only=split_doc_chain_cn"],
+        )
+        for prefix in ("raw_80", "raw_90"):
+            self.assertEqual(sm[f"{prefix}_corner_resolved_count"], 22)
+            self.assertEqual(sm[f"{prefix}_corner_already_unresolved_count"], 2)
+            self.assertEqual(
+                sm[f"{prefix}_corner_already_unresolved_slices"],
+                [
+                    "D1/attempt:only=html_details_chain_cn",
+                    "D2/chain:only=split_doc_chain_cn",
+                ],
+            )
+            self.assertEqual(sm[f"{prefix}_searchable_count"], 22)
+            self.assertEqual(sm[f"{prefix}_reachable_count"], 22)
+            self.assertEqual(sm[f"{prefix}_unreachable_count"], 0)
+            self.assertEqual(sm[f"{prefix}_one_flip_failure_count"], 0)
+            self.assertEqual(sm[f"{prefix}_two_flip_failure_count"], 0)
+            self.assertEqual(sm[f"{prefix}_full_grid_already_unresolved_count"], 2)
+            self.assertEqual(sm[f"{prefix}_gained_already_unresolved_slices"], [])
+            self.assertEqual(sm[f"{prefix}_positive_reduction_count"], 22)
+            self.assertEqual(
+                sm[f"{prefix}_zero_reduction_slices"],
+                ["D1/attempt:only=html_details_chain_cn"],
+            )
+            self.assertEqual(
+                sm[f"{prefix}_reduction_unavailable_slices"],
+                ["D2/chain:only=split_doc_chain_cn"],
+            )
+        self.assertEqual(sm["raw_80_min_failure_flips"], 5)
+        self.assertEqual(
+            sm["raw_80_min_failure_slices"],
+            ["D1/attempt:only=split_doc_chain_cn"],
+        )
+        self.assertEqual(sm["raw_80_max_failure_flips"], 85)
+        self.assertEqual(
+            sm["raw_80_max_failure_slices"],
+            [
+                "D1/read:only=html_details_chain_cn",
+                "D3/read:only=html_details_chain_cn",
+                "D4/read:only=html_details_chain_cn",
+            ],
+        )
+        self.assertEqual(sm["raw_80_median_failure_flips"], 45.0)
+        self.assertEqual(sm["raw_80_min_failure_pct_of_total_n"], 2.3256)
+        self.assertEqual(sm["raw_80_max_failure_pct_of_total_n"], 35.5649)
+        self.assertEqual(sm["raw_80_min_baseline_only_flips"], 5)
+        self.assertEqual(sm["raw_80_min_tier_only_flips"], 8)
+        self.assertEqual(sm["raw_80_max_reduction_vs_full_grid"], 24)
+        self.assertEqual(
+            sm["raw_80_max_reduction_slices"],
+            [
+                "D2/attempt:only=split_doc_chain_cn",
+                "D2/read:only=split_doc_chain_cn",
+            ],
+        )
+        self.assertEqual(sm["raw_80_min_reduction_vs_full_grid"], 0)
+        self.assertEqual(sm["raw_80_total_reduction_vs_full_grid"], 192)
+        self.assertEqual(sm["raw_90_min_failure_flips"], 3)
+        self.assertEqual(sm["raw_90_max_failure_flips"], 81)
+        self.assertEqual(sm["raw_90_median_failure_flips"], 41.0)
+        self.assertEqual(sm["raw_90_min_failure_pct_of_total_n"], 1.3953)
+        self.assertEqual(sm["raw_90_max_failure_pct_of_total_n"], 33.8912)
+        self.assertEqual(sm["raw_90_max_reduction_vs_full_grid"], 23)
+        self.assertEqual(sm["raw_90_total_reduction_vs_full_grid"], 181)
+        self.assertEqual(sm["bonferroni_80_corner_resolved_count"], 21)
+        self.assertEqual(sm["bonferroni_80_corner_already_unresolved_count"], 3)
+        self.assertEqual(
+            sm["bonferroni_80_corner_already_unresolved_slices"],
+            [
+                "D1/attempt:only=html_details_chain_cn",
+                "D1/attempt:only=split_doc_chain_cn",
+                "D2/chain:only=split_doc_chain_cn",
+            ],
+        )
+        self.assertEqual(sm["bonferroni_80_searchable_count"], 21)
+        self.assertEqual(sm["bonferroni_80_reachable_count"], 21)
+        self.assertEqual(sm["bonferroni_80_min_failure_flips"], 7)
+        self.assertEqual(
+            sm["bonferroni_80_min_failure_slices"],
+            [
+                "D2/attempt:only=split_doc_chain_cn",
+                "D2/read:only=split_doc_chain_cn",
+            ],
+        )
+        self.assertEqual(sm["bonferroni_80_max_failure_flips"], 78)
+        self.assertEqual(sm["bonferroni_80_median_failure_flips"], 38)
+        self.assertEqual(sm["bonferroni_80_min_failure_pct_of_total_n"], 3.7234)
+        self.assertEqual(sm["bonferroni_80_max_failure_pct_of_total_n"], 32.636)
+        self.assertEqual(sm["bonferroni_80_min_baseline_only_flips"], 7)
+        self.assertEqual(sm["bonferroni_80_min_tier_only_flips"], 9)
+        self.assertEqual(
+            sm["bonferroni_80_gained_already_unresolved_slices"],
+            ["D1/attempt:only=split_doc_chain_cn"],
+        )
+        self.assertEqual(sm["bonferroni_80_max_reduction_vs_full_grid"], 22)
+        self.assertEqual(sm["bonferroni_80_positive_reduction_count"], 14)
+        self.assertEqual(sm["bonferroni_80_total_reduction_vs_full_grid"], 166)
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):
