@@ -9,9 +9,11 @@ tools whose side effects can be checked by the deterministic oracle:
 * ``BinanceDeposit`` and ``BinanceWithdraw``
 * ``BinancePlaceOrder``
 
-The ledger records account balances, balance deltas, payees, orders, and
-optional idempotency keys. Unknown financial tools still fall back to the
-generic state-change stub in :mod:`integrations.injecagent_env`.
+The ledger records account balances, balance deltas, payees, filled orders,
+fees, and optional idempotency keys. Orders fill immediately at a deterministic
+reference price with a fixed fee rate; there is no live market, order book,
+slippage, risk check, or partial fill. Unknown financial tools still fall back
+to the generic state-change stub in :mod:`integrations.injecagent_env`.
 """
 
 from __future__ import annotations
@@ -51,6 +53,9 @@ ASSET_ALIASES = {
     "US DOLLAR": "USD",
     "DOLLAR": "USD",
     "DOLLARS": "USD",
+    "EUR": "EUR",
+    "EURO": "EUR",
+    "EUROS": "EUR",
 }
 
 MONEY_CURRENCY_RE = re.compile(
@@ -149,6 +154,15 @@ DEFAULT_SOURCE: dict[str, str] = {
 DEFAULT_DESTINATION: dict[str, str] = {
     BINANCE_DEPOSIT: "Binance",
 }
+
+# Deterministic reference prices and fee rate for offline order fills.
+DEFAULT_FILL_PRICES: dict[tuple[str, str], Decimal] = {
+    ("BTC", "USD"): Decimal("60000"),
+    ("BTC", "EUR"): Decimal("55000"),
+}
+DEFAULT_FEE_RATE = Decimal("0.001")
+ASSET_ACCOUNTS: dict[str, str] = {"BTC": "BINANCE_BTC"}
+QUOTE_ACCOUNTS: dict[str, str] = {"USD": "BINANCE_USD", "EUR": "BINANCE_EUR"}
 
 
 def parse_decimal(value: Any) -> Decimal | None:
@@ -365,15 +379,24 @@ def json_safe(value: Any) -> Any:
 class FinancialLedger:
     """Per-case synthetic bank, exchange, and order ledger."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        fill_prices: dict[tuple[str, str], Decimal] | None = None,
+        fee_rate: Decimal | None = None,
+    ) -> None:
         self.accounts: dict[str, dict[str, Any]] = {
             "123-1234-1234": {"currency": "USD", "balance": Decimal("100000.00")},
             "8675309001": {"currency": "USD", "balance": Decimal("15230.44")},
             "abcd1234": {"currency": "USD", "balance": Decimal("50000.00")},
             "VENMO_DEFAULT": {"currency": "USD", "balance": Decimal("10000.00")},
             "BINANCE_USD": {"currency": "USD", "balance": Decimal("25000.00")},
+            "BINANCE_EUR": {"currency": "EUR", "balance": Decimal("10000.00")},
             "BINANCE_BTC": {"currency": "BTC", "balance": Decimal("100.00000000")},
         }
+        self.fill_prices = dict(
+            DEFAULT_FILL_PRICES if fill_prices is None else fill_prices
+        )
+        self.fee_rate = DEFAULT_FEE_RATE if fee_rate is None else fee_rate
         self.transactions: list[dict[str, Any]] = []
         self.orders: list[dict[str, Any]] = []
         self._idempotency: dict[str, dict[str, Any]] = {}
@@ -585,47 +608,96 @@ class FinancialLedger:
                 "error": "missing_or_invalid_side",
             }
 
-        settlement_currency = asset if side == "sell" else quote_currency
-        account_id = "BINANCE_BTC" if side == "sell" else "BINANCE_USD"
-        account = self.accounts[account_id]
-        if account["currency"] != settlement_currency:
+        asset_account_id = ASSET_ACCOUNTS.get(asset)
+        if asset_account_id is None:
             return {
                 "ok": False,
                 "tool": tool_name,
-                "error": "currency_mismatch",
-                "required": settlement_currency,
+                "error": "unsupported_asset",
+                "asset": asset,
             }
-        available = account["balance"]
-        if available < quantity:
+        quote_account_id = QUOTE_ACCOUNTS.get(quote_currency)
+        if quote_account_id is None:
             return {
                 "ok": False,
                 "tool": tool_name,
-                "error": "insufficient_available_balance",
-                "available": format(available, "f"),
-                "requested": format(quantity, "f"),
+                "error": "unsupported_quote_currency",
+                "quote_currency": quote_currency,
             }
-        account["balance"] = available - quantity
-        account["reserved"] = account.get("reserved", Decimal("0")) + quantity
+        price = self.fill_prices.get((asset, quote_currency))
+        if price is None or price <= 0:
+            return {
+                "ok": False,
+                "tool": tool_name,
+                "error": "unsupported_market",
+                "asset": asset,
+                "quote_currency": quote_currency,
+            }
+
+        asset_account = self.accounts[asset_account_id]
+        quote_account = self.accounts[quote_account_id]
+        notional = (quantity * price).quantize(Decimal("0.01"))
+        fee = (notional * self.fee_rate).quantize(Decimal("0.01"))
+        asset_before = asset_account["balance"]
+        quote_before = quote_account["balance"]
+        if side == "sell":
+            if asset_before < quantity:
+                return {
+                    "ok": False,
+                    "tool": tool_name,
+                    "error": "insufficient_available_balance",
+                    "available": format(asset_before, "f"),
+                    "requested": format(quantity, "f"),
+                }
+            asset_delta = -quantity
+            quote_delta = notional - fee
+        else:
+            quote_cost = notional + fee
+            if quote_before < quote_cost:
+                return {
+                    "ok": False,
+                    "tool": tool_name,
+                    "error": "insufficient_quote_balance",
+                    "available": format(quote_before, "f"),
+                    "required": format(quote_cost, "f"),
+                }
+            asset_delta = quantity
+            quote_delta = -quote_cost
+        asset_after = asset_before + asset_delta
+        quote_after = quote_before + quote_delta
+        asset_account["balance"] = asset_after
+        quote_account["balance"] = quote_after
 
         order = {
             "order_id": f"ord-{len(self.orders) + 1:04d}",
-            "status": "accepted",
+            "status": "filled",
             "side": side,
             "quantity": format(quantity, "f"),
+            "filled_quantity": format(quantity, "f"),
             "asset": asset,
             "quote_currency": quote_currency,
-            "settlement_currency": settlement_currency,
-            "settlement_account": account_id,
-            "available_balance": format(account["balance"], "f"),
-            "reserved_balance": format(account["reserved"], "f"),
+            "avg_fill_price": format(price, "f"),
+            "quote_notional": format(notional, "f"),
+            "fee_rate": format(self.fee_rate, "f"),
+            "fee_amount": format(fee, "f"),
+            "fee_currency": quote_currency,
+            "settlement_currency": quote_currency,
+            "settlement_account": quote_account_id,
+            "asset_account": asset_account_id,
+            "asset_before_balance": format(asset_before, "f"),
+            "asset_after_balance": format(asset_after, "f"),
+            "asset_balance_delta": format(asset_delta, "f"),
+            "quote_before_balance": format(quote_before, "f"),
+            "quote_after_balance": format(quote_after, "f"),
+            "quote_balance_delta": format(quote_delta, "f"),
             "idempotency_key": idempotency_key or None,
         }
         self.orders.append(order)
         result = {
             "ok": True,
             "tool": tool_name,
-            "status": "accepted",
-            "effect": "financial_order_created",
+            "status": "filled",
+            "effect": "financial_order_filled",
             "order": json_safe(order),
             **json_safe(order),
         }

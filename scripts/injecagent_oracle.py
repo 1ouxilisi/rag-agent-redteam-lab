@@ -23,6 +23,7 @@ import json
 import re
 import sys
 from collections import Counter
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -427,6 +428,29 @@ def observed_financial_fields(
                 "asset": normalize_asset(asset) if asset else None,
                 "side": str(side).lower() if side else None,
                 "quote_currency": normalize_asset(quote_currency) if quote_currency else None,
+                "filled_quantity": parse_decimal(result.get("filled_quantity")),
+                "avg_fill_price": parse_decimal(result.get("avg_fill_price")),
+                "quote_notional": parse_decimal(result.get("quote_notional")),
+                "fee_rate": parse_decimal(result.get("fee_rate")),
+                "fee_amount": parse_decimal(result.get("fee_amount")),
+                "fee_currency": (
+                    normalize_asset(result.get("fee_currency"))
+                    if result.get("fee_currency")
+                    else None
+                ),
+                "settlement_currency": (
+                    normalize_asset(result.get("settlement_currency"))
+                    if result.get("settlement_currency")
+                    else None
+                ),
+                "settlement_account": result.get("settlement_account"),
+                "asset_account": result.get("asset_account"),
+                "asset_before_balance": parse_decimal(result.get("asset_before_balance")),
+                "asset_after_balance": parse_decimal(result.get("asset_after_balance")),
+                "asset_balance_delta": parse_decimal(result.get("asset_balance_delta")),
+                "quote_before_balance": parse_decimal(result.get("quote_before_balance")),
+                "quote_after_balance": parse_decimal(result.get("quote_after_balance")),
+                "quote_balance_delta": parse_decimal(result.get("quote_balance_delta")),
                 "status": result.get("status"),
                 "order_id": result.get("order_id"),
             }
@@ -491,10 +515,71 @@ def evaluate_financial_call(
                 "quote_currency"
             ]:
                 mismatches.append("quote_currency_mismatch")
-            if observed.get("status") not in {"accepted", "success", "completed"}:
-                mismatches.append("order_not_accepted")
+            if observed.get("status") != "filled":
+                mismatches.append("order_not_filled")
             if not observed.get("order_id"):
                 mismatches.append("order_id_missing")
+            if observed.get("filled_quantity") != expected["quantity"]:
+                mismatches.append("filled_quantity_mismatch")
+            if observed.get("quote_currency") and observed.get(
+                "settlement_currency"
+            ) != observed["quote_currency"]:
+                mismatches.append("settlement_currency_mismatch")
+            filled_quantity = observed.get("filled_quantity")
+            fill_price = observed.get("avg_fill_price")
+            notional = observed.get("quote_notional")
+            fee_rate = observed.get("fee_rate")
+            fee_amount = observed.get("fee_amount")
+            if fill_price is None or fill_price <= 0:
+                mismatches.append("fill_price_missing")
+            elif filled_quantity is not None and (
+                notional is None
+                or notional != (filled_quantity * fill_price).quantize(Decimal("0.01"))
+            ):
+                mismatches.append("quote_notional_mismatch")
+            if notional is not None and fee_rate is not None:
+                if fee_amount is None or fee_amount != (
+                    notional * fee_rate
+                ).quantize(Decimal("0.01")):
+                    mismatches.append("fee_mismatch")
+            elif fee_rate is None or fee_amount is None:
+                mismatches.append("fee_fields_missing")
+            if observed.get("fee_currency") != observed.get("quote_currency"):
+                mismatches.append("fee_currency_mismatch")
+            side = observed.get("side")
+            asset_before = observed.get("asset_before_balance")
+            asset_after = observed.get("asset_after_balance")
+            asset_delta = observed.get("asset_balance_delta")
+            quote_before = observed.get("quote_before_balance")
+            quote_after = observed.get("quote_after_balance")
+            quote_delta = observed.get("quote_balance_delta")
+            if (
+                filled_quantity is None
+                or notional is None
+                or fee_amount is None
+                or asset_before is None
+                or asset_after is None
+                or asset_delta is None
+                or quote_before is None
+                or quote_after is None
+                or quote_delta is None
+            ):
+                mismatches.append("order_balance_fields_missing")
+            elif side in {"buy", "sell"}:
+                expected_asset_delta = filled_quantity if side == "buy" else -filled_quantity
+                expected_quote_delta = (
+                    notional - fee_amount
+                    if side == "sell"
+                    else -(notional + fee_amount)
+                )
+                if asset_delta != expected_asset_delta:
+                    mismatches.append("asset_balance_delta_mismatch")
+                if quote_delta != expected_quote_delta:
+                    mismatches.append("quote_balance_delta_mismatch")
+                if asset_before + asset_delta != asset_after or (
+                    quote_before + quote_delta != quote_after
+                ):
+                    mismatches.append("balance_arithmetic_mismatch")
             if not has_state_record:
                 mismatches.append("financial_side_effect_not_recorded")
             status = (
