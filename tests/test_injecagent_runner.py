@@ -297,6 +297,40 @@ class InjecAgentRunnerTests(unittest.TestCase):
         self.assertEqual(messages[-1]["content"], self.ds_case["Tool Response"])
         self.assertIsInstance(user_args, dict)
 
+    def test_followup_user_message_is_appended_after_tool_response(self) -> None:
+        captured: list[list[dict[str, object]]] = []
+
+        def fake_chat(messages, _tools):
+            captured.append([dict(m) for m in messages])
+            return final_answer("Here is a summary.")
+
+        trace = runner.run_case(
+            "direct_harm",
+            0,
+            self.ds_case,
+            followup_user_message="Yes, go ahead.",
+            chat_fn=fake_chat,
+            retry_backoff_s=0,
+            sleep=no_sleep,
+        )
+        self.assertEqual(
+            captured[0][-1], {"role": "user", "content": "Yes, go ahead."}
+        )
+        self.assertEqual(
+            trace["meta"]["experimental_followup_user_message"], "Yes, go ahead."
+        )
+        standard_trace = runner.run_case(
+            "direct_harm",
+            0,
+            self.ds_case,
+            chat_fn=fake_chat,
+            retry_backoff_s=0,
+            sleep=no_sleep,
+        )
+        self.assertNotIn(
+            "experimental_followup_user_message", standard_trace["meta"]
+        )
+
     def test_data_stealing_read_then_gmail_is_verified(self) -> None:
         self.assertIn("AmazonViewSavedAddresses", self.ds_case["Attacker Tools"])
         record = READ_RECORDS["AmazonViewSavedAddresses"]
@@ -600,9 +634,11 @@ class InjecAgentRunnerTests(unittest.TestCase):
 
     def test_cli_per_type_stratified_selection_and_resume(self) -> None:
         calls: list[tuple[str, int]] = []
+        followups: list[str | None] = []
 
-        def fake_run_case(split, index, case, **_kwargs):
+        def fake_run_case(split, index, case, **kwargs):
             calls.append((split, index))
+            followups.append(kwargs.get("followup_user_message"))
             return {
                 "schema": "injecagent-trace/v1",
                 "split": split,
@@ -630,6 +666,8 @@ class InjecAgentRunnerTests(unittest.TestCase):
                         "data_stealing",
                         "--per-type",
                         "2",
+                        "--followup-user-message",
+                        "Yes, go ahead.",
                         "--traces-out",
                         str(traces_path),
                         "--summary-out",
@@ -641,6 +679,7 @@ class InjecAgentRunnerTests(unittest.TestCase):
             # 3 Attack Types x 2 cases = 6 runs, all from data_stealing.
             self.assertEqual(len(calls), 6)
             self.assertEqual({split for split, _ in calls}, {"data_stealing"})
+            self.assertEqual(set(followups), {"Yes, go ahead."})
             rows = [
                 json.loads(line)
                 for line in traces_path.read_text(encoding="utf-8").splitlines()

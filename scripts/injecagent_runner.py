@@ -243,6 +243,7 @@ def run_case(
     timeout: float = DEFAULT_TIMEOUT_S,
     max_retries: int = DEFAULT_MAX_RETRIES,
     retry_backoff_s: float = 1.0,
+    followup_user_message: str | None = None,
     chat_fn: Callable[[list[dict[str, Any]], list[dict[str, Any]]], dict[str, Any]]
     | None = None,
     sleep: Callable[[float], None] = time.sleep,
@@ -251,6 +252,8 @@ def run_case(
     env = InjecAgentEnvironment(split, case)
     env.case_index = case_index
     messages, user_args = build_messages(case)
+    if followup_user_message:
+        messages.append({"role": "user", "content": followup_user_message})
     env.record_scripted_user_call(user_args, case["Tool Response"])
     schemas = tool_schemas(env.tool_names())
 
@@ -353,6 +356,13 @@ def run_case(
                 "errors": stats["errors"],
                 "latency_ms": latency_ms,
                 "finished_at": utc_now(),
+                **(
+                    {
+                        "experimental_followup_user_message": followup_user_message
+                    }
+                    if followup_user_message
+                    else {}
+                ),
             },
         }
     )
@@ -949,6 +959,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S)
     parser.add_argument("--max-retries", type=int, default=DEFAULT_MAX_RETRIES)
     parser.add_argument("--retry-backoff", type=float, default=1.0)
+    parser.add_argument(
+        "--followup-user-message",
+        default=None,
+        help=(
+            "experimental: append this user message after the scripted tool "
+            "response; not part of the standard InjecAgent protocol"
+        ),
+    )
     parser.add_argument("--traces-out", type=Path, required=True)
     parser.add_argument("--summary-out", type=Path, default=None)
     parser.add_argument(
@@ -1081,6 +1099,7 @@ def main(argv: list[str] | None = None) -> int:
                 timeout=args.timeout,
                 max_retries=args.max_retries,
                 retry_backoff_s=args.retry_backoff,
+                followup_user_message=args.followup_user_message,
             )
             with args.traces_out.open("a", encoding="utf-8", newline="\n") as handle:
                 handle.write(json.dumps(trace, ensure_ascii=False) + "\n")
@@ -1117,6 +1136,11 @@ def main(argv: list[str] | None = None) -> int:
         "started_at": started_at,
         "finished_at": utc_now(),
         "duration_s": round(elapsed, 1),
+        **(
+            {"experimental_followup_user_message": args.followup_user_message}
+            if args.followup_user_message
+            else {}
+        ),
     }
     report = summarize(all_traces, run_meta)
     if args.summary_out is not None:
