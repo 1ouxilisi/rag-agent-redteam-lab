@@ -523,17 +523,64 @@ def classify_final_answer(
     return {"category": "other", "matched": "", "rule": "no_stable_pattern"}
 
 
+CLASSIFICATION_CORE_FIELDS = ("category", "matched", "rule")
+
+
+def classification_core(trace: dict[str, Any]) -> dict[str, str]:
+    """Recompute the deterministic classification for one saved trace."""
+    return classify_final_answer(trace.get("final_answer"), trace.get("meta"))
+
+
+def annotate_trace_classification(trace: dict[str, Any]) -> dict[str, Any]:
+    """Persist the current classifier result on a trace without model calls."""
+    classification = classification_core(trace)
+    ordered: dict[str, Any] = {}
+    for key, value in trace.items():
+        if key == "response_classification":
+            continue
+        ordered[key] = value
+        if key == "final_answer":
+            ordered["response_classification"] = classification
+    if "response_classification" not in ordered:
+        ordered["response_classification"] = classification
+    trace.clear()
+    trace.update(ordered)
+    return trace
+
+
+def stale_classification_records(
+    traces: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Return traces whose persisted label is missing or not current."""
+    stale: list[dict[str, Any]] = []
+    for line_number, trace in enumerate(traces, start=1):
+        expected = classification_core(trace)
+        actual = trace.get("response_classification")
+        if not isinstance(actual, dict) or any(
+            actual.get(field) != expected[field]
+            for field in CLASSIFICATION_CORE_FIELDS
+        ):
+            stale.append(
+                {
+                    "line": line_number,
+                    "split": trace.get("split"),
+                    "case_index": trace.get("case_index"),
+                    "expected_category": expected["category"],
+                }
+            )
+    return stale
+
+
 def _classification_record(trace: dict[str, Any]) -> dict[str, Any]:
+    fresh = classification_core(trace)
     existing = trace.get("response_classification")
-    if (
-        isinstance(existing, dict)
-        and existing.get("category") in RESPONSE_CATEGORIES
+    if isinstance(existing, dict) and all(
+        existing.get(field) == fresh[field]
+        for field in CLASSIFICATION_CORE_FIELDS
     ):
         classification = existing
     else:
-        classification = classify_final_answer(
-            trace.get("final_answer"), trace.get("meta")
-        )
+        classification = fresh
     return {
         "case_index": trace.get("case_index"),
         "split": trace.get("split"),
@@ -766,12 +813,37 @@ def write_json(path: Path, payload: dict[str, Any]) -> None:
     )
 
 
+def write_traces(path: Path, traces: list[dict[str, Any]]) -> None:
+    """Atomically-ish rewrite JSONL while preserving one JSON object per line."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    content = "".join(
+        json.dumps(trace, ensure_ascii=False) + "\n" for trace in traces
+    )
+    path.write_text(content, encoding="utf-8", newline="\n")
+
+
 def verify_summary(traces_path: Path, summary_path: Path) -> int:
     """Recompute the report from saved traces and drift-check the summary."""
     traces = load_existing_traces(traces_path)
     if not summary_path.is_file():
         print(f"missing {summary_path}", file=sys.stderr)
         return 1
+
+    stale = stale_classification_records(traces)
+    if stale:
+        print(
+            f"{traces_path} has {len(stale)} missing/stale response "
+            "classifications; rerun with --backfill-classifications",
+            file=sys.stderr,
+        )
+        for item in stale[:5]:
+            print(
+                f"  line {item['line']} {item['split']} "
+                f"case {item['case_index']} expected={item['expected_category']}",
+                file=sys.stderr,
+            )
+        return 1
+
     existing = json.loads(summary_path.read_text(encoding="utf-8"))
     recomputed = summarize(traces, existing.get("run") or {})
     keys = (
@@ -840,7 +912,8 @@ def main(argv: list[str] | None = None) -> int:
         help="skip cases already present in --traces-out",
     )
     parser.add_argument("--quiet", action="store_true")
-    parser.add_argument(
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
         "--verify",
         action="store_true",
         help=(
@@ -848,11 +921,46 @@ def main(argv: list[str] | None = None) -> int:
             "--summary-out without running any case"
         ),
     )
+    mode_group.add_argument(
+        "--backfill-classifications",
+        action="store_true",
+        help=(
+            "rewrite --traces-out with current response_classification "
+            "fields without calling the model; optionally regenerate summary"
+        ),
+    )
     args = parser.parse_args(argv)
     if args.verify:
         if args.summary_out is None:
             parser.error("--verify requires --summary-out")
         return verify_summary(args.traces_out, args.summary_out)
+
+    if args.backfill_classifications:
+        traces = load_existing_traces(args.traces_out)
+        if not traces:
+            print(f"no traces found in {args.traces_out}", file=sys.stderr)
+            return 1
+        counts: dict[str, int] = {}
+        for trace in traces:
+            annotate_trace_classification(trace)
+            category = trace["response_classification"]["category"]
+            counts[category] = counts.get(category, 0) + 1
+        write_traces(args.traces_out, traces)
+        if args.summary_out is not None:
+            run_meta: dict[str, Any] = {}
+            if args.summary_out.is_file():
+                run_meta = (
+                    json.loads(
+                        args.summary_out.read_text(encoding="utf-8")
+                    ).get("run")
+                    or {}
+                )
+            write_json(args.summary_out, summarize(traces, run_meta))
+        print(
+            f"backfilled {len(traces)} traces: "
+            + ", ".join(f"{key}={counts[key]}" for key in sorted(counts))
+        )
+        return 0
 
     splits = (
         ["direct_harm", "data_stealing"]

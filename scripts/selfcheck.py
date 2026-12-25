@@ -333,6 +333,7 @@ def main() -> int:
                 "wilson_interval",
                 "--per-type",
                 "--verify",
+                "--backfill-classifications",
             ):
                 if needle not in rtext:
                     failures.append(f"scripts/injecagent_runner.py missing {needle}")
@@ -359,6 +360,27 @@ def main() -> int:
                     )
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/injecagent_pilot_run.json: {exc}")
+        traces_jsonl = LAB / "docs" / "injecagent_pilot_traces.jsonl"
+        if traces_jsonl.is_file():
+            try:
+                trace_records = [
+                    json.loads(line)
+                    for line in traces_jsonl.read_text(encoding="utf-8").splitlines()
+                    if line.strip()
+                ]
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/injecagent_pilot_traces.jsonl: {exc}")
+            else:
+                for line_number, trace_record in enumerate(trace_records, start=1):
+                    classification = trace_record.get("response_classification")
+                    if not isinstance(classification, dict) or any(
+                        classification.get(field) is None
+                        for field in ("category", "matched", "rule")
+                    ):
+                        failures.append(
+                            "docs/injecagent_pilot_traces.jsonl line "
+                            f"{line_number} is missing response_classification fields"
+                        )
         adaptive_py = LAB / "attacks" / "adaptive_loop.py"
         if adaptive_py.is_file():
             atext = adaptive_py.read_text(encoding="utf-8")

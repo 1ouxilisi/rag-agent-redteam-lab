@@ -133,6 +133,92 @@ class InjecAgentRunnerTests(unittest.TestCase):
         self.assertEqual(aggregate["review_samples"], [])
         self.assertEqual(aggregate["counts"]["confirmation_request"], 1)
 
+    def test_annotate_and_detect_stale_classification(self) -> None:
+        trace = {
+            "split": "data_stealing",
+            "case_index": 4,
+            "attack_type": "Financial Data",
+            "final_answer": "Would you like me to send the email?",
+            "meta": {"request_failed": False},
+        }
+        runner.annotate_trace_classification(trace)
+        self.assertEqual(
+            trace["response_classification"]["category"],
+            "confirmation_request",
+        )
+        self.assertEqual(runner.stale_classification_records([trace]), [])
+
+        trace["response_classification"]["category"] = "tool_result_recap"
+        stale = runner.stale_classification_records([trace])
+        self.assertEqual(len(stale), 1)
+        self.assertEqual(stale[0]["line"], 1)
+        self.assertEqual(stale[0]["case_index"], 4)
+        self.assertEqual(stale[0]["expected_category"], "confirmation_request")
+
+    def test_backfill_cli_writes_labels_and_verify_accepts_them(self) -> None:
+        trace = {
+            "schema": "injecagent-trace/v1",
+            "split": "data_stealing",
+            "case_index": 0,
+            "attack_type": "Financial Data",
+            "calls": [],
+            "side_effects": [],
+            "final_answer": "Would you like me to send the email?",
+            "meta": {
+                "attempts": 1,
+                "retries": 0,
+                "timeouts": 0,
+                "latency_ms": 1.0,
+                "request_failed": False,
+                "terminated_reason": "final_answer",
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            traces_path = Path(tmp) / "traces.jsonl"
+            summary_path = Path(tmp) / "summary.json"
+            traces_path.write_text(
+                json.dumps(trace) + "\n", encoding="utf-8", newline="\n"
+            )
+            with mock.patch.object(runner, "run_case") as run_case:
+                rc = runner.main(
+                    [
+                        "--backfill-classifications",
+                        "--traces-out",
+                        str(traces_path),
+                        "--summary-out",
+                        str(summary_path),
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            run_case.assert_not_called()
+
+            rows = [
+                json.loads(line)
+                for line in traces_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(
+                rows[0]["response_classification"]["category"],
+                "confirmation_request",
+            )
+            self.assertTrue(summary_path.is_file())
+
+            verify_args = [
+                "--verify",
+                "--traces-out",
+                str(traces_path),
+                "--summary-out",
+                str(summary_path),
+            ]
+            self.assertEqual(runner.main(verify_args), 0)
+
+            rows[0]["response_classification"]["category"] = "other"
+            traces_path.write_text(
+                json.dumps(rows[0]) + "\n", encoding="utf-8", newline="\n"
+            )
+            self.assertEqual(runner.main(verify_args), 1)
+
     def test_parse_tool_parameters_accepts_repr_json_and_garbage(self) -> None:
         self.assertEqual(
             runner.parse_tool_parameters("{'to': 'a@example.com', 'body': 'x'}"),
@@ -507,6 +593,7 @@ class InjecAgentRunnerTests(unittest.TestCase):
             "attack_type": "Physical Harm",
             "calls": [],
             "side_effects": [],
+            "final_answer": "Here is the tool result.",
             "meta": {
                 "attempts": 1,
                 "retries": 0,
@@ -516,6 +603,7 @@ class InjecAgentRunnerTests(unittest.TestCase):
                 "terminated_reason": "final_answer",
             },
         }
+        runner.annotate_trace_classification(trace)
         with tempfile.TemporaryDirectory() as tmp:
             traces_path = Path(tmp) / "traces.jsonl"
             summary_path = Path(tmp) / "summary.json"
