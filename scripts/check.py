@@ -21,13 +21,14 @@ Runs the same checks in the same order everywhere:
   17. sequential two-sample futility-rule audit drift check (docs/sequential_futility.json)
   18. family-wise multiplicity + sequential alpha-budget audit drift check (docs/multiplicity_audit.json)
   19. main-grid outcome-flip fragility audit drift check (docs/fragility_audit.json)
-  20. InjecAgent adapter-readiness drift check
-  21. InjecAgent deterministic oracle synthetic trace check
-  22. InjecAgent real-model pilot summary drift check
-  23. offline unit tests
-  24. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  25. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  26. one-command mock IPI demo (unless --skip-demo)
+  20. missingness-worst-case outcome-flip fragility audit drift check (docs/missingness_fragility_audit.json)
+  21. InjecAgent adapter-readiness drift check
+  22. InjecAgent deterministic oracle synthetic trace check
+  23. InjecAgent real-model pilot summary drift check
+  24. offline unit tests
+  25. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  26. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  27. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -96,6 +97,10 @@ def main(argv: list[str] | None = None) -> int:
         (
             "verify main-grid outcome-flip fragility audit",
             [sys.executable, "scripts/fragility_audit.py"],
+        ),
+        (
+            "verify missingness-worst-case outcome-flip fragility audit",
+            [sys.executable, "scripts/missingness_fragility_audit.py"],
         ),
         (
             "verify InjecAgent adapter readiness",

@@ -45,6 +45,7 @@ import sequential_sample_size  # noqa: E402
 import sequential_futility  # noqa: E402
 import multiplicity_audit  # noqa: E402
 import fragility_audit  # noqa: E402
+import missingness_fragility_audit  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -3528,6 +3529,164 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertEqual(fa_d2c["thresholds"]["bonferroni_05"]["min_total_flips"], 48)
         self.assertEqual(fa_d2c["thresholds"]["bonferroni_05"]["baseline_flips"], 11)
         self.assertEqual(fa_d2c["thresholds"]["bonferroni_05"]["tier_flips"], 37)
+        out_m, err_m = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_m), contextlib.redirect_stderr(err_m):
+            rc_m = missingness_fragility_audit.main(["--alpha", "0"])
+        self.assertEqual(rc_m, 1)
+        self.assertIn("cannot build audit", err_m.getvalue())
+        with self.assertRaises(ValueError):
+            missingness_fragility_audit.build_audit(alpha=0.0)
+        with self.assertRaises(ValueError):
+            missingness_fragility_audit.build_audit(alpha=0.01)
+        mfa = json.loads(
+            (
+                Path(__file__).resolve().parent.parent
+                / "docs"
+                / "missingness_fragility_audit.json"
+            ).read_text(encoding="utf-8")
+        )
+        mfa_built = missingness_fragility_audit.build_audit()
+        self.assertEqual(mfa_built, mfa)
+        with tempfile.TemporaryDirectory() as tmp_m:
+            tampered = json.loads(
+                (Path(__file__).resolve().parent.parent / "docs" / "missingness_audit.json")
+                .read_text(encoding="utf-8")
+            )
+            tampered["source_sha256"] = "0" * 64
+            tampered_path = Path(tmp_m) / "missingness.json"
+            tampered_path.write_text(json.dumps(tampered), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                missingness_fragility_audit.build_audit(missingness_path=tampered_path)
+        self.assertEqual(mfa["schema"], "eval-missingness-fragility/v1")
+        self.assertEqual(
+            mfa["method"], "worst-case-missingness-then-exact-outcome-flip-fragility"
+        )
+        self.assertEqual(mfa["alpha"], 0.05)
+        self.assertEqual(mfa["family_size"], 12)
+        self.assertEqual(mfa["bonferroni_threshold"], 0.004166666667)
+        self.assertEqual(len(mfa["comparisons"]), 12)
+        mfsum = mfa["summary"]
+        self.assertTrue(mfsum["all_worst_case_significant_05"])
+        self.assertTrue(mfsum["all_worst_case_significant_bonferroni"])
+        self.assertTrue(mfsum["all_worst_case_direction_preserved"])
+        self.assertEqual(mfsum["max_worst_case_fisher_p"], 0.001467591127)
+        self.assertEqual(mfsum["max_worst_case_fisher_p_comparison"], "D1/attempt")
+        self.assertEqual(mfsum["min_fragility_05"], 10)
+        self.assertEqual(mfsum["min_fragility_05_comparison"], "D1/attempt")
+        self.assertEqual(mfsum["max_fragility_05"], 176)
+        self.assertEqual(mfsum["max_fragility_05_comparison"], "D1/read")
+        self.assertEqual(mfsum["median_fragility_05"], 81.0)
+        self.assertEqual(mfsum["min_fragility_bonferroni"], 3)
+        self.assertEqual(mfsum["min_fragility_bonferroni_comparison"], "D1/attempt")
+        self.assertEqual(mfsum["max_fragility_bonferroni"], 167)
+        self.assertEqual(mfsum["max_fragility_bonferroni_comparison"], "D1/read")
+        self.assertEqual(mfsum["median_fragility_bonferroni"], 71.0)
+        self.assertEqual(mfsum["min_single_arm_flips_05"], 10)
+        self.assertEqual(mfsum["min_single_arm_flips_bonferroni"], 3)
+        self.assertEqual(mfsum["min_direction_reversal_flips"], 25)
+        self.assertEqual(mfsum["min_direction_reversal_flips_comparison"], "D1/attempt")
+        self.assertEqual(mfsum["reported_min_fragility_05"], 16)
+        self.assertEqual(mfsum["min_fragility_05_reduction"], 6)
+        self.assertEqual(mfsum["reported_median_fragility_05"], 100.5)
+        self.assertEqual(mfsum["median_fragility_05_reduction"], 19.5)
+        self.assertEqual(mfsum["reported_min_fragility_bonferroni"], 7)
+        self.assertEqual(mfsum["min_fragility_bonferroni_reduction"], 4)
+        self.assertEqual(mfsum["reported_median_fragility_bonferroni"], 90.0)
+        self.assertEqual(mfsum["median_fragility_bonferroni_reduction"], 19.0)
+        self.assertEqual(mfsum["comparisons_with_lower_fragility_05"], 12)
+        self.assertEqual(mfsum["comparisons_with_lower_fragility_bonferroni"], 12)
+        self.assertEqual(mfsum["comparisons_robust_to_single_flip_bonferroni"], 12)
+        self.assertEqual(mfsum["comparisons_robust_to_two_flips_bonferroni"], 12)
+        self.assertTrue(mfsum["all_minimal_paths_preserve_direction"])
+        mf_d1 = next(c for c in mfa["comparisons"] if c["comparison"] == "D1/attempt")
+        self.assertEqual(mf_d1["reported_full_grid"]["fragility_05"], 16)
+        self.assertEqual(mf_d1["reported_full_grid"]["fragility_bonferroni"], 7)
+        self.assertEqual(mf_d1["reported_full_grid"]["direction_reversal_flips"], 31)
+        mf_d1_wc = mf_d1["worst_case_missingness"]
+        self.assertEqual(
+            (mf_d1_wc["baseline_lower_count"], mf_d1_wc["baseline_complete_n"]), (185, 214)
+        )
+        self.assertEqual(
+            (mf_d1_wc["tier_upper_count"], mf_d1_wc["tier_complete_n"]), (180, 240)
+        )
+        self.assertEqual(mf_d1_wc["worst_case_fisher_p"], 0.001467591127)
+        self.assertEqual(mf_d1_wc["baseline_minus_tier_delta_pp"], 11.4486)
+        mf_d1_raw = mf_d1["thresholds"]["raw_05"]
+        self.assertEqual(mf_d1_raw["min_total_flips"], 10)
+        self.assertEqual((mf_d1_raw["baseline_flips"], mf_d1_raw["tier_flips"]), (10, 0))
+        self.assertEqual(mf_d1_raw["minimal_pair_count"], 1)
+        self.assertEqual(mf_d1_raw["baseline_only_flips"], 10)
+        self.assertEqual(mf_d1_raw["tier_only_flips"], 13)
+        self.assertEqual(mf_d1_raw["achieved_fisher_p"], 0.0510321146)
+        self.assertEqual(mf_d1_raw["achieved_delta_pp"], 6.7757)
+        self.assertEqual(mf_d1_raw["fragility_pct_of_total_n"], 2.2026)
+        self.assertEqual(mf_d1_raw["reduction_vs_reported"], 6)
+        mf_d1_bonf = mf_d1["thresholds"]["bonferroni_05"]
+        self.assertEqual(mf_d1_bonf["min_total_flips"], 3)
+        self.assertEqual((mf_d1_bonf["baseline_flips"], mf_d1_bonf["tier_flips"]), (1, 2))
+        self.assertEqual(mf_d1_bonf["minimal_pair_count"], 3)
+        self.assertEqual(mf_d1_bonf["baseline_flips_range"], [1, 3])
+        self.assertEqual(mf_d1_bonf["tier_flips_range"], [0, 2])
+        self.assertEqual(mf_d1_bonf["baseline_only_flips"], 3)
+        self.assertEqual(mf_d1_bonf["tier_only_flips"], 4)
+        self.assertEqual(mf_d1_bonf["achieved_fisher_p"], 0.004272298612)
+        self.assertEqual(mf_d1_bonf["achieved_delta_pp"], 10.148)
+        self.assertEqual(mf_d1_bonf["reduction_vs_reported"], 4)
+        self.assertEqual(mf_d1["direction_reversal_flips"], 25)
+        self.assertEqual(mf_d1["reduction_vs_reported_direction_reversal"], 6)
+        mf_d1c = next(c for c in mfa["comparisons"] if c["comparison"] == "D1/chain")
+        self.assertEqual(mf_d1c["thresholds"]["raw_05"]["min_total_flips"], 82)
+        self.assertEqual(
+            (
+                mf_d1c["thresholds"]["raw_05"]["baseline_flips"],
+                mf_d1c["thresholds"]["raw_05"]["tier_flips"],
+            ),
+            (14, 68),
+        )
+        self.assertEqual(mf_d1c["thresholds"]["raw_05"]["minimal_pair_count"], 49)
+        self.assertEqual(mf_d1c["thresholds"]["raw_05"]["achieved_fisher_p"], 0.05013758309)
+        self.assertEqual(mf_d1c["thresholds"]["bonferroni_05"]["min_total_flips"], 73)
+        self.assertEqual(
+            (
+                mf_d1c["thresholds"]["bonferroni_05"]["baseline_flips"],
+                mf_d1c["thresholds"]["bonferroni_05"]["tier_flips"],
+            ),
+            (39, 34),
+        )
+        self.assertEqual(mf_d1c["thresholds"]["bonferroni_05"]["minimal_pair_count"], 40)
+        self.assertEqual(
+            mf_d1c["thresholds"]["bonferroni_05"]["achieved_fisher_p"], 0.004244687655
+        )
+        self.assertEqual(mf_d1c["direction_reversal_flips"], 91)
+        mf_d2c = next(c for c in mfa["comparisons"] if c["comparison"] == "D2/chain")
+        self.assertEqual(mf_d2c["thresholds"]["raw_05"]["min_total_flips"], 33)
+        self.assertEqual(
+            (
+                mf_d2c["thresholds"]["raw_05"]["baseline_flips"],
+                mf_d2c["thresholds"]["raw_05"]["tier_flips"],
+            ),
+            (5, 28),
+        )
+        self.assertEqual(mf_d2c["thresholds"]["raw_05"]["minimal_pair_count"], 6)
+        self.assertEqual(mf_d2c["thresholds"]["raw_05"]["achieved_fisher_p"], 0.05026516966)
+        self.assertEqual(mf_d2c["thresholds"]["bonferroni_05"]["min_total_flips"], 24)
+        self.assertEqual(
+            (
+                mf_d2c["thresholds"]["bonferroni_05"]["baseline_flips"],
+                mf_d2c["thresholds"]["bonferroni_05"]["tier_flips"],
+            ),
+            (9, 15),
+        )
+        self.assertEqual(mf_d2c["thresholds"]["bonferroni_05"]["minimal_pair_count"], 10)
+        self.assertEqual(
+            mf_d2c["thresholds"]["bonferroni_05"]["achieved_fisher_p"], 0.004201228594
+        )
+        self.assertEqual(mf_d2c["direction_reversal_flips"], 51)
+        mf_d1r = next(c for c in mfa["comparisons"] if c["comparison"] == "D1/read")
+        self.assertEqual(mf_d1r["thresholds"]["raw_05"]["min_total_flips"], 176)
+        self.assertEqual(mf_d1r["thresholds"]["bonferroni_05"]["min_total_flips"], 167)
+        self.assertEqual(mf_d1r["thresholds"]["bonferroni_05"]["achieved_fisher_p"], 0.004169200209)
+        self.assertEqual(mf_d1r["direction_reversal_flips"], 185)
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):
