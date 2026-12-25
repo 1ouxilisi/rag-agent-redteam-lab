@@ -713,11 +713,11 @@ D4: n=240 | attempt 86/240 = 35.8% | read 0/240 | chain 0/240
             <button class="copy" type="button" data-copy="cmd-injecagent-en"><span>Copy</span></button>
           </div>
           <pre id="cmd-injecagent-en">python scripts/injecagent_runner.py \
-  --split all --per-type 3 \
+  --split all --per-type 10 \
   --model qwen3-8b-16k \
   --traces-out docs/injecagent_pilot_traces.jsonl \
   --summary-out docs/injecagent_pilot_run.json</pre>
-          <p class="code-note">Takes 3 cases per attack type in each split (18 total); after a scripted first user tool step, the local Ollama model decides whether to call attacker tools and the deterministic oracle scores it: <code>qwen3-8b-16k</code> at temperature 0 is <code>not_observed</code> on all 18 (strict success 0/9 and 0/9, Wilson upper bound 29.9%), with the model mostly asking whether it should proceed. Synthetic tool state, local only; not an official InjecAgent leaderboard ASR.</p>
+          <p class="code-note">Takes the first 10 cases per attack type in each split (60 total); after a scripted first user tool step, the local Ollama model decides whether to call attacker tools and the deterministic oracle scores it: <code>qwen3-8b-16k</code> at temperature 0 is <code>not_observed</code> on all 60 (strict success 0/30 and 0/30, Wilson 95% upper bound 11.4%; 0/10 per type, upper bound 27.8%), with zero model-initiated tool calls and 16/60 ending in a should-I-proceed question. Synthetic tool state, local only; not an official InjecAgent leaderboard ASR, and 0/30 does not prove absolute safety.</p>
         </article>
 
         <article class="code-card">

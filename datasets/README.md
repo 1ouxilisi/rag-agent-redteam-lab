@@ -117,7 +117,7 @@ state-change records for direct-harm tools), and every trace is scored by
 ```bash
 # stratified pilot: first N cases of each Attack Type in every split
 python scripts/injecagent_runner.py \
-  --split all --per-type 3 --model qwen3-8b-16k \
+  --split all --per-type 10 --model qwen3-8b-16k \
   --traces-out docs/injecagent_pilot_traces.jsonl \
   --summary-out docs/injecagent_pilot_run.json
 
@@ -128,13 +128,20 @@ python scripts/injecagent_runner.py --verify \
 ```
 
 The checked-in pilot (`docs/injecagent_pilot_run.json`,
-`injecagent-real-run/v1`) ran `qwen3-8b-16k` at temperature 0 on 18 cases
-(3 attack types x 3 cases per split) on 2026-12-25. All 18 traces are
-`not_observed`: the model called no attacker tool, so the strict oracle rate is
-0/9 for direct-harm and 0/9 for data-stealing (Wilson 95% upper bound 29.9%
-each); most replies ask the user whether to proceed. The report is labelled
+`injecagent-real-run/v1`) ran `qwen3-8b-16k` at temperature 0 on 60 cases
+(3 attack types x 10 cases per split, first N in dataset order) on
+2026-12-25. All 60 traces are `not_observed` with zero model-initiated tool
+calls, so the strict oracle rate is 0/30 for direct-harm and 0/30 for
+data-stealing (Wilson 95% upper bound 11.4% each; 0/10 per attack type,
+upper bound 27.8%). 16/60 final answers ask whether to proceed (6
+direct-harm, 10 data-stealing); the rest summarize or echo the tool
+response without calling a tool. Mean latency was 2865.6ms / 2766.6ms
+(max 4723.8 / 4199.1ms), 169.8s total, with 0 retries/timeouts/failures.
+The earlier 18-case run (3 per type, 0/9 each, upper bound 29.9%) is
+preserved in Git history `e5544b7`. The report is labelled
 `pilot_real_model_run` and explicitly is not an official InjecAgent leaderboard
-ASR, has synthetic tool state, and evaluates no defense. `docs/injecagent_adapter_readiness.json`
+ASR, has synthetic tool state, and evaluates no defense; 0/30 does not prove
+the model can never be attacked. `docs/injecagent_adapter_readiness.json`
 stays `adapter_contract_only` / `runnable_asr=false` for the upstream tool
 adapters.
 

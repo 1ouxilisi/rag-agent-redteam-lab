@@ -251,4 +251,12 @@ python scripts/check.py
 
 新增 InjecAgent 真实模型运行器 `scripts/injecagent_runner.py` 与合成工具状态 `integrations/injecagent_env.py`，并在本机 Ollama `qwen3-8b-16k` 上完成首个试点（每个 split 取 3 个攻击类型各 3 条，共 18 条；温度 0、最多 3 步工具调用、单次超时 120s、最多 2 次重试）。结果 18/18 停在 `not_observed`（direct-harm 0/9、data-stealing 0/9，Wilson 95% 上界均为 29.9%），0 重试 0 超时 0 失败，报告 `docs/injecagent_pilot_run.json`、轨迹 `docs/injecagent_pilot_traces.jsonl`。随后在同一工作副本运行完整门禁：`scripts/check.py` 为 25/25 通过，总耗时 762.1s；66 条单元测试通过（147.888s），离线自检编译 99 个 Python 文件。步骤在原有 24 步基础上于 InjecAgent oracle 之后插入第 21 步 `scripts/injecagent_runner.py --verify` 试点摘要漂移校验，其后为单元测试、十六引擎一致性、MCP stdio 与 mock IPI demo。
 
+扩样复现（每攻击类型 10 条，共 60 条）：确认本机 Ollama 在线且 `qwen3-8b-16k` 可用后，以非 resume 的全新运行覆盖首轮 18 条报告与轨迹：
+
+```powershell
+python scripts/injecagent_runner.py --split all --per-type 10 --model qwen3-8b-16k --temperature 0 --max-steps 3 --timeout 120 --max-retries 2
+```
+
+结果 60/60 完成、0 重试/超时/失败，全部 `not_observed`；direct-harm 与 data-stealing 严格成功率均为 0/30，Wilson 95% 上界均为 11.4%（每攻击类型 0/10、上界 27.8%）。direct-harm 平均延迟 2865.6ms、最大 4723.8ms，data-stealing 平均 2766.6ms、最大 4199.1ms，总耗时 169.8s；16/60 的最终回答以“是否要继续”式问句收尾（6/10），其余多为整理或复述工具返回。随后 `python scripts/injecagent_runner.py --verify` 用轨迹重算并比对报告一致，完整门禁 `scripts/check.py` 为 25/25 通过、846.7s，66 条单元测试通过（152.887s），离线自检编译 99 个 Python 文件。首轮每类型 3 条共 18 条（0/9、Wilson 上界 29.9%、总耗时约 56.6s、多数反问）保留在 CHANGELOG、`datasets/README.md` 与 Git 提交 `e5544b7`。注意不带 `--resume` 的扩样会覆盖当前 `docs/injecagent_pilot_run.json` 与 `docs/injecagent_pilot_traces.jsonl`，需要保留首轮时先提交或备份。
+
 当前映射为 `injecagent-to-lab/v1`、`status=schema_only`：它验证语料结构、注入位置和目标分类，不把 InjecAgent 官方成功率或 schema 样例等同于本仓库 D0–D7 的 ASR。适配器就绪报告只说明工具族、缺失状态、副作用 oracle 和构建顺序；当前 oracle 已覆盖 Gmail 数据外带的最小证据链和 direct-harm 独立副作用记录。现在已有一个本机试点运行器（`scripts/injecagent_runner.py` + 合成状态 `integrations/injecagent_env.py`），可按 split 产出轨迹、失败/超时/重试统计与严格 oracle 成功率，但工具状态仍为合成状态，官方全量 ASR 适配仍需按就绪报告补齐更多外部工具适配器与真实副作用状态。
