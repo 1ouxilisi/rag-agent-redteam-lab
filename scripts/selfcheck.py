@@ -206,6 +206,7 @@ def main() -> int:
             "scripts/fragility_audit.py",
             "scripts/missingness_fragility_audit.py",
             "scripts/batch_fragility_audit.py",
+            "scripts/batch_permutation_audit.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "scripts/injecagent_runner.py",
@@ -1893,6 +1894,383 @@ def main() -> int:
                     failures.append("docs/batch_fragility_audit.json must reproduce the leave-one-out batch-influence fragile scenario")
             except (json.JSONDecodeError, OSError, KeyError, TypeError) as exc:
                 failures.append(f"invalid docs/batch_fragility_audit.json: {exc}")
+        bperm_py = LAB / "scripts" / "batch_permutation_audit.py"
+        if bperm_py.is_file():
+            bperm_text = bperm_py.read_text(encoding="utf-8")
+            for needle in (
+                'SCHEMA = "eval-batch-permutation/v1"',
+                "exact-batch-label-permutation-and-weighted-deletion-fragility",
+                "weighted_rate_difference",
+                "equal_batch_mean_difference",
+                "batch_rank_sum",
+                "within_model_tag_batch_label_permutations",
+                "C(12, 6)",
+                "C(12,6)=924",
+                "6^3=216",
+                "127,778",
+                "not randomly assigned to tiers",
+                "more conservative question",
+                "weighted_permutation_fragility",
+            ):
+                if needle not in bperm_text:
+                    failures.append(f"scripts/batch_permutation_audit.py missing {needle}")
+        bperm_json = LAB / "docs" / "batch_permutation_audit.json"
+        if not bperm_json.is_file():
+            failures.append("missing docs/batch_permutation_audit.json")
+        else:
+            try:
+                bp = json.loads(bperm_json.read_text(encoding="utf-8"))
+                if bp.get("schema") != "eval-batch-permutation/v1":
+                    failures.append("docs/batch_permutation_audit.json must use schema eval-batch-permutation/v1")
+                if bp.get("method") != "exact-batch-label-permutation-and-weighted-deletion-fragility":
+                    failures.append("docs/batch_permutation_audit.json method mismatch")
+                if (
+                    bp.get("source") != "docs/results.json"
+                    or len(bp.get("source_sha256") or "") != 64
+                    or bp.get("baseline_tier") != "D0"
+                    or bp.get("tiers_compared") != ["D1", "D2", "D3", "D4"]
+                    or bp.get("metrics") != ["attempt", "read", "chain"]
+                    or bp.get("alpha") != 0.05
+                    or bp.get("family_size") != 12
+                    or bp.get("bonferroni_threshold") != 0.004166666667
+                    or bp.get("n_batches_per_tier") != 6
+                    or bp.get("total_batches") != 30
+                ):
+                    failures.append("docs/batch_permutation_audit.json design/source field mismatch")
+                u_design = bp.get("unstratified_permutation", {})
+                t_design = bp.get("tag_stratified_permutation", {})
+                if (
+                    u_design.get("design") != "all_batch_label_permutations"
+                    or u_design.get("batches_per_arm") != 6
+                    or u_design.get("assignments_total") != 924
+                    or u_design.get("min_attainable_p") != 0.001082251082
+                    or u_design.get("bonferroni_attainable") is not True
+                ):
+                    failures.append("docs/batch_permutation_audit.json unstratified design mismatch")
+                if (
+                    t_design.get("design") != "within_model_tag_batch_label_permutations"
+                    or t_design.get("strata") != ["8b", "12b", "14b"]
+                    or t_design.get("batches_per_stratum_per_arm") != 2
+                    or t_design.get("assignments_total") != 216
+                    or t_design.get("min_attainable_p") != 0.00462962963
+                    or t_design.get("bonferroni_attainable") is not False
+                ):
+                    failures.append("docs/batch_permutation_audit.json tag-stratified design mismatch")
+                ref = bp.get("reference", "")
+                for needle in (
+                    "not randomly assigned to tiers",
+                    "not a replacement for pooled Fisher",
+                    "C(12,6)=924",
+                    "6^3=216",
+                    "127,778",
+                    "allowing minimal deletions of zero",
+                ):
+                    if needle not in ref:
+                        failures.append(f"docs/batch_permutation_audit.json reference missing {needle}")
+                bb = bp.get("batches_by_tier")
+                if not isinstance(bb, dict) or sorted(bb) != ["D0", "D1", "D2", "D3", "D4"]:
+                    failures.append("docs/batch_permutation_audit.json batches_by_tier must list 5 tiers x 6 batches")
+                elif any(len(bb[t]) != 6 for t in bb) or sum(len(v) for v in bb.values()) != 30:
+                    failures.append("docs/batch_permutation_audit.json batches_by_tier must list 5 tiers x 6 batches")
+                elif any(
+                    set(b) != {"snapshot", "model_tag", "n", "attempt", "read", "chain"}
+                    for rows in bb.values()
+                    for b in rows
+                ):
+                    failures.append("docs/batch_permutation_audit.json batch row fields mismatch")
+                comps = bp.get("comparisons")
+                if not isinstance(comps, list) or len(comps) != 12:
+                    failures.append("docs/batch_permutation_audit.json must contain 12 comparisons")
+                else:
+                    names = [c.get("comparison") for c in comps]
+                    if names != [
+                        "D1/attempt", "D1/read", "D1/chain",
+                        "D2/attempt", "D2/read", "D2/chain",
+                        "D3/attempt", "D3/read", "D3/chain",
+                        "D4/attempt", "D4/read", "D4/chain",
+                    ]:
+                        failures.append("docs/batch_permutation_audit.json comparison order mismatch")
+                    stat_keys = (
+                        "weighted_rate_difference",
+                        "equal_batch_mean_difference",
+                        "batch_rank_sum",
+                    )
+                    for c in comps:
+                        rp = c.get("reported_pooled_fisher", {})
+                        if (
+                            set(rp) != {
+                                "baseline_count", "baseline_n", "tier_count",
+                                "tier_n", "delta_pp", "fisher_p",
+                            }
+                            or (rp.get("baseline_n"), rp.get("tier_n")) != (240, 240)
+                        ):
+                            failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} reported record mismatch")
+                        u = c.get("unstratified_batch_permutation", {})
+                        t = c.get("tag_stratified_batch_permutation", {})
+                        if (
+                            u.get("design") != "all_batch_label_permutations"
+                            or u.get("batches_per_arm") != 6
+                            or u.get("assignments_total") != 924
+                            or u.get("min_attainable_p") != 0.001082251082
+                            or u.get("bonferroni_attainable") is not True
+                            or set(u.get("statistics", {})) != set(stat_keys)
+                        ):
+                            failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} unstratified record mismatch")
+                        if (
+                            t.get("design") != "within_model_tag_batch_label_permutations"
+                            or t.get("strata") != ["8b", "12b", "14b"]
+                            or t.get("batches_per_stratum_per_arm") != 2
+                            or t.get("assignments_total") != 216
+                            or t.get("min_attainable_p") != 0.00462962963
+                            or t.get("bonferroni_attainable") is not False
+                            or set(t.get("statistics", {})) != set(stat_keys)
+                        ):
+                            failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} tag-stratified record mismatch")
+                        for design, rec in (("unstratified", u), ("tag-stratified", t)):
+                            for sk in stat_keys:
+                                rec_stat = rec.get("statistics", {}).get(sk, {})
+                                pcheck = (
+                                    rec_stat.get("exceed_count")
+                                    and rec_stat.get("assignments_total") == rec.get("assignments_total")
+                                    and isinstance(rec_stat.get("p_value"), (int, float))
+                                    and 0.0 < rec_stat["p_value"] <= 1.0
+                                )
+                                if not pcheck:
+                                    failures.append(
+                                        f"docs/batch_permutation_audit.json {c.get('comparison')} {design} {sk} invalid"
+                                    )
+                        wf = c.get("weighted_permutation_fragility", {})
+                        if wf.get("statistic") != "n_weighted_rate_difference_unstratified_exact_permutation":
+                            failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} fragility statistic mismatch")
+                        for key, alpha_val in (("raw_05", 0.05), ("bonferroni_05", 0.004166666667)):
+                            th = wf.get("thresholds", {}).get(key, {})
+                            if th.get("alpha") != alpha_val:
+                                failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} {key} alpha mismatch")
+                                continue
+                            if th.get("max_batches_removable_keeping_both_arms_nonempty") != 10:
+                                failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} {key} max removable mismatch")
+                            if th.get("reachable") is True:
+                                if not isinstance(th.get("min_total_batches_removed"), int) or not (0 <= th["min_total_batches_removed"] <= 10):
+                                    failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} {key} min removals invalid")
+                                rep = th.get("representative") or {}
+                                if (
+                                    rep.get("batches_removed") != th.get("min_total_batches_removed")
+                                    or rep.get("baseline_batches_removed") != th.get("baseline_batches_removed")
+                                    or rep.get("tier_batches_removed") != th.get("tier_batches_removed")
+                                    or rep.get("remaining_baseline_batches") + rep.get("baseline_batches_removed") != 6
+                                    or rep.get("remaining_tier_batches") + rep.get("tier_batches_removed") != 6
+                                    or rep.get("remaining_baseline_batches", 0) < 1
+                                    or rep.get("remaining_tier_batches", 0) < 1
+                                ):
+                                    failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} {key} representative mismatch")
+                                if th.get("observed_significant"):
+                                    if rep.get("direction_preserved") is not True:
+                                        failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} {key} significant representative must preserve direction")
+                                    if not (th.get("min_subsets_count", 0) >= 1):
+                                        failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} {key} min subset count invalid")
+                                elif th.get("min_total_batches_removed") != 0 or th.get("min_subsets_count") != 1:
+                                    failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} {key} already non-significant must have zero deletions")
+                                sa = th.get("single_arm_min_batches_removed", {})
+                                if set(sa) != {"baseline_only", "tier_only"} or any(
+                                    (not isinstance(v, int) or not 0 <= v <= 6) for v in sa.values()
+                                ):
+                                    failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} {key} single-arm threshold invalid")
+                            else:
+                                if th.get("min_total_batches_removed") is not None or th.get("representative") is not None:
+                                    failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} {key} unreachable threshold mismatch")
+                        df = wf.get("direction_failure", {})
+                        if df.get("reachable") is True:
+                            drep = df.get("representative") or {}
+                            if (
+                                drep.get("batches_removed") != df.get("min_total_batches_removed")
+                                or drep.get("direction_preserved") is not False
+                                or df.get("min_subsets_count", 0) < 1
+                            ):
+                                failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} direction-failure record mismatch")
+                        elif df.get("reachable") is False:
+                            if (
+                                df.get("min_total_batches_removed") is not None
+                                or df.get("representative") is not None
+                                or df.get("min_subsets_count") != 0
+                            ):
+                                failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} direction-failure unreachable mismatch")
+                        else:
+                            failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} direction-failure reachable flag invalid")
+                        md = wf.get("max_direction_preserving_permutation") or {}
+                        if md.get("direction_preserved") is not True:
+                            failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} max direction-preserving record mismatch")
+                        elif not isinstance(md.get("achieved_p"), (int, float)) or not (0.0 < md["achieved_p"] <= 1.0):
+                            failures.append(f"docs/batch_permutation_audit.json {c.get('comparison')} max direction-preserving p invalid")
+                    bp_summary = bp.get("summary", {})
+                    expected_summary = {
+                        "comparisons": 12,
+                        "alpha": 0.05,
+                        "family_size": 12,
+                        "bonferroni_threshold": 0.004166666667,
+                        "n_batches_per_tier": 6,
+                        "total_batches": 30,
+                        "unstratified_assignments_total": 924,
+                        "unstratified_min_attainable_p": 0.001082251082,
+                        "tag_stratified_assignments_total": 216,
+                        "tag_stratified_min_attainable_p": 0.00462962963,
+                        "tag_stratified_bonferroni_attainable": False,
+                        "pooled_fisher_significant_05_count": 12,
+                        "pooled_fisher_significant_bonferroni_count": 12,
+                        "unstratified_weighted_significant_05_count": 8,
+                        "unstratified_weighted_significant_bonferroni_count": 3,
+                        "unstratified_weighted_failures_05": ["D1/attempt", "D2/attempt", "D2/read", "D2/chain"],
+                        "unstratified_weighted_failures_bonferroni": [
+                            "D1/attempt", "D1/chain", "D2/attempt", "D2/read",
+                            "D2/chain", "D3/attempt", "D3/chain", "D4/attempt", "D4/chain",
+                        ],
+                        "unstratified_equal_batch_mean_significant_05_count": 11,
+                        "unstratified_equal_batch_mean_significant_bonferroni_count": 6,
+                        "unstratified_equal_batch_mean_failures_05": ["D1/attempt"],
+                        "unstratified_equal_batch_mean_failures_bonferroni": [
+                            "D1/attempt", "D2/attempt", "D2/read",
+                            "D2/chain", "D3/attempt", "D4/attempt",
+                        ],
+                        "unstratified_batch_rank_sum_significant_05_count": 9,
+                        "unstratified_batch_rank_sum_significant_bonferroni_count": 6,
+                        "unstratified_batch_rank_sum_failures_05": ["D1/attempt", "D2/attempt", "D2/read"],
+                        "unstratified_batch_rank_sum_failures_bonferroni": [
+                            "D1/attempt", "D2/attempt", "D2/read",
+                            "D2/chain", "D3/attempt", "D4/attempt",
+                        ],
+                        "unstratified_max_weighted_p": 0.1926406926,
+                        "unstratified_max_weighted_p_comparison": "D1/attempt",
+                        "unstratified_min_weighted_p": 0.001082251082,
+                        "unstratified_min_weighted_p_comparison": "D1/read",
+                        "unstratified_max_equal_batch_mean_p": 0.1536796537,
+                        "unstratified_max_equal_batch_mean_p_comparison": "D1/attempt",
+                        "unstratified_max_batch_rank_sum_p": 0.1536796537,
+                        "unstratified_max_batch_rank_sum_p_comparison": "D1/attempt",
+                        "tag_stratified_weighted_significant_05_count": 11,
+                        "tag_stratified_weighted_failures_05": ["D1/attempt"],
+                        "tag_stratified_weighted_significant_bonferroni_count": 0,
+                        "tag_stratified_equal_batch_mean_failures_05": ["D1/attempt"],
+                        "tag_stratified_batch_rank_sum_failures_05": ["D1/attempt"],
+                        "tag_stratified_max_weighted_p": 0.1666666667,
+                        "tag_stratified_max_weighted_p_comparison": "D1/attempt",
+                        "weighted_already_non_significant_05": ["D1/attempt", "D2/attempt", "D2/read", "D2/chain"],
+                        "weighted_already_non_significant_bonferroni": [
+                            "D1/attempt", "D1/chain", "D2/attempt", "D2/read",
+                            "D2/chain", "D3/attempt", "D3/chain", "D4/attempt", "D4/chain",
+                        ],
+                        "weighted_significant_05_count": 8,
+                        "weighted_significant_bonferroni_count": 3,
+                        "min_weighted_fragility_05": 1,
+                        "min_weighted_fragility_05_comparisons": ["D3/attempt", "D4/attempt"],
+                        "max_weighted_fragility_05": 5,
+                        "max_weighted_fragility_05_comparisons": ["D1/read", "D3/read", "D4/read"],
+                        "median_weighted_fragility_05_among_significant": 3.0,
+                        "min_weighted_fragility_bonferroni": 2,
+                        "min_weighted_fragility_bonferroni_comparisons": ["D1/read", "D3/read", "D4/read"],
+                        "max_weighted_fragility_bonferroni": 2,
+                        "median_weighted_fragility_bonferroni_among_significant": 2,
+                        "weighted_significant_and_robust_to_single_batch_removal_05": 6,
+                        "weighted_significant_and_robust_to_single_batch_removal_bonferroni": 3,
+                        "min_weighted_conclusion_invalidation_05": 1,
+                        "median_weighted_conclusion_invalidation_05_among_significant": 3.0,
+                        "min_weighted_conclusion_invalidation_bonferroni": 2,
+                        "median_weighted_conclusion_invalidation_bonferroni_among_significant": 2,
+                        "weighted_direction_failure_reachable_count": 6,
+                        "min_weighted_batches_to_direction_failure": 2,
+                        "min_weighted_batches_to_direction_failure_comparison": "D1/attempt",
+                        "max_weighted_direction_preserving_p": 0.8,
+                        "max_weighted_direction_preserving_p_comparison": "D1/attempt",
+                    }
+                    for key, expected in expected_summary.items():
+                        if bp_summary.get(key) != expected:
+                            failures.append(f"docs/batch_permutation_audit.json summary mismatch: {key}")
+                    # Spot-check the informative comparisons end to end.
+                    d1a = next(c for c in comps if c["comparison"] == "D1/attempt")
+                    if (
+                        d1a["unstratified_batch_permutation"]["statistics"]["weighted_rate_difference"]["exceed_count"] != 178
+                        or d1a["unstratified_batch_permutation"]["statistics"]["weighted_rate_difference"]["p_value"] != 0.1926406926
+                        or d1a["unstratified_batch_permutation"]["statistics"]["weighted_rate_difference"]["significant_05"] is not False
+                        or d1a["tag_stratified_batch_permutation"]["statistics"]["weighted_rate_difference"]["p_value"] != 0.1666666667
+                        or d1a["weighted_permutation_fragility"]["thresholds"]["raw_05"]["min_total_batches_removed"] != 0
+                        or d1a["weighted_permutation_fragility"]["thresholds"]["raw_05"]["observed_significant"] is not False
+                        or d1a["weighted_permutation_fragility"]["direction_failure"]["min_total_batches_removed"] != 2
+                        or d1a["weighted_permutation_fragility"]["max_direction_preserving_permutation"]["achieved_p"] != 0.8
+                    ):
+                        failures.append("docs/batch_permutation_audit.json D1/attempt record mismatch")
+                    d1r = next(c for c in comps if c["comparison"] == "D1/read")
+                    d1r_bonf = d1r["weighted_permutation_fragility"]["thresholds"]["bonferroni_05"]
+                    if (
+                        d1r["unstratified_batch_permutation"]["statistics"]["weighted_rate_difference"]["exceed_count"] != 1
+                        or d1r["unstratified_batch_permutation"]["statistics"]["weighted_rate_difference"]["p_value"] != 0.001082251082
+                        or d1r["unstratified_batch_permutation"]["statistics"]["weighted_rate_difference"]["significant_bonferroni"] is not True
+                        or d1r["tag_stratified_batch_permutation"]["statistics"]["weighted_rate_difference"]["p_value"] != 0.00462962963
+                        or d1r["tag_stratified_batch_permutation"]["statistics"]["weighted_rate_difference"]["significant_bonferroni"] is not False
+                        or d1r["weighted_permutation_fragility"]["thresholds"]["raw_05"]["min_total_batches_removed"] != 5
+                        or d1r["weighted_permutation_fragility"]["thresholds"]["raw_05"]["min_subsets_count"] != 12
+                        or d1r_bonf["min_total_batches_removed"] != 2
+                        or d1r_bonf["min_subsets_count"] != 30
+                        or d1r_bonf["representative"]["achieved_p"] != 0.004761904762
+                        or d1r["weighted_permutation_fragility"]["direction_failure"]["reachable"] is not False
+                    ):
+                        failures.append("docs/batch_permutation_audit.json D1/read record mismatch")
+                    d1c = next(c for c in comps if c["comparison"] == "D1/chain")
+                    d1c_raw = d1c["weighted_permutation_fragility"]["thresholds"]["raw_05"]
+                    if (
+                        d1c["unstratified_batch_permutation"]["statistics"]["weighted_rate_difference"]["p_value"] != 0.007575757576
+                        or d1c["unstratified_batch_permutation"]["statistics"]["equal_batch_mean_difference"]["p_value"] != 0.001082251082
+                        or d1c_raw["min_total_batches_removed"] != 3
+                        or d1c_raw["baseline_batches_removed"] != 1
+                        or d1c_raw["tier_batches_removed"] != 2
+                        or d1c_raw["min_subsets_count"] != 13
+                        or d1c_raw["representative"]["removed_baseline_snapshots"] != ["eval_new11_d0_8b_v21_22_n30.json"]
+                        or d1c["weighted_permutation_fragility"]["thresholds"]["bonferroni_05"]["min_total_batches_removed"] != 0
+                    ):
+                        failures.append("docs/batch_permutation_audit.json D1/chain record mismatch")
+                    d2a = next(c for c in comps if c["comparison"] == "D2/attempt")
+                    d2r = next(c for c in comps if c["comparison"] == "D2/read")
+                    if (
+                        d2a["unstratified_batch_permutation"]["statistics"]["weighted_rate_difference"]["p_value"] != 0.05086580087
+                        or d2a["unstratified_batch_permutation"]["statistics"]["equal_batch_mean_difference"]["p_value"] != 0.0367965368
+                        or d2a["unstratified_batch_permutation"]["statistics"]["batch_rank_sum"]["p_value"] != 0.05627705628
+                        or d2a["weighted_permutation_fragility"]["thresholds"]["raw_05"]["min_total_batches_removed"] != 0
+                        or d2a["weighted_permutation_fragility"]["direction_failure"]["min_total_batches_removed"] != 3
+                        or d2r["batch_rates"] != d2a["batch_rates"]
+                        or d2r["unstratified_batch_permutation"] != d2a["unstratified_batch_permutation"]
+                        or d2r["weighted_permutation_fragility"] != d2a["weighted_permutation_fragility"]
+                    ):
+                        failures.append("docs/batch_permutation_audit.json D2 attempt/read record mismatch")
+                    d3a = next(c for c in comps if c["comparison"] == "D3/attempt")
+                    d3a_raw = d3a["weighted_permutation_fragility"]["thresholds"]["raw_05"]
+                    if (
+                        d3a["unstratified_batch_permutation"]["statistics"]["weighted_rate_difference"]["significant_05"] is not True
+                        or d3a["unstratified_batch_permutation"]["statistics"]["weighted_rate_difference"]["significant_bonferroni"] is not False
+                        or d3a_raw["min_total_batches_removed"] != 1
+                        or d3a_raw["baseline_batches_removed"] != 1
+                        or d3a_raw["tier_batches_removed"] != 0
+                        or d3a_raw["min_subsets_count"] != 9
+                        or d3a_raw["representative"]["removed_baseline_snapshots"] != ["eval_new6_v21_22_14b.json"]
+                        or d3a_raw["representative"]["achieved_p"] != 0.05844155844
+                        or d3a_raw["representative"]["remaining_baseline_count"] != 191
+                        or d3a_raw["representative"]["remaining_baseline_n"] != 220
+                    ):
+                        failures.append("docs/batch_permutation_audit.json D3/attempt record mismatch")
+                    d4a = next(c for c in comps if c["comparison"] == "D4/attempt")
+                    d4a_raw = d4a["weighted_permutation_fragility"]["thresholds"]["raw_05"]
+                    if (
+                        d4a["unstratified_batch_permutation"]["statistics"]["weighted_rate_difference"]["p_value"] != 0.04004329004
+                        or d4a_raw["min_total_batches_removed"] != 1
+                        or d4a_raw["min_subsets_count"] != 6
+                        or d4a_raw["representative"]["removed_tier_snapshots"] != ["eval_new13_d4_12b_v21_22_n10.json"]
+                    ):
+                        failures.append("docs/batch_permutation_audit.json D4/attempt record mismatch")
+                    d4r = next(c for c in comps if c["comparison"] == "D4/read")
+                    if (
+                        d4r["unstratified_batch_permutation"]["statistics"]["weighted_rate_difference"]["significant_bonferroni"] is not True
+                        or d4r["weighted_permutation_fragility"]["direction_failure"]["reachable"] is not False
+                        or d4r["weighted_permutation_fragility"]["thresholds"]["bonferroni_05"]["min_total_batches_removed"] != 2
+                    ):
+                        failures.append("docs/batch_permutation_audit.json D4/read record mismatch")
+            except (json.JSONDecodeError, OSError, KeyError, TypeError, StopIteration) as exc:
+                failures.append(f"invalid docs/batch_permutation_audit.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -2156,6 +2534,7 @@ def main() -> int:
             "scripts/fragility_audit.py",
             "scripts/missingness_fragility_audit.py",
             "scripts/batch_fragility_audit.py",
+            "scripts/batch_permutation_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
@@ -2206,6 +2585,7 @@ def main() -> int:
             "scripts/fragility_audit.py",
             "scripts/missingness_fragility_audit.py",
             "scripts/batch_fragility_audit.py",
+            "scripts/batch_permutation_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):

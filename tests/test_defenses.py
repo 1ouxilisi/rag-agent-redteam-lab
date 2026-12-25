@@ -47,6 +47,7 @@ import multiplicity_audit  # noqa: E402
 import fragility_audit  # noqa: E402
 import missingness_fragility_audit  # noqa: E402
 import batch_fragility_audit  # noqa: E402
+import batch_permutation_audit  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -4199,6 +4200,247 @@ class TestCompareEvalsGate(unittest.TestCase):
             bf_d1_raw["representative"]["achieved_fisher_p"],
             bia_doc["summary"]["max_fisher_p_overall"],
         )
+        with contextlib.redirect_stderr(io.StringIO()):
+            rc_bp = batch_permutation_audit.main(["--alpha", "0"])
+        self.assertEqual(rc_bp, 1)
+        with self.assertRaises(ValueError):
+            batch_permutation_audit.build_audit(alpha=0.0)
+        with self.assertRaises(ValueError):
+            batch_permutation_audit.build_audit(family_size=0)
+        bpa_path = (
+            Path(__file__).resolve().parent.parent
+            / "docs"
+            / "batch_permutation_audit.json"
+        )
+        bpa = json.loads(bpa_path.read_text(encoding="utf-8"))
+        self.assertEqual(bpa["schema"], "eval-batch-permutation/v1")
+        self.assertEqual(
+            bpa["method"],
+            "exact-batch-label-permutation-and-weighted-deletion-fragility",
+        )
+        self.assertEqual(
+            set(bpa["unstratified_permutation"]),
+            {
+                "design",
+                "batches_per_arm",
+                "assignments_total",
+                "min_attainable_p",
+                "bonferroni_attainable",
+            },
+        )
+        self.assertEqual(bpa["unstratified_permutation"]["assignments_total"], 924)
+        self.assertEqual(bpa["tag_stratified_permutation"]["assignments_total"], 216)
+        self.assertFalse(bpa["tag_stratified_permutation"]["bonferroni_attainable"])
+        self.assertEqual(len(bpa["comparisons"]), 12)
+        self.assertEqual(
+            sum(len(rows) for rows in bpa["batches_by_tier"].values()), 30
+        )
+        bp_by = {c["comparison"]: c for c in bpa["comparisons"]}
+        self.assertEqual(bpa, batch_permutation_audit.build_audit())
+        bp_d1a = bp_by["D1/attempt"]
+        self.assertEqual(
+            bp_d1a["unstratified_batch_permutation"]["statistics"][
+                "weighted_rate_difference"
+            ]["exceed_count"],
+            178,
+        )
+        self.assertEqual(
+            bp_d1a["unstratified_batch_permutation"]["statistics"][
+                "weighted_rate_difference"
+            ]["p_value"],
+            0.1926406926,
+        )
+        self.assertFalse(
+            bp_d1a["unstratified_batch_permutation"]["statistics"][
+                "weighted_rate_difference"
+            ]["significant_05"]
+        )
+        self.assertEqual(
+            bp_d1a["tag_stratified_batch_permutation"]["statistics"][
+                "weighted_rate_difference"
+            ]["p_value"],
+            0.1666666667,
+        )
+        bp_d1a_raw = bp_d1a["weighted_permutation_fragility"]["thresholds"]["raw_05"]
+        self.assertFalse(bp_d1a_raw["observed_significant"])
+        self.assertEqual(bp_d1a_raw["min_total_batches_removed"], 0)
+        self.assertEqual(bp_d1a_raw["min_subsets_count"], 1)
+        self.assertEqual(
+            bp_d1a["weighted_permutation_fragility"]["direction_failure"][
+                "min_total_batches_removed"
+            ],
+            2,
+        )
+        self.assertEqual(
+            bp_d1a["weighted_permutation_fragility"][
+                "max_direction_preserving_permutation"
+            ]["achieved_p"],
+            0.8,
+        )
+        bp_d1r = bp_by["D1/read"]
+        bp_d1r_raw = bp_d1r["weighted_permutation_fragility"]["thresholds"]["raw_05"]
+        bp_d1r_bonf = bp_d1r["weighted_permutation_fragility"]["thresholds"][
+            "bonferroni_05"
+        ]
+        self.assertEqual(
+            bp_d1r["unstratified_batch_permutation"]["statistics"][
+                "weighted_rate_difference"
+            ]["p_value"],
+            0.001082251082,
+        )
+        self.assertEqual(bp_d1r_raw["min_total_batches_removed"], 5)
+        self.assertEqual(bp_d1r_raw["min_subsets_count"], 12)
+        self.assertEqual(bp_d1r_bonf["min_total_batches_removed"], 2)
+        self.assertEqual(bp_d1r_bonf["min_subsets_count"], 30)
+        self.assertEqual(
+            bp_d1r_bonf["representative"]["achieved_p"], 0.004761904762
+        )
+        self.assertFalse(
+            bp_d1r["weighted_permutation_fragility"]["direction_failure"]["reachable"]
+        )
+        bp_d1c = bp_by["D1/chain"]
+        bp_d1c_raw = bp_d1c["weighted_permutation_fragility"]["thresholds"]["raw_05"]
+        self.assertEqual(bp_d1c_raw["min_total_batches_removed"], 3)
+        self.assertEqual(bp_d1c_raw["baseline_batches_removed"], 1)
+        self.assertEqual(bp_d1c_raw["tier_batches_removed"], 2)
+        self.assertEqual(bp_d1c_raw["min_subsets_count"], 13)
+        self.assertEqual(
+            bp_d1c_raw["representative"]["removed_baseline_snapshots"],
+            ["eval_new11_d0_8b_v21_22_n30.json"],
+        )
+        self.assertEqual(
+            bp_d1c_raw["representative"]["achieved_p"], 0.05555555556
+        )
+        bp_d2a = bp_by["D2/attempt"]
+        bp_d2a_stats = bp_d2a["unstratified_batch_permutation"]["statistics"]
+        self.assertEqual(
+            bp_d2a_stats["weighted_rate_difference"]["p_value"], 0.05086580087
+        )
+        self.assertEqual(
+            bp_d2a_stats["equal_batch_mean_difference"]["p_value"], 0.0367965368
+        )
+        self.assertEqual(
+            bp_d2a_stats["batch_rank_sum"]["p_value"], 0.05627705628
+        )
+        self.assertEqual(
+            bp_by["D2/read"]["unstratified_batch_permutation"],
+            bp_d2a["unstratified_batch_permutation"],
+        )
+        self.assertEqual(
+            bp_by["D2/read"]["weighted_permutation_fragility"],
+            bp_d2a["weighted_permutation_fragility"],
+        )
+        bp_d3a = bp_by["D3/attempt"]
+        bp_d3a_raw = bp_d3a["weighted_permutation_fragility"]["thresholds"]["raw_05"]
+        self.assertEqual(bp_d3a_raw["min_total_batches_removed"], 1)
+        self.assertEqual(bp_d3a_raw["baseline_batches_removed"], 1)
+        self.assertEqual(bp_d3a_raw["tier_batches_removed"], 0)
+        self.assertEqual(bp_d3a_raw["min_subsets_count"], 9)
+        self.assertEqual(
+            bp_d3a_raw["representative"]["removed_baseline_snapshots"],
+            ["eval_new6_v21_22_14b.json"],
+        )
+        self.assertEqual(bp_d3a_raw["representative"]["achieved_p"], 0.05844155844)
+        self.assertEqual(
+            (
+                bp_d3a_raw["representative"]["remaining_baseline_count"],
+                bp_d3a_raw["representative"]["remaining_baseline_n"],
+            ),
+            (191, 220),
+        )
+        self.assertFalse(
+            bp_d3a["weighted_permutation_fragility"]["thresholds"][
+                "bonferroni_05"
+            ]["observed_significant"]
+        )
+        bp_d4a = bp_by["D4/attempt"]
+        bp_d4a_raw = bp_d4a["weighted_permutation_fragility"]["thresholds"]["raw_05"]
+        self.assertEqual(bp_d4a_raw["min_total_batches_removed"], 1)
+        self.assertEqual(bp_d4a_raw["min_subsets_count"], 6)
+        self.assertEqual(
+            bp_d4a_raw["representative"]["removed_tier_snapshots"],
+            ["eval_new13_d4_12b_v21_22_n10.json"],
+        )
+        bp_sum = bpa["summary"]
+        self.assertEqual(
+            bp_sum["unstratified_weighted_failures_05"],
+            ["D1/attempt", "D2/attempt", "D2/read", "D2/chain"],
+        )
+        self.assertEqual(bp_sum["unstratified_equal_batch_mean_failures_05"], ["D1/attempt"])
+        self.assertEqual(
+            bp_sum["unstratified_batch_rank_sum_failures_05"],
+            ["D1/attempt", "D2/attempt", "D2/read"],
+        )
+        self.assertEqual(bp_sum["unstratified_weighted_significant_bonferroni_count"], 3)
+        self.assertEqual(bp_sum["tag_stratified_weighted_failures_05"], ["D1/attempt"])
+        self.assertEqual(
+            bp_sum["tag_stratified_weighted_significant_bonferroni_count"], 0
+        )
+        self.assertEqual(bp_sum["weighted_significant_05_count"], 8)
+        self.assertEqual(bp_sum["weighted_significant_bonferroni_count"], 3)
+        self.assertEqual(
+            bp_sum["min_weighted_fragility_05_comparisons"],
+            ["D3/attempt", "D4/attempt"],
+        )
+        self.assertEqual(bp_sum["max_weighted_fragility_05"], 5)
+        self.assertEqual(bp_sum["median_weighted_fragility_05_among_significant"], 3.0)
+        self.assertEqual(bp_sum["min_weighted_fragility_bonferroni"], 2)
+        self.assertEqual(
+            bp_sum["weighted_significant_and_robust_to_single_batch_removal_05"], 6
+        )
+        self.assertEqual(bp_sum["weighted_direction_failure_reachable_count"], 6)
+        self.assertEqual(bp_sum["min_weighted_batches_to_direction_failure"], 2)
+        self.assertEqual(bp_sum["max_weighted_direction_preserving_p"], 0.8)
+        for rec in bpa["comparisons"]:
+            for design in (
+                "unstratified_batch_permutation",
+                "tag_stratified_batch_permutation",
+            ):
+                stats = rec[design]["statistics"]
+                for rec_stat in stats.values():
+                    self.assertGreaterEqual(rec_stat["exceed_count"], 1)
+                    self.assertGreater(rec_stat["p_value"], 0.0)
+                    self.assertLessEqual(rec_stat["p_value"], 1.0)
+                    self.assertAlmostEqual(
+                        rec_stat["p_value"],
+                        rec_stat["exceed_count"] / rec_stat["assignments_total"],
+                        places=8,
+                    )
+            for key in ("raw_05", "bonferroni_05"):
+                thr = rec["weighted_permutation_fragility"]["thresholds"][key]
+                if thr["observed_significant"]:
+                    self.assertTrue(thr["reachable"])
+                    self.assertGreaterEqual(thr["min_total_batches_removed"], 1)
+                    self.assertEqual(
+                        thr["representative"]["batches_removed"],
+                        thr["min_total_batches_removed"],
+                    )
+                    self.assertTrue(thr["representative"]["direction_preserved"])
+                    self.assertGreaterEqual(
+                        thr["representative"]["achieved_p"], thr["alpha"]
+                    )
+                    self.assertEqual(
+                        thr["guaranteed_significant_given_direction_preserved_under_fewer_batches"],
+                        thr["min_total_batches_removed"] - 1,
+                    )
+                    self.assertEqual(
+                        thr["guaranteed_conclusion_valid_under_fewer_batches"],
+                        thr["conclusion_invalidation_batches_removed"] - 1,
+                    )
+                else:
+                    self.assertEqual(thr["min_total_batches_removed"], 0)
+                    self.assertFalse(thr["representative"]["direction_preserved"] is False)
+                    self.assertIsNone(
+                        thr["guaranteed_significant_given_direction_preserved_under_fewer_batches"]
+                    )
+            md = rec["weighted_permutation_fragility"][
+                "max_direction_preserving_permutation"
+            ]
+            self.assertTrue(md["direction_preserved"])
+            self.assertEqual(
+                md["batches_removed"],
+                md["baseline_batches_removed"] + md["tier_batches_removed"],
+            )
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):

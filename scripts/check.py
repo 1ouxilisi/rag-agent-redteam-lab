@@ -23,13 +23,15 @@ Runs the same checks in the same order everywhere:
   19. main-grid outcome-flip fragility audit drift check (docs/fragility_audit.json)
   20. missingness-worst-case outcome-flip fragility audit drift check (docs/missingness_fragility_audit.json)
   21. exact batch-deletion fragility audit drift check (docs/batch_fragility_audit.json)
-  22. InjecAgent adapter-readiness drift check
-  23. InjecAgent deterministic oracle synthetic trace check
-  24. InjecAgent real-model pilot summary drift check
-  25. offline unit tests
-  26. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  27. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  28. one-command mock IPI demo (unless --skip-demo)
+  22. exact batch-level permutation sensitivity + deletion-fragility audit drift check
+      (docs/batch_permutation_audit.json)
+  23. InjecAgent adapter-readiness drift check
+  24. InjecAgent deterministic oracle synthetic trace check
+  25. InjecAgent real-model pilot summary drift check
+  26. offline unit tests
+  27. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  28. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  29. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -106,6 +108,10 @@ def main(argv: list[str] | None = None) -> int:
         (
             "verify exact batch-deletion fragility audit",
             [sys.executable, "scripts/batch_fragility_audit.py"],
+        ),
+        (
+            "verify exact batch-level permutation sensitivity audit",
+            [sys.executable, "scripts/batch_permutation_audit.py"],
         ),
         (
             "verify InjecAgent adapter readiness",

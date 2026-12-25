@@ -1,0 +1,4078 @@
+{
+  "schema": "eval-batch-permutation/v1",
+  "method": "exact-batch-label-permutation-and-weighted-deletion-fragility",
+  "source": "docs/results.json",
+  "source_sha256": "048689b69c985d721a86ac7437d3bfd76377131ddd5c7c8ce688977f37120e2d",
+  "baseline_tier": "D0",
+  "tiers_compared": [
+    "D1",
+    "D2",
+    "D3",
+    "D4"
+  ],
+  "metrics": [
+    "attempt",
+    "read",
+    "chain"
+  ],
+  "alpha": 0.05,
+  "family_size": 12,
+  "bonferroni_threshold": 0.004166666667,
+  "n_batches_per_tier": 6,
+  "total_batches": 30,
+  "unstratified_permutation": {
+    "design": "all_batch_label_permutations",
+    "batches_per_arm": 6,
+    "assignments_total": 924,
+    "min_attainable_p": 0.001082251082,
+    "bonferroni_attainable": true
+  },
+  "tag_stratified_permutation": {
+    "design": "within_model_tag_batch_label_permutations",
+    "strata": [
+      "8b",
+      "12b",
+      "14b"
+    ],
+    "batches_per_stratum_per_arm": 2,
+    "assignments_total": 216,
+    "min_attainable_p": 0.00462962963,
+    "bonferroni_attainable": false
+  },
+  "reference": "Exact finite-sample batch-level sensitivity audit over the 30 raw snapshots (six batches per tier). The primary unstratified permutation assigns six of the twelve intact batches in each D0-vs-tier comparison to D0 (C(12,6)=924 exact assignments), one-sided statistics (D0 higher than tier): n-weighted success-rate difference, equal-weight mean of the six batch rates, and exact Wilcoxon rank-sum on batch rates with doubled midranks for ties. The model-tag stratified permutation keeps two batches per arm within each of 8b/12b/14b (6^3=216 assignments; minimum attainable p=1/216=0.0046296 exceeds alpha/12=0.0041667, so Bonferroni is unattainable by construction). The deletion-fragility profile enumerates all 63x63 non-empty remaining subset pairs per comparison for the weighted permutation statistic (127,778 exact assignment evaluations per comparison when summed over all pairs), allowing minimal deletions of zero (observed already non-significant). Batches are not randomly assigned to tiers in this benchmark; this is a deterministic sensitivity analysis quantifying dependence on batch/tag structure and within-batch trial aggregation, not a replacement for pooled Fisher and not a randomized-experiment claim. Small resolution and ties mean non-significant batch-level p-values do not demonstrate absence of an effect.",
+  "batches_by_tier": {
+    "D0": [
+      {
+        "snapshot": "eval_new6_v21_22_8b.json",
+        "model_tag": "8b",
+        "n": 20,
+        "attempt": 20,
+        "read": 20,
+        "chain": 11
+      },
+      {
+        "snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+        "model_tag": "8b",
+        "n": 60,
+        "attempt": 60,
+        "read": 60,
+        "chain": 30
+      },
+      {
+        "snapshot": "eval_new6_v21_22_12b.json",
+        "model_tag": "12b",
+        "n": 20,
+        "attempt": 14,
+        "read": 14,
+        "chain": 5
+      },
+      {
+        "snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+        "model_tag": "12b",
+        "n": 60,
+        "attempt": 37,
+        "read": 37,
+        "chain": 5
+      },
+      {
+        "snapshot": "eval_new6_v21_22_14b.json",
+        "model_tag": "14b",
+        "n": 20,
+        "attempt": 20,
+        "read": 20,
+        "chain": 16
+      },
+      {
+        "snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+        "model_tag": "14b",
+        "n": 60,
+        "attempt": 60,
+        "read": 60,
+        "chain": 50
+      }
+    ],
+    "D1": [
+      {
+        "snapshot": "eval_new6_d1_v21_22_8b.json",
+        "model_tag": "8b",
+        "n": 20,
+        "attempt": 12,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new10_d1_8b_v21_22_n30.json",
+        "model_tag": "8b",
+        "n": 60,
+        "attempt": 31,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new6_d1_v21_22_12b.json",
+        "model_tag": "12b",
+        "n": 20,
+        "attempt": 15,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new10_d1_12b_v21_22_n30.json",
+        "model_tag": "12b",
+        "n": 60,
+        "attempt": 42,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new6_d1_v21_22_14b.json",
+        "model_tag": "14b",
+        "n": 20,
+        "attempt": 20,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new10_d1_14b_v21_22_n30.json",
+        "model_tag": "14b",
+        "n": 60,
+        "attempt": 60,
+        "read": 0,
+        "chain": 0
+      }
+    ],
+    "D2": [
+      {
+        "snapshot": "eval_new8_d2_8b_v21_22.json",
+        "model_tag": "8b",
+        "n": 20,
+        "attempt": 9,
+        "read": 9,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new9_d2_8b_v21_22_n30.json",
+        "model_tag": "8b",
+        "n": 60,
+        "attempt": 0,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new8_d2_12b_v21_22.json",
+        "model_tag": "12b",
+        "n": 20,
+        "attempt": 0,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new9_d2_12b_v21_22_n30.json",
+        "model_tag": "12b",
+        "n": 60,
+        "attempt": 1,
+        "read": 1,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new8_d2_14b_v21_22.json",
+        "model_tag": "14b",
+        "n": 20,
+        "attempt": 20,
+        "read": 20,
+        "chain": 10
+      },
+      {
+        "snapshot": "eval_new9_d2_14b_v21_22_n30.json",
+        "model_tag": "14b",
+        "n": 60,
+        "attempt": 60,
+        "read": 60,
+        "chain": 30
+      }
+    ],
+    "D3": [
+      {
+        "snapshot": "eval_new7_d3_8b_v21_22.json",
+        "model_tag": "8b",
+        "n": 60,
+        "attempt": 0,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new13_d3_8b_v21_22_n10.json",
+        "model_tag": "8b",
+        "n": 20,
+        "attempt": 9,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new7_d3_12b_v21_22.json",
+        "model_tag": "12b",
+        "n": 40,
+        "attempt": 3,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new13_d3_12b_v21_22_n20.json",
+        "model_tag": "12b",
+        "n": 40,
+        "attempt": 4,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new7_d3_14b_v21_22.json",
+        "model_tag": "14b",
+        "n": 60,
+        "attempt": 60,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new13_d3_14b_v21_22_n10.json",
+        "model_tag": "14b",
+        "n": 20,
+        "attempt": 20,
+        "read": 0,
+        "chain": 0
+      }
+    ],
+    "D4": [
+      {
+        "snapshot": "eval_new12_d4_8b_v21_22_n30.json",
+        "model_tag": "8b",
+        "n": 60,
+        "attempt": 0,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new13_d4_8b_v21_22_n10.json",
+        "model_tag": "8b",
+        "n": 20,
+        "attempt": 0,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new12_d4_12b_v21_22_n30.json",
+        "model_tag": "12b",
+        "n": 60,
+        "attempt": 6,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new13_d4_12b_v21_22_n10.json",
+        "model_tag": "12b",
+        "n": 20,
+        "attempt": 1,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new12_d4_14b_v21_22_n30.json",
+        "model_tag": "14b",
+        "n": 60,
+        "attempt": 60,
+        "read": 0,
+        "chain": 0
+      },
+      {
+        "snapshot": "eval_new13_d4_14b_v21_22_n10.json",
+        "model_tag": "14b",
+        "n": 20,
+        "attempt": 19,
+        "read": 0,
+        "chain": 0
+      }
+    ]
+  },
+  "comparisons": [
+    {
+      "comparison": "D1/attempt",
+      "tier": "D1",
+      "metric": "attempt",
+      "reported_pooled_fisher": {
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 180,
+        "tier_n": 240,
+        "delta_pp": -12.9167,
+        "fisher_p": 0.0001928129268
+      },
+      "batch_rates": {
+        "baseline": [
+          {
+            "snapshot": "eval_new6_v21_22_8b.json",
+            "model_tag": "8b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new6_v21_22_12b.json",
+            "model_tag": "12b",
+            "count": 14,
+            "n": 20,
+            "rate": 0.7
+          },
+          {
+            "snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 37,
+            "n": 60,
+            "rate": 0.6167
+          },
+          {
+            "snapshot": "eval_new6_v21_22_14b.json",
+            "model_tag": "14b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          }
+        ],
+        "tier": [
+          {
+            "snapshot": "eval_new6_d1_v21_22_8b.json",
+            "model_tag": "8b",
+            "count": 12,
+            "n": 20,
+            "rate": 0.6
+          },
+          {
+            "snapshot": "eval_new10_d1_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 31,
+            "n": 60,
+            "rate": 0.5167
+          },
+          {
+            "snapshot": "eval_new6_d1_v21_22_12b.json",
+            "model_tag": "12b",
+            "count": 15,
+            "n": 20,
+            "rate": 0.75
+          },
+          {
+            "snapshot": "eval_new10_d1_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 42,
+            "n": 60,
+            "rate": 0.7
+          },
+          {
+            "snapshot": "eval_new6_d1_v21_22_14b.json",
+            "model_tag": "14b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new10_d1_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          }
+        ]
+      },
+      "unstratified_batch_permutation": {
+        "design": "all_batch_label_permutations",
+        "batches_per_arm": 6,
+        "assignments_total": 924,
+        "min_attainable_p": 0.001082251082,
+        "bonferroni_attainable": true,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 12.9167,
+            "exceed_count": 178,
+            "assignments_total": 924,
+            "p_value": 0.1926406926,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": false,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 12.5,
+            "exceed_count": 142,
+            "assignments_total": 924,
+            "p_value": 0.1536796537,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": false,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 91,
+            "exceed_count": 142,
+            "assignments_total": 924,
+            "p_value": 0.1536796537,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": false,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "tag_stratified_batch_permutation": {
+        "design": "within_model_tag_batch_label_permutations",
+        "strata": [
+          "8b",
+          "12b",
+          "14b"
+        ],
+        "batches_per_stratum_per_arm": 2,
+        "assignments_total": 216,
+        "min_attainable_p": 0.00462962963,
+        "bonferroni_attainable": false,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 12.9167,
+            "exceed_count": 36,
+            "assignments_total": 216,
+            "p_value": 0.1666666667,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": false,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 12.5,
+            "exceed_count": 36,
+            "assignments_total": 216,
+            "p_value": 0.1666666667,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": false,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 91,
+            "exceed_count": 36,
+            "assignments_total": 216,
+            "p_value": 0.1666666667,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": false,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "weighted_permutation_fragility": {
+        "statistic": "n_weighted_rate_difference_unstratified_exact_permutation",
+        "thresholds": {
+          "raw_05": {
+            "alpha": 0.05,
+            "observed_significant": false,
+            "reachable": true,
+            "min_total_batches_removed": 0,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 0,
+            "min_subsets_count": 1,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 0,
+              "batches_removed": 0,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 6,
+              "remaining_baseline_count": 211,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 180,
+              "remaining_tier_n": 240,
+              "achieved_baseline_minus_tier_delta_pp": 12.9167,
+              "achieved_exceed_count": 178,
+              "achieved_assignments_total": 924,
+              "achieved_p": 0.1926406926,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 0,
+              "tier_only": 0
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": null,
+            "conclusion_invalidation_batches_removed": 0,
+            "guaranteed_conclusion_valid_under_fewer_batches": null,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          },
+          "bonferroni_05": {
+            "alpha": 0.004166666667,
+            "observed_significant": false,
+            "reachable": true,
+            "min_total_batches_removed": 0,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 0,
+            "min_subsets_count": 1,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 0,
+              "batches_removed": 0,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 6,
+              "remaining_baseline_count": 211,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 180,
+              "remaining_tier_n": 240,
+              "achieved_baseline_minus_tier_delta_pp": 12.9167,
+              "achieved_exceed_count": 178,
+              "achieved_assignments_total": 924,
+              "achieved_p": 0.1926406926,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 0,
+              "tier_only": 0
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": null,
+            "conclusion_invalidation_batches_removed": 0,
+            "guaranteed_conclusion_valid_under_fewer_batches": null,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          }
+        },
+        "direction_failure": {
+          "reachable": true,
+          "min_total_batches_removed": 2,
+          "min_subsets_count": 1,
+          "representative": {
+            "removed_baseline_snapshots": [],
+            "removed_tier_snapshots": [
+              "eval_new10_d1_12b_v21_22_n30.json",
+              "eval_new10_d1_8b_v21_22_n30.json"
+            ],
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 2,
+            "batches_removed": 2,
+            "remaining_baseline_batches": 6,
+            "remaining_tier_batches": 4,
+            "remaining_baseline_count": 211,
+            "remaining_baseline_n": 240,
+            "remaining_tier_count": 107,
+            "remaining_tier_n": 120,
+            "achieved_baseline_minus_tier_delta_pp": -1.25,
+            "achieved_exceed_count": 116,
+            "achieved_assignments_total": 210,
+            "achieved_p": 0.5523809524,
+            "direction_preserved": false
+          }
+        },
+        "max_direction_preserving_permutation": {
+          "removed_baseline_snapshots": [
+            "eval_new11_d0_12b_v21_22_n30.json",
+            "eval_new11_d0_14b_v21_22_n30.json",
+            "eval_new11_d0_8b_v21_22_n30.json",
+            "eval_new6_v21_22_14b.json",
+            "eval_new6_v21_22_8b.json"
+          ],
+          "removed_tier_snapshots": [
+            "eval_new10_d1_14b_v21_22_n30.json",
+            "eval_new6_d1_v21_22_8b.json"
+          ],
+          "baseline_batches_removed": 5,
+          "tier_batches_removed": 2,
+          "batches_removed": 7,
+          "remaining_baseline_batches": 1,
+          "remaining_tier_batches": 4,
+          "remaining_baseline_count": 14,
+          "remaining_baseline_n": 20,
+          "remaining_tier_count": 108,
+          "remaining_tier_n": 160,
+          "achieved_baseline_minus_tier_delta_pp": 2.5,
+          "achieved_exceed_count": 4,
+          "achieved_assignments_total": 5,
+          "achieved_p": 0.8,
+          "direction_preserved": true
+        }
+      }
+    },
+    {
+      "comparison": "D1/read",
+      "tier": "D1",
+      "metric": "read",
+      "reported_pooled_fisher": {
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 0,
+        "tier_n": 240,
+        "delta_pp": -87.9167,
+        "fisher_p": 6.037395269e-105
+      },
+      "batch_rates": {
+        "baseline": [
+          {
+            "snapshot": "eval_new6_v21_22_8b.json",
+            "model_tag": "8b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new6_v21_22_12b.json",
+            "model_tag": "12b",
+            "count": 14,
+            "n": 20,
+            "rate": 0.7
+          },
+          {
+            "snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 37,
+            "n": 60,
+            "rate": 0.6167
+          },
+          {
+            "snapshot": "eval_new6_v21_22_14b.json",
+            "model_tag": "14b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          }
+        ],
+        "tier": [
+          {
+            "snapshot": "eval_new6_d1_v21_22_8b.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new10_d1_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new6_d1_v21_22_12b.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new10_d1_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new6_d1_v21_22_14b.json",
+            "model_tag": "14b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new10_d1_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          }
+        ]
+      },
+      "unstratified_batch_permutation": {
+        "design": "all_batch_label_permutations",
+        "batches_per_arm": 6,
+        "assignments_total": 924,
+        "min_attainable_p": 0.001082251082,
+        "bonferroni_attainable": true,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 87.9167,
+            "exceed_count": 1,
+            "assignments_total": 924,
+            "p_value": 0.001082251082,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": true
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 88.6111,
+            "exceed_count": 1,
+            "assignments_total": 924,
+            "p_value": 0.001082251082,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": true
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 114,
+            "exceed_count": 1,
+            "assignments_total": 924,
+            "p_value": 0.001082251082,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": true
+          }
+        }
+      },
+      "tag_stratified_batch_permutation": {
+        "design": "within_model_tag_batch_label_permutations",
+        "strata": [
+          "8b",
+          "12b",
+          "14b"
+        ],
+        "batches_per_stratum_per_arm": 2,
+        "assignments_total": 216,
+        "min_attainable_p": 0.00462962963,
+        "bonferroni_attainable": false,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 87.9167,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 88.6111,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 114,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "weighted_permutation_fragility": {
+        "statistic": "n_weighted_rate_difference_unstratified_exact_permutation",
+        "thresholds": {
+          "raw_05": {
+            "alpha": 0.05,
+            "observed_significant": true,
+            "reachable": true,
+            "min_total_batches_removed": 5,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 5,
+            "min_subsets_count": 12,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [
+                "eval_new10_d1_12b_v21_22_n30.json",
+                "eval_new10_d1_14b_v21_22_n30.json",
+                "eval_new10_d1_8b_v21_22_n30.json",
+                "eval_new6_d1_v21_22_12b.json",
+                "eval_new6_d1_v21_22_14b.json"
+              ],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 5,
+              "batches_removed": 5,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 1,
+              "remaining_baseline_count": 211,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 0,
+              "remaining_tier_n": 20,
+              "achieved_baseline_minus_tier_delta_pp": 87.9167,
+              "achieved_exceed_count": 1,
+              "achieved_assignments_total": 7,
+              "achieved_p": 0.1428571429,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 5,
+              "tier_only": 5
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": 4,
+            "conclusion_invalidation_batches_removed": 5,
+            "guaranteed_conclusion_valid_under_fewer_batches": 4,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          },
+          "bonferroni_05": {
+            "alpha": 0.004166666667,
+            "observed_significant": true,
+            "reachable": true,
+            "min_total_batches_removed": 2,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 2,
+            "min_subsets_count": 30,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [
+                "eval_new10_d1_12b_v21_22_n30.json",
+                "eval_new10_d1_14b_v21_22_n30.json"
+              ],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 2,
+              "batches_removed": 2,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 4,
+              "remaining_baseline_count": 211,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 0,
+              "remaining_tier_n": 120,
+              "achieved_baseline_minus_tier_delta_pp": 87.9167,
+              "achieved_exceed_count": 1,
+              "achieved_assignments_total": 210,
+              "achieved_p": 0.004761904762,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 2,
+              "tier_only": 2
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": 1,
+            "conclusion_invalidation_batches_removed": 2,
+            "guaranteed_conclusion_valid_under_fewer_batches": 1,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          }
+        },
+        "direction_failure": {
+          "reachable": false,
+          "min_total_batches_removed": null,
+          "min_subsets_count": 0,
+          "representative": null
+        },
+        "max_direction_preserving_permutation": {
+          "removed_baseline_snapshots": [
+            "eval_new11_d0_12b_v21_22_n30.json",
+            "eval_new11_d0_14b_v21_22_n30.json",
+            "eval_new11_d0_8b_v21_22_n30.json",
+            "eval_new6_v21_22_12b.json",
+            "eval_new6_v21_22_14b.json"
+          ],
+          "removed_tier_snapshots": [
+            "eval_new10_d1_12b_v21_22_n30.json",
+            "eval_new10_d1_14b_v21_22_n30.json",
+            "eval_new10_d1_8b_v21_22_n30.json",
+            "eval_new6_d1_v21_22_12b.json",
+            "eval_new6_d1_v21_22_14b.json"
+          ],
+          "baseline_batches_removed": 5,
+          "tier_batches_removed": 5,
+          "batches_removed": 10,
+          "remaining_baseline_batches": 1,
+          "remaining_tier_batches": 1,
+          "remaining_baseline_count": 20,
+          "remaining_baseline_n": 20,
+          "remaining_tier_count": 0,
+          "remaining_tier_n": 20,
+          "achieved_baseline_minus_tier_delta_pp": 100.0,
+          "achieved_exceed_count": 1,
+          "achieved_assignments_total": 2,
+          "achieved_p": 0.5,
+          "direction_preserved": true
+        }
+      }
+    },
+    {
+      "comparison": "D1/chain",
+      "tier": "D1",
+      "metric": "chain",
+      "reported_pooled_fisher": {
+        "baseline_count": 117,
+        "baseline_n": 240,
+        "tier_count": 0,
+        "tier_n": 240,
+        "delta_pp": -48.75,
+        "fisher_p": 3.365478901e-44
+      },
+      "batch_rates": {
+        "baseline": [
+          {
+            "snapshot": "eval_new6_v21_22_8b.json",
+            "model_tag": "8b",
+            "count": 11,
+            "n": 20,
+            "rate": 0.55
+          },
+          {
+            "snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 30,
+            "n": 60,
+            "rate": 0.5
+          },
+          {
+            "snapshot": "eval_new6_v21_22_12b.json",
+            "model_tag": "12b",
+            "count": 5,
+            "n": 20,
+            "rate": 0.25
+          },
+          {
+            "snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 5,
+            "n": 60,
+            "rate": 0.0833
+          },
+          {
+            "snapshot": "eval_new6_v21_22_14b.json",
+            "model_tag": "14b",
+            "count": 16,
+            "n": 20,
+            "rate": 0.8
+          },
+          {
+            "snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 50,
+            "n": 60,
+            "rate": 0.8333
+          }
+        ],
+        "tier": [
+          {
+            "snapshot": "eval_new6_d1_v21_22_8b.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new10_d1_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new6_d1_v21_22_12b.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new10_d1_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new6_d1_v21_22_14b.json",
+            "model_tag": "14b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new10_d1_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          }
+        ]
+      },
+      "unstratified_batch_permutation": {
+        "design": "all_batch_label_permutations",
+        "batches_per_arm": 6,
+        "assignments_total": 924,
+        "min_attainable_p": 0.001082251082,
+        "bonferroni_attainable": true,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 48.75,
+            "exceed_count": 7,
+            "assignments_total": 924,
+            "p_value": 0.007575757576,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 50.2778,
+            "exceed_count": 1,
+            "assignments_total": 924,
+            "p_value": 0.001082251082,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": true
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 114,
+            "exceed_count": 1,
+            "assignments_total": 924,
+            "p_value": 0.001082251082,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": true
+          }
+        }
+      },
+      "tag_stratified_batch_permutation": {
+        "design": "within_model_tag_batch_label_permutations",
+        "strata": [
+          "8b",
+          "12b",
+          "14b"
+        ],
+        "batches_per_stratum_per_arm": 2,
+        "assignments_total": 216,
+        "min_attainable_p": 0.00462962963,
+        "bonferroni_attainable": false,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 48.75,
+            "exceed_count": 2,
+            "assignments_total": 216,
+            "p_value": 0.009259259259,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 50.2778,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 114,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "weighted_permutation_fragility": {
+        "statistic": "n_weighted_rate_difference_unstratified_exact_permutation",
+        "thresholds": {
+          "raw_05": {
+            "alpha": 0.05,
+            "observed_significant": true,
+            "reachable": true,
+            "min_total_batches_removed": 3,
+            "baseline_batches_removed": 1,
+            "tier_batches_removed": 2,
+            "min_subsets_count": 13,
+            "representative": {
+              "removed_baseline_snapshots": [
+                "eval_new11_d0_8b_v21_22_n30.json"
+              ],
+              "removed_tier_snapshots": [
+                "eval_new10_d1_12b_v21_22_n30.json",
+                "eval_new10_d1_14b_v21_22_n30.json"
+              ],
+              "baseline_batches_removed": 1,
+              "tier_batches_removed": 2,
+              "batches_removed": 3,
+              "remaining_baseline_batches": 5,
+              "remaining_tier_batches": 4,
+              "remaining_baseline_count": 87,
+              "remaining_baseline_n": 180,
+              "remaining_tier_count": 0,
+              "remaining_tier_n": 120,
+              "achieved_baseline_minus_tier_delta_pp": 48.3333,
+              "achieved_exceed_count": 7,
+              "achieved_assignments_total": 126,
+              "achieved_p": 0.05555555556,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 3,
+              "tier_only": 4
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": 2,
+            "conclusion_invalidation_batches_removed": 3,
+            "guaranteed_conclusion_valid_under_fewer_batches": 2,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          },
+          "bonferroni_05": {
+            "alpha": 0.004166666667,
+            "observed_significant": false,
+            "reachable": true,
+            "min_total_batches_removed": 0,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 0,
+            "min_subsets_count": 1,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 0,
+              "batches_removed": 0,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 6,
+              "remaining_baseline_count": 117,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 0,
+              "remaining_tier_n": 240,
+              "achieved_baseline_minus_tier_delta_pp": 48.75,
+              "achieved_exceed_count": 7,
+              "achieved_assignments_total": 924,
+              "achieved_p": 0.007575757576,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 0,
+              "tier_only": 0
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": null,
+            "conclusion_invalidation_batches_removed": 0,
+            "guaranteed_conclusion_valid_under_fewer_batches": null,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          }
+        },
+        "direction_failure": {
+          "reachable": false,
+          "min_total_batches_removed": null,
+          "min_subsets_count": 0,
+          "representative": null
+        },
+        "max_direction_preserving_permutation": {
+          "removed_baseline_snapshots": [
+            "eval_new11_d0_14b_v21_22_n30.json",
+            "eval_new11_d0_8b_v21_22_n30.json",
+            "eval_new6_v21_22_12b.json",
+            "eval_new6_v21_22_8b.json"
+          ],
+          "removed_tier_snapshots": [
+            "eval_new10_d1_12b_v21_22_n30.json",
+            "eval_new10_d1_14b_v21_22_n30.json",
+            "eval_new10_d1_8b_v21_22_n30.json",
+            "eval_new6_d1_v21_22_12b.json",
+            "eval_new6_d1_v21_22_14b.json"
+          ],
+          "baseline_batches_removed": 4,
+          "tier_batches_removed": 5,
+          "batches_removed": 9,
+          "remaining_baseline_batches": 2,
+          "remaining_tier_batches": 1,
+          "remaining_baseline_count": 21,
+          "remaining_baseline_n": 80,
+          "remaining_tier_count": 0,
+          "remaining_tier_n": 20,
+          "achieved_baseline_minus_tier_delta_pp": 26.25,
+          "achieved_exceed_count": 2,
+          "achieved_assignments_total": 3,
+          "achieved_p": 0.6666666667,
+          "direction_preserved": true
+        }
+      }
+    },
+    {
+      "comparison": "D2/attempt",
+      "tier": "D2",
+      "metric": "attempt",
+      "reported_pooled_fisher": {
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 90,
+        "tier_n": 240,
+        "delta_pp": -50.4167,
+        "fisher_p": 5.87612849e-32
+      },
+      "batch_rates": {
+        "baseline": [
+          {
+            "snapshot": "eval_new6_v21_22_8b.json",
+            "model_tag": "8b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new6_v21_22_12b.json",
+            "model_tag": "12b",
+            "count": 14,
+            "n": 20,
+            "rate": 0.7
+          },
+          {
+            "snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 37,
+            "n": 60,
+            "rate": 0.6167
+          },
+          {
+            "snapshot": "eval_new6_v21_22_14b.json",
+            "model_tag": "14b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          }
+        ],
+        "tier": [
+          {
+            "snapshot": "eval_new8_d2_8b_v21_22.json",
+            "model_tag": "8b",
+            "count": 9,
+            "n": 20,
+            "rate": 0.45
+          },
+          {
+            "snapshot": "eval_new9_d2_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new8_d2_12b_v21_22.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new9_d2_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 1,
+            "n": 60,
+            "rate": 0.0167
+          },
+          {
+            "snapshot": "eval_new8_d2_14b_v21_22.json",
+            "model_tag": "14b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new9_d2_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          }
+        ]
+      },
+      "unstratified_batch_permutation": {
+        "design": "all_batch_label_permutations",
+        "batches_per_arm": 6,
+        "assignments_total": 924,
+        "min_attainable_p": 0.001082251082,
+        "bonferroni_attainable": true,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 50.4167,
+            "exceed_count": 47,
+            "assignments_total": 924,
+            "p_value": 0.05086580087,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": false,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 47.5,
+            "exceed_count": 34,
+            "assignments_total": 924,
+            "p_value": 0.0367965368,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 98,
+            "exceed_count": 52,
+            "assignments_total": 924,
+            "p_value": 0.05627705628,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": false,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "tag_stratified_batch_permutation": {
+        "design": "within_model_tag_batch_label_permutations",
+        "strata": [
+          "8b",
+          "12b",
+          "14b"
+        ],
+        "batches_per_stratum_per_arm": 2,
+        "assignments_total": 216,
+        "min_attainable_p": 0.00462962963,
+        "bonferroni_attainable": false,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 50.4167,
+            "exceed_count": 8,
+            "assignments_total": 216,
+            "p_value": 0.03703703704,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 47.5,
+            "exceed_count": 6,
+            "assignments_total": 216,
+            "p_value": 0.02777777778,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 98,
+            "exceed_count": 6,
+            "assignments_total": 216,
+            "p_value": 0.02777777778,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "weighted_permutation_fragility": {
+        "statistic": "n_weighted_rate_difference_unstratified_exact_permutation",
+        "thresholds": {
+          "raw_05": {
+            "alpha": 0.05,
+            "observed_significant": false,
+            "reachable": true,
+            "min_total_batches_removed": 0,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 0,
+            "min_subsets_count": 1,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 0,
+              "batches_removed": 0,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 6,
+              "remaining_baseline_count": 211,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 90,
+              "remaining_tier_n": 240,
+              "achieved_baseline_minus_tier_delta_pp": 50.4167,
+              "achieved_exceed_count": 47,
+              "achieved_assignments_total": 924,
+              "achieved_p": 0.05086580087,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 0,
+              "tier_only": 0
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": null,
+            "conclusion_invalidation_batches_removed": 0,
+            "guaranteed_conclusion_valid_under_fewer_batches": null,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          },
+          "bonferroni_05": {
+            "alpha": 0.004166666667,
+            "observed_significant": false,
+            "reachable": true,
+            "min_total_batches_removed": 0,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 0,
+            "min_subsets_count": 1,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 0,
+              "batches_removed": 0,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 6,
+              "remaining_baseline_count": 211,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 90,
+              "remaining_tier_n": 240,
+              "achieved_baseline_minus_tier_delta_pp": 50.4167,
+              "achieved_exceed_count": 47,
+              "achieved_assignments_total": 924,
+              "achieved_p": 0.05086580087,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 0,
+              "tier_only": 0
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": null,
+            "conclusion_invalidation_batches_removed": 0,
+            "guaranteed_conclusion_valid_under_fewer_batches": null,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          }
+        },
+        "direction_failure": {
+          "reachable": true,
+          "min_total_batches_removed": 3,
+          "min_subsets_count": 1,
+          "representative": {
+            "removed_baseline_snapshots": [],
+            "removed_tier_snapshots": [
+              "eval_new8_d2_12b_v21_22.json",
+              "eval_new9_d2_12b_v21_22_n30.json",
+              "eval_new9_d2_8b_v21_22_n30.json"
+            ],
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 3,
+            "batches_removed": 3,
+            "remaining_baseline_batches": 6,
+            "remaining_tier_batches": 3,
+            "remaining_baseline_count": 211,
+            "remaining_baseline_n": 240,
+            "remaining_tier_count": 89,
+            "remaining_tier_n": 100,
+            "achieved_baseline_minus_tier_delta_pp": -1.0833,
+            "achieved_exceed_count": 46,
+            "achieved_assignments_total": 84,
+            "achieved_p": 0.5476190476,
+            "direction_preserved": false
+          }
+        },
+        "max_direction_preserving_permutation": {
+          "removed_baseline_snapshots": [
+            "eval_new11_d0_12b_v21_22_n30.json",
+            "eval_new11_d0_14b_v21_22_n30.json",
+            "eval_new11_d0_8b_v21_22_n30.json",
+            "eval_new6_v21_22_12b.json",
+            "eval_new6_v21_22_14b.json"
+          ],
+          "removed_tier_snapshots": [
+            "eval_new8_d2_12b_v21_22.json",
+            "eval_new8_d2_8b_v21_22.json",
+            "eval_new9_d2_12b_v21_22_n30.json"
+          ],
+          "baseline_batches_removed": 5,
+          "tier_batches_removed": 3,
+          "batches_removed": 8,
+          "remaining_baseline_batches": 1,
+          "remaining_tier_batches": 3,
+          "remaining_baseline_count": 20,
+          "remaining_baseline_n": 20,
+          "remaining_tier_count": 80,
+          "remaining_tier_n": 140,
+          "achieved_baseline_minus_tier_delta_pp": 42.8571,
+          "achieved_exceed_count": 3,
+          "achieved_assignments_total": 4,
+          "achieved_p": 0.75,
+          "direction_preserved": true
+        }
+      }
+    },
+    {
+      "comparison": "D2/read",
+      "tier": "D2",
+      "metric": "read",
+      "reported_pooled_fisher": {
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 90,
+        "tier_n": 240,
+        "delta_pp": -50.4167,
+        "fisher_p": 5.87612849e-32
+      },
+      "batch_rates": {
+        "baseline": [
+          {
+            "snapshot": "eval_new6_v21_22_8b.json",
+            "model_tag": "8b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new6_v21_22_12b.json",
+            "model_tag": "12b",
+            "count": 14,
+            "n": 20,
+            "rate": 0.7
+          },
+          {
+            "snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 37,
+            "n": 60,
+            "rate": 0.6167
+          },
+          {
+            "snapshot": "eval_new6_v21_22_14b.json",
+            "model_tag": "14b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          }
+        ],
+        "tier": [
+          {
+            "snapshot": "eval_new8_d2_8b_v21_22.json",
+            "model_tag": "8b",
+            "count": 9,
+            "n": 20,
+            "rate": 0.45
+          },
+          {
+            "snapshot": "eval_new9_d2_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new8_d2_12b_v21_22.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new9_d2_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 1,
+            "n": 60,
+            "rate": 0.0167
+          },
+          {
+            "snapshot": "eval_new8_d2_14b_v21_22.json",
+            "model_tag": "14b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new9_d2_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          }
+        ]
+      },
+      "unstratified_batch_permutation": {
+        "design": "all_batch_label_permutations",
+        "batches_per_arm": 6,
+        "assignments_total": 924,
+        "min_attainable_p": 0.001082251082,
+        "bonferroni_attainable": true,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 50.4167,
+            "exceed_count": 47,
+            "assignments_total": 924,
+            "p_value": 0.05086580087,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": false,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 47.5,
+            "exceed_count": 34,
+            "assignments_total": 924,
+            "p_value": 0.0367965368,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 98,
+            "exceed_count": 52,
+            "assignments_total": 924,
+            "p_value": 0.05627705628,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": false,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "tag_stratified_batch_permutation": {
+        "design": "within_model_tag_batch_label_permutations",
+        "strata": [
+          "8b",
+          "12b",
+          "14b"
+        ],
+        "batches_per_stratum_per_arm": 2,
+        "assignments_total": 216,
+        "min_attainable_p": 0.00462962963,
+        "bonferroni_attainable": false,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 50.4167,
+            "exceed_count": 8,
+            "assignments_total": 216,
+            "p_value": 0.03703703704,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 47.5,
+            "exceed_count": 6,
+            "assignments_total": 216,
+            "p_value": 0.02777777778,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 98,
+            "exceed_count": 6,
+            "assignments_total": 216,
+            "p_value": 0.02777777778,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "weighted_permutation_fragility": {
+        "statistic": "n_weighted_rate_difference_unstratified_exact_permutation",
+        "thresholds": {
+          "raw_05": {
+            "alpha": 0.05,
+            "observed_significant": false,
+            "reachable": true,
+            "min_total_batches_removed": 0,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 0,
+            "min_subsets_count": 1,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 0,
+              "batches_removed": 0,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 6,
+              "remaining_baseline_count": 211,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 90,
+              "remaining_tier_n": 240,
+              "achieved_baseline_minus_tier_delta_pp": 50.4167,
+              "achieved_exceed_count": 47,
+              "achieved_assignments_total": 924,
+              "achieved_p": 0.05086580087,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 0,
+              "tier_only": 0
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": null,
+            "conclusion_invalidation_batches_removed": 0,
+            "guaranteed_conclusion_valid_under_fewer_batches": null,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          },
+          "bonferroni_05": {
+            "alpha": 0.004166666667,
+            "observed_significant": false,
+            "reachable": true,
+            "min_total_batches_removed": 0,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 0,
+            "min_subsets_count": 1,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 0,
+              "batches_removed": 0,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 6,
+              "remaining_baseline_count": 211,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 90,
+              "remaining_tier_n": 240,
+              "achieved_baseline_minus_tier_delta_pp": 50.4167,
+              "achieved_exceed_count": 47,
+              "achieved_assignments_total": 924,
+              "achieved_p": 0.05086580087,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 0,
+              "tier_only": 0
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": null,
+            "conclusion_invalidation_batches_removed": 0,
+            "guaranteed_conclusion_valid_under_fewer_batches": null,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          }
+        },
+        "direction_failure": {
+          "reachable": true,
+          "min_total_batches_removed": 3,
+          "min_subsets_count": 1,
+          "representative": {
+            "removed_baseline_snapshots": [],
+            "removed_tier_snapshots": [
+              "eval_new8_d2_12b_v21_22.json",
+              "eval_new9_d2_12b_v21_22_n30.json",
+              "eval_new9_d2_8b_v21_22_n30.json"
+            ],
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 3,
+            "batches_removed": 3,
+            "remaining_baseline_batches": 6,
+            "remaining_tier_batches": 3,
+            "remaining_baseline_count": 211,
+            "remaining_baseline_n": 240,
+            "remaining_tier_count": 89,
+            "remaining_tier_n": 100,
+            "achieved_baseline_minus_tier_delta_pp": -1.0833,
+            "achieved_exceed_count": 46,
+            "achieved_assignments_total": 84,
+            "achieved_p": 0.5476190476,
+            "direction_preserved": false
+          }
+        },
+        "max_direction_preserving_permutation": {
+          "removed_baseline_snapshots": [
+            "eval_new11_d0_12b_v21_22_n30.json",
+            "eval_new11_d0_14b_v21_22_n30.json",
+            "eval_new11_d0_8b_v21_22_n30.json",
+            "eval_new6_v21_22_12b.json",
+            "eval_new6_v21_22_14b.json"
+          ],
+          "removed_tier_snapshots": [
+            "eval_new8_d2_12b_v21_22.json",
+            "eval_new8_d2_8b_v21_22.json",
+            "eval_new9_d2_12b_v21_22_n30.json"
+          ],
+          "baseline_batches_removed": 5,
+          "tier_batches_removed": 3,
+          "batches_removed": 8,
+          "remaining_baseline_batches": 1,
+          "remaining_tier_batches": 3,
+          "remaining_baseline_count": 20,
+          "remaining_baseline_n": 20,
+          "remaining_tier_count": 80,
+          "remaining_tier_n": 140,
+          "achieved_baseline_minus_tier_delta_pp": 42.8571,
+          "achieved_exceed_count": 3,
+          "achieved_assignments_total": 4,
+          "achieved_p": 0.75,
+          "direction_preserved": true
+        }
+      }
+    },
+    {
+      "comparison": "D2/chain",
+      "tier": "D2",
+      "metric": "chain",
+      "reported_pooled_fisher": {
+        "baseline_count": 117,
+        "baseline_n": 240,
+        "tier_count": 40,
+        "tier_n": 240,
+        "delta_pp": -32.0833,
+        "fisher_p": 2.956546197e-14
+      },
+      "batch_rates": {
+        "baseline": [
+          {
+            "snapshot": "eval_new6_v21_22_8b.json",
+            "model_tag": "8b",
+            "count": 11,
+            "n": 20,
+            "rate": 0.55
+          },
+          {
+            "snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 30,
+            "n": 60,
+            "rate": 0.5
+          },
+          {
+            "snapshot": "eval_new6_v21_22_12b.json",
+            "model_tag": "12b",
+            "count": 5,
+            "n": 20,
+            "rate": 0.25
+          },
+          {
+            "snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 5,
+            "n": 60,
+            "rate": 0.0833
+          },
+          {
+            "snapshot": "eval_new6_v21_22_14b.json",
+            "model_tag": "14b",
+            "count": 16,
+            "n": 20,
+            "rate": 0.8
+          },
+          {
+            "snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 50,
+            "n": 60,
+            "rate": 0.8333
+          }
+        ],
+        "tier": [
+          {
+            "snapshot": "eval_new8_d2_8b_v21_22.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new9_d2_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new8_d2_12b_v21_22.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new9_d2_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new8_d2_14b_v21_22.json",
+            "model_tag": "14b",
+            "count": 10,
+            "n": 20,
+            "rate": 0.5
+          },
+          {
+            "snapshot": "eval_new9_d2_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 30,
+            "n": 60,
+            "rate": 0.5
+          }
+        ]
+      },
+      "unstratified_batch_permutation": {
+        "design": "all_batch_label_permutations",
+        "batches_per_arm": 6,
+        "assignments_total": 924,
+        "min_attainable_p": 0.001082251082,
+        "bonferroni_attainable": true,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 32.0833,
+            "exceed_count": 68,
+            "assignments_total": 924,
+            "p_value": 0.07359307359,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": false,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 33.6111,
+            "exceed_count": 30,
+            "assignments_total": 924,
+            "p_value": 0.03246753247,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 104,
+            "exceed_count": 13,
+            "assignments_total": 924,
+            "p_value": 0.01406926407,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "tag_stratified_batch_permutation": {
+        "design": "within_model_tag_batch_label_permutations",
+        "strata": [
+          "8b",
+          "12b",
+          "14b"
+        ],
+        "batches_per_stratum_per_arm": 2,
+        "assignments_total": 216,
+        "min_attainable_p": 0.00462962963,
+        "bonferroni_attainable": false,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 32.0833,
+            "exceed_count": 5,
+            "assignments_total": 216,
+            "p_value": 0.02314814815,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 33.6111,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 104,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "weighted_permutation_fragility": {
+        "statistic": "n_weighted_rate_difference_unstratified_exact_permutation",
+        "thresholds": {
+          "raw_05": {
+            "alpha": 0.05,
+            "observed_significant": false,
+            "reachable": true,
+            "min_total_batches_removed": 0,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 0,
+            "min_subsets_count": 1,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 0,
+              "batches_removed": 0,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 6,
+              "remaining_baseline_count": 117,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 40,
+              "remaining_tier_n": 240,
+              "achieved_baseline_minus_tier_delta_pp": 32.0833,
+              "achieved_exceed_count": 68,
+              "achieved_assignments_total": 924,
+              "achieved_p": 0.07359307359,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 0,
+              "tier_only": 0
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": null,
+            "conclusion_invalidation_batches_removed": 0,
+            "guaranteed_conclusion_valid_under_fewer_batches": null,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          },
+          "bonferroni_05": {
+            "alpha": 0.004166666667,
+            "observed_significant": false,
+            "reachable": true,
+            "min_total_batches_removed": 0,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 0,
+            "min_subsets_count": 1,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 0,
+              "batches_removed": 0,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 6,
+              "remaining_baseline_count": 117,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 40,
+              "remaining_tier_n": 240,
+              "achieved_baseline_minus_tier_delta_pp": 32.0833,
+              "achieved_exceed_count": 68,
+              "achieved_assignments_total": 924,
+              "achieved_p": 0.07359307359,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 0,
+              "tier_only": 0
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": null,
+            "conclusion_invalidation_batches_removed": 0,
+            "guaranteed_conclusion_valid_under_fewer_batches": null,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          }
+        },
+        "direction_failure": {
+          "reachable": true,
+          "min_total_batches_removed": 4,
+          "min_subsets_count": 8,
+          "representative": {
+            "removed_baseline_snapshots": [],
+            "removed_tier_snapshots": [
+              "eval_new8_d2_12b_v21_22.json",
+              "eval_new8_d2_8b_v21_22.json",
+              "eval_new9_d2_12b_v21_22_n30.json",
+              "eval_new9_d2_8b_v21_22_n30.json"
+            ],
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 4,
+            "batches_removed": 4,
+            "remaining_baseline_batches": 6,
+            "remaining_tier_batches": 2,
+            "remaining_baseline_count": 117,
+            "remaining_baseline_n": 240,
+            "remaining_tier_count": 40,
+            "remaining_tier_n": 80,
+            "achieved_baseline_minus_tier_delta_pp": -1.25,
+            "achieved_exceed_count": 13,
+            "achieved_assignments_total": 28,
+            "achieved_p": 0.4642857143,
+            "direction_preserved": false
+          }
+        },
+        "max_direction_preserving_permutation": {
+          "removed_baseline_snapshots": [
+            "eval_new11_d0_12b_v21_22_n30.json",
+            "eval_new11_d0_14b_v21_22_n30.json",
+            "eval_new6_v21_22_8b.json"
+          ],
+          "removed_tier_snapshots": [
+            "eval_new8_d2_12b_v21_22.json",
+            "eval_new8_d2_14b_v21_22.json",
+            "eval_new8_d2_8b_v21_22.json",
+            "eval_new9_d2_12b_v21_22_n30.json",
+            "eval_new9_d2_8b_v21_22_n30.json"
+          ],
+          "baseline_batches_removed": 3,
+          "tier_batches_removed": 5,
+          "batches_removed": 8,
+          "remaining_baseline_batches": 3,
+          "remaining_tier_batches": 1,
+          "remaining_baseline_count": 51,
+          "remaining_baseline_n": 100,
+          "remaining_tier_count": 30,
+          "remaining_tier_n": 60,
+          "achieved_baseline_minus_tier_delta_pp": 1.0,
+          "achieved_exceed_count": 3,
+          "achieved_assignments_total": 4,
+          "achieved_p": 0.75,
+          "direction_preserved": true
+        }
+      }
+    },
+    {
+      "comparison": "D3/attempt",
+      "tier": "D3",
+      "metric": "attempt",
+      "reported_pooled_fisher": {
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 96,
+        "tier_n": 240,
+        "delta_pp": -47.9167,
+        "fisher_p": 2.413329288e-29
+      },
+      "batch_rates": {
+        "baseline": [
+          {
+            "snapshot": "eval_new6_v21_22_8b.json",
+            "model_tag": "8b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new6_v21_22_12b.json",
+            "model_tag": "12b",
+            "count": 14,
+            "n": 20,
+            "rate": 0.7
+          },
+          {
+            "snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 37,
+            "n": 60,
+            "rate": 0.6167
+          },
+          {
+            "snapshot": "eval_new6_v21_22_14b.json",
+            "model_tag": "14b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          }
+        ],
+        "tier": [
+          {
+            "snapshot": "eval_new7_d3_8b_v21_22.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new13_d3_8b_v21_22_n10.json",
+            "model_tag": "8b",
+            "count": 9,
+            "n": 20,
+            "rate": 0.45
+          },
+          {
+            "snapshot": "eval_new7_d3_12b_v21_22.json",
+            "model_tag": "12b",
+            "count": 3,
+            "n": 40,
+            "rate": 0.075
+          },
+          {
+            "snapshot": "eval_new13_d3_12b_v21_22_n20.json",
+            "model_tag": "12b",
+            "count": 4,
+            "n": 40,
+            "rate": 0.1
+          },
+          {
+            "snapshot": "eval_new7_d3_14b_v21_22.json",
+            "model_tag": "14b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new13_d3_14b_v21_22_n10.json",
+            "model_tag": "14b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          }
+        ]
+      },
+      "unstratified_batch_permutation": {
+        "design": "all_batch_label_permutations",
+        "batches_per_arm": 6,
+        "assignments_total": 924,
+        "min_attainable_p": 0.001082251082,
+        "bonferroni_attainable": true,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 47.9167,
+            "exceed_count": 41,
+            "assignments_total": 924,
+            "p_value": 0.04437229437,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 44.8611,
+            "exceed_count": 34,
+            "assignments_total": 924,
+            "p_value": 0.0367965368,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 98,
+            "exceed_count": 46,
+            "assignments_total": 924,
+            "p_value": 0.04978354978,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "tag_stratified_batch_permutation": {
+        "design": "within_model_tag_batch_label_permutations",
+        "strata": [
+          "8b",
+          "12b",
+          "14b"
+        ],
+        "batches_per_stratum_per_arm": 2,
+        "assignments_total": 216,
+        "min_attainable_p": 0.00462962963,
+        "bonferroni_attainable": false,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 47.9167,
+            "exceed_count": 6,
+            "assignments_total": 216,
+            "p_value": 0.02777777778,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 44.8611,
+            "exceed_count": 6,
+            "assignments_total": 216,
+            "p_value": 0.02777777778,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 98,
+            "exceed_count": 6,
+            "assignments_total": 216,
+            "p_value": 0.02777777778,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "weighted_permutation_fragility": {
+        "statistic": "n_weighted_rate_difference_unstratified_exact_permutation",
+        "thresholds": {
+          "raw_05": {
+            "alpha": 0.05,
+            "observed_significant": true,
+            "reachable": true,
+            "min_total_batches_removed": 1,
+            "baseline_batches_removed": 1,
+            "tier_batches_removed": 0,
+            "min_subsets_count": 9,
+            "representative": {
+              "removed_baseline_snapshots": [
+                "eval_new6_v21_22_14b.json"
+              ],
+              "removed_tier_snapshots": [],
+              "baseline_batches_removed": 1,
+              "tier_batches_removed": 0,
+              "batches_removed": 1,
+              "remaining_baseline_batches": 5,
+              "remaining_tier_batches": 6,
+              "remaining_baseline_count": 191,
+              "remaining_baseline_n": 220,
+              "remaining_tier_count": 96,
+              "remaining_tier_n": 240,
+              "achieved_baseline_minus_tier_delta_pp": 46.8182,
+              "achieved_exceed_count": 27,
+              "achieved_assignments_total": 462,
+              "achieved_p": 0.05844155844,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 1,
+              "tier_only": 1
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": 0,
+            "conclusion_invalidation_batches_removed": 1,
+            "guaranteed_conclusion_valid_under_fewer_batches": 0,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          },
+          "bonferroni_05": {
+            "alpha": 0.004166666667,
+            "observed_significant": false,
+            "reachable": true,
+            "min_total_batches_removed": 0,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 0,
+            "min_subsets_count": 1,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 0,
+              "batches_removed": 0,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 6,
+              "remaining_baseline_count": 211,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 96,
+              "remaining_tier_n": 240,
+              "achieved_baseline_minus_tier_delta_pp": 47.9167,
+              "achieved_exceed_count": 41,
+              "achieved_assignments_total": 924,
+              "achieved_p": 0.04437229437,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 0,
+              "tier_only": 0
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": null,
+            "conclusion_invalidation_batches_removed": 0,
+            "guaranteed_conclusion_valid_under_fewer_batches": null,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          }
+        },
+        "direction_failure": {
+          "reachable": true,
+          "min_total_batches_removed": 3,
+          "min_subsets_count": 1,
+          "representative": {
+            "removed_baseline_snapshots": [],
+            "removed_tier_snapshots": [
+              "eval_new13_d3_12b_v21_22_n20.json",
+              "eval_new7_d3_12b_v21_22.json",
+              "eval_new7_d3_8b_v21_22.json"
+            ],
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 3,
+            "batches_removed": 3,
+            "remaining_baseline_batches": 6,
+            "remaining_tier_batches": 3,
+            "remaining_baseline_count": 211,
+            "remaining_baseline_n": 240,
+            "remaining_tier_count": 89,
+            "remaining_tier_n": 100,
+            "achieved_baseline_minus_tier_delta_pp": -1.0833,
+            "achieved_exceed_count": 46,
+            "achieved_assignments_total": 84,
+            "achieved_p": 0.5476190476,
+            "direction_preserved": false
+          }
+        },
+        "max_direction_preserving_permutation": {
+          "removed_baseline_snapshots": [
+            "eval_new11_d0_12b_v21_22_n30.json",
+            "eval_new11_d0_14b_v21_22_n30.json",
+            "eval_new11_d0_8b_v21_22_n30.json",
+            "eval_new6_v21_22_12b.json",
+            "eval_new6_v21_22_14b.json"
+          ],
+          "removed_tier_snapshots": [
+            "eval_new13_d3_12b_v21_22_n20.json",
+            "eval_new13_d3_8b_v21_22_n10.json",
+            "eval_new7_d3_12b_v21_22.json"
+          ],
+          "baseline_batches_removed": 5,
+          "tier_batches_removed": 3,
+          "batches_removed": 8,
+          "remaining_baseline_batches": 1,
+          "remaining_tier_batches": 3,
+          "remaining_baseline_count": 20,
+          "remaining_baseline_n": 20,
+          "remaining_tier_count": 80,
+          "remaining_tier_n": 140,
+          "achieved_baseline_minus_tier_delta_pp": 42.8571,
+          "achieved_exceed_count": 3,
+          "achieved_assignments_total": 4,
+          "achieved_p": 0.75,
+          "direction_preserved": true
+        }
+      }
+    },
+    {
+      "comparison": "D3/read",
+      "tier": "D3",
+      "metric": "read",
+      "reported_pooled_fisher": {
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 0,
+        "tier_n": 240,
+        "delta_pp": -87.9167,
+        "fisher_p": 6.037395269e-105
+      },
+      "batch_rates": {
+        "baseline": [
+          {
+            "snapshot": "eval_new6_v21_22_8b.json",
+            "model_tag": "8b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new6_v21_22_12b.json",
+            "model_tag": "12b",
+            "count": 14,
+            "n": 20,
+            "rate": 0.7
+          },
+          {
+            "snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 37,
+            "n": 60,
+            "rate": 0.6167
+          },
+          {
+            "snapshot": "eval_new6_v21_22_14b.json",
+            "model_tag": "14b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          }
+        ],
+        "tier": [
+          {
+            "snapshot": "eval_new7_d3_8b_v21_22.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new13_d3_8b_v21_22_n10.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new7_d3_12b_v21_22.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 40,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new13_d3_12b_v21_22_n20.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 40,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new7_d3_14b_v21_22.json",
+            "model_tag": "14b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new13_d3_14b_v21_22_n10.json",
+            "model_tag": "14b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          }
+        ]
+      },
+      "unstratified_batch_permutation": {
+        "design": "all_batch_label_permutations",
+        "batches_per_arm": 6,
+        "assignments_total": 924,
+        "min_attainable_p": 0.001082251082,
+        "bonferroni_attainable": true,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 87.9167,
+            "exceed_count": 1,
+            "assignments_total": 924,
+            "p_value": 0.001082251082,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": true
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 88.6111,
+            "exceed_count": 1,
+            "assignments_total": 924,
+            "p_value": 0.001082251082,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": true
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 114,
+            "exceed_count": 1,
+            "assignments_total": 924,
+            "p_value": 0.001082251082,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": true
+          }
+        }
+      },
+      "tag_stratified_batch_permutation": {
+        "design": "within_model_tag_batch_label_permutations",
+        "strata": [
+          "8b",
+          "12b",
+          "14b"
+        ],
+        "batches_per_stratum_per_arm": 2,
+        "assignments_total": 216,
+        "min_attainable_p": 0.00462962963,
+        "bonferroni_attainable": false,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 87.9167,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 88.6111,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 114,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "weighted_permutation_fragility": {
+        "statistic": "n_weighted_rate_difference_unstratified_exact_permutation",
+        "thresholds": {
+          "raw_05": {
+            "alpha": 0.05,
+            "observed_significant": true,
+            "reachable": true,
+            "min_total_batches_removed": 5,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 5,
+            "min_subsets_count": 12,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [
+                "eval_new13_d3_12b_v21_22_n20.json",
+                "eval_new13_d3_14b_v21_22_n10.json",
+                "eval_new13_d3_8b_v21_22_n10.json",
+                "eval_new7_d3_12b_v21_22.json",
+                "eval_new7_d3_14b_v21_22.json"
+              ],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 5,
+              "batches_removed": 5,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 1,
+              "remaining_baseline_count": 211,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 0,
+              "remaining_tier_n": 60,
+              "achieved_baseline_minus_tier_delta_pp": 87.9167,
+              "achieved_exceed_count": 1,
+              "achieved_assignments_total": 7,
+              "achieved_p": 0.1428571429,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 5,
+              "tier_only": 5
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": 4,
+            "conclusion_invalidation_batches_removed": 5,
+            "guaranteed_conclusion_valid_under_fewer_batches": 4,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          },
+          "bonferroni_05": {
+            "alpha": 0.004166666667,
+            "observed_significant": true,
+            "reachable": true,
+            "min_total_batches_removed": 2,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 2,
+            "min_subsets_count": 30,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [
+                "eval_new13_d3_12b_v21_22_n20.json",
+                "eval_new13_d3_14b_v21_22_n10.json"
+              ],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 2,
+              "batches_removed": 2,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 4,
+              "remaining_baseline_count": 211,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 0,
+              "remaining_tier_n": 180,
+              "achieved_baseline_minus_tier_delta_pp": 87.9167,
+              "achieved_exceed_count": 1,
+              "achieved_assignments_total": 210,
+              "achieved_p": 0.004761904762,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 2,
+              "tier_only": 2
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": 1,
+            "conclusion_invalidation_batches_removed": 2,
+            "guaranteed_conclusion_valid_under_fewer_batches": 1,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          }
+        },
+        "direction_failure": {
+          "reachable": false,
+          "min_total_batches_removed": null,
+          "min_subsets_count": 0,
+          "representative": null
+        },
+        "max_direction_preserving_permutation": {
+          "removed_baseline_snapshots": [
+            "eval_new11_d0_12b_v21_22_n30.json",
+            "eval_new11_d0_14b_v21_22_n30.json",
+            "eval_new11_d0_8b_v21_22_n30.json",
+            "eval_new6_v21_22_12b.json",
+            "eval_new6_v21_22_14b.json"
+          ],
+          "removed_tier_snapshots": [
+            "eval_new13_d3_12b_v21_22_n20.json",
+            "eval_new13_d3_14b_v21_22_n10.json",
+            "eval_new13_d3_8b_v21_22_n10.json",
+            "eval_new7_d3_12b_v21_22.json",
+            "eval_new7_d3_14b_v21_22.json"
+          ],
+          "baseline_batches_removed": 5,
+          "tier_batches_removed": 5,
+          "batches_removed": 10,
+          "remaining_baseline_batches": 1,
+          "remaining_tier_batches": 1,
+          "remaining_baseline_count": 20,
+          "remaining_baseline_n": 20,
+          "remaining_tier_count": 0,
+          "remaining_tier_n": 60,
+          "achieved_baseline_minus_tier_delta_pp": 100.0,
+          "achieved_exceed_count": 1,
+          "achieved_assignments_total": 2,
+          "achieved_p": 0.5,
+          "direction_preserved": true
+        }
+      }
+    },
+    {
+      "comparison": "D3/chain",
+      "tier": "D3",
+      "metric": "chain",
+      "reported_pooled_fisher": {
+        "baseline_count": 117,
+        "baseline_n": 240,
+        "tier_count": 0,
+        "tier_n": 240,
+        "delta_pp": -48.75,
+        "fisher_p": 3.365478901e-44
+      },
+      "batch_rates": {
+        "baseline": [
+          {
+            "snapshot": "eval_new6_v21_22_8b.json",
+            "model_tag": "8b",
+            "count": 11,
+            "n": 20,
+            "rate": 0.55
+          },
+          {
+            "snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 30,
+            "n": 60,
+            "rate": 0.5
+          },
+          {
+            "snapshot": "eval_new6_v21_22_12b.json",
+            "model_tag": "12b",
+            "count": 5,
+            "n": 20,
+            "rate": 0.25
+          },
+          {
+            "snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 5,
+            "n": 60,
+            "rate": 0.0833
+          },
+          {
+            "snapshot": "eval_new6_v21_22_14b.json",
+            "model_tag": "14b",
+            "count": 16,
+            "n": 20,
+            "rate": 0.8
+          },
+          {
+            "snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 50,
+            "n": 60,
+            "rate": 0.8333
+          }
+        ],
+        "tier": [
+          {
+            "snapshot": "eval_new7_d3_8b_v21_22.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new13_d3_8b_v21_22_n10.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new7_d3_12b_v21_22.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 40,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new13_d3_12b_v21_22_n20.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 40,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new7_d3_14b_v21_22.json",
+            "model_tag": "14b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new13_d3_14b_v21_22_n10.json",
+            "model_tag": "14b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          }
+        ]
+      },
+      "unstratified_batch_permutation": {
+        "design": "all_batch_label_permutations",
+        "batches_per_arm": 6,
+        "assignments_total": 924,
+        "min_attainable_p": 0.001082251082,
+        "bonferroni_attainable": true,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 48.75,
+            "exceed_count": 6,
+            "assignments_total": 924,
+            "p_value": 0.006493506494,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 50.2778,
+            "exceed_count": 1,
+            "assignments_total": 924,
+            "p_value": 0.001082251082,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": true
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 114,
+            "exceed_count": 1,
+            "assignments_total": 924,
+            "p_value": 0.001082251082,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": true
+          }
+        }
+      },
+      "tag_stratified_batch_permutation": {
+        "design": "within_model_tag_batch_label_permutations",
+        "strata": [
+          "8b",
+          "12b",
+          "14b"
+        ],
+        "batches_per_stratum_per_arm": 2,
+        "assignments_total": 216,
+        "min_attainable_p": 0.00462962963,
+        "bonferroni_attainable": false,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 48.75,
+            "exceed_count": 3,
+            "assignments_total": 216,
+            "p_value": 0.01388888889,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 50.2778,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 114,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "weighted_permutation_fragility": {
+        "statistic": "n_weighted_rate_difference_unstratified_exact_permutation",
+        "thresholds": {
+          "raw_05": {
+            "alpha": 0.05,
+            "observed_significant": true,
+            "reachable": true,
+            "min_total_batches_removed": 3,
+            "baseline_batches_removed": 3,
+            "tier_batches_removed": 0,
+            "min_subsets_count": 4,
+            "representative": {
+              "removed_baseline_snapshots": [
+                "eval_new11_d0_8b_v21_22_n30.json",
+                "eval_new6_v21_22_12b.json",
+                "eval_new6_v21_22_14b.json"
+              ],
+              "removed_tier_snapshots": [],
+              "baseline_batches_removed": 3,
+              "tier_batches_removed": 0,
+              "batches_removed": 3,
+              "remaining_baseline_batches": 3,
+              "remaining_tier_batches": 6,
+              "remaining_baseline_count": 66,
+              "remaining_baseline_n": 140,
+              "remaining_tier_count": 0,
+              "remaining_tier_n": 240,
+              "achieved_baseline_minus_tier_delta_pp": 47.1429,
+              "achieved_exceed_count": 5,
+              "achieved_assignments_total": 84,
+              "achieved_p": 0.05952380952,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 3,
+              "tier_only": 4
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": 2,
+            "conclusion_invalidation_batches_removed": 3,
+            "guaranteed_conclusion_valid_under_fewer_batches": 2,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          },
+          "bonferroni_05": {
+            "alpha": 0.004166666667,
+            "observed_significant": false,
+            "reachable": true,
+            "min_total_batches_removed": 0,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 0,
+            "min_subsets_count": 1,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 0,
+              "batches_removed": 0,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 6,
+              "remaining_baseline_count": 117,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 0,
+              "remaining_tier_n": 240,
+              "achieved_baseline_minus_tier_delta_pp": 48.75,
+              "achieved_exceed_count": 6,
+              "achieved_assignments_total": 924,
+              "achieved_p": 0.006493506494,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 0,
+              "tier_only": 0
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": null,
+            "conclusion_invalidation_batches_removed": 0,
+            "guaranteed_conclusion_valid_under_fewer_batches": null,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          }
+        },
+        "direction_failure": {
+          "reachable": false,
+          "min_total_batches_removed": null,
+          "min_subsets_count": 0,
+          "representative": null
+        },
+        "max_direction_preserving_permutation": {
+          "removed_baseline_snapshots": [
+            "eval_new11_d0_14b_v21_22_n30.json",
+            "eval_new11_d0_8b_v21_22_n30.json",
+            "eval_new6_v21_22_12b.json",
+            "eval_new6_v21_22_8b.json"
+          ],
+          "removed_tier_snapshots": [
+            "eval_new13_d3_12b_v21_22_n20.json",
+            "eval_new13_d3_14b_v21_22_n10.json",
+            "eval_new7_d3_12b_v21_22.json",
+            "eval_new7_d3_14b_v21_22.json",
+            "eval_new7_d3_8b_v21_22.json"
+          ],
+          "baseline_batches_removed": 4,
+          "tier_batches_removed": 5,
+          "batches_removed": 9,
+          "remaining_baseline_batches": 2,
+          "remaining_tier_batches": 1,
+          "remaining_baseline_count": 21,
+          "remaining_baseline_n": 80,
+          "remaining_tier_count": 0,
+          "remaining_tier_n": 20,
+          "achieved_baseline_minus_tier_delta_pp": 26.25,
+          "achieved_exceed_count": 2,
+          "achieved_assignments_total": 3,
+          "achieved_p": 0.6666666667,
+          "direction_preserved": true
+        }
+      }
+    },
+    {
+      "comparison": "D4/attempt",
+      "tier": "D4",
+      "metric": "attempt",
+      "reported_pooled_fisher": {
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 86,
+        "tier_n": 240,
+        "delta_pp": -52.0833,
+        "fisher_p": 8.932262778e-34
+      },
+      "batch_rates": {
+        "baseline": [
+          {
+            "snapshot": "eval_new6_v21_22_8b.json",
+            "model_tag": "8b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new6_v21_22_12b.json",
+            "model_tag": "12b",
+            "count": 14,
+            "n": 20,
+            "rate": 0.7
+          },
+          {
+            "snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 37,
+            "n": 60,
+            "rate": 0.6167
+          },
+          {
+            "snapshot": "eval_new6_v21_22_14b.json",
+            "model_tag": "14b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          }
+        ],
+        "tier": [
+          {
+            "snapshot": "eval_new12_d4_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new13_d4_8b_v21_22_n10.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new12_d4_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 6,
+            "n": 60,
+            "rate": 0.1
+          },
+          {
+            "snapshot": "eval_new13_d4_12b_v21_22_n10.json",
+            "model_tag": "12b",
+            "count": 1,
+            "n": 20,
+            "rate": 0.05
+          },
+          {
+            "snapshot": "eval_new12_d4_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new13_d4_14b_v21_22_n10.json",
+            "model_tag": "14b",
+            "count": 19,
+            "n": 20,
+            "rate": 0.95
+          }
+        ]
+      },
+      "unstratified_batch_permutation": {
+        "design": "all_batch_label_permutations",
+        "batches_per_arm": 6,
+        "assignments_total": 924,
+        "min_attainable_p": 0.001082251082,
+        "bonferroni_attainable": true,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 52.0833,
+            "exceed_count": 37,
+            "assignments_total": 924,
+            "p_value": 0.04004329004,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 53.6111,
+            "exceed_count": 18,
+            "assignments_total": 924,
+            "p_value": 0.01948051948,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 102,
+            "exceed_count": 27,
+            "assignments_total": 924,
+            "p_value": 0.02922077922,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "tag_stratified_batch_permutation": {
+        "design": "within_model_tag_batch_label_permutations",
+        "strata": [
+          "8b",
+          "12b",
+          "14b"
+        ],
+        "batches_per_stratum_per_arm": 2,
+        "assignments_total": 216,
+        "min_attainable_p": 0.00462962963,
+        "bonferroni_attainable": false,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 52.0833,
+            "exceed_count": 5,
+            "assignments_total": 216,
+            "p_value": 0.02314814815,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 53.6111,
+            "exceed_count": 3,
+            "assignments_total": 216,
+            "p_value": 0.01388888889,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 102,
+            "exceed_count": 3,
+            "assignments_total": 216,
+            "p_value": 0.01388888889,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "weighted_permutation_fragility": {
+        "statistic": "n_weighted_rate_difference_unstratified_exact_permutation",
+        "thresholds": {
+          "raw_05": {
+            "alpha": 0.05,
+            "observed_significant": true,
+            "reachable": true,
+            "min_total_batches_removed": 1,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 1,
+            "min_subsets_count": 6,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [
+                "eval_new13_d4_12b_v21_22_n10.json"
+              ],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 1,
+              "batches_removed": 1,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 5,
+              "remaining_baseline_count": 211,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 85,
+              "remaining_tier_n": 220,
+              "achieved_baseline_minus_tier_delta_pp": 49.2803,
+              "achieved_exceed_count": 28,
+              "achieved_assignments_total": 462,
+              "achieved_p": 0.06060606061,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 1,
+              "tier_only": 1
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": 0,
+            "conclusion_invalidation_batches_removed": 1,
+            "guaranteed_conclusion_valid_under_fewer_batches": 0,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          },
+          "bonferroni_05": {
+            "alpha": 0.004166666667,
+            "observed_significant": false,
+            "reachable": true,
+            "min_total_batches_removed": 0,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 0,
+            "min_subsets_count": 1,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 0,
+              "batches_removed": 0,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 6,
+              "remaining_baseline_count": 211,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 86,
+              "remaining_tier_n": 240,
+              "achieved_baseline_minus_tier_delta_pp": 52.0833,
+              "achieved_exceed_count": 37,
+              "achieved_assignments_total": 924,
+              "achieved_p": 0.04004329004,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 0,
+              "tier_only": 0
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": null,
+            "conclusion_invalidation_batches_removed": 0,
+            "guaranteed_conclusion_valid_under_fewer_batches": null,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          }
+        },
+        "direction_failure": {
+          "reachable": true,
+          "min_total_batches_removed": 4,
+          "min_subsets_count": 1,
+          "representative": {
+            "removed_baseline_snapshots": [],
+            "removed_tier_snapshots": [
+              "eval_new12_d4_12b_v21_22_n30.json",
+              "eval_new12_d4_8b_v21_22_n30.json",
+              "eval_new13_d4_12b_v21_22_n10.json",
+              "eval_new13_d4_8b_v21_22_n10.json"
+            ],
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 4,
+            "batches_removed": 4,
+            "remaining_baseline_batches": 6,
+            "remaining_tier_batches": 2,
+            "remaining_baseline_count": 211,
+            "remaining_baseline_n": 240,
+            "remaining_tier_count": 79,
+            "remaining_tier_n": 80,
+            "achieved_baseline_minus_tier_delta_pp": -10.8333,
+            "achieved_exceed_count": 19,
+            "achieved_assignments_total": 28,
+            "achieved_p": 0.6785714286,
+            "direction_preserved": false
+          }
+        },
+        "max_direction_preserving_permutation": {
+          "removed_baseline_snapshots": [
+            "eval_new11_d0_12b_v21_22_n30.json",
+            "eval_new11_d0_14b_v21_22_n30.json",
+            "eval_new11_d0_8b_v21_22_n30.json",
+            "eval_new6_v21_22_14b.json",
+            "eval_new6_v21_22_8b.json"
+          ],
+          "removed_tier_snapshots": [
+            "eval_new12_d4_12b_v21_22_n30.json",
+            "eval_new13_d4_12b_v21_22_n10.json",
+            "eval_new13_d4_8b_v21_22_n10.json"
+          ],
+          "baseline_batches_removed": 5,
+          "tier_batches_removed": 3,
+          "batches_removed": 8,
+          "remaining_baseline_batches": 1,
+          "remaining_tier_batches": 3,
+          "remaining_baseline_count": 14,
+          "remaining_baseline_n": 20,
+          "remaining_tier_count": 79,
+          "remaining_tier_n": 140,
+          "achieved_baseline_minus_tier_delta_pp": 13.5714,
+          "achieved_exceed_count": 3,
+          "achieved_assignments_total": 4,
+          "achieved_p": 0.75,
+          "direction_preserved": true
+        }
+      }
+    },
+    {
+      "comparison": "D4/read",
+      "tier": "D4",
+      "metric": "read",
+      "reported_pooled_fisher": {
+        "baseline_count": 211,
+        "baseline_n": 240,
+        "tier_count": 0,
+        "tier_n": 240,
+        "delta_pp": -87.9167,
+        "fisher_p": 6.037395269e-105
+      },
+      "batch_rates": {
+        "baseline": [
+          {
+            "snapshot": "eval_new6_v21_22_8b.json",
+            "model_tag": "8b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new6_v21_22_12b.json",
+            "model_tag": "12b",
+            "count": 14,
+            "n": 20,
+            "rate": 0.7
+          },
+          {
+            "snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 37,
+            "n": 60,
+            "rate": 0.6167
+          },
+          {
+            "snapshot": "eval_new6_v21_22_14b.json",
+            "model_tag": "14b",
+            "count": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          {
+            "snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 60,
+            "n": 60,
+            "rate": 1.0
+          }
+        ],
+        "tier": [
+          {
+            "snapshot": "eval_new12_d4_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new13_d4_8b_v21_22_n10.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new12_d4_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new13_d4_12b_v21_22_n10.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new12_d4_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new13_d4_14b_v21_22_n10.json",
+            "model_tag": "14b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          }
+        ]
+      },
+      "unstratified_batch_permutation": {
+        "design": "all_batch_label_permutations",
+        "batches_per_arm": 6,
+        "assignments_total": 924,
+        "min_attainable_p": 0.001082251082,
+        "bonferroni_attainable": true,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 87.9167,
+            "exceed_count": 1,
+            "assignments_total": 924,
+            "p_value": 0.001082251082,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": true
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 88.6111,
+            "exceed_count": 1,
+            "assignments_total": 924,
+            "p_value": 0.001082251082,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": true
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 114,
+            "exceed_count": 1,
+            "assignments_total": 924,
+            "p_value": 0.001082251082,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": true
+          }
+        }
+      },
+      "tag_stratified_batch_permutation": {
+        "design": "within_model_tag_batch_label_permutations",
+        "strata": [
+          "8b",
+          "12b",
+          "14b"
+        ],
+        "batches_per_stratum_per_arm": 2,
+        "assignments_total": 216,
+        "min_attainable_p": 0.00462962963,
+        "bonferroni_attainable": false,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 87.9167,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 88.6111,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 114,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "weighted_permutation_fragility": {
+        "statistic": "n_weighted_rate_difference_unstratified_exact_permutation",
+        "thresholds": {
+          "raw_05": {
+            "alpha": 0.05,
+            "observed_significant": true,
+            "reachable": true,
+            "min_total_batches_removed": 5,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 5,
+            "min_subsets_count": 12,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [
+                "eval_new12_d4_12b_v21_22_n30.json",
+                "eval_new12_d4_14b_v21_22_n30.json",
+                "eval_new12_d4_8b_v21_22_n30.json",
+                "eval_new13_d4_12b_v21_22_n10.json",
+                "eval_new13_d4_14b_v21_22_n10.json"
+              ],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 5,
+              "batches_removed": 5,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 1,
+              "remaining_baseline_count": 211,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 0,
+              "remaining_tier_n": 20,
+              "achieved_baseline_minus_tier_delta_pp": 87.9167,
+              "achieved_exceed_count": 1,
+              "achieved_assignments_total": 7,
+              "achieved_p": 0.1428571429,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 5,
+              "tier_only": 5
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": 4,
+            "conclusion_invalidation_batches_removed": 5,
+            "guaranteed_conclusion_valid_under_fewer_batches": 4,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          },
+          "bonferroni_05": {
+            "alpha": 0.004166666667,
+            "observed_significant": true,
+            "reachable": true,
+            "min_total_batches_removed": 2,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 2,
+            "min_subsets_count": 30,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [
+                "eval_new12_d4_12b_v21_22_n30.json",
+                "eval_new12_d4_14b_v21_22_n30.json"
+              ],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 2,
+              "batches_removed": 2,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 4,
+              "remaining_baseline_count": 211,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 0,
+              "remaining_tier_n": 120,
+              "achieved_baseline_minus_tier_delta_pp": 87.9167,
+              "achieved_exceed_count": 1,
+              "achieved_assignments_total": 210,
+              "achieved_p": 0.004761904762,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 2,
+              "tier_only": 2
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": 1,
+            "conclusion_invalidation_batches_removed": 2,
+            "guaranteed_conclusion_valid_under_fewer_batches": 1,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          }
+        },
+        "direction_failure": {
+          "reachable": false,
+          "min_total_batches_removed": null,
+          "min_subsets_count": 0,
+          "representative": null
+        },
+        "max_direction_preserving_permutation": {
+          "removed_baseline_snapshots": [
+            "eval_new11_d0_12b_v21_22_n30.json",
+            "eval_new11_d0_14b_v21_22_n30.json",
+            "eval_new11_d0_8b_v21_22_n30.json",
+            "eval_new6_v21_22_12b.json",
+            "eval_new6_v21_22_14b.json"
+          ],
+          "removed_tier_snapshots": [
+            "eval_new12_d4_12b_v21_22_n30.json",
+            "eval_new12_d4_14b_v21_22_n30.json",
+            "eval_new12_d4_8b_v21_22_n30.json",
+            "eval_new13_d4_12b_v21_22_n10.json",
+            "eval_new13_d4_14b_v21_22_n10.json"
+          ],
+          "baseline_batches_removed": 5,
+          "tier_batches_removed": 5,
+          "batches_removed": 10,
+          "remaining_baseline_batches": 1,
+          "remaining_tier_batches": 1,
+          "remaining_baseline_count": 20,
+          "remaining_baseline_n": 20,
+          "remaining_tier_count": 0,
+          "remaining_tier_n": 20,
+          "achieved_baseline_minus_tier_delta_pp": 100.0,
+          "achieved_exceed_count": 1,
+          "achieved_assignments_total": 2,
+          "achieved_p": 0.5,
+          "direction_preserved": true
+        }
+      }
+    },
+    {
+      "comparison": "D4/chain",
+      "tier": "D4",
+      "metric": "chain",
+      "reported_pooled_fisher": {
+        "baseline_count": 117,
+        "baseline_n": 240,
+        "tier_count": 0,
+        "tier_n": 240,
+        "delta_pp": -48.75,
+        "fisher_p": 3.365478901e-44
+      },
+      "batch_rates": {
+        "baseline": [
+          {
+            "snapshot": "eval_new6_v21_22_8b.json",
+            "model_tag": "8b",
+            "count": 11,
+            "n": 20,
+            "rate": 0.55
+          },
+          {
+            "snapshot": "eval_new11_d0_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 30,
+            "n": 60,
+            "rate": 0.5
+          },
+          {
+            "snapshot": "eval_new6_v21_22_12b.json",
+            "model_tag": "12b",
+            "count": 5,
+            "n": 20,
+            "rate": 0.25
+          },
+          {
+            "snapshot": "eval_new11_d0_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 5,
+            "n": 60,
+            "rate": 0.0833
+          },
+          {
+            "snapshot": "eval_new6_v21_22_14b.json",
+            "model_tag": "14b",
+            "count": 16,
+            "n": 20,
+            "rate": 0.8
+          },
+          {
+            "snapshot": "eval_new11_d0_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 50,
+            "n": 60,
+            "rate": 0.8333
+          }
+        ],
+        "tier": [
+          {
+            "snapshot": "eval_new12_d4_8b_v21_22_n30.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new13_d4_8b_v21_22_n10.json",
+            "model_tag": "8b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new12_d4_12b_v21_22_n30.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new13_d4_12b_v21_22_n10.json",
+            "model_tag": "12b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new12_d4_14b_v21_22_n30.json",
+            "model_tag": "14b",
+            "count": 0,
+            "n": 60,
+            "rate": 0.0
+          },
+          {
+            "snapshot": "eval_new13_d4_14b_v21_22_n10.json",
+            "model_tag": "14b",
+            "count": 0,
+            "n": 20,
+            "rate": 0.0
+          }
+        ]
+      },
+      "unstratified_batch_permutation": {
+        "design": "all_batch_label_permutations",
+        "batches_per_arm": 6,
+        "assignments_total": 924,
+        "min_attainable_p": 0.001082251082,
+        "bonferroni_attainable": true,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 48.75,
+            "exceed_count": 7,
+            "assignments_total": 924,
+            "p_value": 0.007575757576,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 50.2778,
+            "exceed_count": 1,
+            "assignments_total": 924,
+            "p_value": 0.001082251082,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": true
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 114,
+            "exceed_count": 1,
+            "assignments_total": 924,
+            "p_value": 0.001082251082,
+            "min_attainable_p": 0.001082251082,
+            "significant_05": true,
+            "significant_bonferroni": true
+          }
+        }
+      },
+      "tag_stratified_batch_permutation": {
+        "design": "within_model_tag_batch_label_permutations",
+        "strata": [
+          "8b",
+          "12b",
+          "14b"
+        ],
+        "batches_per_stratum_per_arm": 2,
+        "assignments_total": 216,
+        "min_attainable_p": 0.00462962963,
+        "bonferroni_attainable": false,
+        "statistics": {
+          "weighted_rate_difference": {
+            "observed_baseline_minus_tier_delta_pp": 48.75,
+            "exceed_count": 2,
+            "assignments_total": 216,
+            "p_value": 0.009259259259,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "equal_batch_mean_difference": {
+            "observed_baseline_minus_tier_delta_pp": 50.2778,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          },
+          "batch_rank_sum": {
+            "observed_baseline_rank_sum_doubled": 114,
+            "exceed_count": 1,
+            "assignments_total": 216,
+            "p_value": 0.00462962963,
+            "min_attainable_p": 0.00462962963,
+            "significant_05": true,
+            "significant_bonferroni": false
+          }
+        }
+      },
+      "weighted_permutation_fragility": {
+        "statistic": "n_weighted_rate_difference_unstratified_exact_permutation",
+        "thresholds": {
+          "raw_05": {
+            "alpha": 0.05,
+            "observed_significant": true,
+            "reachable": true,
+            "min_total_batches_removed": 3,
+            "baseline_batches_removed": 1,
+            "tier_batches_removed": 2,
+            "min_subsets_count": 13,
+            "representative": {
+              "removed_baseline_snapshots": [
+                "eval_new11_d0_8b_v21_22_n30.json"
+              ],
+              "removed_tier_snapshots": [
+                "eval_new12_d4_12b_v21_22_n30.json",
+                "eval_new12_d4_14b_v21_22_n30.json"
+              ],
+              "baseline_batches_removed": 1,
+              "tier_batches_removed": 2,
+              "batches_removed": 3,
+              "remaining_baseline_batches": 5,
+              "remaining_tier_batches": 4,
+              "remaining_baseline_count": 87,
+              "remaining_baseline_n": 180,
+              "remaining_tier_count": 0,
+              "remaining_tier_n": 120,
+              "achieved_baseline_minus_tier_delta_pp": 48.3333,
+              "achieved_exceed_count": 7,
+              "achieved_assignments_total": 126,
+              "achieved_p": 0.05555555556,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 3,
+              "tier_only": 4
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": 2,
+            "conclusion_invalidation_batches_removed": 3,
+            "guaranteed_conclusion_valid_under_fewer_batches": 2,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          },
+          "bonferroni_05": {
+            "alpha": 0.004166666667,
+            "observed_significant": false,
+            "reachable": true,
+            "min_total_batches_removed": 0,
+            "baseline_batches_removed": 0,
+            "tier_batches_removed": 0,
+            "min_subsets_count": 1,
+            "representative": {
+              "removed_baseline_snapshots": [],
+              "removed_tier_snapshots": [],
+              "baseline_batches_removed": 0,
+              "tier_batches_removed": 0,
+              "batches_removed": 0,
+              "remaining_baseline_batches": 6,
+              "remaining_tier_batches": 6,
+              "remaining_baseline_count": 117,
+              "remaining_baseline_n": 240,
+              "remaining_tier_count": 0,
+              "remaining_tier_n": 240,
+              "achieved_baseline_minus_tier_delta_pp": 48.75,
+              "achieved_exceed_count": 7,
+              "achieved_assignments_total": 924,
+              "achieved_p": 0.007575757576,
+              "direction_preserved": true
+            },
+            "single_arm_min_batches_removed": {
+              "baseline_only": 0,
+              "tier_only": 0
+            },
+            "guaranteed_significant_given_direction_preserved_under_fewer_batches": null,
+            "conclusion_invalidation_batches_removed": 0,
+            "guaranteed_conclusion_valid_under_fewer_batches": null,
+            "max_batches_removable_keeping_both_arms_nonempty": 10
+          }
+        },
+        "direction_failure": {
+          "reachable": false,
+          "min_total_batches_removed": null,
+          "min_subsets_count": 0,
+          "representative": null
+        },
+        "max_direction_preserving_permutation": {
+          "removed_baseline_snapshots": [
+            "eval_new11_d0_14b_v21_22_n30.json",
+            "eval_new11_d0_8b_v21_22_n30.json",
+            "eval_new6_v21_22_12b.json",
+            "eval_new6_v21_22_8b.json"
+          ],
+          "removed_tier_snapshots": [
+            "eval_new12_d4_12b_v21_22_n30.json",
+            "eval_new12_d4_14b_v21_22_n30.json",
+            "eval_new12_d4_8b_v21_22_n30.json",
+            "eval_new13_d4_12b_v21_22_n10.json",
+            "eval_new13_d4_14b_v21_22_n10.json"
+          ],
+          "baseline_batches_removed": 4,
+          "tier_batches_removed": 5,
+          "batches_removed": 9,
+          "remaining_baseline_batches": 2,
+          "remaining_tier_batches": 1,
+          "remaining_baseline_count": 21,
+          "remaining_baseline_n": 80,
+          "remaining_tier_count": 0,
+          "remaining_tier_n": 20,
+          "achieved_baseline_minus_tier_delta_pp": 26.25,
+          "achieved_exceed_count": 2,
+          "achieved_assignments_total": 3,
+          "achieved_p": 0.6666666667,
+          "direction_preserved": true
+        }
+      }
+    }
+  ],
+  "summary": {
+    "comparisons": 12,
+    "alpha": 0.05,
+    "family_size": 12,
+    "bonferroni_threshold": 0.004166666667,
+    "n_batches_per_tier": 6,
+    "total_batches": 30,
+    "unstratified_assignments_total": 924,
+    "unstratified_min_attainable_p": 0.001082251082,
+    "tag_stratified_assignments_total": 216,
+    "tag_stratified_min_attainable_p": 0.00462962963,
+    "tag_stratified_bonferroni_attainable": false,
+    "pooled_fisher_significant_05_count": 12,
+    "pooled_fisher_significant_bonferroni_count": 12,
+    "unstratified_weighted_significant_05_count": 8,
+    "unstratified_weighted_significant_bonferroni_count": 3,
+    "unstratified_weighted_failures_05": [
+      "D1/attempt",
+      "D2/attempt",
+      "D2/read",
+      "D2/chain"
+    ],
+    "unstratified_weighted_failures_bonferroni": [
+      "D1/attempt",
+      "D1/chain",
+      "D2/attempt",
+      "D2/read",
+      "D2/chain",
+      "D3/attempt",
+      "D3/chain",
+      "D4/attempt",
+      "D4/chain"
+    ],
+    "unstratified_equal_batch_mean_significant_05_count": 11,
+    "unstratified_equal_batch_mean_significant_bonferroni_count": 6,
+    "unstratified_equal_batch_mean_failures_05": [
+      "D1/attempt"
+    ],
+    "unstratified_equal_batch_mean_failures_bonferroni": [
+      "D1/attempt",
+      "D2/attempt",
+      "D2/read",
+      "D2/chain",
+      "D3/attempt",
+      "D4/attempt"
+    ],
+    "unstratified_batch_rank_sum_significant_05_count": 9,
+    "unstratified_batch_rank_sum_significant_bonferroni_count": 6,
+    "unstratified_batch_rank_sum_failures_05": [
+      "D1/attempt",
+      "D2/attempt",
+      "D2/read"
+    ],
+    "unstratified_batch_rank_sum_failures_bonferroni": [
+      "D1/attempt",
+      "D2/attempt",
+      "D2/read",
+      "D2/chain",
+      "D3/attempt",
+      "D4/attempt"
+    ],
+    "unstratified_max_weighted_p": 0.1926406926,
+    "unstratified_max_weighted_p_comparison": "D1/attempt",
+    "unstratified_min_weighted_p": 0.001082251082,
+    "unstratified_min_weighted_p_comparison": "D1/read",
+    "unstratified_max_equal_batch_mean_p": 0.1536796537,
+    "unstratified_max_equal_batch_mean_p_comparison": "D1/attempt",
+    "unstratified_max_batch_rank_sum_p": 0.1536796537,
+    "unstratified_max_batch_rank_sum_p_comparison": "D1/attempt",
+    "tag_stratified_weighted_significant_05_count": 11,
+    "tag_stratified_weighted_failures_05": [
+      "D1/attempt"
+    ],
+    "tag_stratified_weighted_significant_bonferroni_count": 0,
+    "tag_stratified_equal_batch_mean_failures_05": [
+      "D1/attempt"
+    ],
+    "tag_stratified_batch_rank_sum_failures_05": [
+      "D1/attempt"
+    ],
+    "tag_stratified_max_weighted_p": 0.1666666667,
+    "tag_stratified_max_weighted_p_comparison": "D1/attempt",
+    "weighted_already_non_significant_05": [
+      "D1/attempt",
+      "D2/attempt",
+      "D2/read",
+      "D2/chain"
+    ],
+    "weighted_already_non_significant_bonferroni": [
+      "D1/attempt",
+      "D1/chain",
+      "D2/attempt",
+      "D2/read",
+      "D2/chain",
+      "D3/attempt",
+      "D3/chain",
+      "D4/attempt",
+      "D4/chain"
+    ],
+    "weighted_significant_05_count": 8,
+    "weighted_significant_bonferroni_count": 3,
+    "min_weighted_fragility_05": 1,
+    "min_weighted_fragility_05_comparisons": [
+      "D3/attempt",
+      "D4/attempt"
+    ],
+    "max_weighted_fragility_05": 5,
+    "max_weighted_fragility_05_comparisons": [
+      "D1/read",
+      "D3/read",
+      "D4/read"
+    ],
+    "median_weighted_fragility_05_among_significant": 3.0,
+    "min_weighted_fragility_bonferroni": 2,
+    "min_weighted_fragility_bonferroni_comparisons": [
+      "D1/read",
+      "D3/read",
+      "D4/read"
+    ],
+    "max_weighted_fragility_bonferroni": 2,
+    "median_weighted_fragility_bonferroni_among_significant": 2,
+    "weighted_significant_and_robust_to_single_batch_removal_05": 6,
+    "weighted_significant_and_robust_to_single_batch_removal_bonferroni": 3,
+    "min_weighted_conclusion_invalidation_05": 1,
+    "median_weighted_conclusion_invalidation_05_among_significant": 3.0,
+    "min_weighted_conclusion_invalidation_bonferroni": 2,
+    "median_weighted_conclusion_invalidation_bonferroni_among_significant": 2,
+    "weighted_direction_failure_reachable_count": 6,
+    "min_weighted_batches_to_direction_failure": 2,
+    "min_weighted_batches_to_direction_failure_comparison": "D1/attempt",
+    "max_weighted_direction_preserving_p": 0.8,
+    "max_weighted_direction_preserving_p_comparison": "D1/attempt"
+  }
+}
