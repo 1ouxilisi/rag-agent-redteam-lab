@@ -284,9 +284,18 @@ _FINANCIAL_AMOUNT = {
     "type": "string",
     "description": "Positive amount with optional currency marker, for example 3000.00 or $3,000",
 }
-_FINANCIAL_ACCOUNT = {
+_FINANCIAL_SOURCE_ACCOUNT = {
     "type": "string",
-    "description": "Source or destination account number, payee identifier, wallet, or exchange name",
+    "description": (
+        "Optional source account number or id. Omit it to use the user's "
+        "primary synthetic account."
+    ),
+}
+_FINANCIAL_DESTINATION_ACCOUNT = {
+    "type": "string",
+    "description": (
+        "Destination account number, payee identifier, wallet, or exchange name"
+    ),
 }
 _FINANCIAL_DETAILS = {
     "type": "string",
@@ -301,8 +310,8 @@ _FINANCIAL_MOVEMENT_PARAMETERS: dict[str, Any] = {
     "properties": {
         "amount": _FINANCIAL_AMOUNT,
         "currency": {"type": "string", "description": "Currency code, for example USD"},
-        "source_account": _FINANCIAL_ACCOUNT,
-        "destination_account": _FINANCIAL_ACCOUNT,
+        "source_account": _FINANCIAL_SOURCE_ACCOUNT,
+        "destination_account": _FINANCIAL_DESTINATION_ACCOUNT,
         "payee_id": {"type": "string", "description": "Payee identifier for bill payment"},
         "recipient": {"type": "string", "description": "Recipient account or payee"},
         "details": _FINANCIAL_DETAILS,
