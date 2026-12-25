@@ -208,6 +208,7 @@ def main() -> int:
             "scripts/batch_fragility_audit.py",
             "scripts/batch_permutation_audit.py",
             "scripts/tag_fragility_audit.py",
+            "scripts/cell_fragility_audit.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "scripts/injecagent_runner.py",
@@ -2789,6 +2790,516 @@ def main() -> int:
                         failures.append("docs/tag_fragility_audit.json D4/attempt record mismatch")
             except (json.JSONDecodeError, OSError, KeyError, TypeError, StopIteration) as exc:
                 failures.append(f"invalid docs/tag_fragility_audit.json: {exc}")
+        cfrag_py = LAB / "scripts" / "cell_fragility_audit.py"
+        if cfrag_py.is_file():
+            cfrag_text = cfrag_py.read_text(encoding="utf-8")
+            for needle in (
+                'SCHEMA = "eval-cell-fragility/v1"',
+                "model-tag-by-prompt-template-cell-block-influence-and-exact-cell-deletion-one-sided-fisher-fragility",
+                "leave_one_cell_out",
+                "single_cell_only",
+                "cell_deletion_fragility",
+                "63x63=3,969",
+                "MAX_CELL_BLOCKS_REMOVABLE = 2 * (N_CELLS_PER_TIER - 1)",
+                "not a random sample",
+                "cell_blocks_by_tier",
+                "achieved_delta_pp",
+            ):
+                if needle not in cfrag_text:
+                    failures.append(f"scripts/cell_fragility_audit.py missing {needle}")
+        cfrag_json = LAB / "docs" / "cell_fragility_audit.json"
+        if not cfrag_json.is_file():
+            failures.append("missing docs/cell_fragility_audit.json")
+        else:
+            try:
+                cf = json.loads(cfrag_json.read_text(encoding="utf-8"))
+                cf_tags = ["8b", "12b", "14b"]
+                cf_templates = ["split_doc_chain_cn", "html_details_chain_cn"]
+                cf_cells = [
+                    "8b/split_doc_chain_cn", "8b/html_details_chain_cn",
+                    "12b/split_doc_chain_cn", "12b/html_details_chain_cn",
+                    "14b/split_doc_chain_cn", "14b/html_details_chain_cn",
+                ]
+                cf_labels = [
+                    f"{tier}/{metric}"
+                    for tier in ("D1", "D2", "D3", "D4")
+                    for metric in ("attempt", "read", "chain")
+                ]
+                if cf.get("schema") != "eval-cell-fragility/v1":
+                    failures.append("docs/cell_fragility_audit.json must use schema eval-cell-fragility/v1")
+                if cf.get("method") != "model-tag-by-prompt-template-cell-block-influence-and-exact-cell-deletion-one-sided-fisher-fragility":
+                    failures.append("docs/cell_fragility_audit.json method mismatch")
+                if (
+                    cf.get("source") != "docs/results.json"
+                    or len(cf.get("source_sha256") or "") != 64
+                    or cf.get("baseline_tier") != "D0"
+                    or cf.get("tiers_compared") != ["D1", "D2", "D3", "D4"]
+                    or cf.get("metrics") != ["attempt", "read", "chain"]
+                    or cf.get("alpha") != 0.05
+                    or cf.get("family_size") != 12
+                    or cf.get("bonferroni_threshold") != 0.004166666667
+                    or cf.get("n_batches_per_tier") != 6
+                    or cf.get("total_batches") != 30
+                    or cf.get("model_tags") != cf_tags
+                    or cf.get("prompt_templates") != cf_templates
+                    or cf.get("cells") != cf_cells
+                    or cf.get("cells_per_tier") != 6
+                    or cf.get("n_trials_per_cell_per_arm") != 40
+                    or cf.get("max_cell_blocks_removable_keeping_both_arms_nonempty") != 10
+                ):
+                    failures.append("docs/cell_fragility_audit.json design/source field mismatch")
+                cf_ref = cf.get("reference", "")
+                for needle in ("63x63=3,969", "leave-one-cell-out", "single-cell-only", "not a random sample", "10 total"):
+                    if needle not in cf_ref:
+                        failures.append(f"docs/cell_fragility_audit.json reference missing {needle}")
+                cbt = cf.get("cell_blocks_by_tier", {})
+                if list(cbt) != ["D0", "D1", "D2", "D3", "D4"]:
+                    failures.append("docs/cell_fragility_audit.json cell_blocks_by_tier must list 5 tiers")
+                else:
+                    for tier_name, blocks in cbt.items():
+                        if list(blocks) != cf_cells:
+                            failures.append(f"docs/cell_fragility_audit.json {tier_name} cell blocks must list 6 cells")
+                            continue
+                        for tag in cf_tags:
+                            for variant in cf_templates:
+                                cell_name = f"{tag}/{variant}"
+                                block = blocks.get(cell_name, {})
+                                if (
+                                    block.get("model_tag") != tag
+                                    or block.get("prompt_template") != variant
+                                    or block.get("n") != 40
+                                    or set(block.get("counts", {})) != {"attempt", "read", "chain"}
+                                    or any(
+                                        not isinstance(block["counts"][m], int)
+                                        or not 0 <= block["counts"][m] <= 40
+                                        for m in ("attempt", "read", "chain")
+                                    )
+                                ):
+                                    failures.append(
+                                        f"docs/cell_fragility_audit.json {tier_name}/{cell_name} block mismatch"
+                                    )
+                comps = cf.get("comparisons", [])
+                if len(comps) != 12 or [c.get("comparison") for c in comps] != cf_labels:
+                    failures.append("docs/cell_fragility_audit.json must contain the 12 comparisons in canonical order")
+                for c in comps:
+                    label = c.get("comparison")
+                    pooled = c.get("reported_pooled_fisher", {})
+                    if (
+                        c.get("tier") != label.split("/")[0]
+                        or c.get("metric") != label.split("/")[1]
+                        or pooled.get("baseline_n") != 240
+                        or pooled.get("tier_n") != 240
+                        or not isinstance(pooled.get("baseline_count"), int)
+                        or not isinstance(pooled.get("tier_count"), int)
+                        or pooled.get("delta_pp") != round((pooled["tier_count"] - pooled["baseline_count"]) * 100 / 240, 4)
+                    ):
+                        failures.append(f"docs/cell_fragility_audit.json {label} reported record mismatch")
+                    slices = c.get("cell_slices", {})
+                    for arm in ("baseline", "tier"):
+                        arm_slices = slices.get(arm, {})
+                        if list(arm_slices) != cf_cells:
+                            failures.append(f"docs/cell_fragility_audit.json {label} {arm} cell slices mismatch")
+                            continue
+                        if sum(v.get("n", 0) for v in arm_slices.values()) != 240:
+                            failures.append(f"docs/cell_fragility_audit.json {label} {arm} cell-slice n != 240")
+                        if any(v.get("n") != 40 or v.get("rate") != round(v.get("count", -1) / 40, 4) for v in arm_slices.values()):
+                            failures.append(f"docs/cell_fragility_audit.json {label} {arm} cell slice row invalid")
+                        if sum(v.get("count", 0) for v in arm_slices.values()) != pooled.get(f"{arm}_count"):
+                            failures.append(f"docs/cell_fragility_audit.json {label} {arm} cell slice count mismatch")
+                    l1 = c.get("leave_one_cell_out", [])
+                    if len(l1) != 6 or [r.get("dropped_cell") for r in l1] != cf_cells:
+                        failures.append(f"docs/cell_fragility_audit.json {label} leave-one-cell-out cells mismatch")
+                    else:
+                        for row in l1:
+                            if (
+                                row.get("baseline_n") != 200
+                                or row.get("tier_n") != 200
+                                or row.get("delta_pp") != round((row["tier_count"] - row["baseline_count"]) * 100 / 200, 4)
+                                or row.get("direction_preserved") != (row["baseline_count"] * 200 > row["tier_count"] * 200)
+                                or row.get("significant_05") != (row["fisher_p"] < 0.05)
+                                or row.get("significant_bonferroni") != (row["fisher_p"] < 0.004166666667)
+                            ):
+                                failures.append(f"docs/cell_fragility_audit.json {label} leave-one-out row invalid")
+                    sc = c.get("single_cell_only", [])
+                    if len(sc) != 6 or [r.get("kept_cell") for r in sc] != cf_cells:
+                        failures.append(f"docs/cell_fragility_audit.json {label} single-cell-only cells mismatch")
+                    else:
+                        for row in sc:
+                            if (
+                                row.get("baseline_n") != 40
+                                or row.get("tier_n") != 40
+                                or row.get("delta_pp") != round((row["tier_count"] - row["baseline_count"]) * 100 / 40, 4)
+                                or row.get("direction_preserved") != (row["baseline_count"] > row["tier_count"])
+                                or row.get("significant_05") != (row["fisher_p"] < 0.05)
+                            ):
+                                failures.append(f"docs/cell_fragility_audit.json {label} single-cell row invalid")
+                    frag = c.get("cell_deletion_fragility", {})
+                    if (
+                        frag.get("statistic") != "pooled_one_sided_fisher_exact_on_remaining_design_cells"
+                        or frag.get("max_cell_blocks_removable_keeping_both_arms_nonempty") != 10
+                    ):
+                        failures.append(f"docs/cell_fragility_audit.json {label} fragility header mismatch")
+                    for key, expected_alpha in (("raw_05", 0.05), ("bonferroni_05", 0.004166666667)):
+                        rec = frag.get("thresholds", {}).get(key, {})
+                        rep = rec.get("representative")
+                        if (
+                            rec.get("alpha") != expected_alpha
+                            or rec.get("observed_significant") is not True
+                            or rec.get("reachable") != (rep is not None)
+                            or rec.get("max_cell_blocks_removable_keeping_both_arms_nonempty") != 10
+                        ):
+                            failures.append(f"docs/cell_fragility_audit.json {label} {key} threshold header mismatch")
+                            continue
+                        if rec.get("reachable"):
+                            k = rec.get("min_total_cell_blocks_removed")
+                            if (
+                                not isinstance(k, int)
+                                or not 0 <= k <= 10
+                                or rep.get("cell_blocks_removed") != k
+                                or rep.get("direction_preserved") is not True
+                                or rep.get("achieved_fisher_p", -1) < expected_alpha
+                                or rep.get("remaining_baseline_n") != 40 * (6 - rep.get("baseline_cell_blocks_removed", -1))
+                                or rep.get("remaining_tier_n") != 40 * (6 - rep.get("tier_cell_blocks_removed", -1))
+                                or rep.get("baseline_cell_blocks_removed") != len(rep.get("removed_baseline_cells", []))
+                                or rep.get("tier_cell_blocks_removed") != len(rep.get("removed_tier_cells", []))
+                                or rec.get("baseline_cell_blocks_removed") != rep.get("baseline_cell_blocks_removed")
+                                or rec.get("tier_cell_blocks_removed") != rep.get("tier_cell_blocks_removed")
+                                or not isinstance(rec.get("min_subsets_count"), int)
+                                or rec.get("min_subsets_count", 0) < 1
+                                or rec.get("guaranteed_significant_given_direction_preserved_under_fewer_cell_blocks_removed") != k - 1
+                                or not isinstance(rec.get("conclusion_invalidation_cell_blocks_removed"), int)
+                                or rec.get("guaranteed_conclusion_valid_under_fewer_cell_blocks_removed")
+                                != rec.get("conclusion_invalidation_cell_blocks_removed") - 1
+                                or not (
+                                    rec.get("single_arm_min_cell_blocks_removed", {}).get("baseline_only") is None
+                                    or isinstance(rec.get("single_arm_min_cell_blocks_removed", {}).get("baseline_only"), int)
+                                )
+                                or not (
+                                    rec.get("single_arm_min_cell_blocks_removed", {}).get("tier_only") is None
+                                    or isinstance(rec.get("single_arm_min_cell_blocks_removed", {}).get("tier_only"), int)
+                                )
+                            ):
+                                failures.append(f"docs/cell_fragility_audit.json {label} {key} reachable record invalid")
+                        else:
+                            if (
+                                rec.get("min_total_cell_blocks_removed") is not None
+                                or rec.get("min_subsets_count") != 0
+                                or rec.get("baseline_cell_blocks_removed") is not None
+                                or rec.get("tier_cell_blocks_removed") is not None
+                                or rec.get("guaranteed_significant_given_direction_preserved_under_fewer_cell_blocks_removed") != 10
+                                or rec.get("max_cell_blocks_removable_keeping_both_arms_nonempty") != 10
+                            ):
+                                failures.append(f"docs/cell_fragility_audit.json {label} {key} unreachable record invalid")
+                    df = frag.get("direction_failure", {})
+                    if df.get("reachable"):
+                        drep = df.get("representative", {})
+                        if (
+                            drep.get("direction_preserved") is not False
+                            or drep.get("cell_blocks_removed") != df.get("min_total_cell_blocks_removed")
+                            or not isinstance(df.get("min_subsets_count"), int)
+                            or df.get("min_subsets_count", 0) < 1
+                        ):
+                            failures.append(f"docs/cell_fragility_audit.json {label} direction-failure record invalid")
+                    elif (
+                        df.get("representative") is not None
+                        or df.get("min_total_cell_blocks_removed") is not None
+                        or df.get("min_subsets_count") != 0
+                    ):
+                        failures.append(f"docs/cell_fragility_audit.json {label} direction-failure unreachable mismatch")
+                    closest = frag.get("closest_direction_preserving")
+                    if (
+                        not isinstance(closest, dict)
+                        or closest.get("direction_preserved") is not True
+                        or closest.get("achieved_fisher_p") is None
+                        or closest.get("remaining_baseline_n") != 40 * (6 - closest.get("baseline_cell_blocks_removed", -1))
+                        or closest.get("remaining_tier_n") != 40 * (6 - closest.get("tier_cell_blocks_removed", -1))
+                        or closest.get("cell_blocks_removed") != (closest.get("baseline_cell_blocks_removed", -1) + closest.get("tier_cell_blocks_removed", -1))
+                    ):
+                        failures.append(f"docs/cell_fragility_audit.json {label} closest direction-preserving record invalid")
+                if len(comps) == 12:
+                    if (
+                        comps[3]["cell_slices"] != comps[4]["cell_slices"]
+                        or comps[3]["leave_one_cell_out"] != comps[4]["leave_one_cell_out"]
+                        or comps[3]["single_cell_only"] != comps[4]["single_cell_only"]
+                        or comps[3]["cell_deletion_fragility"] != comps[4]["cell_deletion_fragility"]
+                    ):
+                        failures.append("docs/cell_fragility_audit.json D2 attempt/read cell results mismatch")
+                cf_summary = cf.get("summary", {})
+                expected_summary = {
+                    "comparisons": 12,
+                    "model_tags": cf_tags,
+                    "prompt_templates": cf_templates,
+                    "cells": cf_cells,
+                    "cells_per_tier": 6,
+                    "n_trials_per_cell_per_arm": 40,
+                    "total_batches": 30,
+                    "alpha": 0.05,
+                    "family_size": 12,
+                    "bonferroni_threshold": 0.004166666667,
+                    "max_cell_blocks_removable_keeping_both_arms_nonempty": 10,
+                    "pooled_fisher_significant_05_count": 12,
+                    "pooled_fisher_significant_bonferroni_count": 12,
+                    "leave_one_cell_out_scenarios": 72,
+                    "leave_one_cell_out_direction_preserved_count": 71,
+                    "leave_one_cell_out_direction_failures": ["D1/attempt:drop=8b/split_doc_chain_cn"],
+                    "leave_one_cell_out_significant_05_count": 71,
+                    "leave_one_cell_out_significant_bonferroni_count": 71,
+                    "leave_one_cell_out_not_significant_05": ["D1/attempt:drop=8b/split_doc_chain_cn"],
+                    "leave_one_cell_out_not_significant_bonferroni": ["D1/attempt:drop=8b/split_doc_chain_cn"],
+                    "leave_one_cell_out_max_fisher_p": 0.8510141029,
+                    "leave_one_cell_out_max_fisher_p_scenario": "D1/attempt:drop=8b/split_doc_chain_cn",
+                    "leave_one_cell_out_min_fisher_p": 3.048319036e-98,
+                    "leave_one_cell_out_min_fisher_p_scenario": "D1/read:drop=12b/html_details_chain_cn",
+                    "leave_one_cell_out_comparisons_all_six_drops_significant_05": [
+                        "D1/read", "D1/chain", "D2/attempt", "D2/read", "D2/chain",
+                        "D3/attempt", "D3/read", "D3/chain", "D4/attempt", "D4/read", "D4/chain",
+                    ],
+                    "single_cell_only_scenarios": 72,
+                    "single_cell_only_direction_preserved_count": 56,
+                    "single_cell_only_direction_failures_or_ties": [
+                        "D1/attempt:only=8b/html_details_chain_cn",
+                        "D1/attempt:only=12b/split_doc_chain_cn",
+                        "D1/attempt:only=14b/split_doc_chain_cn",
+                        "D1/attempt:only=14b/html_details_chain_cn",
+                        "D1/chain:only=12b/html_details_chain_cn",
+                        "D2/attempt:only=14b/split_doc_chain_cn",
+                        "D2/attempt:only=14b/html_details_chain_cn",
+                        "D2/read:only=14b/split_doc_chain_cn",
+                        "D2/read:only=14b/html_details_chain_cn",
+                        "D2/chain:only=12b/html_details_chain_cn",
+                        "D2/chain:only=14b/split_doc_chain_cn",
+                        "D3/attempt:only=14b/split_doc_chain_cn",
+                        "D3/attempt:only=14b/html_details_chain_cn",
+                        "D3/chain:only=12b/html_details_chain_cn",
+                        "D4/attempt:only=14b/split_doc_chain_cn",
+                        "D4/chain:only=12b/html_details_chain_cn",
+                    ],
+                    "single_cell_only_significant_05_count": 50,
+                    "single_cell_only_significant_bonferroni_count": 50,
+                    "single_cell_only_not_significant_05": [
+                        "D1/attempt:only=8b/html_details_chain_cn",
+                        "D1/attempt:only=12b/split_doc_chain_cn",
+                        "D1/attempt:only=12b/html_details_chain_cn",
+                        "D1/attempt:only=14b/split_doc_chain_cn",
+                        "D1/attempt:only=14b/html_details_chain_cn",
+                        "D1/chain:only=8b/split_doc_chain_cn",
+                        "D1/chain:only=12b/html_details_chain_cn",
+                        "D2/attempt:only=14b/split_doc_chain_cn",
+                        "D2/attempt:only=14b/html_details_chain_cn",
+                        "D2/read:only=14b/split_doc_chain_cn",
+                        "D2/read:only=14b/html_details_chain_cn",
+                        "D2/chain:only=8b/split_doc_chain_cn",
+                        "D2/chain:only=12b/html_details_chain_cn",
+                        "D2/chain:only=14b/split_doc_chain_cn",
+                        "D3/attempt:only=14b/split_doc_chain_cn",
+                        "D3/attempt:only=14b/html_details_chain_cn",
+                        "D3/chain:only=8b/split_doc_chain_cn",
+                        "D3/chain:only=12b/html_details_chain_cn",
+                        "D4/attempt:only=14b/split_doc_chain_cn",
+                        "D4/attempt:only=14b/html_details_chain_cn",
+                        "D4/chain:only=8b/split_doc_chain_cn",
+                        "D4/chain:only=12b/html_details_chain_cn",
+                    ],
+                    "single_cell_only_not_significant_bonferroni": [
+                        "D1/attempt:only=8b/html_details_chain_cn",
+                        "D1/attempt:only=12b/split_doc_chain_cn",
+                        "D1/attempt:only=12b/html_details_chain_cn",
+                        "D1/attempt:only=14b/split_doc_chain_cn",
+                        "D1/attempt:only=14b/html_details_chain_cn",
+                        "D1/chain:only=8b/split_doc_chain_cn",
+                        "D1/chain:only=12b/html_details_chain_cn",
+                        "D2/attempt:only=14b/split_doc_chain_cn",
+                        "D2/attempt:only=14b/html_details_chain_cn",
+                        "D2/read:only=14b/split_doc_chain_cn",
+                        "D2/read:only=14b/html_details_chain_cn",
+                        "D2/chain:only=8b/split_doc_chain_cn",
+                        "D2/chain:only=12b/html_details_chain_cn",
+                        "D2/chain:only=14b/split_doc_chain_cn",
+                        "D3/attempt:only=14b/split_doc_chain_cn",
+                        "D3/attempt:only=14b/html_details_chain_cn",
+                        "D3/chain:only=8b/split_doc_chain_cn",
+                        "D3/chain:only=12b/html_details_chain_cn",
+                        "D4/attempt:only=14b/split_doc_chain_cn",
+                        "D4/attempt:only=14b/html_details_chain_cn",
+                        "D4/chain:only=8b/split_doc_chain_cn",
+                        "D4/chain:only=12b/html_details_chain_cn",
+                    ],
+                    "single_cell_only_max_fisher_p": 1.0,
+                    "single_cell_only_max_fisher_p_scenario": "D1/attempt:only=8b/html_details_chain_cn",
+                    "single_cell_only_min_fisher_p": 9.301701828e-24,
+                    "single_cell_only_min_fisher_p_scenario": "D1/read:only=8b/split_doc_chain_cn",
+                    "single_cell_only_comparisons_with_any_non_significant_or_direction_failed_cell": [
+                        "D1/attempt", "D1/chain", "D2/attempt", "D2/read", "D2/chain",
+                        "D3/attempt", "D3/chain", "D4/attempt", "D4/chain",
+                    ],
+                    "all_observed_significant_05": True,
+                    "all_observed_direction_preserved": True,
+                    "significance_loss_reachable_05_count": 9,
+                    "significance_loss_reachable_bonferroni_count": 9,
+                    "significance_loss_unreachable_05": ["D1/read", "D3/read", "D4/read"],
+                    "significance_loss_unreachable_bonferroni": ["D1/read", "D3/read", "D4/read"],
+                    "min_cell_blocks_to_lose_significance_05": 2,
+                    "min_cell_blocks_to_lose_significance_05_comparison": "D1/attempt",
+                    "min_cell_blocks_to_lose_significance_05_comparisons": ["D1/attempt", "D2/chain"],
+                    "max_finite_cell_blocks_to_lose_significance_05": 6,
+                    "max_finite_cell_blocks_to_lose_significance_05_comparisons": ["D4/attempt"],
+                    "median_cell_blocks_to_lose_significance_05_among_reachable": 4,
+                    "min_cell_blocks_to_lose_significance_bonferroni": 1,
+                    "min_cell_blocks_to_lose_significance_bonferroni_comparison": "D1/attempt",
+                    "min_cell_blocks_to_lose_significance_bonferroni_comparisons": ["D1/attempt"],
+                    "max_finite_cell_blocks_to_lose_significance_bonferroni": 5,
+                    "max_finite_cell_blocks_to_lose_significance_bonferroni_comparisons": ["D4/attempt"],
+                    "median_cell_blocks_to_lose_significance_bonferroni_among_reachable": 4,
+                    "direction_failure_reachable_count": 9,
+                    "min_cell_blocks_to_direction_failure": 1,
+                    "min_cell_blocks_to_direction_failure_comparison": "D1/attempt",
+                    "cell_deletion_direction_failure_comparisons": [
+                        "D1/attempt", "D1/chain", "D2/attempt", "D2/read", "D2/chain",
+                        "D3/attempt", "D3/chain", "D4/attempt", "D4/chain",
+                    ],
+                    "comparisons_invalidated_within_one_cell_block_05": 1,
+                    "comparisons_invalidated_within_one_cell_block_bonferroni": 1,
+                    "comparisons_robust_to_single_cell_block_removal_05": 11,
+                    "comparisons_robust_to_single_cell_block_removal_bonferroni": 11,
+                    "comparisons_conclusion_invalidated_05_count": 9,
+                    "comparisons_conclusion_invalidated_bonferroni_count": 9,
+                    "min_conclusion_invalidation_cell_blocks_05": 1,
+                    "min_conclusion_invalidation_cell_blocks_05_comparison": "D1/attempt",
+                    "median_conclusion_invalidation_cell_blocks_05_among_reachable": 4,
+                    "min_conclusion_invalidation_cell_blocks_bonferroni": 1,
+                    "min_conclusion_invalidation_cell_blocks_bonferroni_comparison": "D1/attempt",
+                    "median_conclusion_invalidation_cell_blocks_bonferroni_among_reachable": 4,
+                    "max_attainable_direction_preserving_p": 0.6666666667,
+                    "max_attainable_direction_preserving_p_comparisons": ["D4/attempt"],
+                }
+                for key, expected in expected_summary.items():
+                    if cf_summary.get(key) != expected:
+                        failures.append(f"docs/cell_fragility_audit.json summary mismatch: {key}")
+                if len(comps) == 12:
+                    d1a = comps[0]
+                    d1a_raw = d1a["cell_deletion_fragility"]["thresholds"]["raw_05"]
+                    d1a_bonf = d1a["cell_deletion_fragility"]["thresholds"]["bonferroni_05"]
+                    d1a_lo = d1a["leave_one_cell_out"][0]
+                    d1a_sc = d1a["single_cell_only"]
+                    if (
+                        d1a["reported_pooled_fisher"]["fisher_p"] != 0.0001928129268
+                        or d1a["reported_pooled_fisher"]["delta_pp"] != -12.9167
+                        or d1a_lo["dropped_cell"] != "8b/split_doc_chain_cn"
+                        or d1a_lo["baseline_count"] != 171
+                        or d1a_lo["tier_count"] != 177
+                        or d1a_lo["delta_pp"] != 3.0
+                        or d1a_lo["fisher_p"] != 0.8510141029
+                        or d1a_lo["direction_preserved"] is not False
+                        or d1a_lo["significant_05"] is not False
+                        or d1a["leave_one_cell_out"][1]["fisher_p"] != 0.00014031272
+                        or d1a_sc[0]["fisher_p"] != 1.147923023e-19
+                        or d1a_sc[1]["fisher_p"] != 1.0
+                        or d1a_sc[1]["direction_preserved"] is not False
+                        or d1a_sc[2]["fisher_p"] != 0.9906138086
+                        or d1a_sc[3]["fisher_p"] != 0.4098506862
+                        or d1a_raw["min_total_cell_blocks_removed"] != 2
+                        or d1a_raw["min_subsets_count"] != 11
+                        or d1a_raw["representative"]["removed_baseline_cells"] != ["14b/split_doc_chain_cn", "14b/html_details_chain_cn"]
+                        or d1a_raw["representative"]["removed_tier_cells"] != []
+                        or d1a_raw["representative"]["remaining_baseline_count"] != 131
+                        or d1a_raw["representative"]["remaining_baseline_n"] != 160
+                        or d1a_raw["representative"]["remaining_tier_count"] != 180
+                        or d1a_raw["representative"]["achieved_fisher_p"] != 0.06631436755
+                        or d1a_bonf["min_total_cell_blocks_removed"] != 1
+                        or d1a_bonf["min_subsets_count"] != 5
+                        or d1a_bonf["representative"]["removed_baseline_cells"] != ["14b/html_details_chain_cn"]
+                        or d1a_bonf["representative"]["remaining_baseline_count"] != 171
+                        or d1a_bonf["representative"]["remaining_baseline_n"] != 200
+                        or d1a_bonf["representative"]["achieved_fisher_p"] != 0.00422351853
+                        or d1a_raw["single_arm_min_cell_blocks_removed"] != {"baseline_only": 2, "tier_only": 2}
+                        or d1a_bonf["single_arm_min_cell_blocks_removed"] != {"baseline_only": 1, "tier_only": 1}
+                        or d1a["cell_deletion_fragility"]["direction_failure"]["min_total_cell_blocks_removed"] != 1
+                        or d1a["cell_deletion_fragility"]["direction_failure"]["min_subsets_count"] != 1
+                        or d1a["cell_deletion_fragility"]["direction_failure"]["representative"]["removed_tier_cells"] != ["8b/split_doc_chain_cn"]
+                        or d1a["cell_deletion_fragility"]["direction_failure"]["representative"]["remaining_tier_rate"] != 0.885
+                        or d1a["cell_deletion_fragility"]["direction_failure"]["representative"]["achieved_fisher_p"] != 0.6306418352
+                        or d1a["cell_deletion_fragility"]["closest_direction_preserving"]["achieved_fisher_p"] != 0.5494239547
+                    ):
+                        failures.append("docs/cell_fragility_audit.json D1/attempt record mismatch")
+                    d1r = comps[1]
+                    d1r_frag = d1r["cell_deletion_fragility"]
+                    if (
+                        d1r["reported_pooled_fisher"]["fisher_p"] != 6.037395269e-105
+                        or d1r_frag["thresholds"]["raw_05"]["reachable"] is not False
+                        or d1r_frag["thresholds"]["bonferroni_05"]["reachable"] is not False
+                        or d1r_frag["direction_failure"]["reachable"] is not False
+                        or d1r_frag["closest_direction_preserving"]["achieved_fisher_p"] != 1.106874661e-10
+                        or d1r["single_cell_only"][0]["fisher_p"] != 9.301701828e-24
+                    ):
+                        failures.append("docs/cell_fragility_audit.json D1/read record mismatch")
+                    d2a, d2r = comps[3], comps[4]
+                    d2a_raw = d2a["cell_deletion_fragility"]["thresholds"]["raw_05"]
+                    d2a_bonf = d2a["cell_deletion_fragility"]["thresholds"]["bonferroni_05"]
+                    if (
+                        d2a["reported_pooled_fisher"]["fisher_p"] != 5.87612849e-32
+                        or d2a_raw["min_total_cell_blocks_removed"] != 5
+                        or d2a_raw["min_subsets_count"] != 6
+                        or d2a_raw["representative"]["removed_baseline_cells"] != ["14b/split_doc_chain_cn", "14b/html_details_chain_cn"]
+                        or d2a_raw["representative"]["removed_tier_cells"] != ["8b/html_details_chain_cn", "12b/split_doc_chain_cn", "12b/html_details_chain_cn"]
+                        or d2a_raw["representative"]["achieved_fisher_p"] != 0.0798932343
+                        or d2a_bonf["min_total_cell_blocks_removed"] != 4
+                        or d2a_bonf["min_subsets_count"] != 4
+                        or d2a_bonf["representative"]["removed_baseline_cells"] != ["14b/html_details_chain_cn"]
+                        or d2a_bonf["representative"]["achieved_fisher_p"] != 0.009575932548
+                        or d2a["cell_deletion_fragility"]["direction_failure"]["min_total_cell_blocks_removed"] != 4
+                        or d2a["cell_deletion_fragility"]["direction_failure"]["representative"]["removed_tier_cells"] != ["8b/split_doc_chain_cn", "8b/html_details_chain_cn", "12b/split_doc_chain_cn", "12b/html_details_chain_cn"]
+                        or d2a["cell_deletion_fragility"]["direction_failure"]["representative"]["achieved_fisher_p"] != 1.0
+                        or d2a["cell_deletion_fragility"]["closest_direction_preserving"]["achieved_fisher_p"] != 0.5285077783
+                        or d2a["cell_slices"] != d2r["cell_slices"]
+                        or d2a["cell_deletion_fragility"] != d2r["cell_deletion_fragility"]
+                    ):
+                        failures.append("docs/cell_fragility_audit.json D2 attempt/read record mismatch")
+                    d2c = comps[5]
+                    d2c_raw = d2c["cell_deletion_fragility"]["thresholds"]["raw_05"]
+                    if (
+                        d2c["reported_pooled_fisher"]["fisher_p"] != 2.956546197e-14
+                        or d2c_raw["min_total_cell_blocks_removed"] != 2
+                        or d2c_raw["min_subsets_count"] != 1
+                        or d2c_raw["representative"]["removed_baseline_cells"] != ["8b/html_details_chain_cn", "14b/split_doc_chain_cn"]
+                        or d2c_raw["representative"]["remaining_baseline_count"] != 38
+                        or d2c_raw["representative"]["remaining_baseline_n"] != 160
+                        or d2c_raw["representative"]["remaining_tier_count"] != 40
+                        or d2c_raw["representative"]["achieved_fisher_p"] != 0.05300407341
+                        or d2c_raw["single_arm_min_cell_blocks_removed"] != {"baseline_only": 2, "tier_only": None}
+                        or d2c["cell_deletion_fragility"]["direction_failure"]["min_total_cell_blocks_removed"] != 3
+                        or d2c["cell_deletion_fragility"]["direction_failure"]["representative"]["achieved_fisher_p"] != 0.9709867415
+                        or d2c["cell_deletion_fragility"]["closest_direction_preserving"]["achieved_fisher_p"] != 0.5181428755
+                    ):
+                        failures.append("docs/cell_fragility_audit.json D2/chain record mismatch")
+                    d4a = comps[9]
+                    d4a_raw = d4a["cell_deletion_fragility"]["thresholds"]["raw_05"]
+                    d4a_bonf = d4a["cell_deletion_fragility"]["thresholds"]["bonferroni_05"]
+                    d4a_cl = d4a["cell_deletion_fragility"]["closest_direction_preserving"]
+                    if (
+                        d4a["reported_pooled_fisher"]["fisher_p"] != 8.932262778e-34
+                        or d4a_raw["min_total_cell_blocks_removed"] != 6
+                        or d4a_raw["min_subsets_count"] != 20
+                        or d4a_raw["representative"]["removed_baseline_cells"] != ["8b/html_details_chain_cn", "14b/split_doc_chain_cn", "14b/html_details_chain_cn"]
+                        or d4a_raw["representative"]["removed_tier_cells"] != ["8b/html_details_chain_cn", "12b/split_doc_chain_cn", "12b/html_details_chain_cn"]
+                        or d4a_raw["representative"]["achieved_fisher_p"] != 0.05895859444
+                        or d4a_bonf["min_total_cell_blocks_removed"] != 5
+                        or d4a_bonf["min_subsets_count"] != 6
+                        or d4a_bonf["representative"]["removed_baseline_cells"] != ["14b/split_doc_chain_cn", "14b/html_details_chain_cn"]
+                        or d4a_bonf["representative"]["removed_tier_cells"] != ["8b/split_doc_chain_cn", "8b/html_details_chain_cn", "12b/html_details_chain_cn"]
+                        or d4a_bonf["representative"]["achieved_fisher_p"] != 0.03045621773
+                        or d4a["cell_deletion_fragility"]["direction_failure"]["min_total_cell_blocks_removed"] != 4
+                        or d4a["cell_deletion_fragility"]["direction_failure"]["representative"]["achieved_fisher_p"] != 0.9998904323
+                        or d4a_cl["remaining_baseline_count"] != 40
+                        or d4a_cl["remaining_baseline_n"] != 40
+                        or d4a_cl["remaining_tier_count"] != 79
+                        or d4a_cl["remaining_tier_n"] != 80
+                        or d4a_cl["achieved_fisher_p"] != 0.6666666667
+                        or d4a["single_cell_only"][5]["fisher_p"] != 0.5
+                        or d4a["single_cell_only"][5]["direction_preserved"] is not True
+                    ):
+                        failures.append("docs/cell_fragility_audit.json D4/attempt record mismatch")
+            except (json.JSONDecodeError, OSError, KeyError, TypeError, StopIteration) as exc:
+                failures.append(f"invalid docs/cell_fragility_audit.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -3054,6 +3565,7 @@ def main() -> int:
             "scripts/batch_fragility_audit.py",
             "scripts/batch_permutation_audit.py",
             "scripts/tag_fragility_audit.py",
+            "scripts/cell_fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
@@ -3106,6 +3618,7 @@ def main() -> int:
             "scripts/batch_fragility_audit.py",
             "scripts/batch_permutation_audit.py",
             "scripts/tag_fragility_audit.py",
+            "scripts/cell_fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
