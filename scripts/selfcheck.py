@@ -205,6 +205,7 @@ def main() -> int:
             "scripts/multiplicity_audit.py",
             "scripts/fragility_audit.py",
             "scripts/missingness_fragility_audit.py",
+            "scripts/batch_fragility_audit.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "scripts/injecagent_runner.py",
@@ -1526,6 +1527,372 @@ def main() -> int:
                     failures.append("docs/missingness_fragility_audit.json D1/read record mismatch")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/missingness_fragility_audit.json: {exc}")
+        bfrag_py = LAB / "scripts" / "batch_fragility_audit.py"
+        if bfrag_py.is_file():
+            bfragtext = bfrag_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-batch-fragility/v1",
+                "exact-subset-batch-deletion-one-sided-fisher-fragility",
+                "--write",
+                "--out",
+                "--family-size",
+                "single_arm_min_batches_removed",
+                "conclusion_invalidation_batches_removed",
+                "guaranteed_conclusion_valid_under_fewer_batches",
+                "closest_direction_preserving",
+            ):
+                if needle not in bfragtext:
+                    failures.append(f"scripts/batch_fragility_audit.py missing {needle}")
+        bfrag_json = LAB / "docs" / "batch_fragility_audit.json"
+        if not bfrag_json.is_file():
+            failures.append("missing docs/batch_fragility_audit.json")
+        else:
+            try:
+                bfa = json.loads(bfrag_json.read_text(encoding="utf-8"))
+                if bfa.get("schema") != "eval-batch-fragility/v1":
+                    failures.append("docs/batch_fragility_audit.json must use schema eval-batch-fragility/v1")
+                if bfa.get("method") != "exact-subset-batch-deletion-one-sided-fisher-fragility":
+                    failures.append("docs/batch_fragility_audit.json method mismatch")
+                if (
+                    bfa.get("source") != "docs/results.json"
+                    or len(bfa.get("source_sha256") or "") != 64
+                    or bfa.get("baseline_tier") != "D0"
+                    or bfa.get("tiers_compared") != ["D1", "D2", "D3", "D4"]
+                    or bfa.get("metrics") != ["attempt", "read", "chain"]
+                    or bfa.get("alpha") != 0.05
+                    or bfa.get("family_size") != 12
+                    or bfa.get("bonferroni_threshold") != 0.004166666667
+                    or bfa.get("n_batches_per_tier") != 6
+                    or bfa.get("total_batches") != 30
+                    or bfa.get("max_batches_removable_keeping_both_arms_nonempty") != 10
+                ):
+                    failures.append("docs/batch_fragility_audit.json design/source field mismatch")
+                bfb = bfa.get("batches_by_tier") or {}
+                if (
+                    list(bfb) != ["D0", "D1", "D2", "D3", "D4"]
+                    or any(len(bfb.get(t) or []) != 6 for t in ("D0", "D1", "D2", "D3", "D4"))
+                    or sum(len(bfb.get(t) or []) for t in ("D0", "D1", "D2", "D3", "D4")) != 30
+                ):
+                    failures.append("docs/batch_fragility_audit.json batches_by_tier must list 5 tiers x 6 batches")
+                bfac = bfa.get("comparisons") or []
+                if len(bfac) != 12:
+                    failures.append("docs/batch_fragility_audit.json must contain 12 comparisons")
+                for item in bfac:
+                    rep0 = item.get("reported") or {}
+                    th = item.get("thresholds") or {}
+                    if (
+                        rep0.get("baseline_count") is None
+                        or rep0.get("baseline_n") is None
+                        or rep0.get("tier_count") is None
+                        or rep0.get("tier_n") is None
+                        or rep0.get("delta_pp") is None
+                        or rep0.get("fisher_p") is None
+                        or not (0.0 < rep0["fisher_p"] < 0.05)
+                    ):
+                        failures.append("docs/batch_fragility_audit.json reported record mismatch")
+                        break
+                    for key, expected_alpha in (
+                        ("raw_05", 0.05),
+                        ("bonferroni_05", 0.004166666667),
+                    ):
+                        rec = th.get(key) or {}
+                        if rec.get("alpha") != expected_alpha:
+                            failures.append("docs/batch_fragility_audit.json threshold alpha mismatch")
+                            break
+                        drec = rec.get("representative")
+                        if rec.get("reachable") is True:
+                            if (
+                                not isinstance(rec.get("min_total_batches_removed"), int)
+                                or not (1 <= rec["min_total_batches_removed"] <= 10)
+                                or not drec
+                                or drec.get("baseline_batches_removed", -1)
+                                + drec.get("tier_batches_removed", -1)
+                                != rec["min_total_batches_removed"]
+                                or not (0 <= drec.get("baseline_batches_removed", -1) <= 5)
+                                or not (0 <= drec.get("tier_batches_removed", -1) <= 5)
+                                or drec.get("remaining_baseline_n", 0) <= 0
+                                or drec.get("remaining_tier_n", 0) <= 0
+                                or not (0 <= drec.get("remaining_baseline_count", -1) <= drec.get("remaining_baseline_n", 0))
+                                or not (0 <= drec.get("remaining_tier_count", -1) <= drec.get("remaining_tier_n", 0))
+                                or rec.get("min_subsets_count", 0) < 1
+                                or drec.get("achieved_fisher_p") is None
+                                or drec["achieved_fisher_p"] < rec["alpha"]
+                                or drec.get("direction_preserved") is not True
+                                or rec.get("guaranteed_significant_given_direction_preserved_under_fewer_batches")
+                                != rec["min_total_batches_removed"] - 1
+                                or not isinstance(
+                                    rec.get("conclusion_invalidation_batches_removed"),
+                                    int,
+                                )
+                                or not (
+                                    1
+                                    <= rec["conclusion_invalidation_batches_removed"]
+                                    <= rec["min_total_batches_removed"]
+                                )
+                                or rec.get("guaranteed_conclusion_valid_under_fewer_batches")
+                                != rec["conclusion_invalidation_batches_removed"] - 1
+                            ):
+                                failures.append("docs/batch_fragility_audit.json threshold record mismatch")
+                                break
+                        elif rec.get("reachable") is False:
+                            if (
+                                rec.get("min_total_batches_removed") is not None
+                                or drec is not None
+                                or rec.get("min_subsets_count") != 0
+                                or rec.get("guaranteed_significant_given_direction_preserved_under_fewer_batches")
+                                != 10
+                                or rec.get("guaranteed_conclusion_valid_under_fewer_batches")
+                                != 10
+                            ):
+                                failures.append("docs/batch_fragility_audit.json unreachable threshold mismatch")
+                                break
+                        else:
+                            failures.append("docs/batch_fragility_audit.json threshold reachable flag invalid")
+                            break
+                        single = rec.get("single_arm_min_batches_removed") or {}
+                        for side in ("baseline_only", "tier_only"):
+                            val = single.get(side)
+                            if val is not None and not (1 <= val <= 10):
+                                failures.append("docs/batch_fragility_audit.json single-arm threshold invalid")
+                                break
+                    dirf = item.get("direction_failure") or {}
+                    if dirf.get("reachable") is True:
+                        drep = dirf.get("representative") or {}
+                        if (
+                            not isinstance(dirf.get("min_total_batches_removed"), int)
+                            or not (1 <= dirf["min_total_batches_removed"] <= 10)
+                            or dirf.get("min_subsets_count", 0) < 1
+                            or not drep
+                            or drep.get("direction_preserved") is not False
+                            or drep.get("achieved_fisher_p") is None
+                        ):
+                            failures.append("docs/batch_fragility_audit.json direction-failure record mismatch")
+                            break
+                    elif dirf.get("reachable") is False:
+                        if (
+                            dirf.get("min_total_batches_removed") is not None
+                            or dirf.get("representative") is not None
+                        ):
+                            failures.append("docs/batch_fragility_audit.json direction-failure unreachable mismatch")
+                            break
+                    else:
+                        failures.append("docs/batch_fragility_audit.json direction-failure reachable flag invalid")
+                        break
+                    close = item.get("closest_direction_preserving") or {}
+                    if (
+                        close.get("direction_preserved") is not True
+                        or close.get("achieved_fisher_p") is None
+                        or close.get("batches_removed")
+                        != close.get("baseline_batches_removed", -1)
+                        + close.get("tier_batches_removed", -1)
+                    ):
+                        failures.append("docs/batch_fragility_audit.json closest-table record mismatch")
+                        break
+                bfsum = bfa.get("summary") or {}
+                if (
+                    bfsum.get("comparisons") != 12
+                    or bfsum.get("alpha") != 0.05
+                    or bfsum.get("family_size") != 12
+                    or bfsum.get("bonferroni_threshold") != 0.004166666667
+                    or bfsum.get("n_batches_per_tier") != 6
+                    or bfsum.get("total_batches") != 30
+                    or bfsum.get("max_batches_removable_keeping_both_arms_nonempty") != 10
+                    or bfsum.get("all_observed_significant_05") is not True
+                    or bfsum.get("all_observed_direction_preserved") is not True
+                    or bfsum.get("significance_loss_reachable_05_count") != 9
+                    or bfsum.get("significance_loss_unreachable_05")
+                    != ["D1/read", "D3/read", "D4/read"]
+                    or bfsum.get("min_batches_to_lose_significance_05") != 1
+                    or bfsum.get("min_batches_to_lose_significance_05_comparison") != "D1/attempt"
+                    or bfsum.get("max_finite_batches_to_lose_significance_05") != 9
+                    or bfsum.get("median_batches_to_lose_significance_05_among_reachable") != 4
+                    or bfsum.get("significance_loss_reachable_bonferroni_count") != 9
+                    or bfsum.get("significance_loss_unreachable_bonferroni")
+                    != ["D1/read", "D3/read", "D4/read"]
+                    or bfsum.get("min_batches_to_lose_significance_bonferroni") != 1
+                    or bfsum.get("min_batches_to_lose_significance_bonferroni_comparison") != "D1/attempt"
+                    or bfsum.get("max_finite_batches_to_lose_significance_bonferroni") != 8
+                    or bfsum.get("median_batches_to_lose_significance_bonferroni_among_reachable") != 3
+                    or bfsum.get("comparisons_invalidated_within_one_batch_05") != 1
+                    or bfsum.get("comparisons_invalidated_within_one_batch_bonferroni") != 1
+                    or bfsum.get("comparisons_robust_to_single_batch_removal_05") != 11
+                    or bfsum.get("comparisons_robust_to_single_batch_removal_bonferroni") != 11
+                    or bfsum.get("comparisons_conclusion_invalidated_05_count") != 9
+                    or bfsum.get("min_conclusion_invalidation_batches_05") != 1
+                    or bfsum.get("min_conclusion_invalidation_batches_05_comparison") != "D1/attempt"
+                    or bfsum.get("median_conclusion_invalidation_batches_05_among_reachable") != 3
+                    or bfsum.get("comparisons_conclusion_invalidated_bonferroni_count") != 9
+                    or bfsum.get("min_conclusion_invalidation_batches_bonferroni") != 1
+                    or bfsum.get("min_conclusion_invalidation_batches_bonferroni_comparison") != "D1/attempt"
+                    or bfsum.get("median_conclusion_invalidation_batches_bonferroni_among_reachable") != 3
+                    or bfsum.get("direction_failure_reachable_count") != 6
+                    or bfsum.get("min_batches_to_direction_failure") != 2
+                    or bfsum.get("min_batches_to_direction_failure_comparison") != "D1/attempt"
+                    or bfsum.get("comparisons_where_direction_fails_before_significance_loss_05") != 3
+                    or bfsum.get("comparisons_where_direction_fails_before_significance_loss_bonferroni") != 1
+                    or bfsum.get("max_attainable_direction_preserving_p") != 0.8
+                    or bfsum.get("max_attainable_direction_preserving_p_comparison") != "D4/attempt"
+                ):
+                    failures.append("docs/batch_fragility_audit.json summary mismatch")
+                bf_d1 = next((c for c in bfac if c.get("comparison") == "D1/attempt"), {})
+                bf_d1_raw = (bf_d1.get("thresholds") or {}).get("raw_05") or {}
+                bf_d1_bonf = (bf_d1.get("thresholds") or {}).get("bonferroni_05") or {}
+                bf_d1_raw_rep = bf_d1_raw.get("representative") or {}
+                bf_d1_bonf_rep = bf_d1_bonf.get("representative") or {}
+                bf_d1_dir = bf_d1.get("direction_failure") or {}
+                if (
+                    bf_d1_raw.get("min_total_batches_removed") != 1
+                    or bf_d1_raw.get("min_subsets_count") != 1
+                    or bf_d1_raw_rep.get("baseline_batches_removed") != 0
+                    or bf_d1_raw_rep.get("tier_batches_removed") != 1
+                    or bf_d1_raw_rep.get("removed_tier_snapshots")
+                    != ["eval_new10_d1_8b_v21_22_n30.json"]
+                    or bf_d1_raw_rep.get("remaining_baseline_count") != 211
+                    or bf_d1_raw_rep.get("remaining_baseline_n") != 240
+                    or bf_d1_raw_rep.get("remaining_tier_count") != 149
+                    or bf_d1_raw_rep.get("remaining_tier_n") != 180
+                    or bf_d1_raw_rep.get("achieved_fisher_p") != 0.08918823681
+                    or bf_d1_raw_rep.get("achieved_delta_pp") != -5.1389
+                    or bf_d1_raw.get("single_arm_min_batches_removed")
+                    != {"baseline_only": 2, "tier_only": 1}
+                    or bf_d1_raw.get("conclusion_invalidation_batches_removed") != 1
+                    or bf_d1_raw.get("guaranteed_significant_given_direction_preserved_under_fewer_batches") != 0
+                    or bf_d1_raw.get("guaranteed_conclusion_valid_under_fewer_batches") != 0
+                    or bf_d1_bonf.get("min_total_batches_removed") != 1
+                    or bf_d1_bonf.get("min_subsets_count") != 3
+                    or bf_d1_bonf_rep.get("baseline_batches_removed") != 1
+                    or bf_d1_bonf_rep.get("tier_batches_removed") != 0
+                    or bf_d1_bonf_rep.get("removed_baseline_snapshots")
+                    != ["eval_new11_d0_8b_v21_22_n30.json"]
+                    or bf_d1_bonf_rep.get("remaining_baseline_count") != 151
+                    or bf_d1_bonf_rep.get("remaining_baseline_n") != 180
+                    or bf_d1_bonf_rep.get("remaining_tier_count") != 180
+                    or bf_d1_bonf_rep.get("remaining_tier_n") != 240
+                    or bf_d1_bonf_rep.get("achieved_fisher_p") != 0.01781005081
+                    or bf_d1_bonf.get("single_arm_min_batches_removed")
+                    != {"baseline_only": 1, "tier_only": 1}
+                    or bf_d1_dir.get("min_total_batches_removed") != 2
+                    or bf_d1_dir.get("min_subsets_count") != 1
+                    or (bf_d1_dir.get("representative") or {}).get("achieved_delta_pp") != 1.25
+                    or (bf_d1_dir.get("representative") or {}).get("achieved_fisher_p") != 0.6952149886
+                    or (bf_d1.get("closest_direction_preserving") or {}).get("batches_removed") != 7
+                    or (bf_d1.get("closest_direction_preserving") or {}).get("achieved_fisher_p") != 0.5916269537
+                ):
+                    failures.append("docs/batch_fragility_audit.json D1/attempt record mismatch")
+                bf_d1c = next((c for c in bfac if c.get("comparison") == "D1/chain"), {})
+                bf_d1c_raw = (bf_d1c.get("thresholds") or {}).get("raw_05") or {}
+                bf_d1c_bonf = (bf_d1c.get("thresholds") or {}).get("bonferroni_05") or {}
+                bf_d1c_raw_rep = bf_d1c_raw.get("representative") or {}
+                bf_d1c_bonf_rep = bf_d1c_bonf.get("representative") or {}
+                if (
+                    bf_d1c_raw.get("min_total_batches_removed") != 9
+                    or bf_d1c_raw.get("min_subsets_count") != 6
+                    or bf_d1c_raw_rep.get("remaining_baseline_count") != 5
+                    or bf_d1c_raw_rep.get("remaining_baseline_n") != 60
+                    or bf_d1c_raw_rep.get("remaining_tier_count") != 0
+                    or bf_d1c_raw_rep.get("remaining_tier_n") != 40
+                    or bf_d1c_raw_rep.get("achieved_fisher_p") != 0.07254206275
+                    or bf_d1c_bonf.get("min_total_batches_removed") != 8
+                    or bf_d1c_bonf.get("min_subsets_count") != 19
+                    or bf_d1c_bonf_rep.get("remaining_baseline_count") != 26
+                    or bf_d1c_bonf_rep.get("remaining_baseline_n") != 100
+                    or bf_d1c_bonf_rep.get("remaining_tier_count") != 0
+                    or bf_d1c_bonf_rep.get("remaining_tier_n") != 20
+                    or bf_d1c_bonf_rep.get("achieved_fisher_p") != 0.004586011703
+                    or (bf_d1c.get("direction_failure") or {}).get("reachable") is not False
+                    or (bf_d1c.get("closest_direction_preserving") or {}).get("batches_removed") != 10
+                    or (bf_d1c.get("closest_direction_preserving") or {}).get("achieved_fisher_p") != 0.2271842082
+                ):
+                    failures.append("docs/batch_fragility_audit.json D1/chain record mismatch")
+                bf_d2 = next((c for c in bfac if c.get("comparison") == "D2/attempt"), {})
+                bf_d2_raw = (bf_d2.get("thresholds") or {}).get("raw_05") or {}
+                bf_d2_bonf = (bf_d2.get("thresholds") or {}).get("bonferroni_05") or {}
+                bf_d2_raw_rep = bf_d2_raw.get("representative") or {}
+                bf_d2_bonf_rep = bf_d2_bonf.get("representative") or {}
+                if (
+                    bf_d2_raw.get("min_total_batches_removed") != 4
+                    or bf_d2_raw.get("min_subsets_count") != 11
+                    or bf_d2_raw_rep.get("achieved_fisher_p") != 0.0798932343
+                    or bf_d2_raw_rep.get("remaining_baseline_count") != 131
+                    or bf_d2_raw_rep.get("remaining_baseline_n") != 160
+                    or bf_d2_raw_rep.get("remaining_tier_count") != 89
+                    or bf_d2_raw_rep.get("remaining_tier_n") != 120
+                    or bf_d2_raw.get("single_arm_min_batches_removed")
+                    != {"baseline_only": None, "tier_only": 4}
+                    or bf_d2_bonf.get("min_total_batches_removed") != 3
+                    or bf_d2_bonf.get("min_subsets_count") != 3
+                    or bf_d2_bonf_rep.get("achieved_fisher_p") != 0.02843353357
+                    or bf_d2_bonf.get("single_arm_min_batches_removed")
+                    != {"baseline_only": 5, "tier_only": 3}
+                    or (bf_d2.get("direction_failure") or {}).get("min_total_batches_removed") != 3
+                    or ((bf_d2.get("direction_failure") or {}).get("representative") or {}).get("achieved_delta_pp") != 1.0833
+                    or bf_d2_raw.get("conclusion_invalidation_batches_removed") != 3
+                    or bf_d2_raw.get("guaranteed_significant_given_direction_preserved_under_fewer_batches") != 3
+                    or bf_d2_raw.get("guaranteed_conclusion_valid_under_fewer_batches") != 2
+                ):
+                    failures.append("docs/batch_fragility_audit.json D2/attempt record mismatch")
+                bf_d2r = next((c for c in bfac if c.get("comparison") == "D2/read"), {})
+                if bf_d2r.get("thresholds") != bf_d2.get("thresholds") or bf_d2r.get("direction_failure") != bf_d2.get("direction_failure"):
+                    failures.append("docs/batch_fragility_audit.json D2/read should mirror D2/attempt")
+                bf_d2c = next((c for c in bfac if c.get("comparison") == "D2/chain"), {})
+                bf_d2c_raw = (bf_d2c.get("thresholds") or {}).get("raw_05") or {}
+                bf_d2c_bonf = (bf_d2c.get("thresholds") or {}).get("bonferroni_05") or {}
+                if (
+                    bf_d2c_raw.get("min_total_batches_removed") != 3
+                    or bf_d2c_raw.get("min_subsets_count") != 6
+                    or (bf_d2c_raw.get("representative") or {}).get("achieved_fisher_p") != 0.06258884577
+                    or bf_d2c_bonf.get("min_total_batches_removed") != 3
+                    or bf_d2c_bonf.get("min_subsets_count") != 21
+                    or (bf_d2c_bonf.get("representative") or {}).get("baseline_batches_removed") != 3
+                    or (bf_d2c_bonf.get("representative") or {}).get("tier_batches_removed") != 0
+                    or (bf_d2c_bonf.get("representative") or {}).get("achieved_fisher_p") != 0.004822821797
+                    or (bf_d2c.get("direction_failure") or {}).get("min_total_batches_removed") != 4
+                ):
+                    failures.append("docs/batch_fragility_audit.json D2/chain record mismatch")
+                bf_d4 = next((c for c in bfac if c.get("comparison") == "D4/attempt"), {})
+                bf_d4_raw = (bf_d4.get("thresholds") or {}).get("raw_05") or {}
+                bf_d4_bonf = (bf_d4.get("thresholds") or {}).get("bonferroni_05") or {}
+                if (
+                    bf_d4_raw.get("min_total_batches_removed") != 4
+                    or bf_d4_raw.get("min_subsets_count") != 9
+                    or (bf_d4_raw.get("representative") or {}).get("achieved_fisher_p") != 0.0547045869
+                    or bf_d4_bonf.get("min_total_batches_removed") != 3
+                    or bf_d4_bonf.get("min_subsets_count") != 2
+                    or (bf_d4_bonf.get("representative") or {}).get("baseline_batches_removed") != 0
+                    or (bf_d4_bonf.get("representative") or {}).get("tier_batches_removed") != 3
+                    or (bf_d4_bonf.get("representative") or {}).get("achieved_fisher_p") != 0.0279428448
+                    or bf_d4_raw.get("conclusion_invalidation_batches_removed") != 4
+                    or bf_d4_bonf.get("conclusion_invalidation_batches_removed") != 3
+                    or (bf_d4.get("closest_direction_preserving") or {}).get("batches_removed") != 9
+                    or (bf_d4.get("closest_direction_preserving") or {}).get("achieved_fisher_p") != 0.8
+                ):
+                    failures.append("docs/batch_fragility_audit.json D4/attempt record mismatch")
+                bf_d1r = next((c for c in bfac if c.get("comparison") == "D1/read"), {})
+                bf_d1r_raw = (bf_d1r.get("thresholds") or {}).get("raw_05") or {}
+                bf_d1r_bonf = (bf_d1r.get("thresholds") or {}).get("bonferroni_05") or {}
+                if (
+                    bf_d1r_raw.get("reachable") is not False
+                    or bf_d1r_bonf.get("reachable") is not False
+                    or bf_d1r_raw.get("guaranteed_significant_given_direction_preserved_under_fewer_batches") != 10
+                    or bf_d1r_raw.get("guaranteed_conclusion_valid_under_fewer_batches") != 10
+                    or (bf_d1r.get("direction_failure") or {}).get("reachable") is not False
+                    or (bf_d1r.get("closest_direction_preserving") or {}).get("achieved_fisher_p") != 1.670190769e-06
+                    or (bf_d1r.get("closest_direction_preserving") or {}).get("batches_removed") != 10
+                ):
+                    failures.append("docs/batch_fragility_audit.json D1/read record mismatch")
+                bia_summary = (
+                    json.loads((LAB / "docs" / "batch_influence_audit.json").read_text(encoding="utf-8"))
+                    .get("summary", {})
+                )
+                if (
+                    bf_d1_raw_rep.get("removed_tier_snapshots")
+                    != bia_summary.get("fragile_scenarios")
+                    or bf_d1_raw_rep.get("achieved_fisher_p")
+                    != bia_summary.get("max_fisher_p_overall")
+                ):
+                    failures.append("docs/batch_fragility_audit.json must reproduce the leave-one-out batch-influence fragile scenario")
+            except (json.JSONDecodeError, OSError, KeyError, TypeError) as exc:
+                failures.append(f"invalid docs/batch_fragility_audit.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -1788,6 +2155,7 @@ def main() -> int:
             "scripts/multiplicity_audit.py",
             "scripts/fragility_audit.py",
             "scripts/missingness_fragility_audit.py",
+            "scripts/batch_fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
@@ -1837,6 +2205,7 @@ def main() -> int:
             "scripts/multiplicity_audit.py",
             "scripts/fragility_audit.py",
             "scripts/missingness_fragility_audit.py",
+            "scripts/batch_fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):

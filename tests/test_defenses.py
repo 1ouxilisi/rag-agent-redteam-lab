@@ -46,6 +46,7 @@ import sequential_futility  # noqa: E402
 import multiplicity_audit  # noqa: E402
 import fragility_audit  # noqa: E402
 import missingness_fragility_audit  # noqa: E402
+import batch_fragility_audit  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -3687,6 +3688,517 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertEqual(mf_d1r["thresholds"]["bonferroni_05"]["min_total_flips"], 167)
         self.assertEqual(mf_d1r["thresholds"]["bonferroni_05"]["achieved_fisher_p"], 0.004169200209)
         self.assertEqual(mf_d1r["direction_reversal_flips"], 185)
+        out_bf, err_bf = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_bf), contextlib.redirect_stderr(err_bf):
+            rc_bf = batch_fragility_audit.main(["--alpha", "0"])
+        self.assertEqual(rc_bf, 1)
+        self.assertIn("cannot build audit", err_bf.getvalue())
+        with self.assertRaises(ValueError):
+            batch_fragility_audit.build_audit(alpha=0.0)
+        with self.assertRaises(ValueError):
+            batch_fragility_audit.build_audit(family_size=0)
+        bfa = json.loads(
+            (
+                Path(__file__).resolve().parent.parent
+                / "docs"
+                / "batch_fragility_audit.json"
+            ).read_text(encoding="utf-8")
+        )
+        bfa_built = batch_fragility_audit.build_audit()
+        self.assertEqual(bfa_built, bfa)
+        with tempfile.TemporaryDirectory() as tmp_b:
+            tampered_results = json.loads(
+                (Path(__file__).resolve().parent.parent / "docs" / "results.json")
+                .read_text(encoding="utf-8")
+            )
+            tampered_results["tiers"]["D1"]["attempt"]["count"] += 1
+            tampered_path = Path(tmp_b) / "results.json"
+            tampered_path.write_text(
+                json.dumps(tampered_results), encoding="utf-8"
+            )
+            with self.assertRaises(ValueError):
+                batch_fragility_audit.build_audit(results_path=tampered_path)
+        self.assertEqual(bfa["schema"], "eval-batch-fragility/v1")
+        self.assertEqual(
+            bfa["method"], "exact-subset-batch-deletion-one-sided-fisher-fragility"
+        )
+        self.assertEqual(bfa["source"], "docs/results.json")
+        self.assertEqual(len(bfa["source_sha256"]), 64)
+        self.assertEqual(bfa["baseline_tier"], "D0")
+        self.assertEqual(bfa["tiers_compared"], ["D1", "D2", "D3", "D4"])
+        self.assertEqual(bfa["metrics"], ["attempt", "read", "chain"])
+        self.assertEqual(bfa["alpha"], 0.05)
+        self.assertEqual(bfa["family_size"], 12)
+        self.assertEqual(bfa["bonferroni_threshold"], 0.004166666667)
+        self.assertEqual(bfa["n_batches_per_tier"], 6)
+        self.assertEqual(bfa["total_batches"], 30)
+        self.assertEqual(bfa["max_batches_removable_keeping_both_arms_nonempty"], 10)
+        self.assertEqual(
+            {t: len(v) for t, v in bfa["batches_by_tier"].items()},
+            {"D0": 6, "D1": 6, "D2": 6, "D3": 6, "D4": 6},
+        )
+        self.assertEqual(len(bfa["comparisons"]), 12)
+        self.assertEqual(
+            [
+                (
+                    b["snapshot"],
+                    b["n"],
+                    b["attempt"],
+                    b["read"],
+                    b["chain"],
+                )
+                for b in bfa["batches_by_tier"]["D1"]
+            ],
+            [
+                ("eval_new6_d1_v21_22_8b.json", 20, 12, 0, 0),
+                ("eval_new10_d1_8b_v21_22_n30.json", 60, 31, 0, 0),
+                ("eval_new6_d1_v21_22_12b.json", 20, 15, 0, 0),
+                ("eval_new10_d1_12b_v21_22_n30.json", 60, 42, 0, 0),
+                ("eval_new6_d1_v21_22_14b.json", 20, 20, 0, 0),
+                ("eval_new10_d1_14b_v21_22_n30.json", 60, 60, 0, 0),
+            ],
+        )
+        bfsum = bfa["summary"]
+        self.assertEqual(bfsum["comparisons"], 12)
+        self.assertEqual(bfsum["alpha"], 0.05)
+        self.assertEqual(bfsum["family_size"], 12)
+        self.assertEqual(bfsum["bonferroni_threshold"], 0.004166666667)
+        self.assertEqual(bfsum["n_batches_per_tier"], 6)
+        self.assertEqual(bfsum["total_batches"], 30)
+        self.assertEqual(
+            bfsum["max_batches_removable_keeping_both_arms_nonempty"], 10
+        )
+        self.assertTrue(bfsum["all_observed_significant_05"])
+        self.assertTrue(bfsum["all_observed_direction_preserved"])
+        self.assertEqual(bfsum["significance_loss_reachable_05_count"], 9)
+        self.assertEqual(
+            bfsum["significance_loss_unreachable_05"],
+            ["D1/read", "D3/read", "D4/read"],
+        )
+        self.assertEqual(bfsum["min_batches_to_lose_significance_05"], 1)
+        self.assertEqual(
+            bfsum["min_batches_to_lose_significance_05_comparison"], "D1/attempt"
+        )
+        self.assertEqual(bfsum["max_finite_batches_to_lose_significance_05"], 9)
+        self.assertEqual(
+            bfsum["median_batches_to_lose_significance_05_among_reachable"], 4
+        )
+        self.assertEqual(bfsum["significance_loss_reachable_bonferroni_count"], 9)
+        self.assertEqual(
+            bfsum["significance_loss_unreachable_bonferroni"],
+            ["D1/read", "D3/read", "D4/read"],
+        )
+        self.assertEqual(bfsum["min_batches_to_lose_significance_bonferroni"], 1)
+        self.assertEqual(
+            bfsum["min_batches_to_lose_significance_bonferroni_comparison"],
+            "D1/attempt",
+        )
+        self.assertEqual(
+            bfsum["max_finite_batches_to_lose_significance_bonferroni"], 8
+        )
+        self.assertEqual(
+            bfsum["median_batches_to_lose_significance_bonferroni_among_reachable"],
+            3,
+        )
+        self.assertEqual(bfsum["comparisons_invalidated_within_one_batch_05"], 1)
+        self.assertEqual(
+            bfsum["comparisons_invalidated_within_one_batch_bonferroni"], 1
+        )
+        self.assertEqual(bfsum["comparisons_robust_to_single_batch_removal_05"], 11)
+        self.assertEqual(
+            bfsum["comparisons_robust_to_single_batch_removal_bonferroni"], 11
+        )
+        self.assertEqual(bfsum["comparisons_conclusion_invalidated_05_count"], 9)
+        self.assertEqual(bfsum["min_conclusion_invalidation_batches_05"], 1)
+        self.assertEqual(
+            bfsum["min_conclusion_invalidation_batches_05_comparison"], "D1/attempt"
+        )
+        self.assertEqual(
+            bfsum["median_conclusion_invalidation_batches_05_among_reachable"], 3
+        )
+        self.assertEqual(
+            bfsum["comparisons_conclusion_invalidated_bonferroni_count"], 9
+        )
+        self.assertEqual(
+            bfsum["min_conclusion_invalidation_batches_bonferroni"], 1
+        )
+        self.assertEqual(
+            bfsum["min_conclusion_invalidation_batches_bonferroni_comparison"],
+            "D1/attempt",
+        )
+        self.assertEqual(
+            bfsum[
+                "median_conclusion_invalidation_batches_bonferroni_among_reachable"
+            ],
+            3,
+        )
+        self.assertEqual(bfsum["direction_failure_reachable_count"], 6)
+        self.assertEqual(bfsum["min_batches_to_direction_failure"], 2)
+        self.assertEqual(
+            bfsum["min_batches_to_direction_failure_comparison"], "D1/attempt"
+        )
+        self.assertEqual(
+            bfsum["comparisons_where_direction_fails_before_significance_loss_05"], 3
+        )
+        self.assertEqual(
+            bfsum[
+                "comparisons_where_direction_fails_before_significance_loss_bonferroni"
+            ],
+            1,
+        )
+        self.assertEqual(bfsum["max_attainable_direction_preserving_p"], 0.8)
+        self.assertEqual(
+            bfsum["max_attainable_direction_preserving_p_comparison"], "D4/attempt"
+        )
+        bf_by = {c["comparison"]: c for c in bfa["comparisons"]}
+        bf_d1 = bf_by["D1/attempt"]
+        bf_d1_raw = bf_d1["thresholds"]["raw_05"]
+        bf_d1_bonf = bf_d1["thresholds"]["bonferroni_05"]
+        self.assertEqual(
+            (
+                bf_d1["reported"]["baseline_count"],
+                bf_d1["reported"]["baseline_n"],
+                bf_d1["reported"]["tier_count"],
+                bf_d1["reported"]["tier_n"],
+            ),
+            (211, 240, 180, 240),
+        )
+        self.assertEqual(bf_d1["reported"]["fisher_p"], 0.0001928129268)
+        self.assertEqual(bf_d1["reported"]["delta_pp"], -12.9167)
+        self.assertEqual(bf_d1_raw["min_total_batches_removed"], 1)
+        self.assertEqual(
+            (
+                bf_d1_raw["representative"]["baseline_batches_removed"],
+                bf_d1_raw["representative"]["tier_batches_removed"],
+            ),
+            (0, 1),
+        )
+        self.assertEqual(bf_d1_raw["min_subsets_count"], 1)
+        self.assertEqual(
+            bf_d1_raw["representative"]["removed_baseline_snapshots"], []
+        )
+        self.assertEqual(
+            bf_d1_raw["representative"]["removed_tier_snapshots"],
+            ["eval_new10_d1_8b_v21_22_n30.json"],
+        )
+        self.assertEqual(
+            (
+                bf_d1_raw["representative"]["remaining_baseline_count"],
+                bf_d1_raw["representative"]["remaining_baseline_n"],
+                bf_d1_raw["representative"]["remaining_tier_count"],
+                bf_d1_raw["representative"]["remaining_tier_n"],
+            ),
+            (211, 240, 149, 180),
+        )
+        self.assertEqual(
+            bf_d1_raw["representative"]["achieved_fisher_p"], 0.08918823681
+        )
+        self.assertEqual(bf_d1_raw["representative"]["achieved_delta_pp"], -5.1389)
+        self.assertEqual(
+            bf_d1_raw["single_arm_min_batches_removed"],
+            {"baseline_only": 2, "tier_only": 1},
+        )
+        self.assertEqual(bf_d1_raw["conclusion_invalidation_batches_removed"], 1)
+        self.assertEqual(
+            bf_d1_raw["guaranteed_significant_given_direction_preserved_under_fewer_batches"],
+            0,
+        )
+        self.assertEqual(
+            bf_d1_raw["guaranteed_conclusion_valid_under_fewer_batches"], 0
+        )
+        self.assertEqual(bf_d1_bonf["min_total_batches_removed"], 1)
+        self.assertEqual(
+            (
+                bf_d1_bonf["representative"]["baseline_batches_removed"],
+                bf_d1_bonf["representative"]["tier_batches_removed"],
+            ),
+            (1, 0),
+        )
+        self.assertEqual(bf_d1_bonf["min_subsets_count"], 3)
+        self.assertEqual(
+            bf_d1_bonf["representative"]["removed_baseline_snapshots"],
+            ["eval_new11_d0_8b_v21_22_n30.json"],
+        )
+        self.assertEqual(bf_d1_bonf["representative"]["removed_tier_snapshots"], [])
+        self.assertEqual(
+            (
+                bf_d1_bonf["representative"]["remaining_baseline_count"],
+                bf_d1_bonf["representative"]["remaining_baseline_n"],
+                bf_d1_bonf["representative"]["remaining_tier_count"],
+                bf_d1_bonf["representative"]["remaining_tier_n"],
+            ),
+            (151, 180, 180, 240),
+        )
+        self.assertEqual(
+            bf_d1_bonf["representative"]["achieved_fisher_p"], 0.01781005081
+        )
+        self.assertEqual(
+            bf_d1_bonf["single_arm_min_batches_removed"],
+            {"baseline_only": 1, "tier_only": 1},
+        )
+        self.assertEqual(
+            bf_d1["direction_failure"]["min_total_batches_removed"], 2
+        )
+        self.assertEqual(bf_d1["direction_failure"]["min_subsets_count"], 1)
+        self.assertFalse(
+            bf_d1["direction_failure"]["representative"]["direction_preserved"]
+        )
+        self.assertEqual(
+            bf_d1["direction_failure"]["representative"]["achieved_delta_pp"], 1.25
+        )
+        self.assertEqual(
+            bf_d1["direction_failure"]["representative"]["achieved_fisher_p"],
+            0.6952149886,
+        )
+        self.assertEqual(
+            bf_d1["closest_direction_preserving"]["batches_removed"], 7
+        )
+        self.assertEqual(
+            bf_d1["closest_direction_preserving"]["achieved_fisher_p"],
+            0.5916269537,
+        )
+        bf_d1c = bf_by["D1/chain"]
+        bf_d1c_raw = bf_d1c["thresholds"]["raw_05"]
+        bf_d1c_bonf = bf_d1c["thresholds"]["bonferroni_05"]
+        self.assertEqual(bf_d1c_raw["min_total_batches_removed"], 9)
+        self.assertEqual(bf_d1c_raw["min_subsets_count"], 6)
+        self.assertEqual(
+            (
+                bf_d1c_raw["representative"]["remaining_baseline_count"],
+                bf_d1c_raw["representative"]["remaining_baseline_n"],
+                bf_d1c_raw["representative"]["remaining_tier_count"],
+                bf_d1c_raw["representative"]["remaining_tier_n"],
+            ),
+            (5, 60, 0, 40),
+        )
+        self.assertEqual(
+            bf_d1c_raw["representative"]["achieved_fisher_p"], 0.07254206275
+        )
+        self.assertEqual(bf_d1c_bonf["min_total_batches_removed"], 8)
+        self.assertEqual(bf_d1c_bonf["min_subsets_count"], 19)
+        self.assertEqual(
+            (
+                bf_d1c_bonf["representative"]["remaining_baseline_count"],
+                bf_d1c_bonf["representative"]["remaining_baseline_n"],
+                bf_d1c_bonf["representative"]["remaining_tier_count"],
+                bf_d1c_bonf["representative"]["remaining_tier_n"],
+            ),
+            (26, 100, 0, 20),
+        )
+        self.assertEqual(
+            bf_d1c_bonf["representative"]["achieved_fisher_p"], 0.004586011703
+        )
+        self.assertFalse(bf_d1c["direction_failure"]["reachable"])
+        self.assertEqual(
+            bf_d1c["closest_direction_preserving"]["batches_removed"], 10
+        )
+        self.assertEqual(
+            bf_d1c["closest_direction_preserving"]["achieved_fisher_p"],
+            0.2271842082,
+        )
+        bf_d2 = bf_by["D2/attempt"]
+        bf_d2_raw = bf_d2["thresholds"]["raw_05"]
+        bf_d2_bonf = bf_d2["thresholds"]["bonferroni_05"]
+        self.assertEqual(bf_d2_raw["min_total_batches_removed"], 4)
+        self.assertEqual(bf_d2_raw["min_subsets_count"], 11)
+        self.assertEqual(bf_d2_raw["representative"]["achieved_fisher_p"], 0.0798932343)
+        self.assertEqual(
+            (
+                bf_d2_raw["representative"]["remaining_baseline_count"],
+                bf_d2_raw["representative"]["remaining_baseline_n"],
+                bf_d2_raw["representative"]["remaining_tier_count"],
+                bf_d2_raw["representative"]["remaining_tier_n"],
+            ),
+            (131, 160, 89, 120),
+        )
+        self.assertEqual(
+            bf_d2_raw["single_arm_min_batches_removed"],
+            {"baseline_only": None, "tier_only": 4},
+        )
+        self.assertEqual(bf_d2_bonf["min_total_batches_removed"], 3)
+        self.assertEqual(bf_d2_bonf["min_subsets_count"], 3)
+        self.assertEqual(
+            bf_d2_bonf["representative"]["achieved_fisher_p"], 0.02843353357
+        )
+        self.assertEqual(
+            bf_d2_bonf["single_arm_min_batches_removed"],
+            {"baseline_only": 5, "tier_only": 3},
+        )
+        self.assertEqual(bf_d2["direction_failure"]["min_total_batches_removed"], 3)
+        self.assertEqual(
+            bf_d2["direction_failure"]["representative"]["achieved_delta_pp"],
+            1.0833,
+        )
+        self.assertEqual(bf_d2_raw["conclusion_invalidation_batches_removed"], 3)
+        self.assertEqual(
+            bf_d2_raw["guaranteed_significant_given_direction_preserved_under_fewer_batches"],
+            3,
+        )
+        self.assertEqual(
+            bf_d2_raw["guaranteed_conclusion_valid_under_fewer_batches"], 2
+        )
+        bf_d2c = bf_by["D2/chain"]
+        self.assertEqual(
+            bf_d2c["thresholds"]["raw_05"]["min_total_batches_removed"], 3
+        )
+        self.assertEqual(bf_d2c["thresholds"]["raw_05"]["min_subsets_count"], 6)
+        self.assertEqual(
+            bf_d2c["thresholds"]["raw_05"]["representative"]["achieved_fisher_p"],
+            0.06258884577,
+        )
+        self.assertEqual(
+            (
+                bf_d2c["thresholds"]["raw_05"]["representative"][
+                    "remaining_baseline_count"
+                ],
+                bf_d2c["thresholds"]["raw_05"]["representative"][
+                    "remaining_baseline_n"
+                ],
+                bf_d2c["thresholds"]["raw_05"]["representative"][
+                    "remaining_tier_count"
+                ],
+                bf_d2c["thresholds"]["raw_05"]["representative"]["remaining_tier_n"],
+            ),
+            (37, 120, 40, 180),
+        )
+        self.assertEqual(
+            bf_d2c["thresholds"]["bonferroni_05"]["min_total_batches_removed"], 3
+        )
+        self.assertEqual(
+            bf_d2c["thresholds"]["bonferroni_05"]["min_subsets_count"], 21
+        )
+        self.assertEqual(
+            (
+                bf_d2c["thresholds"]["bonferroni_05"]["representative"][
+                    "baseline_batches_removed"
+                ],
+                bf_d2c["thresholds"]["bonferroni_05"]["representative"][
+                    "tier_batches_removed"
+                ],
+            ),
+            (3, 0),
+        )
+        self.assertEqual(
+            bf_d2c["thresholds"]["bonferroni_05"]["representative"][
+                "achieved_fisher_p"
+            ],
+            0.004822821797,
+        )
+        self.assertEqual(bf_d2c["direction_failure"]["min_total_batches_removed"], 4)
+        bf_d2r = bf_by["D2/read"]
+        self.assertEqual(bf_d2r["thresholds"], bf_d2["thresholds"])
+        self.assertEqual(bf_d2r["direction_failure"], bf_d2["direction_failure"])
+        bf_d4 = bf_by["D4/attempt"]
+        self.assertEqual(bf_d4["thresholds"]["raw_05"]["min_total_batches_removed"], 4)
+        self.assertEqual(bf_d4["thresholds"]["raw_05"]["min_subsets_count"], 9)
+        self.assertEqual(
+            bf_d4["thresholds"]["raw_05"]["representative"]["achieved_fisher_p"],
+            0.0547045869,
+        )
+        self.assertEqual(
+            bf_d4["thresholds"]["bonferroni_05"]["min_total_batches_removed"], 3
+        )
+        self.assertEqual(bf_d4["thresholds"]["bonferroni_05"]["min_subsets_count"], 2)
+        self.assertEqual(
+            (
+                bf_d4["thresholds"]["bonferroni_05"]["representative"][
+                    "baseline_batches_removed"
+                ],
+                bf_d4["thresholds"]["bonferroni_05"]["representative"][
+                    "tier_batches_removed"
+                ],
+            ),
+            (0, 3),
+        )
+        self.assertEqual(
+            bf_d4["thresholds"]["bonferroni_05"]["representative"][
+                "achieved_fisher_p"
+            ],
+            0.0279428448,
+        )
+        self.assertEqual(
+            bf_d4["thresholds"]["raw_05"]["conclusion_invalidation_batches_removed"],
+            4,
+        )
+        self.assertEqual(
+            bf_d4["thresholds"]["bonferroni_05"][
+                "conclusion_invalidation_batches_removed"
+            ],
+            3,
+        )
+        self.assertEqual(
+            bf_d4["closest_direction_preserving"]["batches_removed"], 9
+        )
+        self.assertEqual(bf_d4["closest_direction_preserving"]["achieved_fisher_p"], 0.8)
+        bf_d1r = bf_by["D1/read"]
+        for bf_key in ("raw_05", "bonferroni_05"):
+            rec = bf_d1r["thresholds"][bf_key]
+            self.assertFalse(rec["reachable"])
+            self.assertIsNone(rec["min_total_batches_removed"])
+            self.assertIsNone(rec["representative"])
+            self.assertEqual(
+                rec["guaranteed_significant_given_direction_preserved_under_fewer_batches"],
+                10,
+            )
+            self.assertEqual(rec["guaranteed_conclusion_valid_under_fewer_batches"], 10)
+        self.assertFalse(bf_d1r["direction_failure"]["reachable"])
+        self.assertEqual(
+            bf_d1r["closest_direction_preserving"]["achieved_fisher_p"],
+            1.670190769e-06,
+        )
+        self.assertEqual(
+            bf_d1r["closest_direction_preserving"]["batches_removed"], 10
+        )
+        for rec in bfa["comparisons"]:
+            for key in ("raw_05", "bonferroni_05"):
+                thr = rec["thresholds"][key]
+                if thr["reachable"]:
+                    rep = thr["representative"]
+                    self.assertEqual(
+                        rep["baseline_batches_removed"]
+                        + rep["tier_batches_removed"],
+                        thr["min_total_batches_removed"],
+                    )
+                    self.assertEqual(
+                        thr["min_subsets_count"] >= 1
+                        and rep["achieved_fisher_p"] >= thr["alpha"]
+                        and rep["direction_preserved"] is True,
+                        True,
+                    )
+                    self.assertEqual(
+                        thr["guaranteed_significant_given_direction_preserved_under_fewer_batches"],
+                        thr["min_total_batches_removed"] - 1,
+                    )
+                    self.assertEqual(
+                        thr["guaranteed_conclusion_valid_under_fewer_batches"],
+                        thr["conclusion_invalidation_batches_removed"] - 1,
+                    )
+                else:
+                    self.assertEqual(
+                        thr["guaranteed_significant_given_direction_preserved_under_fewer_batches"],
+                        10,
+                    )
+            self.assertTrue(rec["closest_direction_preserving"]["direction_preserved"])
+            self.assertEqual(
+                rec["closest_direction_preserving"]["batches_removed"],
+                rec["closest_direction_preserving"]["baseline_batches_removed"]
+                + rec["closest_direction_preserving"]["tier_batches_removed"],
+            )
+        bia_doc = json.loads(
+            (
+                Path(__file__).resolve().parent.parent
+                / "docs"
+                / "batch_influence_audit.json"
+            ).read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            bf_d1_raw["representative"]["removed_tier_snapshots"],
+            bia_doc["summary"]["fragile_scenarios"],
+        )
+        self.assertEqual(
+            bf_d1_raw["representative"]["achieved_fisher_p"],
+            bia_doc["summary"]["max_fisher_p_overall"],
+        )
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):
