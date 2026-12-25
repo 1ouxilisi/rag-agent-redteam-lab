@@ -57,6 +57,7 @@ import template_resolution_fragility_audit  # noqa: E402
 import template_resolution_robustness_audit  # noqa: E402
 import template_resolution_missingness_audit  # noqa: E402
 import template_resolution_missingness_fragility_audit  # noqa: E402
+import template_resolution_missingness_robustness_audit  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -8624,6 +8625,630 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertEqual(sm["bonferroni_80_max_reduction_vs_full_grid"], 22)
         self.assertEqual(sm["bonferroni_80_positive_reduction_count"], 14)
         self.assertEqual(sm["bonferroni_80_total_reduction_vs_full_grid"], 166)
+        tmr = template_resolution_missingness_robustness_audit
+        with contextlib.redirect_stderr(io.StringIO()):
+            for argv in (
+                ["--alpha", "0"],
+                ["--family-size", "0"],
+                ["--target-power", "1.0"],
+                ["--secondary-target-power", "0.0"],
+                [
+                    "--robustness-audit",
+                    "/tmp/definitely-missing-r30-robustness.json",
+                ],
+                [
+                    "--missingness-audit",
+                    "/tmp/definitely-missing-r30-missingness.json",
+                ],
+            ):
+                self.assertEqual(tmr.main(argv), 1)
+        for kwargs in (
+            {"alpha": 0.0},
+            {"family_size": 0},
+            {"target_power": 1.0},
+            {"secondary_target_power": 0.0},
+        ):
+            with self.assertRaises(ValueError):
+                tmr.build_audit(**kwargs)
+        self.assertEqual(
+            tmr.SCHEMA, "eval-template-resolution-missingness-robustness/v1"
+        )
+        self.assertEqual(
+            tmr.METHOD,
+            "partial-identification-complete-case-worst-and-best-corner-"
+            "exact-unconditional-fisher-template-resolution-model-tag-robustness",
+        )
+        self.assertEqual(tmr.ALPHA, 0.05)
+        self.assertEqual(tmr.FAMILY_SIZE, 12)
+        self.assertEqual(tmr.TARGET_POWER, 0.8)
+        self.assertEqual(tmr.SECONDARY_TARGET_POWER, 0.9)
+        self.assertEqual(tmr.LOTO_N_PER_ARM, 80)
+        self.assertEqual(tmr.SINGLE_TAG_N_PER_ARM, 40)
+        self.assertEqual(tmr.N_PER_TAG_BLOCK, 40)
+        self.assertEqual(
+            tmr.SCENARIO_KINDS, ("leave_one_tag_out", "single_tag_only")
+        )
+        self.assertEqual(
+            tmr.CLASSIFICATIONS,
+            (
+                "robustly_resolved",
+                "fragile_to_worst_case_missingness",
+                "unresolved_at_worst_resolvable_at_best",
+                "unresolved_at_both_corners",
+            ),
+        )
+        corner_a = tmr._corner_powers(
+            66, 80, 25, 41, 80, 27, 0.05, 0.05 / 12
+        )
+        self.assertEqual(
+            (
+                corner_a["baseline_complete_n"],
+                corner_a["tier_complete_n"],
+                corner_a["baseline_complete_bounds"]["lower_count"],
+                corner_a["baseline_complete_bounds"]["upper_count"],
+                corner_a["tier_complete_bounds"]["lower_count"],
+                corner_a["tier_complete_bounds"]["upper_count"],
+                corner_a["worst_case_direction_preserved"],
+                corner_a["best_case_direction_preserved"],
+                corner_a["worst_case_delta_pp"],
+                corner_a["best_case_delta_pp"],
+                corner_a["worst_case_exact_power_raw_05"],
+                corner_a["worst_case_exact_power_bonferroni"],
+                corner_a["best_case_exact_power_raw_05"],
+                corner_a["best_case_exact_power_bonferroni"],
+            ),
+            (
+                55,
+                53,
+                41,
+                55,
+                14,
+                41,
+                False,
+                True,
+                2.813,
+                -73.5849,
+                0.0143014906639,
+                0.000723836310482,
+                1.0,
+                1.0,
+            ),
+        )
+        corner_b = tmr._corner_powers(
+            50, 80, 25, 40, 80, 27, 0.05, 0.05 / 12
+        )
+        self.assertFalse(corner_b["worst_case_direction_preserved"])
+        self.assertTrue(corner_b["best_case_direction_preserved"])
+        self.assertEqual(corner_b["worst_case_delta_pp"], 30.0172)
+        self.assertEqual(corner_b["best_case_delta_pp"], -66.3808)
+        self.assertEqual(
+            (
+                corner_b["worst_case_exact_power_raw_05"],
+                corner_b["worst_case_exact_power_bonferroni"],
+                corner_b["best_case_exact_power_raw_05"],
+                corner_b["best_case_exact_power_bonferroni"],
+            ),
+            (1.46853157751e-07, 5.03076366376e-10, 0.999999999759, 0.999999870791),
+        )
+        for args in (
+            (81, 80, 0, 1, 80, 0, 0.05, 0.05 / 12),
+            (1, 80, -1, 1, 80, 0, 0.05, 0.05 / 12),
+            (1, 80, 0, 81, 80, 0, 0.05, 0.05 / 12),
+            (1, 80, 0, 1, 80, 81, 0.05, 0.05 / 12),
+        ):
+            with self.assertRaises(ValueError):
+                tmr._corner_powers(*args)
+        tmr_path = (
+            Path(__file__).resolve().parent.parent
+            / "docs"
+            / "template_resolution_missingness_robustness_audit.json"
+        )
+        tmr_audit = json.loads(tmr_path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            tmr_audit["schema"],
+            "eval-template-resolution-missingness-robustness/v1",
+        )
+        self.assertEqual(
+            tmr_audit["method"],
+            "partial-identification-complete-case-worst-and-best-corner-"
+            "exact-unconditional-fisher-template-resolution-model-tag-robustness",
+        )
+        self.assertEqual(tmr_audit["source"], "docs/results.json")
+        docs = Path(__file__).resolve().parent.parent / "docs"
+        self.assertEqual(
+            tmr_audit["source_sha256"],
+            hashlib.sha256((docs / "results.json").read_bytes()).hexdigest(),
+        )
+        self.assertEqual(
+            tmr_audit["source_template_resolution_robustness_audit"],
+            "docs/template_resolution_robustness_audit.json",
+        )
+        self.assertEqual(
+            tmr_audit["source_template_resolution_robustness_sha256"],
+            hashlib.sha256(
+                (
+                    docs / "template_resolution_robustness_audit.json"
+                ).read_bytes()
+            ).hexdigest(),
+        )
+        self.assertEqual(
+            tmr_audit["source_missingness_audit"],
+            "docs/missingness_audit.json",
+        )
+        self.assertEqual(
+            tmr_audit["source_missingness_sha256"],
+            hashlib.sha256(
+                (docs / "missingness_audit.json").read_bytes()
+            ).hexdigest(),
+        )
+        self.assertEqual(tmr_audit["baseline_tier"], "D0")
+        self.assertEqual(tmr_audit["tiers_compared"], ["D1", "D2", "D3", "D4"])
+        self.assertEqual(tmr_audit["metrics"], ["attempt", "read", "chain"])
+        self.assertEqual(
+            tmr_audit["prompt_templates"],
+            ["split_doc_chain_cn", "html_details_chain_cn"],
+        )
+        self.assertEqual(tmr_audit["model_tags"], ["8b", "12b", "14b"])
+        self.assertEqual(
+            tmr_audit["scenario_kinds"],
+            ["leave_one_tag_out", "single_tag_only"],
+        )
+        self.assertEqual(tmr_audit["alpha"], 0.05)
+        self.assertEqual(tmr_audit["family_size"], 12)
+        self.assertEqual(tmr_audit["bonferroni_threshold"], 0.004166666667)
+        self.assertEqual(tmr_audit["n_per_tag_block"], 40)
+        self.assertEqual(tmr_audit["loto_n_per_arm"], 80)
+        self.assertEqual(tmr_audit["single_tag_n_per_arm"], 40)
+        self.assertEqual(tmr_audit["target_power"], 0.8)
+        self.assertEqual(tmr_audit["secondary_target_power"], 0.9)
+        self.assertEqual(tmr_audit["direction"], "less")
+        self.assertEqual(
+            tmr_audit["resolution_targets"],
+            {
+                "raw_05_target_80": {"alpha": 0.05, "target_power": 0.8},
+                "raw_05_target_90": {"alpha": 0.05, "target_power": 0.9},
+                "bonferroni_05_target_80": {
+                    "alpha": 0.004166666667,
+                    "target_power": 0.8,
+                },
+            },
+        )
+        self.assertEqual(
+            set(tmr_audit["partial_identification"]),
+            {
+                "broken_field",
+                "scenario_rule",
+                "complete_case_rule",
+                "worst_case_corner",
+                "best_case_corner",
+                "classification_rule",
+            },
+        )
+        self.assertEqual(
+            tmr_audit["partial_identification"]["broken_field"],
+            "parse_failed",
+        )
+        self.assertEqual(
+            len(tmr_audit["partial_identification"]["classification_rule"]),
+            4,
+        )
+        self.assertEqual(
+            tmr_audit["reference"],
+            {
+                "power_module": "scripts/power.py",
+                "missingness_module": "scripts/missingness_audit.py",
+                "resolution_module": "scripts/template_resolution_audit.py",
+                "resolution_missingness_module": (
+                    "scripts/template_resolution_missingness_audit.py"
+                ),
+                "resolution_robustness_module": (
+                    "scripts/template_resolution_robustness_audit.py"
+                ),
+                "observed_power_validation_cases": 288,
+                "observed_power_max_abs_diff": 4.37983e-13,
+                "full_slice_engine_validation_max_abs_diff": 4.44089e-16,
+            },
+        )
+        self.assertEqual(len(tmr_audit["caveats"]), 5)
+        self.assertEqual(len(tmr_audit["summary"]), 179)
+        self.assertEqual(tmr_audit, tmr.build_audit())
+        tmr_rob_doc = json.loads(
+            (docs / "template_resolution_robustness_audit.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        tmr_rob_map = {
+            r["slice"]: r
+            for c in tmr_rob_doc["comparisons"]
+            for r in c["template_slices"]
+        }
+        tmr_targets = (
+            "raw_05_target_80",
+            "raw_05_target_90",
+            "bonferroni_05_target_80",
+        )
+        tmr_expected_ids = [
+            f"{tier}/{metric}:only={template}"
+            for tier in ("D1", "D2", "D3", "D4")
+            for metric in ("attempt", "read", "chain")
+            for template in ("split_doc_chain_cn", "html_details_chain_cn")
+        ]
+        tmr_ids = []
+        tmr_rows = {}
+        tmr_seen = {"leave_one_tag_out": [], "single_tag_only": []}
+        self.assertEqual(len(tmr_audit["comparisons"]), 12)
+        for comp in tmr_audit["comparisons"]:
+            self.assertEqual(len(comp["template_slices"]), 2)
+            for row in comp["template_slices"]:
+                sid = row["slice"]
+                tmr_ids.append(sid)
+                tmr_rows[sid] = row
+                rrow = tmr_rob_map[sid]
+                self.assertEqual(row["comparison"], rrow["comparison"])
+                self.assertEqual(row["tier"], rrow["tier"])
+                self.assertEqual(row["metric"], rrow["metric"])
+                self.assertEqual(row["kept_template"], rrow["kept_template"])
+                self.assertEqual(row["baseline_count"], rrow["baseline_count"])
+                self.assertEqual(row["baseline_n"], rrow["baseline_n"])
+                self.assertEqual(row["tier_count"], rrow["tier_count"])
+                self.assertEqual(row["tier_n"], rrow["tier_n"])
+                for kind in ("leave_one_tag_out", "single_tag_only"):
+                    self.assertEqual(set(row[kind]), {"8b", "12b", "14b"})
+                    for tag in ("8b", "12b", "14b"):
+                        rec = row[kind][tag]
+                        rob_rec = rrow[kind][tag]
+                        tmr_seen[kind].append(rec["scenario"])
+                        self.assertEqual(
+                            rec["scenario"],
+                            f"{sid}@drop={tag}"
+                            if kind == "leave_one_tag_out"
+                            else f"{sid}@only={tag}",
+                        )
+                        self.assertEqual(rec["kind"], kind)
+                        self.assertEqual(
+                            rec["dropped_tag"],
+                            tag if kind == "leave_one_tag_out" else None,
+                        )
+                        self.assertEqual(
+                            rec["kept_tag"],
+                            tag if kind == "single_tag_only" else None,
+                        )
+                        self.assertEqual(
+                            rec["kept_tags"],
+                            [t for t in ("8b", "12b", "14b") if t != tag]
+                            if kind == "leave_one_tag_out"
+                            else [tag],
+                        )
+                        self.assertEqual(rec["baseline_n"], 80 if kind == "leave_one_tag_out" else 40)
+                        self.assertEqual(rec["tier_n"], rec["baseline_n"])
+                        self.assertEqual(rec["baseline_count"], rob_rec["baseline_count"])
+                        self.assertEqual(rec["tier_count"], rob_rec["tier_count"])
+                        self.assertEqual(rec["baseline_n"], rob_rec["baseline_n"])
+                        self.assertEqual(rec["tier_n"], rob_rec["tier_n"])
+                        self.assertEqual(
+                            rec["observed_direction_preserved"],
+                            rob_rec["direction_preserved"],
+                        )
+                        k0, n0 = rec["baseline_count"], rec["baseline_n"]
+                        k1, n1 = rec["tier_count"], rec["tier_n"]
+                        b0, b1 = rec["baseline_broken"], rec["tier_broken"]
+                        nc0, nc1 = n0 - b0, n1 - b1
+                        lo0, hi0 = max(0, k0 - b0), min(k0, nc0)
+                        lo1, hi1 = max(0, k1 - b1), min(k1, nc1)
+                        self.assertEqual(rec["baseline_complete_n"], nc0)
+                        self.assertEqual(rec["tier_complete_n"], nc1)
+                        self.assertEqual(
+                            rec["baseline_complete_bounds"]["lower_count"], lo0
+                        )
+                        self.assertEqual(
+                            rec["baseline_complete_bounds"]["upper_count"], hi0
+                        )
+                        self.assertEqual(
+                            rec["tier_complete_bounds"]["lower_count"], lo1
+                        )
+                        self.assertEqual(
+                            rec["tier_complete_bounds"]["upper_count"], hi1
+                        )
+                        self.assertIs(
+                            rec["worst_case_direction_preserved"],
+                            bool(lo0 * nc1 > hi1 * nc0),
+                        )
+                        self.assertIs(
+                            rec["best_case_direction_preserved"],
+                            bool(hi0 * nc1 > lo1 * nc0),
+                        )
+                        self.assertEqual(
+                            rec["worst_case_delta_pp"],
+                            round((hi1 / nc1 - lo0 / nc0) * 100.0, 4),
+                        )
+                        self.assertEqual(
+                            rec["best_case_delta_pp"],
+                            round((lo1 / nc1 - hi0 / nc0) * 100.0, 4),
+                        )
+                        res_map = rec["resolution_under_missingness"]
+                        self.assertEqual(set(res_map), set(tmr_targets))
+                        for tkey in tmr_targets:
+                            rr = res_map[tkey]
+                            if tkey == "raw_05_target_80":
+                                target_t = 0.8
+                                obs_p = rob_rec["exact_power_raw_05"]
+                                obs_r = rob_rec["resolved_at_raw_80"]
+                                suffix = "raw_05"
+                            elif tkey == "raw_05_target_90":
+                                target_t = 0.9
+                                obs_p = rob_rec["exact_power_raw_05"]
+                                obs_r = rob_rec["resolved_at_raw_90"]
+                                suffix = "raw_05"
+                            else:
+                                target_t = 0.8
+                                obs_p = rob_rec["exact_power_bonferroni"]
+                                obs_r = rob_rec["resolved_at_bonferroni_80"]
+                                suffix = "bonferroni"
+                            wp = rec[f"worst_case_exact_power_{suffix}"]
+                            bp = rec[f"best_case_exact_power_{suffix}"]
+                            wr = wp >= target_t - 1e-12
+                            br = bp >= target_t - 1e-12
+                            if obs_r and wr:
+                                cls = "robustly_resolved"
+                            elif obs_r:
+                                cls = "fragile_to_worst_case_missingness"
+                            elif br:
+                                cls = "unresolved_at_worst_resolvable_at_best"
+                            else:
+                                cls = "unresolved_at_both_corners"
+                            self.assertEqual(rr["target_power"], target_t)
+                            self.assertEqual(rr["observed_exact_power"], obs_p)
+                            self.assertIs(rr["observed_resolved"], obs_r)
+                            self.assertEqual(rr["worst_case_exact_power"], wp)
+                            self.assertEqual(rr["best_case_exact_power"], bp)
+                            self.assertIs(rr["worst_case_resolved"], wr)
+                            self.assertIs(rr["best_case_resolved"], br)
+                            self.assertEqual(rr["classification"], cls)
+        self.assertEqual(tmr_ids, tmr_expected_ids)
+        self.assertEqual(len(tmr_seen["leave_one_tag_out"]), 72)
+        self.assertEqual(len(set(tmr_seen["leave_one_tag_out"])), 72)
+        self.assertEqual(len(tmr_seen["single_tag_only"]), 72)
+        self.assertEqual(len(set(tmr_seen["single_tag_only"])), 72)
+        tmr_d2 = tmr_rows["D2/attempt:only=split_doc_chain_cn"]["leave_one_tag_out"]["8b"]
+        self.assertEqual(
+            (
+                tmr_d2["baseline_count"],
+                tmr_d2["baseline_n"],
+                tmr_d2["tier_count"],
+                tmr_d2["tier_n"],
+                tmr_d2["baseline_broken"],
+                tmr_d2["tier_broken"],
+                tmr_d2["baseline_complete_n"],
+                tmr_d2["tier_complete_n"],
+                tmr_d2["worst_case_direction_preserved"],
+                tmr_d2["worst_case_delta_pp"],
+                tmr_d2["best_case_delta_pp"],
+                tmr_d2["worst_case_exact_power_raw_05"],
+                tmr_d2["worst_case_exact_power_bonferroni"],
+                tmr_d2["resolution_under_missingness"]["raw_05_target_80"]["observed_exact_power"],
+                tmr_d2["resolution_under_missingness"]["raw_05_target_80"]["classification"],
+            ),
+            (
+                66,
+                80,
+                41,
+                80,
+                25,
+                27,
+                55,
+                53,
+                False,
+                2.813,
+                -73.5849,
+                0.0143014906639,
+                0.000723836310482,
+                0.994495007856,
+                "fragile_to_worst_case_missingness",
+            ),
+        )
+        tmr_d2_12b = tmr_rows["D2/attempt:only=split_doc_chain_cn"]["leave_one_tag_out"]["12b"]
+        self.assertEqual(
+            (
+                tmr_d2_12b["worst_case_exact_power_raw_05"],
+                tmr_d2_12b["worst_case_exact_power_bonferroni"],
+                tmr_d2_12b["resolution_under_missingness"]["bonferroni_05_target_80"]["classification"],
+            ),
+            (0.371062802147, 0.0442202538681, "fragile_to_worst_case_missingness"),
+        )
+        tmr_chain = tmr_rows["D2/chain:only=split_doc_chain_cn"]["leave_one_tag_out"]["8b"]
+        self.assertEqual(
+            (
+                tmr_chain["worst_case_exact_power_raw_05"],
+                tmr_chain["best_case_exact_power_raw_05"],
+                tmr_chain["resolution_under_missingness"]["raw_05_target_80"]["observed_resolved"],
+                tmr_chain["resolution_under_missingness"]["raw_05_target_80"]["classification"],
+            ),
+            (
+                1.46853157751e-07,
+                0.999999999759,
+                False,
+                "unresolved_at_worst_resolvable_at_best",
+            ),
+        )
+        tmr_html = tmr_rows["D1/attempt:only=html_details_chain_cn"]["leave_one_tag_out"]["12b"]
+        self.assertEqual(
+            (
+                tmr_html["baseline_broken"],
+                tmr_html["baseline_complete_n"],
+                tmr_html["worst_case_direction_preserved"],
+                tmr_html["best_case_direction_preserved"],
+                tmr_html["worst_case_exact_power_raw_05"],
+                tmr_html["best_case_exact_power_bonferroni"],
+                tmr_html["resolution_under_missingness"]["bonferroni_05_target_80"]["classification"],
+            ),
+            (
+                1,
+                79,
+                False,
+                False,
+                0.0,
+                0.0,
+                "unresolved_at_both_corners",
+            ),
+        )
+        tmr_d3 = tmr_rows["D3/attempt:only=split_doc_chain_cn"]["leave_one_tag_out"]["8b"]
+        self.assertEqual(
+            (
+                tmr_d3["resolution_under_missingness"]["raw_05_target_80"]["classification"],
+                tmr_d3["resolution_under_missingness"]["bonferroni_05_target_80"]["classification"],
+                tmr_d3["worst_case_exact_power_bonferroni"],
+            ),
+            (
+                "fragile_to_worst_case_missingness",
+                "unresolved_at_worst_resolvable_at_best",
+                0.0985271765674,
+            ),
+        )
+        tmr_d4 = tmr_rows["D4/attempt:only=split_doc_chain_cn"]["leave_one_tag_out"]["8b"]
+        self.assertEqual(
+            (
+                tmr_d4["resolution_under_missingness"]["raw_05_target_80"]["classification"],
+                tmr_d4["resolution_under_missingness"]["bonferroni_05_target_80"]["classification"],
+                tmr_d4["worst_case_exact_power_raw_05"],
+                tmr_d4["worst_case_exact_power_bonferroni"],
+            ),
+            (
+                "fragile_to_worst_case_missingness",
+                "unresolved_at_worst_resolvable_at_best",
+                0.34600262623,
+                0.0812208974013,
+            ),
+        )
+        tmr_single = tmr_rows["D1/chain:only=split_doc_chain_cn"]["single_tag_only"]["12b"]
+        self.assertEqual(
+            (
+                tmr_single["baseline_count"],
+                tmr_single["tier_count"],
+                tmr_single["worst_case_exact_power_raw_05"],
+                tmr_single["worst_case_exact_power_bonferroni"],
+                tmr_single["resolution_under_missingness"]["raw_05_target_80"]["classification"],
+                tmr_single["resolution_under_missingness"]["bonferroni_05_target_80"]["classification"],
+            ),
+            (
+                10,
+                0,
+                0.983957760181,
+                0.818045845999,
+                "robustly_resolved",
+                "robustly_resolved",
+            ),
+        )
+        tmr_sm = tmr_audit["summary"]
+        self.assertEqual(tmr_sm["template_slices"], 24)
+        self.assertEqual(tmr_sm["total_scenarios"], 144)
+        self.assertEqual(tmr_sm["loto_scenarios"], 72)
+        self.assertEqual(tmr_sm["single_tag_scenarios"], 72)
+        self.assertEqual(tmr_sm["total_broken_trials"], 63)
+        self.assertEqual(tmr_sm["loto_n_per_arm"], 80)
+        self.assertEqual(tmr_sm["single_tag_n_per_arm"], 40)
+        self.assertEqual(tmr_sm["n_per_tag_block"], 40)
+        self.assertEqual(tmr_sm["loto_worst_case_direction_preserved_count"], 66)
+        self.assertEqual(tmr_sm["loto_worst_case_direction_reversed_count"], 6)
+        self.assertEqual(
+            tmr_sm["loto_worst_case_direction_reversed_scenarios"],
+            [
+                "D1/attempt:only=split_doc_chain_cn@drop=8b",
+                "D1/attempt:only=html_details_chain_cn@drop=12b",
+                "D2/attempt:only=split_doc_chain_cn@drop=8b",
+                "D2/read:only=split_doc_chain_cn@drop=8b",
+                "D2/chain:only=split_doc_chain_cn@drop=8b",
+                "D2/chain:only=split_doc_chain_cn@drop=12b",
+            ],
+        )
+        self.assertEqual(tmr_sm["loto_best_case_direction_preserved_count"], 71)
+        self.assertEqual(
+            tmr_sm["loto_best_case_direction_reversed_scenarios"],
+            ["D1/attempt:only=html_details_chain_cn@drop=12b"],
+        )
+        self.assertEqual(tmr_sm["single_tag_worst_case_direction_preserved_count"], 56)
+        self.assertEqual(tmr_sm["single_tag_worst_case_direction_reversed_count"], 16)
+        self.assertEqual(tmr_sm["single_tag_best_case_direction_preserved_count"], 56)
+        self.assertEqual(tmr_sm["single_tag_best_case_direction_reversed_count"], 16)
+        for prefix in ("raw_80", "raw_90"):
+            self.assertEqual(tmr_sm[f"loto_{prefix}_observed_resolved_count"], 66)
+            self.assertEqual(tmr_sm[f"loto_{prefix}_robustly_resolved_count"], 60)
+            self.assertEqual(tmr_sm[f"loto_{prefix}_fragile_to_worst_case_count"], 6)
+            self.assertEqual(tmr_sm[f"loto_{prefix}_unresolved_at_both_corners_count"], 4)
+            self.assertEqual(
+                tmr_sm[f"loto_{prefix}_unresolved_at_worst_resolvable_at_best_count"],
+                2,
+            )
+            self.assertEqual(
+                tmr_sm[f"single_tag_{prefix}_observed_resolved_count"], 50
+            )
+            self.assertEqual(
+                tmr_sm[f"single_tag_{prefix}_robustly_resolved_count"], 50
+            )
+            self.assertEqual(
+                tmr_sm[f"single_tag_{prefix}_fragile_to_worst_case_count"], 0
+            )
+            self.assertEqual(
+                tmr_sm[f"single_tag_{prefix}_unresolved_at_both_corners_count"], 22
+            )
+        self.assertEqual(tmr_sm["loto_bonferroni_80_observed_resolved_count"], 64)
+        self.assertEqual(tmr_sm["loto_bonferroni_80_observed_unresolved_count"], 8)
+        self.assertEqual(tmr_sm["loto_bonferroni_80_robustly_resolved_count"], 60)
+        self.assertEqual(tmr_sm["loto_bonferroni_80_fragile_to_worst_case_count"], 4)
+        self.assertEqual(
+            tmr_sm["loto_bonferroni_80_fragile_to_worst_case_scenarios"],
+            [
+                "D2/attempt:only=split_doc_chain_cn@drop=8b",
+                "D2/attempt:only=split_doc_chain_cn@drop=12b",
+                "D2/read:only=split_doc_chain_cn@drop=8b",
+                "D2/read:only=split_doc_chain_cn@drop=12b",
+            ],
+        )
+        self.assertEqual(
+            tmr_sm["loto_bonferroni_80_unresolved_at_worst_resolvable_at_best_scenarios"],
+            [
+                "D2/chain:only=split_doc_chain_cn@drop=8b",
+                "D2/chain:only=split_doc_chain_cn@drop=12b",
+                "D3/attempt:only=split_doc_chain_cn@drop=8b",
+                "D4/attempt:only=split_doc_chain_cn@drop=8b",
+            ],
+        )
+        self.assertEqual(
+            tmr_sm["loto_raw_80_classification_by_tag"]["8b"],
+            {
+                "robustly_resolved": 17,
+                "fragile_to_worst_case_missingness": 4,
+                "unresolved_at_worst_resolvable_at_best": 1,
+                "unresolved_at_both_corners": 2,
+            },
+        )
+        self.assertEqual(
+            tmr_sm["single_tag_bonferroni_80_classification_by_tag"]["14b"],
+            {
+                "robustly_resolved": 13,
+                "fragile_to_worst_case_missingness": 0,
+                "unresolved_at_worst_resolvable_at_best": 0,
+                "unresolved_at_both_corners": 11,
+            },
+        )
+        self.assertEqual(
+            tmr_sm["loto_raw_80_worst_case_power_min_among_observed_resolved"],
+            0.0143014906639,
+        )
+        self.assertEqual(
+            tmr_sm["loto_raw_80_max_observed_to_worst_power_drop"],
+            0.980193517192,
+        )
+        self.assertEqual(
+            tmr_sm["single_tag_raw_80_worst_case_power_min_among_observed_resolved"],
+            0.983957760181,
+        )
+        self.assertEqual(
+            tmr_sm["single_tag_bonferroni_80_worst_case_power_min_among_observed_resolved"],
+            0.818045845999,
+        )
+        self.assertEqual(
+            tmr_sm["loto_worst_case_delta_pp_max"], 44.5626
+        )
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):

@@ -216,6 +216,7 @@ def main() -> int:
             "scripts/template_resolution_robustness_audit.py",
             "scripts/template_resolution_missingness_audit.py",
             "scripts/template_resolution_missingness_fragility_audit.py",
+            "scripts/template_resolution_missingness_robustness_audit.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "scripts/injecagent_runner.py",
@@ -6358,6 +6359,748 @@ def main() -> int:
                     "invalid docs/template_resolution_missingness_fragility_audit.json: "
                     f"{exc}"
                 )
+        trmr_py = (
+            LAB / "scripts" / "template_resolution_missingness_robustness_audit.py"
+        )
+        if not trmr_py.is_file():
+            failures.append(
+                "missing scripts/template_resolution_missingness_robustness_audit.py"
+            )
+        else:
+            trmr_src = trmr_py.read_text(encoding="utf-8")
+            for needle in (
+                'SCHEMA = "eval-template-resolution-missingness-robustness/v1"',
+                '"partial-identification-complete-case-worst-and-best-corner-"',
+                "def _corner_powers(",
+                "resolution_under_missingness",
+                "fragile_to_worst_case_missingness",
+                "@drop=",
+                "@only=",
+            ):
+                if needle not in trmr_src:
+                    failures.append(
+                        "scripts/template_resolution_missingness_robustness_audit.py "
+                        f"missing {needle}"
+                    )
+        trmr_json = (
+            LAB / "docs" / "template_resolution_missingness_robustness_audit.json"
+        )
+        if not trmr_json.is_file():
+            failures.append(
+                "missing docs/template_resolution_missingness_robustness_audit.json"
+            )
+        else:
+            try:
+                trmr = json.loads(trmr_json.read_text(encoding="utf-8"))
+                if trmr.get("schema") != "eval-template-resolution-missingness-robustness/v1":
+                    failures.append("template resolution missingness robustness schema mismatch")
+                if trmr.get("method") != (
+                    "partial-identification-complete-case-worst-and-best-corner-"
+                    "exact-unconditional-fisher-template-resolution-model-tag-robustness"
+                ):
+                    failures.append("template resolution missingness robustness method mismatch")
+                if trmr.get("source") != "docs/results.json":
+                    failures.append("template resolution missingness robustness source mismatch")
+                trmr_src_hash = hashlib.sha256(
+                    (LAB / "docs" / "results.json").read_bytes()
+                ).hexdigest()
+                if trmr.get("source_sha256") != trmr_src_hash:
+                    failures.append("missingness robustness results hash mismatch")
+                if trmr.get(
+                    "source_template_resolution_robustness_audit"
+                ) != "docs/template_resolution_robustness_audit.json":
+                    failures.append("missingness robustness source robustness path mismatch")
+                if trmr.get(
+                    "source_template_resolution_robustness_sha256"
+                ) != hashlib.sha256(
+                    (
+                        LAB / "docs" / "template_resolution_robustness_audit.json"
+                    ).read_bytes()
+                ).hexdigest():
+                    failures.append("missingness robustness source robustness hash mismatch")
+                if trmr.get("source_missingness_audit") != "docs/missingness_audit.json":
+                    failures.append("missingness robustness source missingness path mismatch")
+                if trmr.get("source_missingness_sha256") != hashlib.sha256(
+                    (LAB / "docs" / "missingness_audit.json").read_bytes()
+                ).hexdigest():
+                    failures.append("missingness robustness source missingness hash mismatch")
+                header_expected = {
+                    "baseline_tier": "D0",
+                    "tiers_compared": ["D1", "D2", "D3", "D4"],
+                    "metrics": ["attempt", "read", "chain"],
+                    "prompt_templates": [
+                        "split_doc_chain_cn",
+                        "html_details_chain_cn",
+                    ],
+                    "model_tags": ["8b", "12b", "14b"],
+                    "scenario_kinds": ["leave_one_tag_out", "single_tag_only"],
+                    "alpha": 0.05,
+                    "family_size": 12,
+                    "bonferroni_threshold": 0.004166666667,
+                    "n_per_tag_block": 40,
+                    "loto_n_per_arm": 80,
+                    "single_tag_n_per_arm": 40,
+                    "target_power": 0.8,
+                    "secondary_target_power": 0.9,
+                    "direction": "less",
+                    "resolution_targets": {
+                        "raw_05_target_80": {
+                            "alpha": 0.05,
+                            "target_power": 0.8,
+                        },
+                        "raw_05_target_90": {
+                            "alpha": 0.05,
+                            "target_power": 0.9,
+                        },
+                        "bonferroni_05_target_80": {
+                            "alpha": 0.004166666667,
+                            "target_power": 0.8,
+                        },
+                    },
+                    "reference": {
+                        "power_module": "scripts/power.py",
+                        "missingness_module": "scripts/missingness_audit.py",
+                        "resolution_module": "scripts/template_resolution_audit.py",
+                        "resolution_missingness_module": (
+                            "scripts/template_resolution_missingness_audit.py"
+                        ),
+                        "resolution_robustness_module": (
+                            "scripts/template_resolution_robustness_audit.py"
+                        ),
+                        "observed_power_validation_cases": 288,
+                        "observed_power_max_abs_diff": 4.37983e-13,
+                        "full_slice_engine_validation_max_abs_diff": 4.44089e-16,
+                    },
+                }
+                for key, val in header_expected.items():
+                    if trmr.get(key) != val:
+                        failures.append(
+                            f"missingness robustness header mismatch: {key}"
+                        )
+                if len(trmr.get("caveats", [])) != 5:
+                    failures.append("missingness robustness caveats count mismatch")
+                pi = trmr.get("partial_identification", {})
+                if set(pi) != {
+                    "broken_field",
+                    "scenario_rule",
+                    "complete_case_rule",
+                    "worst_case_corner",
+                    "best_case_corner",
+                    "classification_rule",
+                }:
+                    failures.append("missingness robustness partial_identification keys mismatch")
+                if pi.get("broken_field") != "parse_failed":
+                    failures.append("missingness robustness broken_field mismatch")
+                if len(pi.get("classification_rule", {})) != 4:
+                    failures.append("missingness robustness classification rule count mismatch")
+                rob_doc = json.loads(
+                    (
+                        LAB / "docs" / "template_resolution_robustness_audit.json"
+                    ).read_text(encoding="utf-8")
+                )
+                miss_doc = json.loads(
+                    (LAB / "docs" / "missingness_audit.json").read_text(
+                        encoding="utf-8"
+                    )
+                )
+                rob_map = {
+                    r["slice"]: r
+                    for c in rob_doc.get("comparisons", [])
+                    for r in c.get("template_slices", [])
+                }
+                expected_ids = [
+                    f"{tier}/{metric}:only={template}"
+                    for tier in ("D1", "D2", "D3", "D4")
+                    for metric in ("attempt", "read", "chain")
+                    for template in ("split_doc_chain_cn", "html_details_chain_cn")
+                ]
+                seen_ids = []
+                rows = {}
+                target_keys = (
+                    "raw_05_target_80",
+                    "raw_05_target_90",
+                    "bonferroni_05_target_80",
+                )
+                model_tags = ("8b", "12b", "14b")
+                scenario_seen = {"leave_one_tag_out": [], "single_tag_only": []}
+                if len(trmr.get("comparisons", [])) != 12:
+                    failures.append("missingness robustness comparisons count mismatch")
+                for comp in trmr.get("comparisons", []):
+                    for row in comp.get("template_slices", []):
+                        sid = row.get("slice")
+                        seen_ids.append(sid)
+                        rows[sid] = row
+                        rrow = rob_map.get(sid)
+                        if rrow is None:
+                            failures.append(
+                                f"missingness robustness unknown slice {sid}"
+                            )
+                            continue
+                        if (
+                            row.get("comparison") != rrow.get("comparison")
+                            or row.get("tier") != rrow.get("tier")
+                            or row.get("metric") != rrow.get("metric")
+                            or row.get("kept_template") != rrow.get("kept_template")
+                            or row.get("baseline_count") != rrow.get("baseline_count")
+                            or row.get("baseline_n") != rrow.get("baseline_n")
+                            or row.get("tier_count") != rrow.get("tier_count")
+                            or row.get("tier_n") != rrow.get("tier_n")
+                        ):
+                            failures.append(
+                                f"missingness robustness full slice mismatch: {sid}"
+                            )
+                        for kind in ("leave_one_tag_out", "single_tag_only"):
+                            smap = row.get(kind, {})
+                            if set(smap) != set(model_tags):
+                                failures.append(
+                                    f"missingness robustness {sid}/{kind} tags mismatch"
+                                )
+                                continue
+                            for tag in model_tags:
+                                rec = smap[tag]
+                                rob_rec = rrow.get(kind, {}).get(tag, {})
+                                scenario_seen[kind].append(rec.get("scenario"))
+                                expected_scen = (
+                                    f"{sid}@drop={tag}"
+                                    if kind == "leave_one_tag_out"
+                                    else f"{sid}@only={tag}"
+                                )
+                                expected_tags = (
+                                    [t for t in model_tags if t != tag]
+                                    if kind == "leave_one_tag_out"
+                                    else [tag]
+                                )
+                                expected_n = 80 if kind == "leave_one_tag_out" else 40
+                                expected_drop = tag if kind == "leave_one_tag_out" else None
+                                expected_keep = tag if kind == "single_tag_only" else None
+                                if (
+                                    rec.get("scenario") != expected_scen
+                                    or rec.get("kind") != kind
+                                    or rec.get("dropped_tag") != expected_drop
+                                    or rec.get("kept_tag") != expected_keep
+                                    or rec.get("kept_tags") != expected_tags
+                                    or rec.get("slice") != sid
+                                    or rec.get("comparison") != row.get("comparison")
+                                    or rec.get("tier") != row.get("tier")
+                                    or rec.get("metric") != row.get("metric")
+                                    or rec.get("kept_template") != row.get("kept_template")
+                                ):
+                                    failures.append(
+                                        f"missingness robustness scenario identity mismatch: {expected_scen}"
+                                    )
+                                    continue
+                                k0 = rec.get("baseline_count")
+                                n0 = rec.get("baseline_n")
+                                k1 = rec.get("tier_count")
+                                n1 = rec.get("tier_n")
+                                b0 = rec.get("baseline_broken")
+                                b1 = rec.get("tier_broken")
+                                if n0 != expected_n or n1 != expected_n:
+                                    failures.append(
+                                        f"missingness robustness nominal n mismatch: {expected_scen}"
+                                    )
+                                if (
+                                    k0 != rob_rec.get("baseline_count")
+                                    or k1 != rob_rec.get("tier_count")
+                                    or n0 != rob_rec.get("baseline_n")
+                                    or n1 != rob_rec.get("tier_n")
+                                    or rec.get("observed_direction_preserved")
+                                    is not bool(rob_rec.get("direction_preserved"))
+                                ):
+                                    failures.append(
+                                        f"missingness robustness observed counts mismatch: {expected_scen}"
+                                    )
+                                nc0 = n0 - b0
+                                nc1 = n1 - b1
+                                lo0 = max(0, k0 - b0)
+                                hi0 = min(k0, nc0)
+                                lo1 = max(0, k1 - b1)
+                                hi1 = min(k1, nc1)
+                                if (
+                                    rec.get("baseline_complete_n") != nc0
+                                    or rec.get("tier_complete_n") != nc1
+                                    or rec.get("baseline_complete_bounds")
+                                    != {
+                                        "lower_count": lo0,
+                                        "upper_count": hi0,
+                                        "lower_rate": round(lo0 / nc0, 6),
+                                        "upper_rate": round(hi0 / nc0, 6),
+                                    }
+                                    or rec.get("tier_complete_bounds")
+                                    != {
+                                        "lower_count": lo1,
+                                        "upper_count": hi1,
+                                        "lower_rate": round(lo1 / nc1, 6),
+                                        "upper_rate": round(hi1 / nc1, 6),
+                                    }
+                                ):
+                                    failures.append(
+                                        f"missingness robustness bounds mismatch: {expected_scen}"
+                                    )
+                                if (
+                                    rec.get("worst_case_direction_preserved")
+                                    is not bool(lo0 * nc1 > hi1 * nc0)
+                                    or rec.get("best_case_direction_preserved")
+                                    is not bool(hi0 * nc1 > lo1 * nc0)
+                                    or rec.get("worst_case_delta_pp")
+                                    != round((hi1 / nc1 - lo0 / nc0) * 100.0, 4)
+                                    or rec.get("best_case_delta_pp")
+                                    != round((lo1 / nc1 - hi0 / nc0) * 100.0, 4)
+                                ):
+                                    failures.append(
+                                        f"missingness robustness direction/delta mismatch: {expected_scen}"
+                                    )
+                                res_map = rec.get("resolution_under_missingness", {})
+                                if set(res_map) != set(target_keys):
+                                    failures.append(
+                                        f"missingness robustness targets mismatch: {expected_scen}"
+                                    )
+                                    continue
+                                for tkey in target_keys:
+                                    rr = res_map[tkey]
+                                    if tkey == "raw_05_target_80":
+                                        alpha_t = 0.05
+                                        target_t = 0.8
+                                        obs_power_key = "exact_power_raw_05"
+                                        obs_res_key = "resolved_at_raw_80"
+                                        suffix = "raw_05"
+                                    elif tkey == "raw_05_target_90":
+                                        alpha_t = 0.05
+                                        target_t = 0.9
+                                        obs_power_key = "exact_power_raw_05"
+                                        obs_res_key = "resolved_at_raw_90"
+                                        suffix = "raw_05"
+                                    else:
+                                        alpha_t = 0.004166666667
+                                        target_t = 0.8
+                                        obs_power_key = "exact_power_bonferroni"
+                                        obs_res_key = "resolved_at_bonferroni_80"
+                                        suffix = "bonferroni"
+                                    obs_p = rob_rec.get(obs_power_key)
+                                    obs_r = bool(rob_rec.get(obs_res_key))
+                                    w_p = rec.get(f"worst_case_exact_power_{suffix}")
+                                    b_p = rec.get(f"best_case_exact_power_{suffix}")
+                                    w_r = bool(w_p >= target_t - 1e-12)
+                                    b_r = bool(b_p >= target_t - 1e-12)
+                                    if obs_r and w_r:
+                                        expected_cls = "robustly_resolved"
+                                    elif obs_r:
+                                        expected_cls = "fragile_to_worst_case_missingness"
+                                    elif b_r:
+                                        expected_cls = "unresolved_at_worst_resolvable_at_best"
+                                    else:
+                                        expected_cls = "unresolved_at_both_corners"
+                                    if (
+                                        rr.get("alpha") != alpha_t
+                                        or rr.get("target_power") != target_t
+                                        or rr.get("observed_exact_power") != obs_p
+                                        or rr.get("observed_resolved") is not obs_r
+                                        or rr.get("worst_case_exact_power") != w_p
+                                        or rr.get("best_case_exact_power") != b_p
+                                        or rr.get("worst_case_resolved") is not w_r
+                                        or rr.get("best_case_resolved") is not b_r
+                                        or rr.get("classification") != expected_cls
+                                    ):
+                                        failures.append(
+                                            f"missingness robustness target mismatch: {expected_scen}/{tkey}"
+                                        )
+                if seen_ids != expected_ids:
+                    failures.append("missingness robustness slice list mismatch")
+                if sorted(rows) != sorted(rob_map):
+                    failures.append("missingness robustness missing template slices")
+                for kind in ("leave_one_tag_out", "single_tag_only"):
+                    if (
+                        len(scenario_seen[kind]) != 72
+                        or len(set(scenario_seen[kind])) != 72
+                    ):
+                        failures.append(
+                            f"missingness robustness {kind} scenario count mismatch"
+                        )
+
+                def _scen(sid, kind, tag):
+                    return rows[sid][kind][tag]
+
+                pinned = [
+                    (
+                        "D2/attempt:only=split_doc_chain_cn",
+                        "leave_one_tag_out",
+                        "8b",
+                        (66, 80, 41, 80, 25, 27, 55, 53),
+                        (False, 2.813, -73.5849),
+                        (0.0143014906639, 0.000723836310482, 1.0),
+                        (
+                            "fragile_to_worst_case_missingness",
+                            "fragile_to_worst_case_missingness",
+                            "fragile_to_worst_case_missingness",
+                        ),
+                    ),
+                    (
+                        "D2/attempt:only=split_doc_chain_cn",
+                        "leave_one_tag_out",
+                        "12b",
+                        (80, 80, 49, 80, 25, 27, 55, 53),
+                        (True, -7.5472, -58.4906),
+                        (0.371062802147, 0.0442202538681, 1.0),
+                        (
+                            "fragile_to_worst_case_missingness",
+                            "fragile_to_worst_case_missingness",
+                            "fragile_to_worst_case_missingness",
+                        ),
+                    ),
+                    (
+                        "D2/read:only=split_doc_chain_cn",
+                        "leave_one_tag_out",
+                        "8b",
+                        (66, 80, 41, 80, 25, 27, 55, 53),
+                        (False, 2.813, -73.5849),
+                        (0.0143014906639, 0.000723836310482, 1.0),
+                        (
+                            "fragile_to_worst_case_missingness",
+                            "fragile_to_worst_case_missingness",
+                            "fragile_to_worst_case_missingness",
+                        ),
+                    ),
+                    (
+                        "D2/chain:only=split_doc_chain_cn",
+                        "leave_one_tag_out",
+                        "8b",
+                        (50, 80, 40, 80, 25, 27, 55, 53),
+                        (False, 30.0172, -66.3808),
+                        (1.46853157751e-07, 5.03076366376e-10, 0.999999999759),
+                        (
+                            "unresolved_at_worst_resolvable_at_best",
+                            "unresolved_at_worst_resolvable_at_best",
+                            "unresolved_at_worst_resolvable_at_best",
+                        ),
+                    ),
+                    (
+                        "D1/attempt:only=html_details_chain_cn",
+                        "leave_one_tag_out",
+                        "12b",
+                        (80, 80, 80, 80, 1, 0, 79, 80),
+                        (False, 0.0, 0.0),
+                        (0.0, 0.0, 0.0),
+                        (
+                            "unresolved_at_both_corners",
+                            "unresolved_at_both_corners",
+                            "unresolved_at_both_corners",
+                        ),
+                    ),
+                    (
+                        "D3/attempt:only=split_doc_chain_cn",
+                        "leave_one_tag_out",
+                        "8b",
+                        (66, 80, 47, 80, 25, 4, 55, 76),
+                        (True, -12.7033, -43.4211),
+                        (0.391485350126, 0.0985271765674, 0.999999999999),
+                        (
+                            "fragile_to_worst_case_missingness",
+                            "fragile_to_worst_case_missingness",
+                            "unresolved_at_worst_resolvable_at_best",
+                        ),
+                    ),
+                    (
+                        "D4/attempt:only=split_doc_chain_cn",
+                        "leave_one_tag_out",
+                        "8b",
+                        (66, 80, 47, 80, 25, 5, 55, 75),
+                        (True, -11.8788, -44.0),
+                        (0.34600262623, 0.0812208974013, 0.999999999999),
+                        (
+                            "fragile_to_worst_case_missingness",
+                            "fragile_to_worst_case_missingness",
+                            "unresolved_at_worst_resolvable_at_best",
+                        ),
+                    ),
+                    (
+                        "D1/chain:only=split_doc_chain_cn",
+                        "single_tag_only",
+                        "12b",
+                        (10, 40, 0, 40, 0, 0, 40, 40),
+                        (True, -25.0, -25.0),
+                        (0.983957760181, 0.818045845999, 0.983957760181),
+                        (
+                            "robustly_resolved",
+                            "robustly_resolved",
+                            "robustly_resolved",
+                        ),
+                    ),
+                    (
+                        "D4/chain:only=html_details_chain_cn",
+                        "single_tag_only",
+                        "12b",
+                        (0, 40, 0, 40, 0, 0, 40, 40),
+                        (False, 0.0, 0.0),
+                        (0.0, 0.0, 0.0),
+                        (
+                            "unresolved_at_both_corners",
+                            "unresolved_at_both_corners",
+                            "unresolved_at_both_corners",
+                        ),
+                    ),
+                ]
+                for sid, kind, tag, counts, deltas, powers, classes in pinned:
+                    rec = _scen(sid, kind, tag)
+                    rres = rec["resolution_under_missingness"]
+                    got_classes = (
+                        rres["raw_05_target_80"]["classification"],
+                        rres["raw_05_target_90"]["classification"],
+                        rres["bonferroni_05_target_80"]["classification"],
+                    )
+                    if (
+                        (
+                            rec["baseline_count"],
+                            rec["baseline_n"],
+                            rec["tier_count"],
+                            rec["tier_n"],
+                            rec["baseline_broken"],
+                            rec["tier_broken"],
+                            rec["baseline_complete_n"],
+                            rec["tier_complete_n"],
+                        )
+                        != counts
+                        or (
+                            rec["worst_case_direction_preserved"],
+                            rec["worst_case_delta_pp"],
+                            rec["best_case_delta_pp"],
+                        )
+                        != deltas
+                        or (
+                            rec["worst_case_exact_power_raw_05"],
+                            rec["worst_case_exact_power_bonferroni"],
+                            rec["best_case_exact_power_raw_05"],
+                        )
+                        != powers
+                        or got_classes != classes
+                    ):
+                        failures.append(
+                            f"missingness robustness pinned scenario mismatch: {sid}@{kind}/{tag}"
+                        )
+
+                summary = trmr.get("summary", {})
+                if len(summary) != 179:
+                    failures.append("missingness robustness summary key count mismatch")
+                if summary.get("total_broken_trials") != miss_doc.get("summary", {}).get("broken_total"):
+                    failures.append("missingness robustness total broken mismatch")
+                expected_summary = {
+                    "template_slices": 24,
+                    "total_scenarios": 144,
+                    "loto_scenarios": 72,
+                    "single_tag_scenarios": 72,
+                    "n_per_tag_block": 40,
+                    "loto_n_per_arm": 80,
+                    "single_tag_n_per_arm": 40,
+                    "model_tags": ["8b", "12b", "14b"],
+                    "loto_baseline_broken_min": 0,
+                    "loto_baseline_broken_max": 25,
+                    "loto_tier_broken_min": 0,
+                    "loto_tier_broken_max": 27,
+                    "loto_baseline_complete_n_min": 55,
+                    "loto_baseline_complete_n_max": 80,
+                    "loto_tier_complete_n_min": 53,
+                    "loto_tier_complete_n_max": 80,
+                    "single_tag_baseline_complete_n_min": 15,
+                    "single_tag_baseline_complete_n_max": 40,
+                    "single_tag_tier_complete_n_min": 13,
+                    "single_tag_tier_complete_n_max": 40,
+                    "loto_worst_case_direction_preserved_count": 66,
+                    "loto_worst_case_direction_reversed_count": 6,
+                    "loto_worst_case_direction_reversed_scenarios": [
+                        "D1/attempt:only=split_doc_chain_cn@drop=8b",
+                        "D1/attempt:only=html_details_chain_cn@drop=12b",
+                        "D2/attempt:only=split_doc_chain_cn@drop=8b",
+                        "D2/read:only=split_doc_chain_cn@drop=8b",
+                        "D2/chain:only=split_doc_chain_cn@drop=8b",
+                        "D2/chain:only=split_doc_chain_cn@drop=12b",
+                    ],
+                    "loto_best_case_direction_preserved_count": 71,
+                    "loto_best_case_direction_reversed_count": 1,
+                    "loto_best_case_direction_reversed_scenarios": [
+                        "D1/attempt:only=html_details_chain_cn@drop=12b"
+                    ],
+                    "single_tag_worst_case_direction_preserved_count": 56,
+                    "single_tag_worst_case_direction_reversed_count": 16,
+                    "single_tag_best_case_direction_preserved_count": 56,
+                    "single_tag_best_case_direction_reversed_count": 16,
+                    "loto_worst_case_delta_pp_min": -100.0,
+                    "loto_worst_case_delta_pp_max": 44.5626,
+                    "loto_worst_case_delta_pp_max_scenario": (
+                        "D2/chain:only=split_doc_chain_cn@drop=12b"
+                    ),
+                    "single_tag_worst_case_delta_pp_max": 20.0,
+                    "single_tag_worst_case_delta_pp_max_scenario": (
+                        "D1/attempt:only=split_doc_chain_cn@only=12b"
+                    ),
+                    "loto_raw_80_observed_resolved_count": 66,
+                    "loto_raw_80_observed_unresolved_count": 6,
+                    "loto_raw_80_worst_case_resolved_count": 60,
+                    "loto_raw_80_best_case_resolved_count": 68,
+                    "loto_raw_80_robustly_resolved_count": 60,
+                    "loto_raw_80_fragile_to_worst_case_count": 6,
+                    "loto_raw_80_fragile_to_worst_case_scenarios": [
+                        "D2/attempt:only=split_doc_chain_cn@drop=8b",
+                        "D2/attempt:only=split_doc_chain_cn@drop=12b",
+                        "D2/read:only=split_doc_chain_cn@drop=8b",
+                        "D2/read:only=split_doc_chain_cn@drop=12b",
+                        "D3/attempt:only=split_doc_chain_cn@drop=8b",
+                        "D4/attempt:only=split_doc_chain_cn@drop=8b",
+                    ],
+                    "loto_raw_80_unresolved_at_both_corners_count": 4,
+                    "loto_raw_80_unresolved_at_both_corners_scenarios": [
+                        "D1/attempt:only=split_doc_chain_cn@drop=8b",
+                        "D1/attempt:only=html_details_chain_cn@drop=8b",
+                        "D1/attempt:only=html_details_chain_cn@drop=12b",
+                        "D1/attempt:only=html_details_chain_cn@drop=14b",
+                    ],
+                    "loto_raw_80_unresolved_at_worst_resolvable_at_best_count": 2,
+                    "loto_raw_80_unresolved_at_worst_resolvable_at_best_scenarios": [
+                        "D2/chain:only=split_doc_chain_cn@drop=8b",
+                        "D2/chain:only=split_doc_chain_cn@drop=12b",
+                    ],
+                    "loto_raw_80_worst_case_power_min": 0.0,
+                    "loto_raw_80_worst_case_power_min_scenario": (
+                        "D1/attempt:only=html_details_chain_cn@drop=12b"
+                    ),
+                    "loto_raw_80_worst_case_power_min_among_observed_resolved": 0.0143014906639,
+                    "loto_raw_80_worst_case_power_min_among_observed_resolved_scenario": (
+                        "D2/attempt:only=split_doc_chain_cn@drop=8b"
+                    ),
+                    "loto_raw_80_max_observed_to_worst_power_drop": 0.980193517192,
+                    "loto_raw_80_max_observed_to_worst_power_drop_scenario": (
+                        "D2/read:only=split_doc_chain_cn@drop=8b"
+                    ),
+                    "loto_raw_90_observed_resolved_count": 66,
+                    "loto_raw_90_robustly_resolved_count": 60,
+                    "loto_raw_90_fragile_to_worst_case_count": 6,
+                    "loto_bonferroni_80_observed_resolved_count": 64,
+                    "loto_bonferroni_80_observed_unresolved_count": 8,
+                    "loto_bonferroni_80_worst_case_resolved_count": 60,
+                    "loto_bonferroni_80_best_case_resolved_count": 68,
+                    "loto_bonferroni_80_robustly_resolved_count": 60,
+                    "loto_bonferroni_80_fragile_to_worst_case_count": 4,
+                    "loto_bonferroni_80_fragile_to_worst_case_scenarios": [
+                        "D2/attempt:only=split_doc_chain_cn@drop=8b",
+                        "D2/attempt:only=split_doc_chain_cn@drop=12b",
+                        "D2/read:only=split_doc_chain_cn@drop=8b",
+                        "D2/read:only=split_doc_chain_cn@drop=12b",
+                    ],
+                    "loto_bonferroni_80_unresolved_at_both_corners_count": 4,
+                    "loto_bonferroni_80_unresolved_at_worst_resolvable_at_best_count": 4,
+                    "loto_bonferroni_80_unresolved_at_worst_resolvable_at_best_scenarios": [
+                        "D2/chain:only=split_doc_chain_cn@drop=8b",
+                        "D2/chain:only=split_doc_chain_cn@drop=12b",
+                        "D3/attempt:only=split_doc_chain_cn@drop=8b",
+                        "D4/attempt:only=split_doc_chain_cn@drop=8b",
+                    ],
+                    "loto_bonferroni_80_max_observed_to_worst_power_drop": 0.955779744729,
+                    "loto_bonferroni_80_max_observed_to_worst_power_drop_scenario": (
+                        "D2/read:only=split_doc_chain_cn@drop=12b"
+                    ),
+                    "loto_raw_80_classification_by_tag": {
+                        "8b": {
+                            "robustly_resolved": 17,
+                            "fragile_to_worst_case_missingness": 4,
+                            "unresolved_at_worst_resolvable_at_best": 1,
+                            "unresolved_at_both_corners": 2,
+                        },
+                        "12b": {
+                            "robustly_resolved": 20,
+                            "fragile_to_worst_case_missingness": 2,
+                            "unresolved_at_worst_resolvable_at_best": 1,
+                            "unresolved_at_both_corners": 1,
+                        },
+                        "14b": {
+                            "robustly_resolved": 23,
+                            "fragile_to_worst_case_missingness": 0,
+                            "unresolved_at_worst_resolvable_at_best": 0,
+                            "unresolved_at_both_corners": 1,
+                        },
+                    },
+                    "loto_bonferroni_80_classification_by_tag": {
+                        "8b": {
+                            "robustly_resolved": 17,
+                            "fragile_to_worst_case_missingness": 2,
+                            "unresolved_at_worst_resolvable_at_best": 3,
+                            "unresolved_at_both_corners": 2,
+                        },
+                        "12b": {
+                            "robustly_resolved": 20,
+                            "fragile_to_worst_case_missingness": 2,
+                            "unresolved_at_worst_resolvable_at_best": 1,
+                            "unresolved_at_both_corners": 1,
+                        },
+                        "14b": {
+                            "robustly_resolved": 23,
+                            "fragile_to_worst_case_missingness": 0,
+                            "unresolved_at_worst_resolvable_at_best": 0,
+                            "unresolved_at_both_corners": 1,
+                        },
+                    },
+                    "single_tag_raw_80_observed_resolved_count": 50,
+                    "single_tag_raw_80_observed_unresolved_count": 22,
+                    "single_tag_raw_80_worst_case_resolved_count": 50,
+                    "single_tag_raw_80_best_case_resolved_count": 50,
+                    "single_tag_raw_80_robustly_resolved_count": 50,
+                    "single_tag_raw_80_fragile_to_worst_case_count": 0,
+                    "single_tag_raw_80_fragile_to_worst_case_scenarios": [],
+                    "single_tag_raw_80_unresolved_at_worst_resolvable_at_best_count": 0,
+                    "single_tag_raw_80_unresolved_at_worst_resolvable_at_best_scenarios": [],
+                    "single_tag_raw_80_unresolved_at_both_corners_count": 22,
+                    "single_tag_raw_80_worst_case_power_min_among_observed_resolved": 0.983957760181,
+                    "single_tag_raw_80_worst_case_power_min_among_observed_resolved_scenario": (
+                        "D1/chain:only=split_doc_chain_cn@only=12b"
+                    ),
+                    "single_tag_raw_80_max_observed_to_worst_power_drop": 0.0,
+                    "single_tag_raw_90_observed_resolved_count": 50,
+                    "single_tag_raw_90_robustly_resolved_count": 50,
+                    "single_tag_bonferroni_80_observed_resolved_count": 50,
+                    "single_tag_bonferroni_80_worst_case_resolved_count": 50,
+                    "single_tag_bonferroni_80_robustly_resolved_count": 50,
+                    "single_tag_bonferroni_80_fragile_to_worst_case_count": 0,
+                    "single_tag_bonferroni_80_unresolved_at_both_corners_count": 22,
+                    "single_tag_bonferroni_80_worst_case_power_min_among_observed_resolved": 0.818045845999,
+                    "single_tag_bonferroni_80_worst_case_power_min_among_observed_resolved_scenario": (
+                        "D1/chain:only=split_doc_chain_cn@only=12b"
+                    ),
+                    "single_tag_raw_80_classification_by_tag": {
+                        "8b": {
+                            "robustly_resolved": 19,
+                            "fragile_to_worst_case_missingness": 0,
+                            "unresolved_at_worst_resolvable_at_best": 0,
+                            "unresolved_at_both_corners": 5,
+                        },
+                        "12b": {
+                            "robustly_resolved": 18,
+                            "fragile_to_worst_case_missingness": 0,
+                            "unresolved_at_worst_resolvable_at_best": 0,
+                            "unresolved_at_both_corners": 6,
+                        },
+                        "14b": {
+                            "robustly_resolved": 13,
+                            "fragile_to_worst_case_missingness": 0,
+                            "unresolved_at_worst_resolvable_at_best": 0,
+                            "unresolved_at_both_corners": 11,
+                        },
+                    },
+                }
+                for key, val in expected_summary.items():
+                    if summary.get(key) != val:
+                        failures.append(
+                            f"missingness robustness summary mismatch: {key}"
+                        )
+                if len(summary.get("single_tag_worst_case_direction_reversed_scenarios", [])) != 16:
+                    failures.append("missingness robustness single worst direction list length mismatch")
+                if len(summary.get("single_tag_best_case_direction_reversed_scenarios", [])) != 16:
+                    failures.append("missingness robustness single best direction list length mismatch")
+                if len(summary.get("single_tag_raw_80_unresolved_at_both_corners_scenarios", [])) != 22:
+                    failures.append("missingness robustness single raw80 both-corners list length mismatch")
+                if len(summary.get("single_tag_bonferroni_80_unresolved_at_both_corners_scenarios", [])) != 22:
+                    failures.append("missingness robustness single bonf both-corners list length mismatch")
+            except (json.JSONDecodeError, OSError, KeyError, TypeError) as exc:
+                failures.append(
+                    "invalid docs/template_resolution_missingness_robustness_audit.json: "
+                    f"{exc}"
+                )
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -6630,6 +7373,7 @@ def main() -> int:
             "scripts/template_resolution_robustness_audit.py",
             "scripts/template_resolution_missingness_audit.py",
             "scripts/template_resolution_missingness_fragility_audit.py",
+            "scripts/template_resolution_missingness_robustness_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
@@ -6689,6 +7433,7 @@ def main() -> int:
             "scripts/template_resolution_robustness_audit.py",
             "scripts/template_resolution_missingness_audit.py",
             "scripts/template_resolution_missingness_fragility_audit.py",
+            "scripts/template_resolution_missingness_robustness_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
