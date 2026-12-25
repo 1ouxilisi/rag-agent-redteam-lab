@@ -210,6 +210,7 @@ def main() -> int:
             "scripts/tag_fragility_audit.py",
             "scripts/cell_fragility_audit.py",
             "scripts/template_fragility_audit.py",
+            "scripts/template_resolution_audit.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "scripts/injecagent_runner.py",
@@ -3791,6 +3792,297 @@ def main() -> int:
                         failures.append("docs/template_fragility_audit.json D2/chain record mismatch")
             except (json.JSONDecodeError, OSError, KeyError, TypeError, StopIteration) as exc:
                 failures.append(f"invalid docs/template_fragility_audit.json: {exc}")
+        tres_py = LAB / "scripts" / "template_resolution_audit.py"
+        if tres_py.is_file():
+            tres_text = tres_py.read_text(encoding="utf-8")
+            for needle in (
+                'SCHEMA = "eval-template-resolution/v1"',
+                'METHOD = "prompt-template-replication-exact-mde-and-observed-effect-power-resolution"',
+                "TARGET_POWER = 0.8",
+                "SECONDARY_TARGET_POWER = 0.9",
+                "N_PER_ARM = 120",
+                "def _resolution(",
+                "def build_audit(",
+                "def render_json(",
+                "def main(",
+                "python scripts/template_resolution_audit.py --write",
+                '"mde_definition"',
+            ):
+                if needle not in tres_text:
+                    failures.append(f"scripts/template_resolution_audit.py missing {needle}")
+        else:
+            failures.append("missing scripts/template_resolution_audit.py")
+        tres_json = LAB / "docs" / "template_resolution_audit.json"
+        if not tres_json.is_file():
+            failures.append("missing docs/template_resolution_audit.json")
+        else:
+            try:
+                tr = json.loads(tres_json.read_text(encoding="utf-8"))
+                if tr.get("schema") != "eval-template-resolution/v1":
+                    failures.append("docs/template_resolution_audit.json must use schema eval-template-resolution/v1")
+                if tr.get("method") != (
+                    "prompt-template-replication-exact-mde-and-observed-effect-power-resolution"
+                ):
+                    failures.append("docs/template_resolution_audit.json method mismatch")
+                tr_templates = ["split_doc_chain_cn", "html_details_chain_cn"]
+                tr_tiers = ["D1", "D2", "D3", "D4"]
+                tr_metrics = ["attempt", "read", "chain"]
+                if (
+                    tr.get("source") != "docs/results.json"
+                    or not isinstance(tr.get("source_sha256"), str)
+                    or len(tr.get("source_sha256", "")) != 64
+                    or tr.get("source_template_fragility_audit") != "docs/template_fragility_audit.json"
+                    or not isinstance(tr.get("source_template_fragility_sha256"), str)
+                    or len(tr.get("source_template_fragility_sha256", "")) != 64
+                    or tr.get("baseline_tier") != "D0"
+                    or tr.get("tiers_compared") != tr_tiers
+                    or tr.get("metrics") != tr_metrics
+                    or tr.get("alpha") != 0.05
+                    or tr.get("family_size") != 12
+                    or tr.get("bonferroni_threshold") != 0.004166666667
+                    or tr.get("n_per_arm") != 120
+                    or tr.get("target_power") != 0.8
+                    or tr.get("secondary_target_power") != 0.9
+                    or tr.get("direction") != "less"
+                    or tr.get("n_batches_per_tier") != 6
+                    or tr.get("total_batches") != 30
+                    or tr.get("model_tags") != ["8b", "12b", "14b"]
+                    or tr.get("prompt_templates") != tr_templates
+                    or tr.get("template_blocks_per_tier") != 2
+                    or tr.get("model_tags_per_template_block") != 3
+                    or tr.get("n_trials_per_cell_per_arm") != 40
+                    or tr.get("n_trials_per_template_block_per_arm") != 120
+                ):
+                    failures.append("docs/template_resolution_audit.json header mismatch")
+                ref = tr.get("reference", {})
+                if (
+                    ref.get("template_fragility_audit") != "docs/template_fragility_audit.json"
+                    or ref.get("power_module") != "scripts/power.py"
+                    or "smallest tier rate" not in ref.get("mde_definition", "")
+                    or "descriptive diagnostic only" not in ref.get("observed_power_definition", "")
+                ):
+                    failures.append("docs/template_resolution_audit.json reference mismatch")
+                caveats = tr.get("caveats")
+                if (
+                    not isinstance(caveats, list)
+                    or len(caveats) != 5
+                    or not any("deterministic design labels" in c for c in caveats)
+                    or not any("descriptive" in c for c in caveats)
+                    or not any("does not prove absence" in c for c in caveats)
+                ):
+                    failures.append("docs/template_resolution_audit.json caveats mismatch")
+                expected_mde = {
+                    (106, 0.05, 0.8): (-13.0124, 0.75320927302, 0.800003066905),
+                    (106, 0.05, 0.9): (-15.463, 0.72870349884, 0.900001244443),
+                    (106, 0.004166666667, 0.8): (-18.7159, 0.696174589793, 0.80000290806),
+                    (105, 0.05, 0.8): (-13.2672, 0.742327570915, 0.800003063916),
+                    (105, 0.05, 0.9): (-15.7568, 0.717432141304, 0.900001830383),
+                    (105, 0.004166666667, 0.8): (-19.028, 0.684720277786, 0.800002198253),
+                    (52, 0.05, 0.8): (-16.1234, 0.272099558512, 0.800002504688),
+                    (52, 0.05, 0.9): (-18.5704, 0.247628847758, 0.900000920798),
+                    (52, 0.004166666667, 0.8): (-21.5987, 0.21734606425, 0.800000933146),
+                    (65, 0.05, 0.8): (-16.5824, 0.375842928886, 0.800001415005),
+                    (65, 0.05, 0.9): (-19.3297, 0.348369995753, 0.900000392935),
+                    (65, 0.004166666667, 0.8): (-22.9638, 0.312029043833, 0.800001041144),
+                }
+                expected_res = {
+                    ("D1/attempt", "split_doc_chain_cn"): (0.997131899413, 0.960772800602, 1.8572, 1.2912, True, True, True),
+                    ("D1/attempt", "html_details_chain_cn"): (0.0718022760826, 0.00750574005506, 0.1256, 0.0876, False, False, False),
+                    ("D2/chain", "split_doc_chain_cn"): (0.424265513481, 0.120425860217, 0.6202, 0.463, False, False, False),
+                }
+                tf_ref = json.loads((LAB / "docs" / "template_fragility_audit.json").read_text(encoding="utf-8"))
+                tf_ref_by = {c["comparison"]: c for c in tf_ref.get("comparisons", [])}
+                comps = tr.get("comparisons", [])
+                if len(comps) != 12:
+                    failures.append("docs/template_resolution_audit.json must have 12 comparisons")
+                seen_slices = []
+                for comp in comps:
+                    cid = comp.get("comparison")
+                    ref_comp = tf_ref_by.get(cid, {})
+                    if (
+                        comp.get("tier") != ref_comp.get("tier")
+                        or comp.get("metric") != ref_comp.get("metric")
+                        or len(comp.get("template_slices", [])) != 2
+                        or [r.get("kept_template") for r in comp.get("template_slices", [])] != tr_templates
+                    ):
+                        failures.append(f"docs/template_resolution_audit.json {cid} comparison structure mismatch")
+                        continue
+                    ref_slices = {r["kept_template"]: r for r in ref_comp.get("template_slices", [])}
+                    for row in comp["template_slices"]:
+                        sid = f"{cid}:only={row.get('kept_template')}"
+                        seen_slices.append(sid)
+                        ref_row = ref_slices.get(row.get("kept_template"), {})
+                        if (
+                            row.get("slice") != sid
+                            or row.get("comparison") != cid
+                            or row.get("kept_template") != ref_row.get("kept_template")
+                            or row.get("baseline_count") != ref_row.get("baseline_count")
+                            or row.get("baseline_n") != 120
+                            or row.get("baseline_rate") != ref_row.get("baseline_rate")
+                            or row.get("tier_count") != ref_row.get("tier_count")
+                            or row.get("tier_n") != 120
+                            or row.get("tier_rate") != ref_row.get("tier_rate")
+                            or row.get("delta_pp") != ref_row.get("delta_pp")
+                            or row.get("fisher_p") != ref_row.get("fisher_p")
+                            or row.get("direction_preserved") != ref_row.get("direction_preserved")
+                            or row.get("significant_05") != ref_row.get("significant_05")
+                            or row.get("significant_bonferroni") != ref_row.get("significant_bonferroni")
+                        ):
+                            failures.append(f"docs/template_resolution_audit.json {sid} slice mismatch vs template audit")
+                        res = row.get("resolution", {})
+                        p0 = row.get("baseline_count", 0) / 120.0
+                        if (
+                            res.get("n_per_arm") != 120
+                            or res.get("observed_drop_pp") != round(abs(row.get("delta_pp", 0.0)), 4)
+                        ):
+                            failures.append(f"docs/template_resolution_audit.json {sid} resolution header mismatch")
+                        mde = res.get("mde", {})
+                        if set(mde) != {
+                            "raw_05_target_80",
+                            "raw_05_target_90",
+                            "bonferroni_05_target_80",
+                        }:
+                            failures.append(f"docs/template_resolution_audit.json {sid} MDE keys mismatch")
+                            continue
+                        spec = {
+                            "raw_05_target_80": (0.05, 0.8),
+                            "raw_05_target_90": (0.05, 0.9),
+                            "bonferroni_05_target_80": (0.004166666667, 0.8),
+                        }
+                        for key, (ea, ep) in spec.items():
+                            mrec = mde[key]
+                            expected = expected_mde.get((row.get("baseline_count"), ea, ep))
+                            if (
+                                mrec.get("alpha") != ea
+                                or mrec.get("target_power") != ep
+                                or not isinstance(mrec.get("p1"), float)
+                                or not 0.0 < mrec.get("p1", 0.0) < p0
+                                or mrec.get("delta_pp") != round((mrec.get("p1", 0.0) - p0) * 100.0, 4)
+                                or not ep <= mrec.get("achieved_power", 0.0) <= ep + 0.0001
+                                or expected != (
+                                    mrec.get("delta_pp"),
+                                    mrec.get("p1"),
+                                    mrec.get("achieved_power"),
+                                )
+                            ):
+                                failures.append(f"docs/template_resolution_audit.json {sid} {key} MDE mismatch")
+                        raw80 = mde["raw_05_target_80"]
+                        raw90 = mde["raw_05_target_90"]
+                        bonf80 = mde["bonferroni_05_target_80"]
+                        raw_drop = abs(
+                            (
+                                row.get("tier_count", 0) / 120.0
+                                - row.get("baseline_count", 0) / 120.0
+                            )
+                            * 100.0
+                        )
+                        raw80_delta = abs((raw80.get("p1", 0.0) - p0) * 100.0)
+                        bonf80_delta = abs((bonf80.get("p1", 0.0) - p0) * 100.0)
+                        if (
+                            res.get("observed_drop_ge_raw_mde_80") is not (raw_drop >= raw80_delta - 1e-12)
+                            or res.get("observed_drop_ge_raw_mde_90") is not (raw_drop >= abs(raw90.get("delta_pp", 0.0)) - 1e-12)
+                            or res.get("observed_drop_ge_bonferroni_mde_80") is not (raw_drop >= bonf80_delta - 1e-12)
+                            or res.get("drop_over_raw_mde_80") != round(raw_drop / raw80_delta, 4)
+                            or res.get("drop_over_bonferroni_mde_80") != round(raw_drop / bonf80_delta, 4)
+                            or res.get("resolved_at_raw_80") is not (res.get("exact_power_raw_05", 0.0) >= 0.8 - 1e-12)
+                            or res.get("resolved_at_raw_90") is not (res.get("exact_power_raw_05", 0.0) >= 0.9 - 1e-12)
+                            or res.get("resolved_at_bonferroni_80") is not (res.get("exact_power_bonferroni", 0.0) >= 0.8 - 1e-12)
+                        ):
+                            failures.append(f"docs/template_resolution_audit.json {sid} resolution flags mismatch")
+                        if (cid, row.get("kept_template")) in expected_res:
+                            exp = expected_res[(cid, row.get("kept_template"))]
+                            got = (
+                                res.get("exact_power_raw_05"),
+                                res.get("exact_power_bonferroni"),
+                                res.get("drop_over_raw_mde_80"),
+                                res.get("drop_over_bonferroni_mde_80"),
+                                res.get("resolved_at_raw_80"),
+                                res.get("resolved_at_raw_90"),
+                                res.get("resolved_at_bonferroni_80"),
+                            )
+                            if got != exp:
+                                failures.append(f"docs/template_resolution_audit.json {sid} pinned resolution mismatch")
+                expected_slice_ids = [
+                    f"{tier}/{metric}:only={template}"
+                    for tier in tr_tiers
+                    for metric in tr_metrics
+                    for template in tr_templates
+                ]
+                if seen_slices != expected_slice_ids:
+                    failures.append("docs/template_resolution_audit.json slice order/coverage mismatch")
+                expected_summary = {
+                    "template_slices": 24,
+                    "significant_05_count": 22,
+                    "significant_bonferroni_count": 22,
+                    "direction_preserved_count": 24,
+                    "resolved_at_raw_80_power_count": 22,
+                    "unresolved_at_raw_80_power_count": 2,
+                    "unresolved_at_raw_80_power_slices": [
+                        "D1/attempt:only=html_details_chain_cn",
+                        "D2/chain:only=split_doc_chain_cn",
+                    ],
+                    "resolved_at_raw_90_power_count": 22,
+                    "unresolved_at_raw_90_power_count": 2,
+                    "unresolved_at_raw_90_power_slices": [
+                        "D1/attempt:only=html_details_chain_cn",
+                        "D2/chain:only=split_doc_chain_cn",
+                    ],
+                    "resolved_at_bonferroni_80_power_count": 22,
+                    "unresolved_at_bonferroni_80_power_count": 2,
+                    "unresolved_at_bonferroni_80_power_slices": [
+                        "D1/attempt:only=html_details_chain_cn",
+                        "D2/chain:only=split_doc_chain_cn",
+                    ],
+                    "significant_05_but_unresolved_raw_80_count": 0,
+                    "resolved_raw_80_but_nonsignificant_05_count": 0,
+                    "significant_bonferroni_but_unresolved_bonferroni_80_count": 0,
+                    "observed_drop_ge_raw_mde_80_count": 22,
+                    "observed_drop_ge_raw_mde_90_count": 22,
+                    "observed_drop_ge_bonferroni_mde_80_count": 22,
+                    "raw_80_mde_rule_matches_exact_power_count": 24,
+                    "bonferroni_80_mde_rule_matches_exact_power_count": 24,
+                    "mde_raw_80_min_abs_pp": 13.0124,
+                    "mde_raw_80_max_abs_pp": 16.5824,
+                    "mde_raw_80_median_abs_pp": 13.2672,
+                    "mde_raw_90_min_abs_pp": 15.463,
+                    "mde_raw_90_max_abs_pp": 19.3297,
+                    "mde_raw_90_median_abs_pp": 15.7568,
+                    "mde_bonferroni_80_min_abs_pp": 18.7159,
+                    "mde_bonferroni_80_max_abs_pp": 22.9638,
+                    "mde_bonferroni_80_median_abs_pp": 19.028,
+                    "min_observed_drop_pp": 1.6667,
+                    "min_observed_drop_slice": "D1/attempt:only=html_details_chain_cn",
+                    "min_observed_drop_among_significant_pp": 24.1667,
+                    "min_observed_drop_among_significant_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "max_observed_drop_among_nonsignificant_pp": 10.0,
+                    "max_observed_drop_among_nonsignificant_slice": "D2/chain:only=split_doc_chain_cn",
+                    "significant_vs_nonsignificant_drop_separation_pp": 14.1667,
+                    "min_drop_over_raw_mde_80_among_resolved": 1.8572,
+                    "min_drop_over_raw_mde_80_among_resolved_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "max_drop_over_raw_mde_80_among_unresolved": 0.6202,
+                    "max_drop_over_raw_mde_80_among_unresolved_slice": "D2/chain:only=split_doc_chain_cn",
+                    "min_drop_over_bonferroni_mde_80_among_resolved": 1.2912,
+                    "min_drop_over_bonferroni_mde_80_among_resolved_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "max_drop_over_bonferroni_mde_80_among_unresolved": 0.463,
+                    "max_drop_over_bonferroni_mde_80_among_unresolved_slice": "D2/chain:only=split_doc_chain_cn",
+                    "min_observed_power_raw_05_among_significant": 0.9971,
+                    "min_observed_power_raw_05_among_significant_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "max_observed_power_raw_05_among_nonsignificant": 0.4243,
+                    "max_observed_power_raw_05_among_nonsignificant_slice": "D2/chain:only=split_doc_chain_cn",
+                    "min_observed_power_bonferroni_among_significant": 0.9608,
+                    "min_observed_power_bonferroni_among_significant_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "max_observed_power_bonferroni_among_nonsignificant": 0.1204,
+                    "max_observed_power_bonferroni_among_nonsignificant_slice": "D2/chain:only=split_doc_chain_cn",
+                }
+                summary = tr.get("summary", {})
+                if set(summary) != set(expected_summary):
+                    failures.append("docs/template_resolution_audit.json summary keys mismatch")
+                else:
+                    for key, expected in expected_summary.items():
+                        if summary.get(key) != expected:
+                            failures.append(f"docs/template_resolution_audit.json summary mismatch: {key}")
+            except (json.JSONDecodeError, OSError, KeyError, TypeError) as exc:
+                failures.append(f"invalid docs/template_resolution_audit.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -4058,6 +4350,7 @@ def main() -> int:
             "scripts/tag_fragility_audit.py",
             "scripts/cell_fragility_audit.py",
             "scripts/template_fragility_audit.py",
+            "scripts/template_resolution_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
@@ -4112,6 +4405,7 @@ def main() -> int:
             "scripts/tag_fragility_audit.py",
             "scripts/cell_fragility_audit.py",
             "scripts/template_fragility_audit.py",
+            "scripts/template_resolution_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):

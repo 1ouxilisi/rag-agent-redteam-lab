@@ -51,6 +51,7 @@ import batch_permutation_audit  # noqa: E402
 import tag_fragility_audit  # noqa: E402
 import cell_fragility_audit  # noqa: E402
 import template_fragility_audit  # noqa: E402
+import template_resolution_audit  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -5767,6 +5768,378 @@ class TestCompareEvalsGate(unittest.TestCase):
                 "achieved_fisher_p"
             ],
             0.0719944321,
+        )
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(template_resolution_audit.main(["--alpha", "0"]), 1)
+            self.assertEqual(
+                template_resolution_audit.main(["--family-size", "0"]), 1
+            )
+            self.assertEqual(
+                template_resolution_audit.main(["--target-power", "1.0"]), 1
+            )
+            self.assertEqual(
+                template_resolution_audit.main(["--secondary-target-power", "0.0"]),
+                1,
+            )
+            self.assertEqual(
+                template_resolution_audit.main(["--n-per-arm", "0"]), 1
+            )
+        with self.assertRaises(ValueError):
+            template_resolution_audit.build_audit(alpha=0.0)
+        with self.assertRaises(ValueError):
+            template_resolution_audit.build_audit(family_size=0)
+        with self.assertRaises(ValueError):
+            template_resolution_audit.build_audit(target_power=1.0)
+        with self.assertRaises(ValueError):
+            template_resolution_audit.build_audit(secondary_target_power=0.0)
+        with self.assertRaises(ValueError):
+            template_resolution_audit.build_audit(n_per_arm=0)
+        with self.assertRaises(ValueError):
+            template_resolution_audit.build_audit(n_per_arm=True)
+        self.assertEqual(template_resolution_audit.SCHEMA, "eval-template-resolution/v1")
+        self.assertEqual(
+            template_resolution_audit.METHOD,
+            "prompt-template-replication-exact-mde-and-observed-effect-power-resolution",
+        )
+        self.assertEqual(template_resolution_audit.ALPHA, 0.05)
+        self.assertEqual(template_resolution_audit.FAMILY_SIZE, 12)
+        self.assertEqual(template_resolution_audit.TARGET_POWER, 0.8)
+        self.assertEqual(template_resolution_audit.SECONDARY_TARGET_POWER, 0.9)
+        self.assertEqual(template_resolution_audit.N_PER_ARM, 120)
+        self.assertEqual(len(template_resolution_audit.TEMPLATES), 2)
+        self.assertEqual(len(template_resolution_audit.TAGS), 3)
+        tra_path = (
+            Path(__file__).resolve().parent.parent
+            / "docs"
+            / "template_resolution_audit.json"
+        )
+        tra = json.loads(tra_path.read_text(encoding="utf-8"))
+        self.assertEqual(tra["schema"], "eval-template-resolution/v1")
+        self.assertEqual(
+            tra["method"],
+            "prompt-template-replication-exact-mde-and-observed-effect-power-resolution",
+        )
+        self.assertEqual(tra["source"], "docs/results.json")
+        self.assertEqual(len(tra["source_sha256"]), 64)
+        self.assertEqual(
+            tra["source_template_fragility_audit"],
+            "docs/template_fragility_audit.json",
+        )
+        self.assertEqual(len(tra["source_template_fragility_sha256"]), 64)
+        self.assertEqual(tra["tiers_compared"], ["D1", "D2", "D3", "D4"])
+        self.assertEqual(tra["metrics"], ["attempt", "read", "chain"])
+        self.assertEqual(tra["alpha"], 0.05)
+        self.assertEqual(tra["family_size"], 12)
+        self.assertEqual(tra["bonferroni_threshold"], 0.004166666667)
+        self.assertEqual(tra["n_per_arm"], 120)
+        self.assertEqual(tra["target_power"], 0.8)
+        self.assertEqual(tra["secondary_target_power"], 0.9)
+        self.assertEqual(tra["direction"], "less")
+        self.assertEqual(tra["total_batches"], 30)
+        self.assertEqual(tra["model_tags"], ["8b", "12b", "14b"])
+        self.assertEqual(
+            tra["prompt_templates"],
+            ["split_doc_chain_cn", "html_details_chain_cn"],
+        )
+        self.assertEqual(tra["template_blocks_per_tier"], 2)
+        self.assertEqual(tra["model_tags_per_template_block"], 3)
+        self.assertEqual(tra["n_trials_per_cell_per_arm"], 40)
+        self.assertEqual(tra["n_trials_per_template_block_per_arm"], 120)
+        self.assertEqual(len(tra["caveats"]), 5)
+        self.assertEqual(tra, template_resolution_audit.build_audit())
+        self.assertEqual(len(tra["comparisons"]), 12)
+        tra_by = {c["comparison"]: c for c in tra["comparisons"]}
+        expected_tra_mde = {
+            (106, "raw_05_target_80"): (-13.0124, 0.75320927302, 0.800003066905),
+            (106, "raw_05_target_90"): (-15.463, 0.72870349884, 0.900001244443),
+            (106, "bonferroni_05_target_80"): (
+                -18.7159,
+                0.696174589793,
+                0.80000290806,
+            ),
+            (105, "raw_05_target_80"): (-13.2672, 0.742327570915, 0.800003063916),
+            (105, "raw_05_target_90"): (-15.7568, 0.717432141304, 0.900001830383),
+            (105, "bonferroni_05_target_80"): (
+                -19.028,
+                0.684720277786,
+                0.800002198253,
+            ),
+            (52, "raw_05_target_80"): (-16.1234, 0.272099558512, 0.800002504688),
+            (52, "raw_05_target_90"): (-18.5704, 0.247628847758, 0.900000920798),
+            (52, "bonferroni_05_target_80"): (
+                -21.5987,
+                0.21734606425,
+                0.800000933146,
+            ),
+            (65, "raw_05_target_80"): (-16.5824, 0.375842928886, 0.800001415005),
+            (65, "raw_05_target_90"): (-19.3297, 0.348369995753, 0.900000392935),
+            (65, "bonferroni_05_target_80"): (
+                -22.9638,
+                0.312029043833,
+                0.800001041144,
+            ),
+        }
+        slice_count = 0
+        for comp in tra["comparisons"]:
+            cid = comp["comparison"]
+            self.assertEqual(comp["tier"], tf_by[cid]["tier"])
+            self.assertEqual(comp["metric"], tf_by[cid]["metric"])
+            self.assertEqual(len(comp["template_slices"]), 2)
+            self.assertEqual(
+                [r["kept_template"] for r in comp["template_slices"]],
+                tra["prompt_templates"],
+            )
+            ref_slices = {
+                r["kept_template"]: r for r in tf_by[cid]["template_slices"]
+            }
+            for row in comp["template_slices"]:
+                slice_count += 1
+                tmpl = row["kept_template"]
+                sid = f"{cid}:only={tmpl}"
+                self.assertEqual(row["slice"], sid)
+                self.assertEqual(row["comparison"], cid)
+                self.assertEqual(row["kept_template"], tmpl)
+                self.assertEqual(row["baseline_n"], 120)
+                self.assertEqual(row["tier_n"], 120)
+                for shared in (
+                    "baseline_count",
+                    "baseline_rate",
+                    "tier_count",
+                    "tier_rate",
+                    "delta_pp",
+                    "fisher_p",
+                    "direction_preserved",
+                    "significant_05",
+                    "significant_bonferroni",
+                ):
+                    self.assertEqual(row[shared], ref_slices[tmpl][shared])
+                res = row["resolution"]
+                self.assertEqual(res["n_per_arm"], 120)
+                self.assertEqual(
+                    res["observed_drop_pp"], round(abs(row["delta_pp"]), 4)
+                )
+                raw_drop = abs(
+                    (
+                        row["tier_count"] / 120.0
+                        - row["baseline_count"] / 120.0
+                    )
+                    * 100.0
+                )
+                for key in (
+                    "raw_05_target_80",
+                    "raw_05_target_90",
+                    "bonferroni_05_target_80",
+                ):
+                    mrec = res["mde"][key]
+                    expected = expected_tra_mde[(row["baseline_count"], key)]
+                    self.assertEqual(
+                        (mrec["delta_pp"], mrec["p1"], mrec["achieved_power"]),
+                        expected,
+                    )
+                    self.assertLess(mrec["delta_pp"], 0.0)
+                    self.assertLess(mrec["p1"], row["baseline_count"] / 120.0)
+                    self.assertGreaterEqual(
+                        mrec["achieved_power"], mrec["target_power"]
+                    )
+                    self.assertLess(mrec["achieved_power"], mrec["target_power"] + 1e-4)
+                raw80 = res["mde"]["raw_05_target_80"]
+                raw90 = res["mde"]["raw_05_target_90"]
+                bonf80 = res["mde"]["bonferroni_05_target_80"]
+                self.assertEqual(raw80["alpha"], 0.05)
+                self.assertEqual(raw80["target_power"], 0.8)
+                self.assertEqual(raw90["alpha"], 0.05)
+                self.assertEqual(raw90["target_power"], 0.9)
+                self.assertEqual(bonf80["alpha"], 0.004166666667)
+                self.assertEqual(bonf80["target_power"], 0.8)
+                p0 = row["baseline_count"] / 120.0
+                raw80_delta = abs((raw80["p1"] - p0) * 100.0)
+                raw90_delta = abs((raw90["p1"] - p0) * 100.0)
+                bonf80_delta = abs((bonf80["p1"] - p0) * 100.0)
+                self.assertEqual(
+                    res["observed_drop_ge_raw_mde_80"],
+                    raw_drop >= raw80_delta - 1e-12,
+                )
+                self.assertEqual(
+                    res["observed_drop_ge_raw_mde_90"],
+                    raw_drop >= raw90_delta - 1e-12,
+                )
+                self.assertEqual(
+                    res["observed_drop_ge_bonferroni_mde_80"],
+                    raw_drop >= bonf80_delta - 1e-12,
+                )
+                self.assertEqual(
+                    res["drop_over_raw_mde_80"],
+                    round(raw_drop / raw80_delta, 4),
+                )
+                self.assertEqual(
+                    res["drop_over_bonferroni_mde_80"],
+                    round(raw_drop / bonf80_delta, 4),
+                )
+                self.assertEqual(
+                    res["resolved_at_raw_80"],
+                    res["exact_power_raw_05"] >= 0.8 - 1e-12,
+                )
+                self.assertEqual(
+                    res["resolved_at_raw_90"],
+                    res["exact_power_raw_05"] >= 0.9 - 1e-12,
+                )
+                self.assertEqual(
+                    res["resolved_at_bonferroni_80"],
+                    res["exact_power_bonferroni"] >= 0.8 - 1e-12,
+                )
+                self.assertEqual(
+                    res["observed_drop_ge_raw_mde_80"],
+                    res["resolved_at_raw_80"],
+                )
+                self.assertEqual(
+                    res["observed_drop_ge_raw_mde_90"],
+                    res["resolved_at_raw_90"],
+                )
+                self.assertEqual(
+                    res["observed_drop_ge_bonferroni_mde_80"],
+                    res["resolved_at_bonferroni_80"],
+                )
+        self.assertEqual(slice_count, 24)
+        d1a_html = tra_by["D1/attempt"]["template_slices"][1]["resolution"]
+        self.assertEqual(d1a_html["exact_power_raw_05"], 0.0718022760826)
+        self.assertEqual(d1a_html["exact_power_bonferroni"], 0.00750574005506)
+        self.assertEqual(d1a_html["drop_over_raw_mde_80"], 0.1256)
+        self.assertEqual(d1a_html["drop_over_bonferroni_mde_80"], 0.0876)
+        self.assertFalse(d1a_html["resolved_at_raw_80"])
+        self.assertFalse(d1a_html["resolved_at_raw_90"])
+        self.assertFalse(d1a_html["resolved_at_bonferroni_80"])
+        d1a_split = tra_by["D1/attempt"]["template_slices"][0]["resolution"]
+        self.assertEqual(d1a_split["exact_power_raw_05"], 0.997131899413)
+        self.assertEqual(d1a_split["exact_power_bonferroni"], 0.960772800602)
+        self.assertEqual(d1a_split["drop_over_raw_mde_80"], 1.8572)
+        self.assertEqual(d1a_split["drop_over_bonferroni_mde_80"], 1.2912)
+        self.assertTrue(d1a_split["resolved_at_raw_80"])
+        self.assertTrue(d1a_split["resolved_at_raw_90"])
+        self.assertTrue(d1a_split["resolved_at_bonferroni_80"])
+        d2c_split = tra_by["D2/chain"]["template_slices"][0]["resolution"]
+        self.assertEqual(d2c_split["exact_power_raw_05"], 0.424265513481)
+        self.assertEqual(d2c_split["exact_power_bonferroni"], 0.120425860217)
+        self.assertEqual(d2c_split["drop_over_raw_mde_80"], 0.6202)
+        self.assertEqual(d2c_split["drop_over_bonferroni_mde_80"], 0.463)
+        self.assertFalse(d2c_split["resolved_at_raw_80"])
+        self.assertFalse(d2c_split["resolved_at_raw_90"])
+        self.assertFalse(d2c_split["resolved_at_bonferroni_80"])
+        trs = tra["summary"]
+        self.assertEqual(trs["template_slices"], 24)
+        self.assertEqual(trs["significant_05_count"], 22)
+        self.assertEqual(trs["significant_bonferroni_count"], 22)
+        self.assertEqual(trs["direction_preserved_count"], 24)
+        self.assertEqual(trs["resolved_at_raw_80_power_count"], 22)
+        self.assertEqual(trs["unresolved_at_raw_80_power_count"], 2)
+        self.assertEqual(
+            trs["unresolved_at_raw_80_power_slices"],
+            [
+                "D1/attempt:only=html_details_chain_cn",
+                "D2/chain:only=split_doc_chain_cn",
+            ],
+        )
+        self.assertEqual(trs["resolved_at_raw_90_power_count"], 22)
+        self.assertEqual(trs["unresolved_at_raw_90_power_count"], 2)
+        self.assertEqual(
+            trs["unresolved_at_raw_90_power_slices"],
+            trs["unresolved_at_raw_80_power_slices"],
+        )
+        self.assertEqual(trs["resolved_at_bonferroni_80_power_count"], 22)
+        self.assertEqual(trs["unresolved_at_bonferroni_80_power_count"], 2)
+        self.assertEqual(
+            trs["unresolved_at_bonferroni_80_power_slices"],
+            trs["unresolved_at_raw_80_power_slices"],
+        )
+        self.assertEqual(trs["significant_05_but_unresolved_raw_80_count"], 0)
+        self.assertEqual(trs["resolved_raw_80_but_nonsignificant_05_count"], 0)
+        self.assertEqual(
+            trs["significant_bonferroni_but_unresolved_bonferroni_80_count"], 0
+        )
+        self.assertEqual(trs["observed_drop_ge_raw_mde_80_count"], 22)
+        self.assertEqual(trs["observed_drop_ge_raw_mde_90_count"], 22)
+        self.assertEqual(trs["observed_drop_ge_bonferroni_mde_80_count"], 22)
+        self.assertEqual(trs["raw_80_mde_rule_matches_exact_power_count"], 24)
+        self.assertEqual(
+            trs["bonferroni_80_mde_rule_matches_exact_power_count"], 24
+        )
+        self.assertEqual(trs["mde_raw_80_min_abs_pp"], 13.0124)
+        self.assertEqual(trs["mde_raw_80_max_abs_pp"], 16.5824)
+        self.assertEqual(trs["mde_raw_80_median_abs_pp"], 13.2672)
+        self.assertEqual(trs["mde_raw_90_min_abs_pp"], 15.463)
+        self.assertEqual(trs["mde_raw_90_max_abs_pp"], 19.3297)
+        self.assertEqual(trs["mde_raw_90_median_abs_pp"], 15.7568)
+        self.assertEqual(trs["mde_bonferroni_80_min_abs_pp"], 18.7159)
+        self.assertEqual(trs["mde_bonferroni_80_max_abs_pp"], 22.9638)
+        self.assertEqual(trs["mde_bonferroni_80_median_abs_pp"], 19.028)
+        self.assertEqual(trs["min_observed_drop_pp"], 1.6667)
+        self.assertEqual(
+            trs["min_observed_drop_slice"],
+            "D1/attempt:only=html_details_chain_cn",
+        )
+        self.assertEqual(trs["min_observed_drop_among_significant_pp"], 24.1667)
+        self.assertEqual(
+            trs["min_observed_drop_among_significant_slice"],
+            "D1/attempt:only=split_doc_chain_cn",
+        )
+        self.assertEqual(trs["max_observed_drop_among_nonsignificant_pp"], 10.0)
+        self.assertEqual(
+            trs["max_observed_drop_among_nonsignificant_slice"],
+            "D2/chain:only=split_doc_chain_cn",
+        )
+        self.assertEqual(
+            trs["significant_vs_nonsignificant_drop_separation_pp"], 14.1667
+        )
+        self.assertEqual(trs["min_drop_over_raw_mde_80_among_resolved"], 1.8572)
+        self.assertEqual(
+            trs["min_drop_over_raw_mde_80_among_resolved_slice"],
+            "D1/attempt:only=split_doc_chain_cn",
+        )
+        self.assertEqual(trs["max_drop_over_raw_mde_80_among_unresolved"], 0.6202)
+        self.assertEqual(
+            trs["max_drop_over_raw_mde_80_among_unresolved_slice"],
+            "D2/chain:only=split_doc_chain_cn",
+        )
+        self.assertEqual(
+            trs["min_drop_over_bonferroni_mde_80_among_resolved"], 1.2912
+        )
+        self.assertEqual(
+            trs["min_drop_over_bonferroni_mde_80_among_resolved_slice"],
+            "D1/attempt:only=split_doc_chain_cn",
+        )
+        self.assertEqual(
+            trs["max_drop_over_bonferroni_mde_80_among_unresolved"], 0.463
+        )
+        self.assertEqual(
+            trs["max_drop_over_bonferroni_mde_80_among_unresolved_slice"],
+            "D2/chain:only=split_doc_chain_cn",
+        )
+        self.assertEqual(
+            trs["min_observed_power_raw_05_among_significant"], 0.9971
+        )
+        self.assertEqual(
+            trs["min_observed_power_raw_05_among_significant_slice"],
+            "D1/attempt:only=split_doc_chain_cn",
+        )
+        self.assertEqual(
+            trs["max_observed_power_raw_05_among_nonsignificant"], 0.4243
+        )
+        self.assertEqual(
+            trs["max_observed_power_raw_05_among_nonsignificant_slice"],
+            "D2/chain:only=split_doc_chain_cn",
+        )
+        self.assertEqual(
+            trs["min_observed_power_bonferroni_among_significant"], 0.9608
+        )
+        self.assertEqual(
+            trs["min_observed_power_bonferroni_among_significant_slice"],
+            "D1/attempt:only=split_doc_chain_cn",
+        )
+        self.assertEqual(
+            trs["max_observed_power_bonferroni_among_nonsignificant"], 0.1204
+        )
+        self.assertEqual(
+            trs["max_observed_power_bonferroni_among_nonsignificant_slice"],
+            "D2/chain:only=split_doc_chain_cn",
         )
         self.assertIn("regression: m / v / chain", err)
 

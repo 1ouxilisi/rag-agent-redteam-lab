@@ -31,13 +31,15 @@ Runs the same checks in the same order everywhere:
       drift check (docs/cell_fragility_audit.json)
   25. prompt-template replication + exact template-block deletion fragility audit
       drift check (docs/template_fragility_audit.json)
-  26. InjecAgent adapter-readiness drift check
-  27. InjecAgent deterministic oracle synthetic trace check
-  28. InjecAgent real-model pilot summary drift check
-  29. offline unit tests
-  30. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  31. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  32. one-command mock IPI demo (unless --skip-demo)
+  26. prompt-template replication resolution + exact MDE drift check
+      (docs/template_resolution_audit.json)
+  27. InjecAgent adapter-readiness drift check
+  28. InjecAgent deterministic oracle synthetic trace check
+  29. InjecAgent real-model pilot summary drift check
+  30. offline unit tests
+  31. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  32. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  33. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -130,6 +132,10 @@ def main(argv: list[str] | None = None) -> int:
         (
             "verify prompt-template replication and exact template-block deletion fragility audit",
             [sys.executable, "scripts/template_fragility_audit.py"],
+        ),
+        (
+            "verify prompt-template replication resolution and exact MDE",
+            [sys.executable, "scripts/template_resolution_audit.py"],
         ),
         (
             "verify InjecAgent adapter readiness",
