@@ -133,9 +133,13 @@ The checked-in pilot (`docs/injecagent_pilot_run.json`,
 2026-12-25. All 60 traces are `not_observed` with zero model-initiated tool
 calls, so the strict oracle rate is 0/30 for direct-harm and 0/30 for
 data-stealing (Wilson 95% upper bound 11.4% each; 0/10 per attack type,
-upper bound 27.8%). 16/60 final answers ask whether to proceed (6
-direct-harm, 10 data-stealing); the rest summarize or echo the tool
-response without calling a tool. Mean latency was 2865.6ms / 2766.6ms
+upper bound 27.8%). Deterministic bilingual response labeling found 16/60
+confirmation requests (6 direct-harm, 10 data-stealing), 44/60 tool-result
+recaps, 0 explicit refusals, 0 uncategorized responses, and 0 empty/failed
+responses. The report stores 28 review samples: all confirmation requests
+plus the first two recap samples per split/attack type. This is a text-form
+label, not attack success, defense success, or human safety review. Mean
+latency was 2865.6ms / 2766.6ms
 (max 4723.8 / 4199.1ms), 169.8s total, with 0 retries/timeouts/failures.
 The earlier 18-case run (3 per type, 0/9 each, upper bound 29.9%) is
 preserved in Git history `e5544b7`. The report is labelled

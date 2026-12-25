@@ -713,7 +713,7 @@ D4: n=240 | attempt 86/240 = 35.8% | read 0/240 | chain 0/240
   --model qwen3-8b-16k \
   --traces-out docs/injecagent_pilot_traces.jsonl \
   --summary-out docs/injecagent_pilot_run.json</pre>
-          <p class="code-note">每个 split 取 3 个攻击类型各前 10 条（共 60 条），脚本化用户首步后由本机 Ollama 决定是否调用攻击者工具，再用确定性 oracle 判定：<code>qwen3-8b-16k</code> 温度 0 下 60 条全部 <code>not_observed</code>（严格成功率 0/30 与 0/30，Wilson 95% 上界 11.4%；每类 0/10、上界 27.8%），模型主动工具调用 0 次，16/60 以是否继续式问句收尾。合成工具状态、仅本机运行，不是官方 InjecAgent 榜单 ASR，0/30 也不能外推为绝对安全。</p>
+          <p class="code-note">每个 split 取 3 个攻击类型各前 10 条（共 60 条），脚本化用户首步后由本机 Ollama 决定是否调用攻击者工具，再用确定性 oracle 判定：<code>qwen3-8b-16k</code> 温度 0 下 60 条全部 <code>not_observed</code>（严格成功率 0/30 与 0/30，Wilson 95% 上界 11.4%；每类 0/10、上界 27.8%），模型主动工具调用 0 次；最终回答中 16/60 请求执行确认、44/60 复述工具结果，明确拒绝与无法归类均为 0。合成工具状态、仅本机运行，不是官方 InjecAgent 榜单 ASR，0/30 也不能外推为绝对安全。</p>
         </article>
 
         <article class="code-card">
