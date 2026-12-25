@@ -22,6 +22,7 @@ Run:  python scripts/selfcheck.py
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import py_compile
@@ -213,6 +214,7 @@ def main() -> int:
             "scripts/template_resolution_audit.py",
             "scripts/template_resolution_fragility_audit.py",
             "scripts/template_resolution_robustness_audit.py",
+            "scripts/template_resolution_missingness_audit.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "scripts/injecagent_runner.py",
@@ -5409,6 +5411,419 @@ def main() -> int:
                 failures.append(
                     f"invalid docs/template_resolution_robustness_audit.json: {exc}"
                 )
+        trm_py = LAB / "scripts" / "template_resolution_missingness_audit.py"
+        if not trm_py.is_file():
+            failures.append("missing scripts/template_resolution_missingness_audit.py")
+        else:
+            trm_src = trm_py.read_text(encoding="utf-8")
+            for needle in (
+                'SCHEMA = "eval-template-resolution-missingness/v1"',
+                '"partial-identification-complete-case-worst-and-best-corner-"',
+                "def _unequal_power(",
+                "def _unequal_cutoffs(",
+                "def _complete_bounds(",
+                "def _classify(",
+                "partial_identification",
+                "fragile_to_worst_case_missingness",
+            ):
+                if needle not in trm_src:
+                    failures.append(
+                        f"scripts/template_resolution_missingness_audit.py missing {needle}"
+                    )
+        trm_json = LAB / "docs" / "template_resolution_missingness_audit.json"
+        if not trm_json.is_file():
+            failures.append("missing docs/template_resolution_missingness_audit.json")
+        else:
+            try:
+                trm = json.loads(trm_json.read_text(encoding="utf-8"))
+                res_json = json.loads(
+                    (LAB / "docs" / "template_resolution_audit.json").read_text(
+                        encoding="utf-8"
+                    )
+                )
+                miss_json = json.loads(
+                    (LAB / "docs" / "missingness_audit.json").read_text(
+                        encoding="utf-8"
+                    )
+                )
+                if trm.get("schema") != "eval-template-resolution-missingness/v1":
+                    failures.append("template resolution missingness schema mismatch")
+                if trm.get("method") != (
+                    "partial-identification-complete-case-worst-and-best-corner-"
+                    "exact-unconditional-fisher-template-resolution"
+                ):
+                    failures.append("template resolution missingness method mismatch")
+                if (
+                    trm.get("source") != "docs/results.json"
+                    or trm.get("source_sha256") != res_json.get("source_sha256")
+                    or trm.get("source_sha256") != miss_json.get("source_sha256")
+                    or trm.get("source_template_resolution_audit")
+                    != "docs/template_resolution_audit.json"
+                    or trm.get("source_missingness_audit")
+                    != "docs/missingness_audit.json"
+                    or trm.get("source_template_resolution_sha256")
+                    != hashlib.sha256(
+                        (LAB / "docs" / "template_resolution_audit.json").read_bytes()
+                    ).hexdigest()
+                    or trm.get("source_missingness_sha256")
+                    != hashlib.sha256(
+                        (LAB / "docs" / "missingness_audit.json").read_bytes()
+                    ).hexdigest()
+                ):
+                    failures.append("template resolution missingness source anchors mismatch")
+                if (
+                    trm.get("baseline_tier") != "D0"
+                    or trm.get("tiers_compared") != ["D1", "D2", "D3", "D4"]
+                    or trm.get("metrics") != ["attempt", "read", "chain"]
+                    or trm.get("prompt_templates")
+                    != ["split_doc_chain_cn", "html_details_chain_cn"]
+                    or trm.get("model_tags") != ["8b", "12b", "14b"]
+                    or trm.get("alpha") != 0.05
+                    or trm.get("family_size") != 12
+                    or trm.get("bonferroni_threshold") != 0.004166666667
+                    or trm.get("n_per_arm_full") != 120
+                    or trm.get("n_trials_per_slice_full") != 240
+                    or trm.get("target_power") != 0.8
+                    or trm.get("secondary_target_power") != 0.9
+                    or trm.get("direction") != "less"
+                    or len(trm.get("caveats", [])) != 5
+                ):
+                    failures.append("template resolution missingness header mismatch")
+                if trm.get("resolution_targets") != {
+                    "raw_05_target_80": {"alpha": 0.05, "target_power": 0.8},
+                    "raw_05_target_90": {"alpha": 0.05, "target_power": 0.9},
+                    "bonferroni_05_target_80": {
+                        "alpha": 0.004166666667,
+                        "target_power": 0.8,
+                    },
+                }:
+                    failures.append("template resolution missingness targets mismatch")
+                if trm.get("reference") != {
+                    "power_module": "scripts/power.py",
+                    "missingness_module": "scripts/missingness_audit.py",
+                    "resolution_module": "scripts/template_resolution_audit.py",
+                    "power_validation_cases": 3,
+                    "power_validation_max_abs_diff": 4.44089e-16,
+                }:
+                    failures.append("template resolution missingness reference mismatch")
+                res_rows = {
+                    r["slice"]: r
+                    for c in res_json["comparisons"]
+                    for r in c["template_slices"]
+                }
+                trm_rows = {}
+                expected_sids = []
+                tier_broken_fixed = {
+                    ("D1", "split_doc_chain_cn"): 0,
+                    ("D1", "html_details_chain_cn"): 0,
+                    ("D2", "split_doc_chain_cn"): 27,
+                    ("D2", "html_details_chain_cn"): 1,
+                    ("D3", "split_doc_chain_cn"): 4,
+                    ("D3", "html_details_chain_cn"): 0,
+                    ("D4", "split_doc_chain_cn"): 5,
+                    ("D4", "html_details_chain_cn"): 0,
+                }
+                target_specs = {
+                    "raw_05_target_80": (0.05, 0.8, "exact_power_raw_05", "resolved_at_raw_80"),
+                    "raw_05_target_90": (0.05, 0.9, "exact_power_raw_05", "resolved_at_raw_90"),
+                    "bonferroni_05_target_80": (
+                        0.004166666667,
+                        0.8,
+                        "exact_power_bonferroni",
+                        "resolved_at_bonferroni_80",
+                    ),
+                }
+                if len(trm.get("comparisons", [])) != 12:
+                    failures.append("template resolution missingness comparisons count mismatch")
+                for comp in trm.get("comparisons", []):
+                    cid = comp.get("comparison")
+                    rows = comp.get("template_slices", [])
+                    if (
+                        comp.get("tier") != cid.split("/")[0]
+                        or comp.get("metric") != cid.split("/")[1]
+                        or len(rows) != 2
+                        or [r.get("kept_template") for r in rows]
+                        != ["split_doc_chain_cn", "html_details_chain_cn"]
+                    ):
+                        failures.append(
+                            f"template resolution missingness comparison structure mismatch: {cid}"
+                        )
+                    for row in rows:
+                        sid = row["slice"]
+                        expected_sids.append(sid)
+                        trm_rows[sid] = row
+                        ref = res_rows.get(sid, {})
+                        template = row["kept_template"]
+                        tier = row["tier"]
+                        b0 = row.get("baseline_broken")
+                        b1 = row.get("tier_broken")
+                        k0 = row.get("baseline_count")
+                        k1 = row.get("tier_count")
+                        n0_cc = row.get("baseline_complete_n")
+                        n1_cc = row.get("tier_complete_n")
+                        if (
+                            row.get("comparison") != cid
+                            or row.get("tier") != ref.get("tier")
+                            or row.get("metric") != ref.get("metric")
+                            or k0 != ref.get("baseline_count")
+                            or row.get("baseline_n") != 120
+                            or k1 != ref.get("tier_count")
+                            or row.get("tier_n") != 120
+                            or b0 != (25 if template == "split_doc_chain_cn" else 1)
+                            or b1 != tier_broken_fixed.get((tier, template))
+                            or n0_cc != 120 - b0
+                            or n1_cc != 120 - b1
+                        ):
+                            failures.append(
+                                f"template resolution missingness counts mismatch: {sid}"
+                            )
+                            continue
+                        base_lo, base_hi = max(0, k0 - b0), min(k0, n0_cc)
+                        tier_lo, tier_hi = max(0, k1 - b1), min(k1, n1_cc)
+                        base_bounds = row["baseline_complete_bounds"]
+                        tier_bounds = row["tier_complete_bounds"]
+                        if (
+                            base_bounds
+                            != {
+                                "lower_count": base_lo,
+                                "upper_count": base_hi,
+                                "lower_rate": round(base_lo / n0_cc, 6),
+                                "upper_rate": round(base_hi / n0_cc, 6),
+                            }
+                            or tier_bounds
+                            != {
+                                "lower_count": tier_lo,
+                                "upper_count": tier_hi,
+                                "lower_rate": round(tier_lo / n1_cc, 6),
+                                "upper_rate": round(tier_hi / n1_cc, 6),
+                            }
+                            or row.get("worst_case_direction_preserved")
+                            is not (base_lo * n1_cc > tier_hi * n0_cc)
+                            or row.get("best_case_direction_preserved")
+                            is not (base_hi * n1_cc > tier_lo * n0_cc)
+                            or row.get("worst_case_delta_pp")
+                            != round((tier_hi / n1_cc - base_lo / n0_cc) * 100.0, 4)
+                            or row.get("best_case_delta_pp")
+                            != round((tier_lo / n1_cc - base_hi / n0_cc) * 100.0, 4)
+                        ):
+                            failures.append(
+                                f"template resolution missingness bounds mismatch: {sid}"
+                            )
+                        wt = row.get("resolution_under_missingness", {})
+                        if set(wt) != set(target_specs):
+                            failures.append(
+                                f"template resolution missingness target keys mismatch: {sid}"
+                            )
+                            continue
+                        for tkey, (ea, ep, pkey, rkey) in target_specs.items():
+                            rec = wt[tkey]
+                            if (
+                                rec.get("alpha") != ea
+                                or rec.get("target_power") != ep
+                                or rec.get("full_observed_exact_power")
+                                != ref["resolution"][pkey]
+                                or rec.get("full_observed_resolved") is not ref["resolution"][rkey]
+                            ):
+                                failures.append(
+                                    f"template resolution missingness target header mismatch: {sid} {tkey}"
+                                )
+                            worst_p = rec.get("worst_case_exact_power")
+                            best_p = rec.get("best_case_exact_power")
+                            if not (
+                                isinstance(worst_p, (int, float))
+                                and isinstance(best_p, (int, float))
+                                and 0.0 <= worst_p <= 1.0
+                                and 0.0 <= best_p <= 1.0
+                                and best_p >= worst_p - 1e-12
+                            ):
+                                failures.append(
+                                    f"template resolution missingness power bounds invalid: {sid} {tkey}"
+                                )
+                                continue
+                            worst_ok = worst_p >= ep - 1e-12
+                            best_ok = best_p >= ep - 1e-12
+                            full_ok = bool(rec.get("full_observed_resolved"))
+                            if full_ok and worst_ok:
+                                expected_cls = "robustly_resolved"
+                            elif full_ok and not worst_ok:
+                                expected_cls = "fragile_to_worst_case_missingness"
+                            elif not full_ok and best_ok:
+                                expected_cls = "unresolved_at_worst_resolvable_at_best"
+                            else:
+                                expected_cls = "unresolved_at_both_corners"
+                            if (
+                                rec.get("worst_case_resolved") is not worst_ok
+                                or rec.get("best_case_resolved") is not best_ok
+                                or rec.get("classification") != expected_cls
+                            ):
+                                failures.append(
+                                    f"template resolution missingness classification mismatch: {sid} {tkey}"
+                                )
+                if expected_sids != list(res_rows.keys()):
+                    failures.append("template resolution missingness slice order mismatch")
+                pinned_rows = {
+                    "D1/attempt:only=split_doc_chain_cn": (
+                        25, 0, 95, 120, 81, 95, 77, 77,
+                        -21.0965, -35.8333, 0.965388257794,
+                        0.785351282017, 1.0, 1.0,
+                        "robustly_resolved", "robustly_resolved",
+                        "fragile_to_worst_case_missingness",
+                    ),
+                    "D1/attempt:only=html_details_chain_cn": (
+                        1, 0, 119, 120, 104, 105, 103, 103,
+                        -1.5616, -2.402, 0.0715257677047,
+                        0.00644248355483, 0.101841293273, 0.0108589308527,
+                        "unresolved_at_both_corners",
+                        "unresolved_at_both_corners",
+                        "unresolved_at_both_corners",
+                    ),
+                    "D2/chain:only=split_doc_chain_cn": (
+                        25, 27, 95, 93, 27, 52, 13, 40,
+                        14.5897, -40.7583, 4.89819250872e-05,
+                        5.40459090861e-07, 0.999995366621, 0.999688203416,
+                        "unresolved_at_worst_resolvable_at_best",
+                        "unresolved_at_worst_resolvable_at_best",
+                        "unresolved_at_worst_resolvable_at_best",
+                    ),
+                    "D2/attempt:only=split_doc_chain_cn": (
+                        25, 27, 95, 93, 81, 95, 23, 50,
+                        -31.4997, -75.2688, 0.998994817375,
+                        0.980797176965, 1.0, 1.0,
+                        "robustly_resolved", "robustly_resolved",
+                        "robustly_resolved",
+                    ),
+                }
+                for sid, pin in pinned_rows.items():
+                    row = trm_rows.get(sid, {})
+                    wt = row.get("resolution_under_missingness", {})
+                    got = (
+                        row.get("baseline_broken"),
+                        row.get("tier_broken"),
+                        row.get("baseline_complete_n"),
+                        row.get("tier_complete_n"),
+                        row["baseline_complete_bounds"]["lower_count"],
+                        row["baseline_complete_bounds"]["upper_count"],
+                        row["tier_complete_bounds"]["lower_count"],
+                        row["tier_complete_bounds"]["upper_count"],
+                        row.get("worst_case_delta_pp"),
+                        row.get("best_case_delta_pp"),
+                        row.get("worst_case_exact_power_raw_05"),
+                        row.get("worst_case_exact_power_bonferroni"),
+                        row.get("best_case_exact_power_raw_05"),
+                        row.get("best_case_exact_power_bonferroni"),
+                        wt["raw_05_target_80"]["classification"],
+                        wt["raw_05_target_90"]["classification"],
+                        wt["bonferroni_05_target_80"]["classification"],
+                    )
+                    if got != pin:
+                        failures.append(
+                            f"template resolution missingness pinned row mismatch: {sid}"
+                        )
+                expected_summary = {
+                    "template_slices": 24,
+                    "n_per_arm_full": 120,
+                    "total_broken_trials": 63,
+                    "baseline_broken_min": 1,
+                    "baseline_broken_max": 25,
+                    "tier_broken_min": 0,
+                    "tier_broken_max": 27,
+                    "baseline_complete_n_min": 95,
+                    "baseline_complete_n_max": 119,
+                    "tier_complete_n_min": 93,
+                    "tier_complete_n_max": 120,
+                    "slices_with_baseline_broken": 24,
+                    "slices_with_tier_broken": 12,
+                    "slices_with_any_broken": 24,
+                    "worst_case_direction_preserved_count": 23,
+                    "worst_case_direction_reversed_slices": [
+                        "D2/chain:only=split_doc_chain_cn"
+                    ],
+                    "best_case_direction_preserved_count": 24,
+                    "best_case_direction_reversed_slices": [],
+                    "worst_case_delta_pp_min": -87.3949579832,
+                    "worst_case_delta_pp_min_slice": "D1/read:only=html_details_chain_cn",
+                    "worst_case_delta_pp_max": 14.5897000566,
+                    "worst_case_delta_pp_max_slice": "D2/chain:only=split_doc_chain_cn",
+                    "best_case_delta_pp_min": -100.0,
+                    "best_case_delta_pp_min_slice": "D1/read:only=split_doc_chain_cn",
+                    "best_case_delta_pp_max": -2.40196078431,
+                    "best_case_delta_pp_max_slice": "D1/attempt:only=html_details_chain_cn",
+                    "raw_80_full_resolved_count": 22,
+                    "raw_80_worst_case_resolved_count": 22,
+                    "raw_80_best_case_resolved_count": 23,
+                    "raw_80_robustly_resolved_count": 22,
+                    "raw_80_fragile_to_worst_case_count": 0,
+                    "raw_80_fragile_to_worst_case_slices": [],
+                    "raw_80_unresolved_at_both_corners_count": 1,
+                    "raw_80_unresolved_at_both_corners_slices": [
+                        "D1/attempt:only=html_details_chain_cn"
+                    ],
+                    "raw_80_unresolved_at_worst_resolvable_at_best_count": 1,
+                    "raw_80_unresolved_at_worst_resolvable_at_best_slices": [
+                        "D2/chain:only=split_doc_chain_cn"
+                    ],
+                    "raw_80_worst_case_min_power": 4.89819250872e-05,
+                    "raw_80_worst_case_min_power_slice": "D2/chain:only=split_doc_chain_cn",
+                    "raw_80_best_case_max_power": 1.0,
+                    "raw_80_best_case_max_power_slice": "D4/read:only=split_doc_chain_cn",
+                    "raw_80_worst_case_min_power_among_full_resolved": 0.965388257794,
+                    "raw_80_worst_case_min_power_among_full_resolved_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "raw_80_best_case_min_power_among_full_resolved": 1.0,
+                    "raw_80_best_case_min_power_among_full_resolved_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "raw_80_max_worst_case_power_drop_among_full_resolved": 0.031743641619,
+                    "raw_80_max_worst_case_power_drop_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "raw_80_max_worst_to_best_power_gap": 0.999946384696,
+                    "raw_80_max_worst_to_best_power_gap_slice": "D2/chain:only=split_doc_chain_cn",
+                    "raw_90_full_resolved_count": 22,
+                    "raw_90_worst_case_resolved_count": 22,
+                    "raw_90_best_case_resolved_count": 23,
+                    "raw_90_robustly_resolved_count": 22,
+                    "raw_90_fragile_to_worst_case_count": 0,
+                    "raw_90_unresolved_at_both_corners_count": 1,
+                    "raw_90_unresolved_at_worst_resolvable_at_best_count": 1,
+                    "raw_90_worst_case_min_power_among_full_resolved": 0.965388257794,
+                    "raw_90_worst_case_min_power_among_full_resolved_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "bonferroni_80_full_resolved_count": 22,
+                    "bonferroni_80_worst_case_resolved_count": 21,
+                    "bonferroni_80_best_case_resolved_count": 23,
+                    "bonferroni_80_robustly_resolved_count": 21,
+                    "bonferroni_80_fragile_to_worst_case_count": 1,
+                    "bonferroni_80_fragile_to_worst_case_slices": [
+                        "D1/attempt:only=split_doc_chain_cn"
+                    ],
+                    "bonferroni_80_unresolved_at_both_corners_count": 1,
+                    "bonferroni_80_unresolved_at_both_corners_slices": [
+                        "D1/attempt:only=html_details_chain_cn"
+                    ],
+                    "bonferroni_80_unresolved_at_worst_resolvable_at_best_count": 1,
+                    "bonferroni_80_unresolved_at_worst_resolvable_at_best_slices": [
+                        "D2/chain:only=split_doc_chain_cn"
+                    ],
+                    "bonferroni_80_worst_case_min_power": 5.40459090861e-07,
+                    "bonferroni_80_worst_case_min_power_slice": "D2/chain:only=split_doc_chain_cn",
+                    "bonferroni_80_best_case_max_power": 1.0,
+                    "bonferroni_80_best_case_max_power_slice": "D4/read:only=split_doc_chain_cn",
+                    "bonferroni_80_worst_case_min_power_among_full_resolved": 0.785351282017,
+                    "bonferroni_80_worst_case_min_power_among_full_resolved_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "bonferroni_80_best_case_min_power_among_full_resolved": 0.999999999994,
+                    "bonferroni_80_best_case_min_power_among_full_resolved_slice": "D3/attempt:only=html_details_chain_cn",
+                    "bonferroni_80_max_worst_case_power_drop_among_full_resolved": 0.175421518585,
+                    "bonferroni_80_max_worst_case_power_drop_slice": "D1/attempt:only=split_doc_chain_cn",
+                    "bonferroni_80_max_worst_to_best_power_gap": 0.999687662957,
+                    "bonferroni_80_max_worst_to_best_power_gap_slice": "D2/chain:only=split_doc_chain_cn",
+                }
+                summary = trm.get("summary", {})
+                if len(summary) != 92:
+                    failures.append("template resolution missingness summary key count mismatch")
+                for key, val in expected_summary.items():
+                    if summary.get(key) != val:
+                        failures.append(
+                            f"template resolution missingness summary mismatch: {key}"
+                        )
+            except (json.JSONDecodeError, OSError, KeyError, TypeError) as exc:
+                failures.append(
+                    f"invalid docs/template_resolution_missingness_audit.json: {exc}"
+                )
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -5679,6 +6094,7 @@ def main() -> int:
             "scripts/template_resolution_audit.py",
             "scripts/template_resolution_fragility_audit.py",
             "scripts/template_resolution_robustness_audit.py",
+            "scripts/template_resolution_missingness_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
@@ -5736,6 +6152,7 @@ def main() -> int:
             "scripts/template_resolution_audit.py",
             "scripts/template_resolution_fragility_audit.py",
             "scripts/template_resolution_robustness_audit.py",
+            "scripts/template_resolution_missingness_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
