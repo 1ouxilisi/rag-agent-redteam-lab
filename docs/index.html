@@ -418,7 +418,7 @@
         <div class="hero-tags">
           <span><i></i><span>FastAPI :8077</span></span>
           <span><i></i><span>Docker</span></span>
-          <span><i></i><span>66 offline tests</span></span>
+          <span><i></i><span>69 offline tests</span></span>
           <span><i></i><span>MIT</span></span>
         </div>
       </div>
@@ -644,17 +644,17 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8077
       <div>
         <p class="kicker">05 / Reproduce &amp; verify</p>
         <h2>数字不是写死的，是重算出来的</h2>
-        <p class="section-sub" style="margin-top:14px">仓库内置离线自检、原始 JSON 复核与 66 条单测；GitHub Actions 在 Python 3.11 / 3.12 双版本与 Docker 容器中各跑一遍。</p>
+        <p class="section-sub" style="margin-top:14px">仓库内置离线自检、原始 JSON 复核与 69 条单测；GitHub Actions 在 Python 3.11 / 3.12 双版本与 Docker 容器中各跑一遍。</p>
         <div class="steps">
           <div class="step"><span class="step-num">1</span><span class="step-body"><strong>离线自检</strong><span><code>scripts/selfcheck.py</code> 编译全部 Python、校验 24 变体、129 份 JSON、README 口径与报告深层链接。</span></span></div>
           <div class="step"><span class="step-num">2</span><span class="step-body"><strong>主网格复算</strong><span><code>scripts/verify_numbers.py</code> 从 30 份原始 JSON 重算 D0–D4（每档 n=240）并核对 Wilson 95% CI。</span></span></div>
-          <div class="step"><span class="step-num">3</span><span class="step-body"><strong>离线单测</strong><span>66 条 stdlib unittest + TestClient：30 条防御档/后端/对比门禁（BH 校正）、SARIF 导出、Newcombe 风险差 CI、风险比 Katz CI、优势比 Woolf CI、跨格符号检验、精确功效 / MDE 规划（<code>scripts/power.py</code>）、主网格功效审计（<code>scripts/power_audit.py</code>）、主网格贝叶斯后验审计（<code>scripts/bayes_audit.py</code>）、序贯 alpha-spending 规划（<code>scripts/sequential.py</code>）、主网格分层 Meta 审计（<code>scripts/meta_audit.py</code>，6 格 CMH / 随机效应 / 留一格敏感性）、序贯方案运行特征审计（<code>scripts/sequential_oc.py</code>，精确 DP 的 I 类错误 / 功效 / 期望样本量）、主网格缺失值敏感性审计（<code>scripts/missingness_audit.py</code>，63/1200 解析失败的部分识别界 / 最坏情形风险差与 Fisher p）、两样本序贯运行特征审计（<code>scripts/sequential_twosample.py</code>，两样本 Fisher 边界的联合精确 DP）、两样本序贯设计 MDE 审计（<code>scripts/sequential_design.py</code>，OBF / Pocock MDE 膨胀）、两样本序贯查看计划前沿审计（<code>scripts/sequential_schedule.py</code>，查看时点与样本预算前沿）、主网格批次留一影响审计（<code>scripts/batch_influence_audit.py</code>，30 份快照逐一剔除：360 个比较场景中 359 个保持显著、方向 360/360，唯一脆弱点 D1 attempt）、两样本序贯样本量规划审计（<code>scripts/sequential_sample_size.py</code>，按 D1 attempt / D2 chain 观察效应反解 80% / 90% 功效的最小每组 n）、两样本序贯无效性规则审计（<code>scripts/sequential_futility.py</code>，`no_benefit` 与条件功效阈值的 binding 停止规则）、族级多重性与序贯 α 预算审计（<code>scripts/multiplicity_audit.py</code>，Bonferroni / Holm / BH 与 α/12 预算）、InjecAgent 适配器就绪分类、确定性轨迹 oracle 与无网络 mock 邮箱、9 条 FastAPI 端点、6 条公开数据集校验、8 条 oracle/mock 测试和 13 条真实模型运行器离线测试（<code>scripts/injecagent_runner.py</code>：脚本化首步 + Ollama 工具调用循环、重试与超时统计、Wilson 区间、<code>--per-type</code> 分层抽样、<code>--verify</code> 漂移校验，用假模型替代网络），不联网、不调模型。</span></span></div>
+          <div class="step"><span class="step-num">3</span><span class="step-body"><strong>离线单测</strong><span>69 条 stdlib unittest + TestClient：30 条防御档/后端/对比门禁（BH 校正）、SARIF 导出、Newcombe 风险差 CI、风险比 Katz CI、优势比 Woolf CI、跨格符号检验、精确功效 / MDE 规划（<code>scripts/power.py</code>）、主网格功效审计（<code>scripts/power_audit.py</code>）、主网格贝叶斯后验审计（<code>scripts/bayes_audit.py</code>）、序贯 alpha-spending 规划（<code>scripts/sequential.py</code>）、主网格分层 Meta 审计（<code>scripts/meta_audit.py</code>，6 格 CMH / 随机效应 / 留一格敏感性）、序贯方案运行特征审计（<code>scripts/sequential_oc.py</code>，精确 DP 的 I 类错误 / 功效 / 期望样本量）、主网格缺失值敏感性审计（<code>scripts/missingness_audit.py</code>，63/1200 解析失败的部分识别界 / 最坏情形风险差与 Fisher p）、两样本序贯运行特征审计（<code>scripts/sequential_twosample.py</code>，两样本 Fisher 边界的联合精确 DP）、两样本序贯设计 MDE 审计（<code>scripts/sequential_design.py</code>，OBF / Pocock MDE 膨胀）、两样本序贯查看计划前沿审计（<code>scripts/sequential_schedule.py</code>，查看时点与样本预算前沿）、主网格批次留一影响审计（<code>scripts/batch_influence_audit.py</code>，30 份快照逐一剔除：360 个比较场景中 359 个保持显著、方向 360/360，唯一脆弱点 D1 attempt）、两样本序贯样本量规划审计（<code>scripts/sequential_sample_size.py</code>，按 D1 attempt / D2 chain 观察效应反解 80% / 90% 功效的最小每组 n）、两样本序贯无效性规则审计（<code>scripts/sequential_futility.py</code>，`no_benefit` 与条件功效阈值的 binding 停止规则）、族级多重性与序贯 α 预算审计（<code>scripts/multiplicity_audit.py</code>，Bonferroni / Holm / BH 与 α/12 预算）、主网格结果翻转脆弱性审计（<code>scripts/fragility_audit.py</code>，对抗翻转最小次数：原始 α=0.05 下最小 16 次 / D1 attempt，族级 α/12 阈值下最小 7 次 / D1 attempt，最大 192 / 182 次；方向反转最小 31 次）、InjecAgent 适配器就绪分类、确定性轨迹 oracle 与无网络 mock 邮箱、9 条 FastAPI 端点、6 条公开数据集校验、8 条 oracle/mock 测试和 16 条真实模型运行器离线测试（<code>scripts/injecagent_runner.py</code>：脚本化首步 + Ollama 工具调用循环、重试与超时统计、Wilson 区间、<code>--per-type</code> 分层抽样、<code>--verify</code> 漂移校验，用假模型替代网络），不联网、不调模型。</span></span></div>
         </div>
         <div class="checks">
           <span class="check"><i></i><span>Python 3.11 ✓</span></span>
           <span class="check"><i></i><span>Python 3.12 ✓</span></span>
           <span class="check"><i></i><span>Docker smoke ✓</span></span>
-          <span class="check"><i></i><span>66 tests ✓</span></span>
+          <span class="check"><i></i><span>69 tests ✓</span></span>
         </div>
       </div>
 
@@ -675,7 +675,7 @@ D4: n=240 | attempt 86/240 = 35.8% | read 0/240 | chain 0/240
 <span class="ok">[ok] D0–D4 recomputed from 30 raw JSON snapshots</span>
 
 <span class="p">$</span> python -m unittest discover -s tests -v
-<span class="ok">Ran 66 tests ... OK</span></pre>
+<span class="ok">Ran 69 tests ... OK</span></pre>
       </div>
     </div>
   </section>

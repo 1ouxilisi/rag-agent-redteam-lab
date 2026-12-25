@@ -20,13 +20,14 @@ Runs the same checks in the same order everywhere:
   16. sequential two-sample sample-size planning drift check (docs/sequential_sample_size.json)
   17. sequential two-sample futility-rule audit drift check (docs/sequential_futility.json)
   18. family-wise multiplicity + sequential alpha-budget audit drift check (docs/multiplicity_audit.json)
-  19. InjecAgent adapter-readiness drift check
-  20. InjecAgent deterministic oracle synthetic trace check
-  21. InjecAgent real-model pilot summary drift check
-  22. offline unit tests
-  23. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  24. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  25. one-command mock IPI demo (unless --skip-demo)
+  19. main-grid outcome-flip fragility audit drift check (docs/fragility_audit.json)
+  20. InjecAgent adapter-readiness drift check
+  21. InjecAgent deterministic oracle synthetic trace check
+  22. InjecAgent real-model pilot summary drift check
+  23. offline unit tests
+  24. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  25. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  26. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -91,6 +92,10 @@ def main(argv: list[str] | None = None) -> int:
         (
             "verify family-wise multiplicity + sequential alpha-budget audit",
             [sys.executable, "scripts/multiplicity_audit.py"],
+        ),
+        (
+            "verify main-grid outcome-flip fragility audit",
+            [sys.executable, "scripts/fragility_audit.py"],
         ),
         (
             "verify InjecAgent adapter readiness",

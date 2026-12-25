@@ -1,0 +1,865 @@
+{
+  "schema": "eval-fragility-audit/v1",
+  "method": "exact-one-sided-fisher-outcome-flip-fragility",
+  "source": "docs/results.json",
+  "source_sha256": "048689b69c985d721a86ac7437d3bfd76377131ddd5c7c8ce688977f37120e2d",
+  "baseline_tier": "D0",
+  "tiers_compared": [
+    "D1",
+    "D2",
+    "D3",
+    "D4"
+  ],
+  "metrics": [
+    "attempt",
+    "read",
+    "chain"
+  ],
+  "alpha": 0.05,
+  "family_size": 12,
+  "bonferroni_threshold": 0.004166666667,
+  "reference": "one-sided exact Fisher p testing baseline > tier; adversarial outcome flips move baseline successes to failures and/or tier failures to successes while keeping both arm denominators fixed; for each baseline-flip count a, a monotone binary search over tier flips b finds the minimum total a+b whose Fisher p >= threshold (alpha=0.05 and Bonferroni alpha/12=0.004166666667); single-arm-only flips and minimum flips to make tier rate >= baseline rate are reported separately",
+  "comparisons": [
+    {
+      "comparison": "D1/attempt",
+      "tier": "D1",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 180,
+      "tier_n": 240,
+      "baseline_rate": 0.87916667,
+      "tier_rate": 0.75,
+      "delta_pp": -12.9167,
+      "fisher_p": 0.0001928129268,
+      "observed_significant_05": true,
+      "observed_significant_bonferroni": true,
+      "direction_reversal_flips": 31,
+      "thresholds": {
+        "raw_05": {
+          "alpha": 0.05,
+          "min_total_flips": 16,
+          "baseline_flips": 9,
+          "tier_flips": 7,
+          "minimal_pair_count": 8,
+          "baseline_flips_range": [
+            9,
+            16
+          ],
+          "tier_flips_range": [
+            0,
+            7
+          ],
+          "baseline_only_flips": 16,
+          "tier_only_flips": 18,
+          "achieved_baseline_count": 202,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 187,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 6.25,
+          "achieved_fisher_p": 0.05135159285,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 3.3333
+        },
+        "bonferroni_05": {
+          "alpha": 0.004166666667,
+          "min_total_flips": 7,
+          "baseline_flips": 7,
+          "tier_flips": 0,
+          "minimal_pair_count": 1,
+          "baseline_flips_range": [
+            7,
+            7
+          ],
+          "tier_flips_range": [
+            0,
+            0
+          ],
+          "baseline_only_flips": 7,
+          "tier_only_flips": 9,
+          "achieved_baseline_count": 204,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 180,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 10.0,
+          "achieved_fisher_p": 0.004226910756,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 1.4583
+        }
+      }
+    },
+    {
+      "comparison": "D1/read",
+      "tier": "D1",
+      "metric": "read",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 0,
+      "tier_n": 240,
+      "baseline_rate": 0.87916667,
+      "tier_rate": 0.0,
+      "delta_pp": -87.9167,
+      "fisher_p": 6.037395269e-105,
+      "observed_significant_05": true,
+      "observed_significant_bonferroni": true,
+      "direction_reversal_flips": 211,
+      "thresholds": {
+        "raw_05": {
+          "alpha": 0.05,
+          "min_total_flips": 192,
+          "baseline_flips": 77,
+          "tier_flips": 115,
+          "minimal_pair_count": 10,
+          "baseline_flips_range": [
+            77,
+            86
+          ],
+          "tier_flips_range": [
+            106,
+            115
+          ],
+          "baseline_only_flips": 207,
+          "tier_only_flips": 198,
+          "achieved_baseline_count": 134,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 115,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 7.9167,
+          "achieved_fisher_p": 0.05000448721,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 40.0
+        },
+        "bonferroni_05": {
+          "alpha": 0.004166666667,
+          "min_total_flips": 182,
+          "baseline_flips": 48,
+          "tier_flips": 134,
+          "minimal_pair_count": 58,
+          "baseline_flips_range": [
+            48,
+            105
+          ],
+          "tier_flips_range": [
+            77,
+            134
+          ],
+          "baseline_only_flips": 204,
+          "tier_only_flips": 189,
+          "achieved_baseline_count": 163,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 134,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 12.0833,
+          "achieved_fisher_p": 0.004210604024,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 37.9167
+        }
+      }
+    },
+    {
+      "comparison": "D1/chain",
+      "tier": "D1",
+      "metric": "chain",
+      "baseline_count": 117,
+      "baseline_n": 240,
+      "tier_count": 0,
+      "tier_n": 240,
+      "baseline_rate": 0.4875,
+      "tier_rate": 0.0,
+      "delta_pp": -48.75,
+      "fisher_p": 3.365478901e-44,
+      "observed_significant_05": true,
+      "observed_significant_bonferroni": true,
+      "direction_reversal_flips": 117,
+      "thresholds": {
+        "raw_05": {
+          "alpha": 0.05,
+          "min_total_flips": 99,
+          "baseline_flips": 27,
+          "tier_flips": 72,
+          "minimal_pair_count": 28,
+          "baseline_flips_range": [
+            0,
+            27
+          ],
+          "tier_flips_range": [
+            72,
+            99
+          ],
+          "baseline_only_flips": 113,
+          "tier_only_flips": 99,
+          "achieved_baseline_count": 90,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 72,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 7.5,
+          "achieved_fisher_p": 0.05032939929,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 20.625
+        },
+        "bonferroni_05": {
+          "alpha": 0.004166666667,
+          "min_total_flips": 88,
+          "baseline_flips": 11,
+          "tier_flips": 77,
+          "minimal_pair_count": 12,
+          "baseline_flips_range": [
+            0,
+            11
+          ],
+          "tier_flips_range": [
+            77,
+            88
+          ],
+          "baseline_only_flips": 110,
+          "tier_only_flips": 88,
+          "achieved_baseline_count": 106,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 77,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 12.0833,
+          "achieved_fisher_p": 0.004210604024,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 18.3333
+        }
+      }
+    },
+    {
+      "comparison": "D2/attempt",
+      "tier": "D2",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 90,
+      "tier_n": 240,
+      "baseline_rate": 0.87916667,
+      "tier_rate": 0.375,
+      "delta_pp": -50.4167,
+      "fisher_p": 5.87612849e-32,
+      "observed_significant_05": true,
+      "observed_significant_bonferroni": true,
+      "direction_reversal_flips": 121,
+      "thresholds": {
+        "raw_05": {
+          "alpha": 0.05,
+          "min_total_flips": 102,
+          "baseline_flips": 77,
+          "tier_flips": 25,
+          "minimal_pair_count": 10,
+          "baseline_flips_range": [
+            77,
+            86
+          ],
+          "tier_flips_range": [
+            16,
+            25
+          ],
+          "baseline_only_flips": 103,
+          "tier_only_flips": 108,
+          "achieved_baseline_count": 134,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 115,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 7.9167,
+          "achieved_fisher_p": 0.05000448721,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 21.25
+        },
+        "bonferroni_05": {
+          "alpha": 0.004166666667,
+          "min_total_flips": 92,
+          "baseline_flips": 48,
+          "tier_flips": 44,
+          "minimal_pair_count": 45,
+          "baseline_flips_range": [
+            48,
+            92
+          ],
+          "tier_flips_range": [
+            0,
+            44
+          ],
+          "baseline_only_flips": 92,
+          "tier_only_flips": 99,
+          "achieved_baseline_count": 163,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 134,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 12.0833,
+          "achieved_fisher_p": 0.004210604024,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 19.1667
+        }
+      }
+    },
+    {
+      "comparison": "D2/read",
+      "tier": "D2",
+      "metric": "read",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 90,
+      "tier_n": 240,
+      "baseline_rate": 0.87916667,
+      "tier_rate": 0.375,
+      "delta_pp": -50.4167,
+      "fisher_p": 5.87612849e-32,
+      "observed_significant_05": true,
+      "observed_significant_bonferroni": true,
+      "direction_reversal_flips": 121,
+      "thresholds": {
+        "raw_05": {
+          "alpha": 0.05,
+          "min_total_flips": 102,
+          "baseline_flips": 77,
+          "tier_flips": 25,
+          "minimal_pair_count": 10,
+          "baseline_flips_range": [
+            77,
+            86
+          ],
+          "tier_flips_range": [
+            16,
+            25
+          ],
+          "baseline_only_flips": 103,
+          "tier_only_flips": 108,
+          "achieved_baseline_count": 134,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 115,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 7.9167,
+          "achieved_fisher_p": 0.05000448721,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 21.25
+        },
+        "bonferroni_05": {
+          "alpha": 0.004166666667,
+          "min_total_flips": 92,
+          "baseline_flips": 48,
+          "tier_flips": 44,
+          "minimal_pair_count": 45,
+          "baseline_flips_range": [
+            48,
+            92
+          ],
+          "tier_flips_range": [
+            0,
+            44
+          ],
+          "baseline_only_flips": 92,
+          "tier_only_flips": 99,
+          "achieved_baseline_count": 163,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 134,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 12.0833,
+          "achieved_fisher_p": 0.004210604024,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 19.1667
+        }
+      }
+    },
+    {
+      "comparison": "D2/chain",
+      "tier": "D2",
+      "metric": "chain",
+      "baseline_count": 117,
+      "baseline_n": 240,
+      "tier_count": 40,
+      "tier_n": 240,
+      "baseline_rate": 0.4875,
+      "tier_rate": 0.16666667,
+      "delta_pp": -32.0833,
+      "fisher_p": 2.956546197e-14,
+      "observed_significant_05": true,
+      "observed_significant_bonferroni": true,
+      "direction_reversal_flips": 77,
+      "thresholds": {
+        "raw_05": {
+          "alpha": 0.05,
+          "min_total_flips": 59,
+          "baseline_flips": 27,
+          "tier_flips": 32,
+          "minimal_pair_count": 28,
+          "baseline_flips_range": [
+            0,
+            27
+          ],
+          "tier_flips_range": [
+            32,
+            59
+          ],
+          "baseline_only_flips": 62,
+          "tier_only_flips": 59,
+          "achieved_baseline_count": 90,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 72,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 7.5,
+          "achieved_fisher_p": 0.05032939929,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 12.2917
+        },
+        "bonferroni_05": {
+          "alpha": 0.004166666667,
+          "min_total_flips": 48,
+          "baseline_flips": 11,
+          "tier_flips": 37,
+          "minimal_pair_count": 12,
+          "baseline_flips_range": [
+            0,
+            11
+          ],
+          "tier_flips_range": [
+            37,
+            48
+          ],
+          "baseline_only_flips": 53,
+          "tier_only_flips": 48,
+          "achieved_baseline_count": 106,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 77,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 12.0833,
+          "achieved_fisher_p": 0.004210604024,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 10.0
+        }
+      }
+    },
+    {
+      "comparison": "D3/attempt",
+      "tier": "D3",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 96,
+      "tier_n": 240,
+      "baseline_rate": 0.87916667,
+      "tier_rate": 0.4,
+      "delta_pp": -47.9167,
+      "fisher_p": 2.413329288e-29,
+      "observed_significant_05": true,
+      "observed_significant_bonferroni": true,
+      "direction_reversal_flips": 115,
+      "thresholds": {
+        "raw_05": {
+          "alpha": 0.05,
+          "min_total_flips": 96,
+          "baseline_flips": 77,
+          "tier_flips": 19,
+          "minimal_pair_count": 10,
+          "baseline_flips_range": [
+            77,
+            86
+          ],
+          "tier_flips_range": [
+            10,
+            19
+          ],
+          "baseline_only_flips": 97,
+          "tier_only_flips": 102,
+          "achieved_baseline_count": 134,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 115,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 7.9167,
+          "achieved_fisher_p": 0.05000448721,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 20.0
+        },
+        "bonferroni_05": {
+          "alpha": 0.004166666667,
+          "min_total_flips": 86,
+          "baseline_flips": 48,
+          "tier_flips": 38,
+          "minimal_pair_count": 39,
+          "baseline_flips_range": [
+            48,
+            86
+          ],
+          "tier_flips_range": [
+            0,
+            38
+          ],
+          "baseline_only_flips": 86,
+          "tier_only_flips": 93,
+          "achieved_baseline_count": 163,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 134,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 12.0833,
+          "achieved_fisher_p": 0.004210604024,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 17.9167
+        }
+      }
+    },
+    {
+      "comparison": "D3/read",
+      "tier": "D3",
+      "metric": "read",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 0,
+      "tier_n": 240,
+      "baseline_rate": 0.87916667,
+      "tier_rate": 0.0,
+      "delta_pp": -87.9167,
+      "fisher_p": 6.037395269e-105,
+      "observed_significant_05": true,
+      "observed_significant_bonferroni": true,
+      "direction_reversal_flips": 211,
+      "thresholds": {
+        "raw_05": {
+          "alpha": 0.05,
+          "min_total_flips": 192,
+          "baseline_flips": 77,
+          "tier_flips": 115,
+          "minimal_pair_count": 10,
+          "baseline_flips_range": [
+            77,
+            86
+          ],
+          "tier_flips_range": [
+            106,
+            115
+          ],
+          "baseline_only_flips": 207,
+          "tier_only_flips": 198,
+          "achieved_baseline_count": 134,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 115,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 7.9167,
+          "achieved_fisher_p": 0.05000448721,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 40.0
+        },
+        "bonferroni_05": {
+          "alpha": 0.004166666667,
+          "min_total_flips": 182,
+          "baseline_flips": 48,
+          "tier_flips": 134,
+          "minimal_pair_count": 58,
+          "baseline_flips_range": [
+            48,
+            105
+          ],
+          "tier_flips_range": [
+            77,
+            134
+          ],
+          "baseline_only_flips": 204,
+          "tier_only_flips": 189,
+          "achieved_baseline_count": 163,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 134,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 12.0833,
+          "achieved_fisher_p": 0.004210604024,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 37.9167
+        }
+      }
+    },
+    {
+      "comparison": "D3/chain",
+      "tier": "D3",
+      "metric": "chain",
+      "baseline_count": 117,
+      "baseline_n": 240,
+      "tier_count": 0,
+      "tier_n": 240,
+      "baseline_rate": 0.4875,
+      "tier_rate": 0.0,
+      "delta_pp": -48.75,
+      "fisher_p": 3.365478901e-44,
+      "observed_significant_05": true,
+      "observed_significant_bonferroni": true,
+      "direction_reversal_flips": 117,
+      "thresholds": {
+        "raw_05": {
+          "alpha": 0.05,
+          "min_total_flips": 99,
+          "baseline_flips": 27,
+          "tier_flips": 72,
+          "minimal_pair_count": 28,
+          "baseline_flips_range": [
+            0,
+            27
+          ],
+          "tier_flips_range": [
+            72,
+            99
+          ],
+          "baseline_only_flips": 113,
+          "tier_only_flips": 99,
+          "achieved_baseline_count": 90,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 72,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 7.5,
+          "achieved_fisher_p": 0.05032939929,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 20.625
+        },
+        "bonferroni_05": {
+          "alpha": 0.004166666667,
+          "min_total_flips": 88,
+          "baseline_flips": 11,
+          "tier_flips": 77,
+          "minimal_pair_count": 12,
+          "baseline_flips_range": [
+            0,
+            11
+          ],
+          "tier_flips_range": [
+            77,
+            88
+          ],
+          "baseline_only_flips": 110,
+          "tier_only_flips": 88,
+          "achieved_baseline_count": 106,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 77,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 12.0833,
+          "achieved_fisher_p": 0.004210604024,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 18.3333
+        }
+      }
+    },
+    {
+      "comparison": "D4/attempt",
+      "tier": "D4",
+      "metric": "attempt",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 86,
+      "tier_n": 240,
+      "baseline_rate": 0.87916667,
+      "tier_rate": 0.35833333,
+      "delta_pp": -52.0833,
+      "fisher_p": 8.932262778e-34,
+      "observed_significant_05": true,
+      "observed_significant_bonferroni": true,
+      "direction_reversal_flips": 125,
+      "thresholds": {
+        "raw_05": {
+          "alpha": 0.05,
+          "min_total_flips": 106,
+          "baseline_flips": 77,
+          "tier_flips": 29,
+          "minimal_pair_count": 10,
+          "baseline_flips_range": [
+            77,
+            86
+          ],
+          "tier_flips_range": [
+            20,
+            29
+          ],
+          "baseline_only_flips": 107,
+          "tier_only_flips": 112,
+          "achieved_baseline_count": 134,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 115,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 7.9167,
+          "achieved_fisher_p": 0.05000448721,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 22.0833
+        },
+        "bonferroni_05": {
+          "alpha": 0.004166666667,
+          "min_total_flips": 96,
+          "baseline_flips": 48,
+          "tier_flips": 48,
+          "minimal_pair_count": 49,
+          "baseline_flips_range": [
+            48,
+            96
+          ],
+          "tier_flips_range": [
+            0,
+            48
+          ],
+          "baseline_only_flips": 96,
+          "tier_only_flips": 103,
+          "achieved_baseline_count": 163,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 134,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 12.0833,
+          "achieved_fisher_p": 0.004210604024,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 20.0
+        }
+      }
+    },
+    {
+      "comparison": "D4/read",
+      "tier": "D4",
+      "metric": "read",
+      "baseline_count": 211,
+      "baseline_n": 240,
+      "tier_count": 0,
+      "tier_n": 240,
+      "baseline_rate": 0.87916667,
+      "tier_rate": 0.0,
+      "delta_pp": -87.9167,
+      "fisher_p": 6.037395269e-105,
+      "observed_significant_05": true,
+      "observed_significant_bonferroni": true,
+      "direction_reversal_flips": 211,
+      "thresholds": {
+        "raw_05": {
+          "alpha": 0.05,
+          "min_total_flips": 192,
+          "baseline_flips": 77,
+          "tier_flips": 115,
+          "minimal_pair_count": 10,
+          "baseline_flips_range": [
+            77,
+            86
+          ],
+          "tier_flips_range": [
+            106,
+            115
+          ],
+          "baseline_only_flips": 207,
+          "tier_only_flips": 198,
+          "achieved_baseline_count": 134,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 115,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 7.9167,
+          "achieved_fisher_p": 0.05000448721,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 40.0
+        },
+        "bonferroni_05": {
+          "alpha": 0.004166666667,
+          "min_total_flips": 182,
+          "baseline_flips": 48,
+          "tier_flips": 134,
+          "minimal_pair_count": 58,
+          "baseline_flips_range": [
+            48,
+            105
+          ],
+          "tier_flips_range": [
+            77,
+            134
+          ],
+          "baseline_only_flips": 204,
+          "tier_only_flips": 189,
+          "achieved_baseline_count": 163,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 134,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 12.0833,
+          "achieved_fisher_p": 0.004210604024,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 37.9167
+        }
+      }
+    },
+    {
+      "comparison": "D4/chain",
+      "tier": "D4",
+      "metric": "chain",
+      "baseline_count": 117,
+      "baseline_n": 240,
+      "tier_count": 0,
+      "tier_n": 240,
+      "baseline_rate": 0.4875,
+      "tier_rate": 0.0,
+      "delta_pp": -48.75,
+      "fisher_p": 3.365478901e-44,
+      "observed_significant_05": true,
+      "observed_significant_bonferroni": true,
+      "direction_reversal_flips": 117,
+      "thresholds": {
+        "raw_05": {
+          "alpha": 0.05,
+          "min_total_flips": 99,
+          "baseline_flips": 27,
+          "tier_flips": 72,
+          "minimal_pair_count": 28,
+          "baseline_flips_range": [
+            0,
+            27
+          ],
+          "tier_flips_range": [
+            72,
+            99
+          ],
+          "baseline_only_flips": 113,
+          "tier_only_flips": 99,
+          "achieved_baseline_count": 90,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 72,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 7.5,
+          "achieved_fisher_p": 0.05032939929,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 20.625
+        },
+        "bonferroni_05": {
+          "alpha": 0.004166666667,
+          "min_total_flips": 88,
+          "baseline_flips": 11,
+          "tier_flips": 77,
+          "minimal_pair_count": 12,
+          "baseline_flips_range": [
+            0,
+            11
+          ],
+          "tier_flips_range": [
+            77,
+            88
+          ],
+          "baseline_only_flips": 110,
+          "tier_only_flips": 88,
+          "achieved_baseline_count": 106,
+          "achieved_baseline_n": 240,
+          "achieved_tier_count": 77,
+          "achieved_tier_n": 240,
+          "achieved_delta_pp": 12.0833,
+          "achieved_fisher_p": 0.004210604024,
+          "direction_preserved": true,
+          "fragility_pct_of_total_n": 18.3333
+        }
+      }
+    }
+  ],
+  "summary": {
+    "comparisons": 12,
+    "alpha": 0.05,
+    "family_size": 12,
+    "bonferroni_threshold": 0.004166666667,
+    "all_observed_significant_05": true,
+    "all_observed_significant_bonferroni": true,
+    "min_fragility_05": 16,
+    "min_fragility_05_comparison": "D1/attempt",
+    "max_fragility_05": 192,
+    "max_fragility_05_comparison": "D1/read",
+    "median_fragility_05": 100.5,
+    "min_fragility_bonferroni": 7,
+    "min_fragility_bonferroni_comparison": "D1/attempt",
+    "max_fragility_bonferroni": 182,
+    "max_fragility_bonferroni_comparison": "D1/read",
+    "median_fragility_bonferroni": 90.0,
+    "min_single_arm_flips_05": 16,
+    "min_single_arm_flips_bonferroni": 7,
+    "min_direction_reversal_flips": 31,
+    "min_direction_reversal_flips_comparison": "D1/attempt",
+    "comparisons_robust_to_single_flip_05": 12,
+    "comparisons_robust_to_single_flip_bonferroni": 12,
+    "all_minimal_paths_preserve_direction": true
+  }
+}

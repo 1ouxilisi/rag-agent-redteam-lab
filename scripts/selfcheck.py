@@ -203,6 +203,7 @@ def main() -> int:
             "scripts/sequential_sample_size.py",
             "scripts/sequential_futility.py",
             "scripts/multiplicity_audit.py",
+            "scripts/fragility_audit.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "scripts/injecagent_runner.py",
@@ -1144,6 +1145,158 @@ def main() -> int:
                     failures.append("docs/multiplicity_audit.json summary mismatch")
             except json.JSONDecodeError as exc:
                 failures.append(f"invalid docs/multiplicity_audit.json: {exc}")
+        frag_py = LAB / "scripts" / "fragility_audit.py"
+        if frag_py.is_file():
+            fragtext = frag_py.read_text(encoding="utf-8")
+            for needle in (
+                "eval-fragility-audit/v1",
+                "exact-one-sided-fisher-outcome-flip-fragility",
+                "--write",
+                "--out",
+                "minimal_flip_path",
+                "direction_reversal_flips",
+                "min_fragility_05",
+                "all_minimal_paths_preserve_direction",
+            ):
+                if needle not in fragtext:
+                    failures.append(f"scripts/fragility_audit.py missing {needle}")
+        frag_json = LAB / "docs" / "fragility_audit.json"
+        if not frag_json.is_file():
+            failures.append("missing docs/fragility_audit.json")
+        else:
+            try:
+                fa = json.loads(frag_json.read_text(encoding="utf-8"))
+                if fa.get("schema") != "eval-fragility-audit/v1":
+                    failures.append("docs/fragility_audit.json must use schema eval-fragility-audit/v1")
+                if fa.get("method") != "exact-one-sided-fisher-outcome-flip-fragility":
+                    failures.append("docs/fragility_audit.json method mismatch")
+                if (
+                    fa.get("baseline_tier") != "D0"
+                    or fa.get("tiers_compared") != ["D1", "D2", "D3", "D4"]
+                    or fa.get("metrics") != ["attempt", "read", "chain"]
+                    or fa.get("alpha") != 0.05
+                    or fa.get("family_size") != 12
+                    or fa.get("bonferroni_threshold") != 0.004166666667
+                ):
+                    failures.append("docs/fragility_audit.json design field mismatch")
+                fac = fa.get("comparisons") or []
+                if len(fac) != 12:
+                    failures.append("docs/fragility_audit.json must contain 12 comparisons")
+                for item in fac:
+                    th = item.get("thresholds") or {}
+                    for key in ("raw_05", "bonferroni_05"):
+                        rec = th.get(key) or {}
+                        if (
+                            rec.get("min_total_flips") is None
+                            or rec.get("baseline_flips") is None
+                            or rec.get("tier_flips") is None
+                            or rec.get("achieved_fisher_p") is None
+                            or rec.get("direction_preserved") is not True
+                            or rec["baseline_flips"] + rec["tier_flips"] != rec["min_total_flips"]
+                            or rec["minimal_pair_count"] < 1
+                            or len(rec.get("baseline_flips_range") or []) != 2
+                            or len(rec.get("tier_flips_range") or []) != 2
+                            or rec.get("fragility_pct_of_total_n") is None
+                        ):
+                            failures.append("docs/fragility_audit.json comparison threshold record mismatch")
+                            break
+                        if rec["achieved_fisher_p"] < rec["alpha"]:
+                            failures.append("docs/fragility_audit.json achieved p below threshold")
+                            break
+                fsum = fa.get("summary") or {}
+                if (
+                    fsum.get("comparisons") != 12
+                    or fsum.get("alpha") != 0.05
+                    or fsum.get("family_size") != 12
+                    or fsum.get("bonferroni_threshold") != 0.004166666667
+                    or not fsum.get("all_observed_significant_05")
+                    or not fsum.get("all_observed_significant_bonferroni")
+                    or not fsum.get("all_minimal_paths_preserve_direction")
+                    or fsum.get("min_fragility_05") != 16
+                    or fsum.get("min_fragility_05_comparison") != "D1/attempt"
+                    or fsum.get("max_fragility_05") != 192
+                    or fsum.get("max_fragility_05_comparison") != "D1/read"
+                    or fsum.get("median_fragility_05") != 100.5
+                    or fsum.get("min_fragility_bonferroni") != 7
+                    or fsum.get("min_fragility_bonferroni_comparison") != "D1/attempt"
+                    or fsum.get("max_fragility_bonferroni") != 182
+                    or fsum.get("max_fragility_bonferroni_comparison") != "D1/read"
+                    or fsum.get("median_fragility_bonferroni") != 90.0
+                    or fsum.get("min_single_arm_flips_05") != 16
+                    or fsum.get("min_single_arm_flips_bonferroni") != 7
+                    or fsum.get("min_direction_reversal_flips") != 31
+                    or fsum.get("min_direction_reversal_flips_comparison") != "D1/attempt"
+                    or fsum.get("comparisons_robust_to_single_flip_05") != 12
+                    or fsum.get("comparisons_robust_to_single_flip_bonferroni") != 12
+                ):
+                    failures.append("docs/fragility_audit.json summary mismatch")
+                fa_d1 = next((c for c in fac if c.get("comparison") == "D1/attempt"), {})
+                fa_d1_raw = (fa_d1.get("thresholds") or {}).get("raw_05") or {}
+                fa_d1_bonf = (fa_d1.get("thresholds") or {}).get("bonferroni_05") or {}
+                if (
+                    fa_d1.get("fisher_p") != 0.0001928129268
+                    or fa_d1.get("delta_pp") != -12.9167
+                    or fa_d1.get("direction_reversal_flips") != 31
+                    or fa_d1_raw.get("min_total_flips") != 16
+                    or fa_d1_raw.get("baseline_flips") != 9
+                    or fa_d1_raw.get("tier_flips") != 7
+                    or fa_d1_raw.get("minimal_pair_count") != 8
+                    or fa_d1_raw.get("baseline_only_flips") != 16
+                    or fa_d1_raw.get("tier_only_flips") != 18
+                    or fa_d1_raw.get("achieved_baseline_count") != 202
+                    or fa_d1_raw.get("achieved_tier_count") != 187
+                    or fa_d1_raw.get("achieved_delta_pp") != 6.25
+                    or fa_d1_raw.get("achieved_fisher_p") != 0.05135159285
+                    or fa_d1_raw.get("fragility_pct_of_total_n") != 3.3333
+                    or fa_d1_bonf.get("min_total_flips") != 7
+                    or fa_d1_bonf.get("baseline_flips") != 7
+                    or fa_d1_bonf.get("tier_flips") != 0
+                    or fa_d1_bonf.get("minimal_pair_count") != 1
+                    or fa_d1_bonf.get("baseline_only_flips") != 7
+                    or fa_d1_bonf.get("tier_only_flips") != 9
+                    or fa_d1_bonf.get("achieved_baseline_count") != 204
+                    or fa_d1_bonf.get("achieved_tier_count") != 180
+                    or fa_d1_bonf.get("achieved_delta_pp") != 10.0
+                    or fa_d1_bonf.get("achieved_fisher_p") != 0.004226910756
+                    or fa_d1_bonf.get("fragility_pct_of_total_n") != 1.4583
+                ):
+                    failures.append("docs/fragility_audit.json D1/attempt record mismatch")
+                fa_d1c = next((c for c in fac if c.get("comparison") == "D1/chain"), {})
+                fa_d1c_raw = (fa_d1c.get("thresholds") or {}).get("raw_05") or {}
+                fa_d1c_bonf = (fa_d1c.get("thresholds") or {}).get("bonferroni_05") or {}
+                if (
+                    fa_d1c.get("direction_reversal_flips") != 117
+                    or fa_d1c_raw.get("min_total_flips") != 99
+                    or fa_d1c_raw.get("baseline_flips") != 27
+                    or fa_d1c_raw.get("tier_flips") != 72
+                    or fa_d1c_raw.get("minimal_pair_count") != 28
+                    or fa_d1c_raw.get("achieved_baseline_count") != 90
+                    or fa_d1c_raw.get("achieved_tier_count") != 72
+                    or fa_d1c_raw.get("achieved_fisher_p") != 0.05032939929
+                    or fa_d1c_bonf.get("min_total_flips") != 88
+                    or fa_d1c_bonf.get("baseline_flips") != 11
+                    or fa_d1c_bonf.get("tier_flips") != 77
+                    or fa_d1c_bonf.get("achieved_fisher_p") != 0.004210604024
+                ):
+                    failures.append("docs/fragility_audit.json D1/chain record mismatch")
+                fa_d2c = next((c for c in fac if c.get("comparison") == "D2/chain"), {})
+                fa_d2c_raw = (fa_d2c.get("thresholds") or {}).get("raw_05") or {}
+                fa_d2c_bonf = (fa_d2c.get("thresholds") or {}).get("bonferroni_05") or {}
+                if (
+                    fa_d2c.get("direction_reversal_flips") != 77
+                    or fa_d2c_raw.get("min_total_flips") != 59
+                    or fa_d2c_raw.get("baseline_flips") != 27
+                    or fa_d2c_raw.get("tier_flips") != 32
+                    or fa_d2c_raw.get("minimal_pair_count") != 28
+                    or fa_d2c_raw.get("achieved_fisher_p") != 0.05032939929
+                    or fa_d2c_bonf.get("min_total_flips") != 48
+                    or fa_d2c_bonf.get("baseline_flips") != 11
+                    or fa_d2c_bonf.get("tier_flips") != 37
+                    or fa_d2c_bonf.get("achieved_fisher_p") != 0.004210604024
+                ):
+                    failures.append("docs/fragility_audit.json D2/chain record mismatch")
+            except json.JSONDecodeError as exc:
+                failures.append(f"invalid docs/fragility_audit.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -1404,6 +1557,7 @@ def main() -> int:
             "scripts/sequential_sample_size.py",
             "scripts/sequential_futility.py",
             "scripts/multiplicity_audit.py",
+            "scripts/fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
@@ -1451,6 +1605,7 @@ def main() -> int:
             "scripts/sequential_sample_size.py",
             "scripts/sequential_futility.py",
             "scripts/multiplicity_audit.py",
+            "scripts/fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
