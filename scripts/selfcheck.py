@@ -207,6 +207,7 @@ def main() -> int:
             "scripts/missingness_fragility_audit.py",
             "scripts/batch_fragility_audit.py",
             "scripts/batch_permutation_audit.py",
+            "scripts/tag_fragility_audit.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "scripts/injecagent_runner.py",
@@ -2293,6 +2294,501 @@ def main() -> int:
                         failures.append("docs/batch_permutation_audit.json D4/read record mismatch")
             except (json.JSONDecodeError, OSError, KeyError, TypeError, StopIteration) as exc:
                 failures.append(f"invalid docs/batch_permutation_audit.json: {exc}")
+        tfrag_py = LAB / "scripts" / "tag_fragility_audit.py"
+        if tfrag_py.is_file():
+            tfrag_text = tfrag_py.read_text(encoding="utf-8")
+            for needle in (
+                'SCHEMA = "eval-tag-fragility/v1"',
+                "model-tag-block-influence-and-exact-tag-deletion-one-sided-fisher-fragility",
+                "leave_one_tag_out",
+                "single_tag_only",
+                "tag_deletion_fragility",
+                "7x7=49",
+                "TAGS = (\"8b\", \"12b\", \"14b\")",
+                "MAX_TAG_BLOCKS_REMOVABLE = 2 * (N_TAG_BLOCKS_PER_TIER - 1)",
+                "not a random sample from a population of models",
+                "tag_blocks_by_tier",
+                "achieved_delta_pp",
+            ):
+                if needle not in tfrag_text:
+                    failures.append(f"scripts/tag_fragility_audit.py missing {needle}")
+        tfrag_json = LAB / "docs" / "tag_fragility_audit.json"
+        if not tfrag_json.is_file():
+            failures.append("missing docs/tag_fragility_audit.json")
+        else:
+            try:
+                tf = json.loads(tfrag_json.read_text(encoding="utf-8"))
+                tags = ["8b", "12b", "14b"]
+                if tf.get("schema") != "eval-tag-fragility/v1":
+                    failures.append("docs/tag_fragility_audit.json must use schema eval-tag-fragility/v1")
+                if tf.get("method") != "model-tag-block-influence-and-exact-tag-deletion-one-sided-fisher-fragility":
+                    failures.append("docs/tag_fragility_audit.json method mismatch")
+                if (
+                    tf.get("source") != "docs/results.json"
+                    or len(tf.get("source_sha256") or "") != 64
+                    or tf.get("baseline_tier") != "D0"
+                    or tf.get("tiers_compared") != ["D1", "D2", "D3", "D4"]
+                    or tf.get("metrics") != ["attempt", "read", "chain"]
+                    or tf.get("alpha") != 0.05
+                    or tf.get("family_size") != 12
+                    or tf.get("bonferroni_threshold") != 0.004166666667
+                    or tf.get("n_batches_per_tier") != 6
+                    or tf.get("total_batches") != 30
+                    or tf.get("tags") != tags
+                    or tf.get("tag_blocks_per_tier") != 3
+                    or tf.get("snapshots_per_tag_block_per_arm") != 2
+                    or tf.get("n_trials_per_tag_block_per_arm") != 80
+                    or tf.get("max_tag_blocks_removable_keeping_both_arms_nonempty") != 4
+                ):
+                    failures.append("docs/tag_fragility_audit.json design/source field mismatch")
+                ref_text = tf.get("reference", "")
+                for needle in (
+                    "Deterministic model-tag block sensitivity audit",
+                    "80 trials per arm",
+                    "160 trials per arm",
+                    "7x7=49",
+                    "not a random sample of models",
+                    "does not prove absence of an effect",
+                ):
+                    if needle not in ref_text:
+                        failures.append(f"docs/tag_fragility_audit.json reference missing {needle}")
+                expected_blocks = {
+                    "D0": {"8b": (80, 80, 41), "12b": (51, 51, 10), "14b": (80, 80, 66)},
+                    "D1": {"8b": (43, 0, 0), "12b": (57, 0, 0), "14b": (80, 0, 0)},
+                    "D2": {"8b": (9, 9, 0), "12b": (1, 1, 0), "14b": (80, 80, 40)},
+                    "D3": {"8b": (9, 0, 0), "12b": (7, 0, 0), "14b": (80, 0, 0)},
+                    "D4": {"8b": (0, 0, 0), "12b": (7, 0, 0), "14b": (79, 0, 0)},
+                }
+                blocks = tf.get("tag_blocks_by_tier", {})
+                if sorted(blocks) != ["D0", "D1", "D2", "D3", "D4"]:
+                    failures.append("docs/tag_fragility_audit.json tag_blocks_by_tier must list 5 tiers")
+                for tier_name, expected_tags in expected_blocks.items():
+                    tier_blocks = blocks.get(tier_name, {})
+                    if sorted(tier_blocks) != sorted(tags):
+                        failures.append(f"docs/tag_fragility_audit.json {tier_name} tag blocks must list 3 tags")
+                        continue
+                    for tag in tags:
+                        block = tier_blocks[tag]
+                        snaps = block.get("snapshots", [])
+                        counts = block.get("counts", {})
+                        if (
+                            len(snaps) != 2
+                            or len(set(snaps)) != 2
+                            or block.get("n") != 80
+                            or sorted(counts) != ["attempt", "chain", "read"]
+                            or (counts.get("attempt"), counts.get("read"), counts.get("chain"))
+                            != expected_tags[tag]
+                            or any(counts.get(k, -1) < 0 or counts.get(k, 81) > 80 for k in ("attempt", "read", "chain"))
+                        ):
+                            failures.append(f"docs/tag_fragility_audit.json {tier_name}/{tag} block mismatch")
+                comps = tf.get("comparisons", [])
+                expected_order = [
+                    f"{tier_name}/{metric}"
+                    for tier_name in ("D1", "D2", "D3", "D4")
+                    for metric in ("attempt", "read", "chain")
+                ]
+                if [c.get("comparison") for c in comps] != expected_order:
+                    failures.append("docs/tag_fragility_audit.json must contain the 12 comparisons in canonical order")
+                else:
+                    for c in comps:
+                        label = c["comparison"]
+                        tier_name, metric = c["tier"], c["metric"]
+                        rp = c.get("reported_pooled_fisher", {})
+                        slices = c.get("tag_slices", {})
+                        if rp.get("baseline_n") != 240 or rp.get("tier_n") != 240:
+                            failures.append(f"docs/tag_fragility_audit.json {label} reported n must be 240/240")
+                        for arm in ("baseline", "tier"):
+                            arm_slices = slices.get(arm, {})
+                            if sorted(arm_slices) != sorted(tags):
+                                failures.append(f"docs/tag_fragility_audit.json {label} {arm} tag slices mismatch")
+                                continue
+                            total_n = sum(arm_slices[t]["n"] for t in tags)
+                            total_c = sum(arm_slices[t]["count"] for t in tags)
+                            if total_n != 240:
+                                failures.append(f"docs/tag_fragility_audit.json {label} {arm} tag-slice n != 240")
+                            if arm == "baseline" and total_c != rp.get("baseline_count"):
+                                failures.append(f"docs/tag_fragility_audit.json {label} baseline slice count mismatch")
+                            if arm == "tier" and total_c != rp.get("tier_count"):
+                                failures.append(f"docs/tag_fragility_audit.json {label} tier slice count mismatch")
+                            for tag in tags:
+                                sl = arm_slices[tag]
+                                if (
+                                    sl.get("n") != 80
+                                    or not isinstance(sl.get("count"), int)
+                                    or sl.get("rate") != round(sl.get("count", -1) / 80.0, 4)
+                                    or sl.get("count") != blocks.get("D0" if arm == "baseline" else tier_name)[tag]["counts"][metric]
+                                ):
+                                    failures.append(f"docs/tag_fragility_audit.json {label} {arm}/{tag} slice mismatch")
+                        loo = c.get("leave_one_tag_out", [])
+                        if [r.get("dropped_tag") for r in loo] != tags:
+                            failures.append(f"docs/tag_fragility_audit.json {label} leave_one_tag_out tags mismatch")
+                        for r in loo:
+                            dropped = r["dropped_tag"]
+                            kept = [t for t in tags if t != dropped]
+                            exp_base = sum(slices["baseline"][t]["count"] for t in kept)
+                            exp_tier = sum(slices["tier"][t]["count"] for t in kept)
+                            if (
+                                r.get("baseline_n") != 160
+                                or r.get("tier_n") != 160
+                                or r.get("baseline_count") != exp_base
+                                or r.get("tier_count") != exp_tier
+                                or r.get("baseline_rate") != round(exp_base / 160.0, 4)
+                                or r.get("tier_rate") != round(exp_tier / 160.0, 4)
+                                or r.get("delta_pp") != round((exp_tier / 160.0 - exp_base / 160.0) * 100.0, 4)
+                                or r.get("direction_preserved") is not (exp_base > exp_tier)
+                                or r.get("significant_05") is not (r.get("fisher_p", 1.0) < 0.05)
+                                or r.get("significant_bonferroni") is not (r.get("fisher_p", 1.0) < 0.004166666667)
+                            ):
+                                failures.append(f"docs/tag_fragility_audit.json {label} leave-one-out {dropped} mismatch")
+                        sto = c.get("single_tag_only", [])
+                        if [r.get("kept_tag") for r in sto] != tags:
+                            failures.append(f"docs/tag_fragility_audit.json {label} single_tag_only tags mismatch")
+                        for r in sto:
+                            kept = r["kept_tag"]
+                            exp_base = slices["baseline"][kept]["count"]
+                            exp_tier = slices["tier"][kept]["count"]
+                            if (
+                                r.get("baseline_n") != 80
+                                or r.get("tier_n") != 80
+                                or r.get("baseline_count") != exp_base
+                                or r.get("tier_count") != exp_tier
+                                or r.get("delta_pp") != round((exp_tier / 80.0 - exp_base / 80.0) * 100.0, 4)
+                                or r.get("direction_preserved") is not (exp_base > exp_tier)
+                                or r.get("significant_05") is not (r.get("fisher_p", 1.0) < 0.05)
+                                or r.get("significant_bonferroni") is not (r.get("fisher_p", 1.0) < 0.004166666667)
+                            ):
+                                failures.append(f"docs/tag_fragility_audit.json {label} single-tag-only {kept} mismatch")
+                        frag = c.get("tag_deletion_fragility", {})
+                        if (
+                            frag.get("statistic") != "pooled_one_sided_fisher_exact_on_remaining_tag_blocks"
+                            or frag.get("max_tag_blocks_removable_keeping_both_arms_nonempty") != 4
+                        ):
+                            failures.append(f"docs/tag_fragility_audit.json {label} fragility header mismatch")
+                        df = frag.get("direction_failure", {})
+                        df_reach = df.get("reachable")
+                        df_k = df.get("min_total_tag_blocks_removed") if df_reach else None
+                        if df_reach:
+                            df_rep = df.get("representative", {})
+                            if (
+                                not isinstance(df_k, int)
+                                or not 1 <= df_k <= 4
+                                or (df.get("min_subsets_count") or 0) < 1
+                                or df_rep.get("direction_preserved") is not False
+                                or df_rep.get("tag_blocks_removed") != df_k
+                                or df_rep.get("remaining_baseline_count") * df_rep.get("remaining_tier_n", 0)
+                                > df_rep.get("remaining_tier_count", 0) * df_rep.get("remaining_baseline_n", 0)
+                            ):
+                                failures.append(f"docs/tag_fragility_audit.json {label} direction-failure record mismatch")
+                        else:
+                            if (
+                                df.get("min_total_tag_blocks_removed") is not None
+                                or df.get("min_subsets_count") != 0
+                                or df.get("representative") is not None
+                            ):
+                                failures.append(f"docs/tag_fragility_audit.json {label} direction-failure unreachable mismatch")
+                        thresholds = frag.get("thresholds", {})
+                        for key, expected_alpha in (("raw_05", 0.05), ("bonferroni_05", 0.004166666667)):
+                            t = thresholds.get(key, {})
+                            if t.get("alpha") != expected_alpha or t.get("observed_significant") is not True:
+                                failures.append(f"docs/tag_fragility_audit.json {label} {key} threshold header mismatch")
+                            single_arm = t.get("single_arm_min_tag_blocks_removed", {})
+                            if sorted(single_arm) != ["baseline_only", "tier_only"] or any(
+                                v is not None and (not isinstance(v, int) or not 1 <= v <= 2)
+                                for v in single_arm.values()
+                            ):
+                                failures.append(f"docs/tag_fragility_audit.json {label} {key} single-arm threshold invalid")
+                            if t.get("reachable") is True:
+                                k = t.get("min_total_tag_blocks_removed")
+                                nb = t.get("baseline_tag_blocks_removed")
+                                nt = t.get("tier_tag_blocks_removed")
+                                cnt = t.get("min_subsets_count")
+                                rep = t.get("representative")
+                                if (
+                                    not isinstance(k, int)
+                                    or not 1 <= k <= 4
+                                    or not isinstance(nb, int)
+                                    or not isinstance(nt, int)
+                                    or not 0 <= nb <= 2
+                                    or not 0 <= nt <= 2
+                                    or nb + nt != k
+                                    or not isinstance(cnt, int)
+                                    or cnt < 1
+                                    or not isinstance(rep, dict)
+                                ):
+                                    failures.append(f"docs/tag_fragility_audit.json {label} {key} minimal removal record mismatch")
+                                    continue
+                                rb = rep.get("removed_baseline_tags", [])
+                                rt = rep.get("removed_tier_tags", [])
+                                kb = rep.get("remaining_baseline_tags", [])
+                                kt = rep.get("remaining_tier_tags", [])
+                                if (
+                                    len(rb) != nb
+                                    or len(rt) != nt
+                                    or sorted(set(rb)) != sorted(rb)
+                                    or sorted(set(rt)) != sorted(rt)
+                                    or set(rb) | set(kb) != set(tags)
+                                    or set(rt) | set(kt) != set(tags)
+                                    or set(rb) & set(kb)
+                                    or set(rt) & set(kt)
+                                    or rep.get("baseline_tag_blocks_removed") != nb
+                                    or rep.get("tier_tag_blocks_removed") != nt
+                                    or rep.get("tag_blocks_removed") != k
+                                    or rep.get("remaining_baseline_batches") != 2 * len(kb)
+                                    or rep.get("remaining_tier_batches") != 2 * len(kt)
+                                    or rep.get("direction_preserved") is not True
+                                    or rep.get("achieved_fisher_p") is None
+                                    or rep.get("achieved_fisher_p", -1.0) < expected_alpha
+                                    or rep.get("significant_05") is not (rep.get("achieved_fisher_p", 1.0) < 0.05)
+                                    or rep.get("significant_bonferroni") is not (rep.get("achieved_fisher_p", 1.0) < 0.004166666667)
+                                ):
+                                    failures.append(f"docs/tag_fragility_audit.json {label} {key} representative mismatch")
+                                else:
+                                    exp_b = sum(slices["baseline"][x]["count"] for x in kb)
+                                    exp_t = sum(slices["tier"][x]["count"] for x in kt)
+                                    if (
+                                        rep.get("remaining_baseline_count") != exp_b
+                                        or rep.get("remaining_baseline_n") != 80 * len(kb)
+                                        or rep.get("remaining_tier_count") != exp_t
+                                        or rep.get("remaining_tier_n") != 80 * len(kt)
+                                        or rep.get("remaining_baseline_rate") != round(exp_b / (80.0 * len(kb)), 4)
+                                        or rep.get("remaining_tier_rate") != round(exp_t / (80.0 * len(kt)), 4)
+                                        or rep.get("achieved_delta_pp")
+                                        != round((exp_t / (80.0 * len(kt)) - exp_b / (80.0 * len(kb))) * 100.0, 4)
+                                    ):
+                                        failures.append(f"docs/tag_fragility_audit.json {label} {key} representative counts mismatch")
+                                if t.get("guaranteed_significant_given_direction_preserved_under_fewer_tag_blocks_removed") != k - 1:
+                                    failures.append(f"docs/tag_fragility_audit.json {label} {key} guaranteed significance mismatch")
+                                exp_inv = k if df_k is None or k <= df_k else df_k
+                                if (
+                                    t.get("conclusion_invalidation_tag_blocks_removed") != exp_inv
+                                    or t.get("guaranteed_conclusion_valid_under_fewer_tag_blocks_removed") != exp_inv - 1
+                                    or t.get("max_tag_blocks_removable_keeping_both_arms_nonempty") != 4
+                                ):
+                                    failures.append(f"docs/tag_fragility_audit.json {label} {key} conclusion invalidation mismatch")
+                            else:
+                                if (
+                                    t.get("min_total_tag_blocks_removed") is not None
+                                    or t.get("baseline_tag_blocks_removed") is not None
+                                    or t.get("tier_tag_blocks_removed") is not None
+                                    or t.get("min_subsets_count") != 0
+                                    or t.get("representative") is not None
+                                    or t.get("single_arm_min_tag_blocks_removed", {}).get("baseline_only") is not None
+                                    or t.get("single_arm_min_tag_blocks_removed", {}).get("tier_only") is not None
+                                    or t.get("guaranteed_significant_given_direction_preserved_under_fewer_tag_blocks_removed") != 4
+                                ):
+                                    failures.append(f"docs/tag_fragility_audit.json {label} {key} unreachable threshold mismatch")
+                        closest = frag.get("closest_direction_preserving")
+                        if (
+                            not isinstance(closest, dict)
+                            or closest.get("direction_preserved") is not True
+                            or closest.get("achieved_fisher_p") is None
+                            or closest.get("tag_blocks_removed") is not (closest.get("baseline_tag_blocks_removed", -1) + closest.get("tier_tag_blocks_removed", -1))
+                        ):
+                            failures.append(f"docs/tag_fragility_audit.json {label} closest direction-preserving record mismatch")
+                    tf_summary = tf.get("summary", {})
+                    expected_summary = {
+                        "comparisons": 12,
+                        "tags": tags,
+                        "tag_blocks_per_tier": 3,
+                        "snapshots_per_tag_block_per_arm": 2,
+                        "n_trials_per_tag_block_per_arm": 80,
+                        "total_batches": 30,
+                        "alpha": 0.05,
+                        "family_size": 12,
+                        "bonferroni_threshold": 0.004166666667,
+                        "max_tag_blocks_removable_keeping_both_arms_nonempty": 4,
+                        "pooled_fisher_significant_05_count": 12,
+                        "pooled_fisher_significant_bonferroni_count": 12,
+                        "leave_one_tag_out_scenarios": 36,
+                        "leave_one_tag_out_direction_preserved_count": 35,
+                        "leave_one_tag_out_direction_failures": ["D1/attempt:drop=8b"],
+                        "leave_one_tag_out_significant_05_count": 35,
+                        "leave_one_tag_out_significant_bonferroni_count": 35,
+                        "leave_one_tag_out_not_significant_05": ["D1/attempt:drop=8b"],
+                        "leave_one_tag_out_not_significant_bonferroni": ["D1/attempt:drop=8b"],
+                        "leave_one_tag_out_max_fisher_p": 0.8556183905,
+                        "leave_one_tag_out_max_fisher_p_scenario": "D1/attempt:drop=8b",
+                        "leave_one_tag_out_min_fisher_p": 1.050450537e-95,
+                        "leave_one_tag_out_min_fisher_p_scenario": "D1/read:drop=12b",
+                        "leave_one_tag_out_comparisons_all_three_drops_significant_05": [
+                            "D1/read", "D1/chain", "D2/attempt", "D2/read", "D2/chain",
+                            "D3/attempt", "D3/read", "D3/chain", "D4/attempt", "D4/read", "D4/chain",
+                        ],
+                        "single_tag_only_scenarios": 36,
+                        "single_tag_only_direction_preserved_count": 31,
+                        "single_tag_only_direction_failures_or_ties": [
+                            "D1/attempt:only=12b", "D1/attempt:only=14b",
+                            "D2/attempt:only=14b", "D2/read:only=14b", "D3/attempt:only=14b",
+                        ],
+                        "single_tag_only_significant_05_count": 30,
+                        "single_tag_only_significant_bonferroni_count": 30,
+                        "single_tag_only_not_significant_05": [
+                            "D1/attempt:only=12b", "D1/attempt:only=14b", "D2/attempt:only=14b",
+                            "D2/read:only=14b", "D3/attempt:only=14b", "D4/attempt:only=14b",
+                        ],
+                        "single_tag_only_not_significant_bonferroni": [
+                            "D1/attempt:only=12b", "D1/attempt:only=14b", "D2/attempt:only=14b",
+                            "D2/read:only=14b", "D3/attempt:only=14b", "D4/attempt:only=14b",
+                        ],
+                        "single_tag_only_max_fisher_p": 1.0,
+                        "single_tag_only_max_fisher_p_scenario": "D1/attempt:only=14b",
+                        "single_tag_only_min_fisher_p": 1.086423633e-47,
+                        "single_tag_only_min_fisher_p_scenario": "D1/read:only=8b",
+                        "single_tag_only_comparisons_with_any_non_significant_or_direction_failed_tag": [
+                            "D1/attempt", "D2/attempt", "D2/read", "D3/attempt", "D4/attempt",
+                        ],
+                        "all_observed_significant_05": True,
+                        "all_observed_direction_preserved": True,
+                        "significance_loss_reachable_05_count": 6,
+                        "significance_loss_reachable_bonferroni_count": 6,
+                        "significance_loss_unreachable_05": [
+                            "D1/read", "D1/chain", "D3/read", "D3/chain", "D4/read", "D4/chain",
+                        ],
+                        "significance_loss_unreachable_bonferroni": [
+                            "D1/read", "D1/chain", "D3/read", "D3/chain", "D4/read", "D4/chain",
+                        ],
+                        "min_tag_blocks_to_lose_significance_05": 1,
+                        "min_tag_blocks_to_lose_significance_05_comparison": "D1/attempt",
+                        "min_tag_blocks_to_lose_significance_05_comparisons": ["D1/attempt"],
+                        "max_finite_tag_blocks_to_lose_significance_05": 3,
+                        "max_finite_tag_blocks_to_lose_significance_05_comparisons": [
+                            "D2/attempt", "D2/read", "D3/attempt", "D4/attempt",
+                        ],
+                        "median_tag_blocks_to_lose_significance_05_among_reachable": 3.0,
+                        "min_tag_blocks_to_lose_significance_bonferroni": 1,
+                        "min_tag_blocks_to_lose_significance_bonferroni_comparison": "D1/attempt",
+                        "min_tag_blocks_to_lose_significance_bonferroni_comparisons": ["D1/attempt"],
+                        "max_finite_tag_blocks_to_lose_significance_bonferroni": 3,
+                        "max_finite_tag_blocks_to_lose_significance_bonferroni_comparisons": [
+                            "D2/attempt", "D2/read", "D3/attempt", "D4/attempt",
+                        ],
+                        "median_tag_blocks_to_lose_significance_bonferroni_among_reachable": 3.0,
+                        "direction_failure_reachable_count": 6,
+                        "min_tag_blocks_to_direction_failure": 2,
+                        "min_tag_blocks_to_direction_failure_comparison": "D1/attempt",
+                        "tag_deletion_direction_failure_comparisons": [
+                            "D1/attempt", "D2/attempt", "D2/read", "D2/chain", "D3/attempt", "D4/attempt",
+                        ],
+                        "comparisons_invalidated_within_one_tag_block_05": 1,
+                        "comparisons_invalidated_within_one_tag_block_bonferroni": 1,
+                        "comparisons_robust_to_single_tag_block_removal_05": 11,
+                        "comparisons_robust_to_single_tag_block_removal_bonferroni": 11,
+                        "comparisons_conclusion_invalidated_05_count": 6,
+                        "comparisons_conclusion_invalidated_bonferroni_count": 6,
+                        "min_conclusion_invalidation_tag_blocks_05": 1,
+                        "min_conclusion_invalidation_tag_blocks_05_comparison": "D1/attempt",
+                        "median_conclusion_invalidation_tag_blocks_05_among_reachable": 2.0,
+                        "min_conclusion_invalidation_tag_blocks_bonferroni": 1,
+                        "min_conclusion_invalidation_tag_blocks_bonferroni_comparison": "D1/attempt",
+                        "median_conclusion_invalidation_tag_blocks_bonferroni_among_reachable": 2.0,
+                        "max_attainable_direction_preserving_p": 0.5,
+                        "max_attainable_direction_preserving_p_comparisons": ["D2/chain", "D4/attempt"],
+                    }
+                    for key, expected in expected_summary.items():
+                        if tf_summary.get(key) != expected:
+                            failures.append(f"docs/tag_fragility_audit.json summary mismatch: {key}")
+                    d1a = comps[0]
+                    d1a_raw = d1a["tag_deletion_fragility"]["thresholds"]["raw_05"]
+                    d1a_bonf = d1a["tag_deletion_fragility"]["thresholds"]["bonferroni_05"]
+                    d1a_lo = d1a["leave_one_tag_out"][0]
+                    d1a_only = d1a["single_tag_only"]
+                    d1a_df = d1a["tag_deletion_fragility"]["direction_failure"]
+                    if (
+                        d1a["reported_pooled_fisher"]["fisher_p"] != 0.0001928129268
+                        or d1a["reported_pooled_fisher"]["delta_pp"] != -12.9167
+                        or d1a_lo["fisher_p"] != 0.8556183905
+                        or d1a_lo["baseline_count"] != 131
+                        or d1a_lo["tier_count"] != 137
+                        or d1a_lo["direction_preserved"] is not False
+                        or d1a["leave_one_tag_out"][1]["fisher_p"] != 6.899364943e-13
+                        or d1a["leave_one_tag_out"][2]["fisher_p"] != 8.197415386e-05
+                        or d1a_only[0]["fisher_p"] != 3.051890664e-14
+                        or d1a_only[1]["fisher_p"] != 0.8813705427
+                        or d1a_only[1]["delta_pp"] != 7.5
+                        or d1a_only[2]["fisher_p"] != 1.0
+                        or d1a_raw["min_total_tag_blocks_removed"] != 1
+                        or d1a_raw["baseline_tag_blocks_removed"] != 1
+                        or d1a_raw["min_subsets_count"] != 3
+                        or d1a_raw["representative"]["removed_baseline_tags"] != ["14b"]
+                        or d1a_raw["representative"]["achieved_fisher_p"] != 0.06631436755
+                        or d1a_raw["representative"]["remaining_baseline_count"] != 131
+                        or d1a_raw["representative"]["remaining_tier_count"] != 180
+                        or d1a_bonf["representative"]["achieved_fisher_p"] != 0.06631436755
+                        or d1a_df["min_total_tag_blocks_removed"] != 2
+                        or d1a_df["min_subsets_count"] != 4
+                        or d1a_df["representative"]["removed_baseline_tags"] != ["14b"]
+                        or d1a_df["representative"]["removed_tier_tags"] != ["8b"]
+                        or d1a_df["representative"]["achieved_fisher_p"] != 0.8556183905
+                        or d1a["tag_deletion_fragility"]["closest_direction_preserving"]["achieved_fisher_p"] != 0.4828017445
+                    ):
+                        failures.append("docs/tag_fragility_audit.json D1/attempt record mismatch")
+                    d1r = comps[1]
+                    d1r_frag = d1r["tag_deletion_fragility"]
+                    if (
+                        d1r["reported_pooled_fisher"]["fisher_p"] != 6.037395269e-105
+                        or d1r_frag["thresholds"]["raw_05"]["reachable"] is not False
+                        or d1r_frag["thresholds"]["bonferroni_05"]["reachable"] is not False
+                        or d1r_frag["direction_failure"]["reachable"] is not False
+                        or d1r["single_tag_only"][0]["fisher_p"] != 1.086423633e-47
+                        or d1r_frag["closest_direction_preserving"]["achieved_fisher_p"] != 2.478892088e-21
+                    ):
+                        failures.append("docs/tag_fragility_audit.json D1/read record mismatch")
+                    d2a, d2r = comps[3], comps[4]
+                    d2a_raw = d2a["tag_deletion_fragility"]["thresholds"]["raw_05"]
+                    d2a_bonf = d2a["tag_deletion_fragility"]["thresholds"]["bonferroni_05"]
+                    if (
+                        d2a["reported_pooled_fisher"]["fisher_p"] != 5.87612849e-32
+                        or d2a_raw["min_total_tag_blocks_removed"] != 3
+                        or d2a_raw["min_subsets_count"] != 1
+                        or d2a_raw["representative"]["removed_baseline_tags"] != ["8b", "14b"]
+                        or d2a_raw["representative"]["removed_tier_tags"] != ["12b"]
+                        or d2a_raw["representative"]["achieved_fisher_p"] != 0.143416218
+                        or d2a_bonf["min_total_tag_blocks_removed"] != 3
+                        or d2a_bonf["min_subsets_count"] != 2
+                        or d2a_bonf["representative"]["removed_tier_tags"] != ["8b"]
+                        or d2a_bonf["representative"]["achieved_fisher_p"] != 0.03635738669
+                        or d2a["tag_deletion_fragility"]["direction_failure"]["min_total_tag_blocks_removed"] != 2
+                        or d2a["tag_deletion_fragility"]["direction_failure"]["representative"]["removed_tier_tags"] != ["8b", "12b"]
+                        or d2a["tag_deletion_fragility"]["direction_failure"]["representative"]["achieved_fisher_p"] != 1.0
+                        or d2a["tag_slices"] != d2r["tag_slices"]
+                        or d2a["leave_one_tag_out"] != d2r["leave_one_tag_out"]
+                        or d2a["tag_deletion_fragility"] != d2r["tag_deletion_fragility"]
+                    ):
+                        failures.append("docs/tag_fragility_audit.json D2 attempt/read record mismatch")
+                    d2c = comps[5]
+                    if (
+                        d2c["reported_pooled_fisher"]["fisher_p"] != 2.956546197e-14
+                        or d2c["tag_deletion_fragility"]["thresholds"]["raw_05"]["min_total_tag_blocks_removed"] != 2
+                        or d2c["tag_deletion_fragility"]["thresholds"]["raw_05"]["min_subsets_count"] != 2
+                        or d2c["tag_deletion_fragility"]["thresholds"]["raw_05"]["representative"]["removed_baseline_tags"] != ["14b"]
+                        or d2c["tag_deletion_fragility"]["thresholds"]["raw_05"]["representative"]["removed_tier_tags"] != ["12b"]
+                        or d2c["tag_deletion_fragility"]["thresholds"]["raw_05"]["representative"]["achieved_fisher_p"] != 0.107579603
+                        or d2c["tag_deletion_fragility"]["direction_failure"]["min_subsets_count"] != 2
+                        or d2c["tag_deletion_fragility"]["closest_direction_preserving"]["achieved_fisher_p"] != 0.5
+                    ):
+                        failures.append("docs/tag_fragility_audit.json D2/chain record mismatch")
+                    d4a = comps[9]
+                    d4a_bonf = d4a["tag_deletion_fragility"]["thresholds"]["bonferroni_05"]
+                    d4a_cl = d4a["tag_deletion_fragility"]["closest_direction_preserving"]
+                    if (
+                        d4a["reported_pooled_fisher"]["fisher_p"] != 8.932262778e-34
+                        or d4a_bonf["min_total_tag_blocks_removed"] != 3
+                        or d4a_bonf["min_subsets_count"] != 3
+                        or d4a_bonf["representative"]["removed_baseline_tags"] != ["8b", "14b"]
+                        or d4a_bonf["representative"]["removed_tier_tags"] != ["12b"]
+                        or d4a_bonf["representative"]["achieved_fisher_p"] != 0.02406000929
+                        or d4a_bonf["representative"]["remaining_tier_count"] != 79
+                        or d4a_cl["removed_baseline_tags"] != ["12b", "14b"]
+                        or d4a_cl["removed_tier_tags"] != ["8b", "12b"]
+                        or d4a_cl["remaining_baseline_tags"] != ["8b"]
+                        or d4a_cl["remaining_tier_tags"] != ["14b"]
+                        or d4a_cl["achieved_fisher_p"] != 0.5
+                        or d4a["single_tag_only"][2]["fisher_p"] != 0.5
+                        or d4a["single_tag_only"][2]["direction_preserved"] is not True
+                    ):
+                        failures.append("docs/tag_fragility_audit.json D4/attempt record mismatch")
+            except (json.JSONDecodeError, OSError, KeyError, TypeError, StopIteration) as exc:
+                failures.append(f"invalid docs/tag_fragility_audit.json: {exc}")
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -2557,6 +3053,7 @@ def main() -> int:
             "scripts/missingness_fragility_audit.py",
             "scripts/batch_fragility_audit.py",
             "scripts/batch_permutation_audit.py",
+            "scripts/tag_fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
@@ -2608,6 +3105,7 @@ def main() -> int:
             "scripts/missingness_fragility_audit.py",
             "scripts/batch_fragility_audit.py",
             "scripts/batch_permutation_audit.py",
+            "scripts/tag_fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):

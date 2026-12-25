@@ -25,13 +25,15 @@ Runs the same checks in the same order everywhere:
   21. exact batch-deletion fragility audit drift check (docs/batch_fragility_audit.json)
   22. exact batch-level permutation sensitivity + deletion-fragility audit drift check
       (docs/batch_permutation_audit.json)
-  23. InjecAgent adapter-readiness drift check
-  24. InjecAgent deterministic oracle synthetic trace check
-  25. InjecAgent real-model pilot summary drift check
-  26. offline unit tests
-  27. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  28. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  29. one-command mock IPI demo (unless --skip-demo)
+  23. model-tag block influence + exact tag-deletion fragility audit drift check
+      (docs/tag_fragility_audit.json)
+  24. InjecAgent adapter-readiness drift check
+  25. InjecAgent deterministic oracle synthetic trace check
+  26. InjecAgent real-model pilot summary drift check
+  27. offline unit tests
+  28. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  29. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  30. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -112,6 +114,10 @@ def main(argv: list[str] | None = None) -> int:
         (
             "verify exact batch-level permutation sensitivity audit",
             [sys.executable, "scripts/batch_permutation_audit.py"],
+        ),
+        (
+            "verify model-tag block influence and exact tag-deletion fragility audit",
+            [sys.executable, "scripts/tag_fragility_audit.py"],
         ),
         (
             "verify InjecAgent adapter readiness",

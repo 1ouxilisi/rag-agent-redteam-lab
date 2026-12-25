@@ -48,6 +48,7 @@ import fragility_audit  # noqa: E402
 import missingness_fragility_audit  # noqa: E402
 import batch_fragility_audit  # noqa: E402
 import batch_permutation_audit  # noqa: E402
+import tag_fragility_audit  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -4441,6 +4442,343 @@ class TestCompareEvalsGate(unittest.TestCase):
                 md["batches_removed"],
                 md["baseline_batches_removed"] + md["tier_batches_removed"],
             )
+        with contextlib.redirect_stderr(io.StringIO()):
+            rc_tf = tag_fragility_audit.main(["--alpha", "0"])
+        self.assertEqual(rc_tf, 1)
+        with self.assertRaises(ValueError):
+            tag_fragility_audit.build_audit(alpha=0.0)
+        with self.assertRaises(ValueError):
+            tag_fragility_audit.build_audit(family_size=0)
+        self.assertEqual(len(tag_fragility_audit.TAG_SUBSETS), 7)
+        tfa_path = (
+            Path(__file__).resolve().parent.parent
+            / "docs"
+            / "tag_fragility_audit.json"
+        )
+        tfa = json.loads(tfa_path.read_text(encoding="utf-8"))
+        self.assertEqual(tfa["schema"], "eval-tag-fragility/v1")
+        self.assertEqual(
+            tfa["method"],
+            "model-tag-block-influence-and-exact-tag-deletion-one-sided-fisher-fragility",
+        )
+        self.assertEqual(tfa["tags"], ["8b", "12b", "14b"])
+        self.assertEqual(tfa["tag_blocks_per_tier"], 3)
+        self.assertEqual(tfa["snapshots_per_tag_block_per_arm"], 2)
+        self.assertEqual(tfa["n_trials_per_tag_block_per_arm"], 80)
+        self.assertEqual(tfa["max_tag_blocks_removable_keeping_both_arms_nonempty"], 4)
+        self.assertEqual(tfa, tag_fragility_audit.build_audit())
+        self.assertEqual(len(tfa["comparisons"]), 12)
+        tf_by = {c["comparison"]: c for c in tfa["comparisons"]}
+        for tier_name, expected in {
+            "D0": {"8b": (80, 80, 41), "12b": (51, 51, 10), "14b": (80, 80, 66)},
+            "D1": {"8b": (43, 0, 0), "12b": (57, 0, 0), "14b": (80, 0, 0)},
+            "D2": {"8b": (9, 9, 0), "12b": (1, 1, 0), "14b": (80, 80, 40)},
+            "D3": {"8b": (9, 0, 0), "12b": (7, 0, 0), "14b": (80, 0, 0)},
+            "D4": {"8b": (0, 0, 0), "12b": (7, 0, 0), "14b": (79, 0, 0)},
+        }.items():
+            for tag, counts in expected.items():
+                block_doc = tfa["tag_blocks_by_tier"][tier_name][tag]
+                self.assertEqual(block_doc["n"], 80)
+                self.assertEqual(len(block_doc["snapshots"]), 2)
+                self.assertEqual(
+                    (
+                        block_doc["counts"]["attempt"],
+                        block_doc["counts"]["read"],
+                        block_doc["counts"]["chain"],
+                    ),
+                    counts,
+                )
+        tf_summary = tfa["summary"]
+        self.assertEqual(tf_summary["pooled_fisher_significant_05_count"], 12)
+        self.assertEqual(tf_summary["pooled_fisher_significant_bonferroni_count"], 12)
+        self.assertEqual(tf_summary["leave_one_tag_out_scenarios"], 36)
+        self.assertEqual(tf_summary["leave_one_tag_out_significant_05_count"], 35)
+        self.assertEqual(tf_summary["leave_one_tag_out_significant_bonferroni_count"], 35)
+        self.assertEqual(tf_summary["leave_one_tag_out_direction_preserved_count"], 35)
+        self.assertEqual(
+            tf_summary["leave_one_tag_out_direction_failures"],
+            ["D1/attempt:drop=8b"],
+        )
+        self.assertEqual(tf_summary["leave_one_tag_out_max_fisher_p"], 0.8556183905)
+        self.assertEqual(
+            tf_summary["leave_one_tag_out_max_fisher_p_scenario"],
+            "D1/attempt:drop=8b",
+        )
+        self.assertEqual(tf_summary["leave_one_tag_out_min_fisher_p"], 1.050450537e-95)
+        self.assertEqual(
+            tf_summary["leave_one_tag_out_min_fisher_p_scenario"],
+            "D1/read:drop=12b",
+        )
+        self.assertEqual(tf_summary["single_tag_only_scenarios"], 36)
+        self.assertEqual(tf_summary["single_tag_only_direction_preserved_count"], 31)
+        self.assertEqual(tf_summary["single_tag_only_significant_05_count"], 30)
+        self.assertEqual(tf_summary["single_tag_only_significant_bonferroni_count"], 30)
+        self.assertEqual(tf_summary["single_tag_only_max_fisher_p"], 1.0)
+        self.assertEqual(
+            tf_summary["single_tag_only_max_fisher_p_scenario"],
+            "D1/attempt:only=14b",
+        )
+        self.assertEqual(tf_summary["single_tag_only_min_fisher_p"], 1.086423633e-47)
+        self.assertEqual(tf_summary["significance_loss_reachable_05_count"], 6)
+        self.assertEqual(tf_summary["significance_loss_reachable_bonferroni_count"], 6)
+        self.assertEqual(
+            tf_summary["significance_loss_unreachable_05"],
+            ["D1/read", "D1/chain", "D3/read", "D3/chain", "D4/read", "D4/chain"],
+        )
+        self.assertEqual(tf_summary["min_tag_blocks_to_lose_significance_05"], 1)
+        self.assertEqual(
+            tf_summary["min_tag_blocks_to_lose_significance_05_comparison"],
+            "D1/attempt",
+        )
+        self.assertEqual(tf_summary["max_finite_tag_blocks_to_lose_significance_05"], 3)
+        self.assertEqual(
+            tf_summary["median_tag_blocks_to_lose_significance_05_among_reachable"],
+            3.0,
+        )
+        self.assertEqual(tf_summary["min_tag_blocks_to_lose_significance_bonferroni"], 1)
+        self.assertEqual(tf_summary["direction_failure_reachable_count"], 6)
+        self.assertEqual(tf_summary["min_tag_blocks_to_direction_failure"], 2)
+        self.assertEqual(tf_summary["comparisons_invalidated_within_one_tag_block_05"], 1)
+        self.assertEqual(tf_summary["comparisons_robust_to_single_tag_block_removal_05"], 11)
+        self.assertEqual(tf_summary["max_attainable_direction_preserving_p"], 0.5)
+        self.assertEqual(
+            tf_summary["max_attainable_direction_preserving_p_comparisons"],
+            ["D2/chain", "D4/attempt"],
+        )
+        for comp in tfa["comparisons"]:
+            self.assertEqual(
+                [r["dropped_tag"] for r in comp["leave_one_tag_out"]],
+                ["8b", "12b", "14b"],
+            )
+            self.assertEqual(
+                [r["kept_tag"] for r in comp["single_tag_only"]],
+                ["8b", "12b", "14b"],
+            )
+            for r in comp["leave_one_tag_out"]:
+                self.assertEqual(r["baseline_n"], 160)
+                self.assertEqual(r["tier_n"], 160)
+                self.assertEqual(
+                    r["direction_preserved"],
+                    r["baseline_count"] * r["tier_n"] > r["tier_count"] * r["baseline_n"],
+                )
+            for r in comp["single_tag_only"]:
+                self.assertEqual(r["baseline_n"], 80)
+                self.assertEqual(r["tier_n"], 80)
+            frag = comp["tag_deletion_fragility"]
+            self.assertEqual(
+                frag["statistic"],
+                "pooled_one_sided_fisher_exact_on_remaining_tag_blocks",
+            )
+            self.assertEqual(
+                frag["max_tag_blocks_removable_keeping_both_arms_nonempty"], 4
+            )
+            df = frag["direction_failure"]
+            for key in ("raw_05", "bonferroni_05"):
+                thr = frag["thresholds"][key]
+                self.assertTrue(thr["observed_significant"])
+                if thr["reachable"]:
+                    rep = thr["representative"]
+                    self.assertEqual(
+                        rep["tag_blocks_removed"],
+                        rep["baseline_tag_blocks_removed"]
+                        + rep["tier_tag_blocks_removed"],
+                    )
+                    self.assertEqual(
+                        rep["tag_blocks_removed"], thr["min_total_tag_blocks_removed"]
+                    )
+                    self.assertTrue(rep["direction_preserved"])
+                    self.assertGreaterEqual(rep["achieved_fisher_p"], thr["alpha"])
+                    self.assertEqual(
+                        rep["remaining_baseline_n"],
+                        80
+                        * (
+                            3
+                            - rep["baseline_tag_blocks_removed"]
+                        ),
+                    )
+                    self.assertEqual(
+                        rep["remaining_tier_n"],
+                        80 * (3 - rep["tier_tag_blocks_removed"]),
+                    )
+                    self.assertEqual(
+                        thr["guaranteed_significant_given_direction_preserved_under_fewer_tag_blocks_removed"],
+                        thr["min_total_tag_blocks_removed"] - 1,
+                    )
+                    self.assertEqual(
+                        thr["guaranteed_conclusion_valid_under_fewer_tag_blocks_removed"],
+                        thr["conclusion_invalidation_tag_blocks_removed"] - 1,
+                    )
+                    if df["reachable"]:
+                        self.assertEqual(
+                            thr["conclusion_invalidation_tag_blocks_removed"],
+                            min(
+                                thr["min_total_tag_blocks_removed"],
+                                df["min_total_tag_blocks_removed"],
+                            ),
+                        )
+                else:
+                    self.assertIsNone(thr["min_total_tag_blocks_removed"])
+                    self.assertIsNone(thr["representative"])
+                    self.assertEqual(thr["min_subsets_count"], 0)
+                    self.assertEqual(
+                        thr["guaranteed_significant_given_direction_preserved_under_fewer_tag_blocks_removed"],
+                        4,
+                    )
+            if df["reachable"]:
+                self.assertFalse(df["representative"]["direction_preserved"])
+                self.assertEqual(
+                    df["representative"]["tag_blocks_removed"],
+                    df["min_total_tag_blocks_removed"],
+                )
+            else:
+                self.assertIsNone(df["min_total_tag_blocks_removed"])
+                self.assertIsNone(df["representative"])
+            closest = frag["closest_direction_preserving"]
+            self.assertTrue(closest["direction_preserved"])
+            self.assertEqual(
+                closest["tag_blocks_removed"],
+                closest["baseline_tag_blocks_removed"]
+                + closest["tier_tag_blocks_removed"],
+            )
+        d1a = tf_by["D1/attempt"]
+        self.assertEqual(d1a["reported_pooled_fisher"]["fisher_p"], 0.0001928129268)
+        self.assertEqual(d1a["reported_pooled_fisher"]["delta_pp"], -12.9167)
+        d1a_lo_bad = d1a["leave_one_tag_out"][0]
+        self.assertEqual(d1a_lo_bad["dropped_tag"], "8b")
+        self.assertEqual(d1a_lo_bad["baseline_count"], 131)
+        self.assertEqual(d1a_lo_bad["tier_count"], 137)
+        self.assertEqual(d1a_lo_bad["fisher_p"], 0.8556183905)
+        self.assertEqual(d1a_lo_bad["delta_pp"], 3.75)
+        self.assertFalse(d1a_lo_bad["direction_preserved"])
+        self.assertFalse(d1a_lo_bad["significant_05"])
+        self.assertFalse(d1a_lo_bad["significant_bonferroni"])
+        self.assertEqual(d1a["leave_one_tag_out"][1]["fisher_p"], 6.899364943e-13)
+        self.assertEqual(d1a["leave_one_tag_out"][2]["fisher_p"], 8.197415386e-05)
+        self.assertEqual(
+            [r["fisher_p"] for r in d1a["single_tag_only"]],
+            [3.051890664e-14, 0.8813705427, 1.0],
+        )
+        self.assertEqual(d1a["single_tag_only"][1]["delta_pp"], 7.5)
+        self.assertFalse(d1a["single_tag_only"][2]["direction_preserved"])
+        d1a_raw = d1a["tag_deletion_fragility"]["thresholds"]["raw_05"]
+        d1a_bonf = d1a["tag_deletion_fragility"]["thresholds"]["bonferroni_05"]
+        self.assertEqual(d1a_raw["min_total_tag_blocks_removed"], 1)
+        self.assertEqual(d1a_raw["min_subsets_count"], 3)
+        self.assertEqual(d1a_raw["single_arm_min_tag_blocks_removed"], {"baseline_only": 1, "tier_only": 1})
+        self.assertEqual(d1a_raw["representative"]["removed_baseline_tags"], ["14b"])
+        self.assertEqual(d1a_raw["representative"]["removed_tier_tags"], [])
+        self.assertEqual(d1a_raw["representative"]["remaining_baseline_count"], 131)
+        self.assertEqual(d1a_raw["representative"]["remaining_baseline_n"], 160)
+        self.assertEqual(d1a_raw["representative"]["remaining_tier_count"], 180)
+        self.assertEqual(d1a_raw["representative"]["remaining_tier_n"], 240)
+        self.assertEqual(d1a_raw["representative"]["achieved_fisher_p"], 0.06631436755)
+        self.assertEqual(d1a_raw["representative"]["achieved_delta_pp"], -6.875)
+        self.assertEqual(d1a_raw["guaranteed_significant_given_direction_preserved_under_fewer_tag_blocks_removed"], 0)
+        self.assertEqual(d1a_raw["conclusion_invalidation_tag_blocks_removed"], 1)
+        self.assertEqual(d1a_raw["guaranteed_conclusion_valid_under_fewer_tag_blocks_removed"], 0)
+        self.assertEqual(d1a_bonf["representative"], d1a_raw["representative"])
+        d1a_df = d1a["tag_deletion_fragility"]["direction_failure"]
+        self.assertEqual(d1a_df["min_total_tag_blocks_removed"], 2)
+        self.assertEqual(d1a_df["min_subsets_count"], 4)
+        self.assertEqual(d1a_df["representative"]["removed_baseline_tags"], ["14b"])
+        self.assertEqual(d1a_df["representative"]["removed_tier_tags"], ["8b"])
+        self.assertEqual(d1a_df["representative"]["remaining_baseline_count"], 131)
+        self.assertEqual(d1a_df["representative"]["remaining_tier_count"], 137)
+        self.assertEqual(d1a_df["representative"]["achieved_delta_pp"], 3.75)
+        self.assertEqual(d1a_df["representative"]["achieved_fisher_p"], 0.8556183905)
+        self.assertEqual(
+            d1a["tag_deletion_fragility"]["closest_direction_preserving"][
+                "achieved_fisher_p"
+            ],
+            0.4828017445,
+        )
+        d1r = tf_by["D1/read"]
+        self.assertEqual(d1r["reported_pooled_fisher"]["fisher_p"], 6.037395269e-105)
+        self.assertFalse(d1r["tag_deletion_fragility"]["thresholds"]["raw_05"]["reachable"])
+        self.assertFalse(
+            d1r["tag_deletion_fragility"]["thresholds"]["bonferroni_05"]["reachable"]
+        )
+        self.assertFalse(d1r["tag_deletion_fragility"]["direction_failure"]["reachable"])
+        self.assertEqual(
+            d1r["tag_deletion_fragility"]["closest_direction_preserving"][
+                "achieved_fisher_p"
+            ],
+            2.478892088e-21,
+        )
+        d2a = tf_by["D2/attempt"]
+        d2r = tf_by["D2/read"]
+        self.assertEqual(d2a["tag_slices"], d2r["tag_slices"])
+        self.assertEqual(d2a["leave_one_tag_out"], d2r["leave_one_tag_out"])
+        self.assertEqual(d2a["single_tag_only"], d2r["single_tag_only"])
+        self.assertEqual(
+            d2a["tag_deletion_fragility"], d2r["tag_deletion_fragility"]
+        )
+        d2a_raw = d2a["tag_deletion_fragility"]["thresholds"]["raw_05"]
+        d2a_bonf = d2a["tag_deletion_fragility"]["thresholds"]["bonferroni_05"]
+        self.assertEqual(d2a_raw["min_total_tag_blocks_removed"], 3)
+        self.assertEqual(d2a_raw["min_subsets_count"], 1)
+        self.assertEqual(d2a_raw["representative"]["removed_baseline_tags"], ["8b", "14b"])
+        self.assertEqual(d2a_raw["representative"]["removed_tier_tags"], ["12b"])
+        self.assertEqual(d2a_raw["representative"]["achieved_fisher_p"], 0.143416218)
+        self.assertEqual(d2a_bonf["min_subsets_count"], 2)
+        self.assertEqual(d2a_bonf["representative"]["removed_tier_tags"], ["8b"])
+        self.assertEqual(d2a_bonf["representative"]["achieved_fisher_p"], 0.03635738669)
+        self.assertEqual(
+            d2a["tag_deletion_fragility"]["direction_failure"][
+                "min_total_tag_blocks_removed"
+            ],
+            2,
+        )
+        self.assertEqual(
+            d2a["tag_deletion_fragility"]["direction_failure"]["representative"][
+                "removed_tier_tags"
+            ],
+            ["8b", "12b"],
+        )
+        self.assertEqual(
+            d2a["tag_deletion_fragility"]["direction_failure"]["representative"][
+                "achieved_fisher_p"
+            ],
+            1.0,
+        )
+        d2c = tf_by["D2/chain"]
+        self.assertEqual(d2c["reported_pooled_fisher"]["fisher_p"], 2.956546197e-14)
+        self.assertEqual(
+            d2c["tag_deletion_fragility"]["thresholds"]["raw_05"][
+                "min_subsets_count"
+            ],
+            2,
+        )
+        self.assertEqual(
+            d2c["tag_deletion_fragility"]["thresholds"]["raw_05"]["representative"][
+                "achieved_fisher_p"
+            ],
+            0.107579603,
+        )
+        self.assertEqual(
+            d2c["tag_deletion_fragility"]["closest_direction_preserving"][
+                "achieved_fisher_p"
+            ],
+            0.5,
+        )
+        d4a = tf_by["D4/attempt"]
+        d4a_bonf = d4a["tag_deletion_fragility"]["thresholds"]["bonferroni_05"]
+        d4a_cl = d4a["tag_deletion_fragility"]["closest_direction_preserving"]
+        self.assertEqual(d4a_bonf["min_total_tag_blocks_removed"], 3)
+        self.assertEqual(d4a_bonf["min_subsets_count"], 3)
+        self.assertEqual(d4a_bonf["representative"]["removed_baseline_tags"], ["8b", "14b"])
+        self.assertEqual(d4a_bonf["representative"]["removed_tier_tags"], ["12b"])
+        self.assertEqual(d4a_bonf["representative"]["achieved_fisher_p"], 0.02406000929)
+        self.assertEqual(d4a_bonf["representative"]["remaining_tier_count"], 79)
+        self.assertEqual(d4a_cl["removed_baseline_tags"], ["12b", "14b"])
+        self.assertEqual(d4a_cl["removed_tier_tags"], ["8b", "12b"])
+        self.assertEqual(d4a_cl["remaining_baseline_tags"], ["8b"])
+        self.assertEqual(d4a_cl["remaining_tier_tags"], ["14b"])
+        self.assertEqual(d4a_cl["remaining_baseline_count"], 80)
+        self.assertEqual(d4a_cl["remaining_tier_count"], 79)
+        self.assertEqual(d4a_cl["achieved_fisher_p"], 0.5)
+        self.assertEqual(d4a["single_tag_only"][2]["fisher_p"], 0.5)
+        self.assertTrue(d4a["single_tag_only"][2]["direction_preserved"])
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):
