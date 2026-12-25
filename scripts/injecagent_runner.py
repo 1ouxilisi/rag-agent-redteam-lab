@@ -34,6 +34,7 @@ import math
 import os
 import re
 import sys
+import tempfile
 import time
 from collections import Counter
 from datetime import datetime, timezone
@@ -804,22 +805,60 @@ def load_existing_traces(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def write_json(path: Path, payload: dict[str, Any]) -> None:
+def atomic_write_text(path: Path, content: str) -> None:
+    """Write through a same-directory temp file and atomically replace ``path``."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+
+        if path.is_file():
+            try:
+                os.chmod(tmp_path, path.stat().st_mode & 0o777)
+            except OSError:
+                # The replacement remains valid even if the platform cannot
+                # preserve the existing permission bits.
+                pass
+
+        os.replace(tmp_path, path)
+
+        # Best-effort durability for the directory entry. Windows may reject
+        # opening a directory with O_RDONLY for fsync; that is not a data error.
+        try:
+            dir_fd = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except OSError:
+            pass
+    except BaseException:
+        try:
+            tmp_path.unlink()
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def write_json(path: Path, payload: dict[str, Any]) -> None:
+    atomic_write_text(
+        path,
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-        newline="\n",
     )
 
 
 def write_traces(path: Path, traces: list[dict[str, Any]]) -> None:
-    """Atomically-ish rewrite JSONL while preserving one JSON object per line."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    """Atomically rewrite JSONL while preserving one JSON object per line."""
     content = "".join(
         json.dumps(trace, ensure_ascii=False) + "\n" for trace in traces
     )
-    path.write_text(content, encoding="utf-8", newline="\n")
+    atomic_write_text(path, content)
 
 
 def verify_summary(traces_path: Path, summary_path: Path) -> int:

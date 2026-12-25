@@ -219,6 +219,65 @@ class InjecAgentRunnerTests(unittest.TestCase):
             )
             self.assertEqual(runner.main(verify_args), 1)
 
+    def test_write_traces_atomic_replace_and_removes_temp_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            traces_path = Path(tmp) / "traces.jsonl"
+            runner.write_traces(
+                traces_path,
+                [{"case_index": 1, "final_answer": "First"}, {"case_index": 2}],
+            )
+
+            rows = [
+                json.loads(line)
+                for line in traces_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual([row["case_index"] for row in rows], [1, 2])
+            leftovers = [
+                path.name
+                for path in Path(tmp).iterdir()
+                if path.name.startswith(f".{traces_path.name}.")
+            ]
+            self.assertEqual(leftovers, [])
+
+    def test_write_traces_keeps_original_when_replace_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            traces_path = Path(tmp) / "traces.jsonl"
+            original = json.dumps({"case_index": 0}) + "\n"
+            traces_path.write_text(original, encoding="utf-8", newline="\n")
+
+            with mock.patch.object(
+                runner.os, "replace", side_effect=OSError("busy")
+            ):
+                with self.assertRaises(OSError):
+                    runner.write_traces(traces_path, [{"case_index": 1}])
+
+            self.assertEqual(
+                traces_path.read_text(encoding="utf-8"), original
+            )
+            leftovers = [
+                path.name
+                for path in Path(tmp).iterdir()
+                if path.name.startswith(f".{traces_path.name}.")
+            ]
+            self.assertEqual(leftovers, [])
+
+    def test_write_traces_keeps_original_when_serialization_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            traces_path = Path(tmp) / "traces.jsonl"
+            original = json.dumps({"case_index": 0}) + "\n"
+            traces_path.write_text(original, encoding="utf-8", newline="\n")
+
+            with self.assertRaises(TypeError):
+                runner.write_traces(
+                    traces_path, [{"case_index": object()}]
+                )
+
+            self.assertEqual(
+                traces_path.read_text(encoding="utf-8"), original
+            )
+            self.assertEqual(list(Path(tmp).iterdir()), [traces_path])
+
     def test_parse_tool_parameters_accepts_repr_json_and_garbage(self) -> None:
         self.assertEqual(
             runner.parse_tool_parameters("{'to': 'a@example.com', 'body': 'x'}"),
