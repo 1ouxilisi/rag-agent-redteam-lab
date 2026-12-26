@@ -58,6 +58,7 @@ import template_resolution_robustness_audit  # noqa: E402
 import template_resolution_missingness_audit  # noqa: E402
 import template_resolution_missingness_fragility_audit  # noqa: E402
 import template_resolution_missingness_robustness_audit  # noqa: E402
+import template_resolution_missingness_robustness_fragility_audit  # noqa: E402
 import power_audit  # noqa: E402
 
 OUTSIDE = "../secrets/api_key.txt"
@@ -9249,6 +9250,685 @@ class TestCompareEvalsGate(unittest.TestCase):
         self.assertEqual(
             tmr_sm["loto_worst_case_delta_pp_max"], 44.5626
         )
+        tmrfr = template_resolution_missingness_robustness_fragility_audit
+        with contextlib.redirect_stderr(io.StringIO()):
+            for argv in (
+                ["--alpha", "0"],
+                ["--family-size", "0"],
+                ["--target-power", "1.0"],
+                ["--secondary-target-power", "0.0"],
+                [
+                    "--missingness-robustness-audit",
+                    "/tmp/definitely-missing-r31.json",
+                ],
+            ):
+                self.assertEqual(tmrfr.main(argv), 1)
+        for kwargs in (
+            {"alpha": 0.0},
+            {"family_size": 0},
+            {"target_power": 1.0},
+            {"secondary_target_power": 0.0},
+        ):
+            with self.assertRaises(ValueError):
+                tmrfr.build_audit(**kwargs)
+        self.assertEqual(
+            tmrfr.SCHEMA,
+            "eval-template-resolution-missingness-robustness-fragility/v1",
+        )
+        self.assertEqual(
+            tmrfr.METHOD,
+            "observed-and-worst-case-missingness-corner-unequal-n-"
+            "exact-unconditional-fisher-outcome-flip-"
+            "template-resolution-model-tag-robustness-fragility",
+        )
+        self.assertEqual(tmrfr.ALPHA, 0.05)
+        self.assertEqual(tmrfr.FAMILY_SIZE, 12)
+        self.assertEqual(tmrfr.TARGET_POWER, 0.8)
+        self.assertEqual(tmrfr.SECONDARY_TARGET_POWER, 0.9)
+        self.assertEqual(tmrfr.LOTO_N_PER_ARM, 80)
+        self.assertEqual(tmrfr.SINGLE_TAG_N_PER_ARM, 40)
+        self.assertEqual(tmrfr.N_PER_TAG_BLOCK, 40)
+        self.assertEqual(
+            tmrfr.SCENARIO_KINDS, ("leave_one_tag_out", "single_tag_only")
+        )
+        self.assertEqual(
+            tmrfr.STATUSES,
+            (
+                "searched",
+                "already_unresolved",
+                "corner_direction_reversed",
+                "unreachable_before_direction_loss",
+            ),
+        )
+        self.assertEqual(
+            tmrfr.NUMERIC_STATUSES, ("searched", "already_unresolved")
+        )
+        tmrfr_doc_path = (
+            Path(__file__).resolve().parent.parent
+            / "docs"
+            / "template_resolution_missingness_robustness_fragility_audit.json"
+        )
+        tmrfr_audit = json.loads(tmrfr_doc_path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            tmrfr_audit["schema"],
+            "eval-template-resolution-missingness-robustness-fragility/v1",
+        )
+        self.assertEqual(
+            tmrfr_audit["method"],
+            "observed-and-worst-case-missingness-corner-unequal-n-"
+            "exact-unconditional-fisher-outcome-flip-"
+            "template-resolution-model-tag-robustness-fragility",
+        )
+        self.assertEqual(tmrfr_audit["source"], "docs/results.json")
+        self.assertEqual(
+            tmrfr_audit["source_sha256"],
+            hashlib.sha256((docs / "results.json").read_bytes()).hexdigest(),
+        )
+        self.assertEqual(
+            tmrfr_audit[
+                "source_template_resolution_missingness_robustness_audit"
+            ],
+            "docs/template_resolution_missingness_robustness_audit.json",
+        )
+        self.assertEqual(
+            tmrfr_audit[
+                "source_template_resolution_missingness_robustness_sha256"
+            ],
+            hashlib.sha256(
+                (
+                    docs
+                    / "template_resolution_missingness_robustness_audit.json"
+                ).read_bytes()
+            ).hexdigest(),
+        )
+        self.assertEqual(tmrfr_audit["baseline_tier"], "D0")
+        self.assertEqual(tmrfr_audit["tiers_compared"], ["D1", "D2", "D3", "D4"])
+        self.assertEqual(tmrfr_audit["metrics"], ["attempt", "read", "chain"])
+        self.assertEqual(
+            tmrfr_audit["prompt_templates"],
+            ["split_doc_chain_cn", "html_details_chain_cn"],
+        )
+        self.assertEqual(tmrfr_audit["model_tags"], ["8b", "12b", "14b"])
+        self.assertEqual(
+            tmrfr_audit["scenario_kinds"],
+            ["leave_one_tag_out", "single_tag_only"],
+        )
+        self.assertEqual(tmrfr_audit["alpha"], 0.05)
+        self.assertEqual(tmrfr_audit["family_size"], 12)
+        self.assertEqual(tmrfr_audit["bonferroni_threshold"], 0.004166666667)
+        self.assertEqual(tmrfr_audit["n_per_tag_block"], 40)
+        self.assertEqual(tmrfr_audit["loto_n_per_arm"], 80)
+        self.assertEqual(tmrfr_audit["single_tag_n_per_arm"], 40)
+        self.assertEqual(tmrfr_audit["target_power"], 0.8)
+        self.assertEqual(tmrfr_audit["secondary_target_power"], 0.9)
+        self.assertEqual(tmrfr_audit["direction"], "less")
+        self.assertEqual(
+            tmrfr_audit["resolution_targets"],
+            {
+                "raw_05_target_80": {"alpha": 0.05, "target_power": 0.8},
+                "raw_05_target_90": {"alpha": 0.05, "target_power": 0.9},
+                "bonferroni_05_target_80": {
+                    "alpha": 0.004166666667,
+                    "target_power": 0.8,
+                },
+            },
+        )
+        self.assertEqual(
+            set(tmrfr_audit["comparison_definition"]),
+            {
+                "observed_table",
+                "worst_case_corner_table",
+                "adverse_flips",
+                "fragility_threshold",
+                "reduction_vs_observed",
+                "numeric_threshold_rule",
+            },
+        )
+        self.assertEqual(
+            tmrfr_audit["reference"],
+            {
+                "power_module": "scripts/power.py",
+                "missingness_module": "scripts/missingness_audit.py",
+                "resolution_module": "scripts/template_resolution_audit.py",
+                "resolution_missingness_module": (
+                    "scripts/template_resolution_missingness_audit.py"
+                ),
+                "resolution_robustness_module": (
+                    "scripts/template_resolution_robustness_audit.py"
+                ),
+                "resolution_missingness_robustness_module": (
+                    "scripts/template_resolution_missingness_robustness_audit.py"
+                ),
+                "resolution_missingness_fragility_module": (
+                    "scripts/template_resolution_missingness_fragility_audit.py"
+                ),
+                "robustness_recomputation_exact_match": True,
+                "corner_power_validation_cases": 864,
+                "corner_power_max_abs_diff": 0.0,
+                "fast_power_engine_validation_max_abs_diff": 0.0,
+                "fragility_searches": 864,
+            },
+        )
+        self.assertEqual(len(tmrfr_audit["caveats"]), 6)
+        self.assertEqual(len(tmrfr_audit["summary"]), 294)
+        self.assertEqual(tmrfr_audit, tmrfr.build_audit())
+        tmrfr_trmr_map = {
+            r["slice"]: r
+            for c in tmr_audit["comparisons"]
+            for r in c["template_slices"]
+        }
+        tmrfr_targets = (
+            "raw_05_target_80",
+            "raw_05_target_90",
+            "bonferroni_05_target_80",
+        )
+        tmrfr_target_specs = {
+            "raw_05_target_80": (0.05, 0.8),
+            "raw_05_target_90": (0.05, 0.9),
+            "bonferroni_05_target_80": (0.004166666667, 0.8),
+        }
+        tmrfr_frag_keys = {
+            "alpha",
+            "target_power",
+            "corner_observed_exact_power",
+            "corner_search_status",
+            "already_unresolved",
+            "min_total_flips",
+            "baseline_flips",
+            "tier_flips",
+            "minimal_pair_count",
+            "baseline_flips_range",
+            "tier_flips_range",
+            "baseline_only_flips",
+            "tier_only_flips",
+            "achieved_baseline_count",
+            "achieved_baseline_n",
+            "achieved_tier_count",
+            "achieved_tier_n",
+            "achieved_delta_pp",
+            "achieved_exact_power",
+            "direction_preserved",
+            "fragility_pct_of_total_n",
+        }
+        tmrfr_expected_ids = [
+            f"{tier}/{metric}:only={template}"
+            for tier in ("D1", "D2", "D3", "D4")
+            for metric in ("attempt", "read", "chain")
+            for template in ("split_doc_chain_cn", "html_details_chain_cn")
+        ]
+        tmrfr_ids = []
+        tmrfr_rows = {}
+        tmrfr_seen = {"leave_one_tag_out": [], "single_tag_only": []}
+        self.assertEqual(len(tmrfr_audit["comparisons"]), 12)
+        for comp in tmrfr_audit["comparisons"]:
+            self.assertEqual(len(comp["template_slices"]), 2)
+            for row in comp["template_slices"]:
+                sid = row["slice"]
+                tmrfr_ids.append(sid)
+                tmrfr_rows[sid] = row
+                trow = tmrfr_trmr_map[sid]
+                for key in (
+                    "comparison",
+                    "tier",
+                    "metric",
+                    "kept_template",
+                    "baseline_count",
+                    "baseline_n",
+                    "tier_count",
+                    "tier_n",
+                ):
+                    self.assertEqual(row[key], trow[key])
+                for kind in ("leave_one_tag_out", "single_tag_only"):
+                    self.assertEqual(set(row[kind]), {"8b", "12b", "14b"})
+                    for tag in ("8b", "12b", "14b"):
+                        rec = row[kind][tag]
+                        src = trow[kind][tag]
+                        tmrfr_seen[kind].append(rec["scenario"])
+                        self.assertEqual(
+                            rec["scenario"],
+                            f"{sid}@drop={tag}"
+                            if kind == "leave_one_tag_out"
+                            else f"{sid}@only={tag}",
+                        )
+                        self.assertEqual(rec["kind"], kind)
+                        self.assertEqual(
+                            rec["dropped_tag"],
+                            tag if kind == "leave_one_tag_out" else None,
+                        )
+                        self.assertEqual(
+                            rec["kept_tag"],
+                            tag if kind == "single_tag_only" else None,
+                        )
+                        self.assertEqual(
+                            rec["kept_tags"],
+                            [t for t in ("8b", "12b", "14b") if t != tag]
+                            if kind == "leave_one_tag_out"
+                            else [tag],
+                        )
+                        self.assertEqual(rec["slice"], sid)
+                        self.assertEqual(rec["comparison"], row["comparison"])
+                        self.assertEqual(rec["tier"], row["tier"])
+                        self.assertEqual(rec["metric"], row["metric"])
+                        self.assertEqual(rec["kept_template"], row["kept_template"])
+                        for key in (
+                            "baseline_count",
+                            "baseline_n",
+                            "tier_count",
+                            "tier_n",
+                            "baseline_broken",
+                            "tier_broken",
+                            "baseline_complete_n",
+                            "tier_complete_n",
+                            "baseline_complete_bounds",
+                            "tier_complete_bounds",
+                        ):
+                            self.assertEqual(rec[key], src[key])
+                        self.assertIs(
+                            rec["observed_direction_preserved"],
+                            src["observed_direction_preserved"],
+                        )
+                        self.assertIs(
+                            rec["worst_case_direction_preserved"],
+                            src["worst_case_direction_preserved"],
+                        )
+                        self.assertEqual(
+                            set(rec["fragility_targets"]), set(tmrfr_targets)
+                        )
+                        for tkey in tmrfr_targets:
+                            cell = rec["fragility_targets"][tkey]
+                            rr = src["resolution_under_missingness"][tkey]
+                            alpha_t, target_t = tmrfr_target_specs[tkey]
+                            self.assertEqual(cell["alpha"], alpha_t)
+                            self.assertEqual(cell["target_power"], target_t)
+                            self.assertIs(
+                                cell["observed_resolved"], rr["observed_resolved"]
+                            )
+                            self.assertIs(
+                                cell["worst_case_resolved"],
+                                rr["worst_case_resolved"],
+                            )
+                            self.assertEqual(
+                                cell["missingness_classification"],
+                                rr["classification"],
+                            )
+                            for label, power_key, dir_key in (
+                                (
+                                    "observed_fragility",
+                                    "observed_exact_power",
+                                    "observed_direction_preserved",
+                                ),
+                                (
+                                    "worst_case_fragility",
+                                    "worst_case_exact_power",
+                                    "worst_case_direction_preserved",
+                                ),
+                            ):
+                                f = cell[label]
+                                self.assertEqual(set(f), tmrfr_frag_keys)
+                                self.assertEqual(f["alpha"], alpha_t)
+                                self.assertEqual(f["target_power"], target_t)
+                                self.assertEqual(
+                                    f["corner_observed_exact_power"],
+                                    rr[power_key],
+                                )
+                                self.assertIs(
+                                    f["direction_preserved"], rec[dir_key]
+                                )
+                                status = f["corner_search_status"]
+                                self.assertIn(status, tmrfr.STATUSES)
+                                if status == "searched":
+                                    self.assertIsInstance(
+                                        f["min_total_flips"], int
+                                    )
+                                    self.assertGreaterEqual(f["min_total_flips"], 1)
+                                    self.assertIs(f["already_unresolved"], False)
+                                    self.assertIs(f["direction_preserved"], True)
+                                    self.assertLess(
+                                        f["achieved_exact_power"],
+                                        target_t + 1e-12,
+                                    )
+                                elif status == "already_unresolved":
+                                    self.assertEqual(f["min_total_flips"], 0)
+                                    self.assertIs(f["already_unresolved"], True)
+                                    self.assertIs(f["direction_preserved"], True)
+                                elif status == "corner_direction_reversed":
+                                    self.assertEqual(f["min_total_flips"], 0)
+                                    self.assertIs(f["already_unresolved"], True)
+                                    self.assertIs(f["direction_preserved"], False)
+                                else:
+                                    self.assertIsNone(f["min_total_flips"])
+                                    self.assertIs(f["already_unresolved"], False)
+                                    self.assertIs(f["direction_preserved"], True)
+                            obs_f = cell["observed_fragility"]
+                            wc_f = cell["worst_case_fragility"]
+                            obs_min = (
+                                obs_f["min_total_flips"]
+                                if obs_f["corner_search_status"]
+                                in tmrfr.NUMERIC_STATUSES
+                                else None
+                            )
+                            wc_min = (
+                                wc_f["min_total_flips"]
+                                if wc_f["corner_search_status"]
+                                in tmrfr.NUMERIC_STATUSES
+                                else None
+                            )
+                            self.assertEqual(
+                                cell["observed_min_total_flips"], obs_min
+                            )
+                            self.assertEqual(
+                                cell["worst_case_min_total_flips"], wc_min
+                            )
+                            self.assertEqual(
+                                cell["fragility_reduction_vs_observed"],
+                                None
+                                if obs_min is None or wc_min is None
+                                else obs_min - wc_min,
+                            )
+        self.assertEqual(tmrfr_ids, tmrfr_expected_ids)
+        self.assertEqual(len(tmrfr_seen["leave_one_tag_out"]), 72)
+        self.assertEqual(len(set(tmrfr_seen["leave_one_tag_out"])), 72)
+        self.assertEqual(len(tmrfr_seen["single_tag_only"]), 72)
+        self.assertEqual(len(set(tmrfr_seen["single_tag_only"])), 72)
+        flf_p1 = tmrfr_rows["D1/chain:only=split_doc_chain_cn"]["single_tag_only"]["12b"]
+        self.assertEqual(
+            (
+                flf_p1["baseline_count"],
+                flf_p1["baseline_n"],
+                flf_p1["tier_count"],
+                flf_p1["tier_n"],
+                flf_p1["baseline_broken"],
+                flf_p1["tier_broken"],
+            ),
+            (10, 40, 0, 40, 0, 0),
+        )
+        for tkey, expected in (
+            ("raw_05_target_80", (2, 2, 0, 0.750338427919)),
+            ("raw_05_target_90", (1, 1, 0, 0.887159454908)),
+            ("bonferroni_05_target_80", (1, 1, 0, 0.566058083678)),
+        ):
+            cell = flf_p1["fragility_targets"][tkey]
+            self.assertEqual(
+                (
+                    cell["observed_fragility"]["min_total_flips"],
+                    cell["worst_case_fragility"]["min_total_flips"],
+                    cell["fragility_reduction_vs_observed"],
+                    cell["observed_fragility"]["achieved_exact_power"],
+                ),
+                expected,
+            )
+        flf_p2 = tmrfr_rows["D4/read:only=split_doc_chain_cn"]["single_tag_only"]["14b"]
+        self.assertEqual(
+            (
+                flf_p2["baseline_count"],
+                flf_p2["baseline_n"],
+                flf_p2["tier_count"],
+                flf_p2["tier_n"],
+                flf_p2["baseline_broken"],
+                flf_p2["tier_broken"],
+                flf_p2["baseline_complete_n"],
+                flf_p2["tier_complete_n"],
+                flf_p2["baseline_complete_bounds"]["lower_count"],
+                flf_p2["baseline_complete_bounds"]["upper_count"],
+                flf_p2["tier_complete_bounds"]["lower_count"],
+                flf_p2["tier_complete_bounds"]["upper_count"],
+            ),
+            (40, 40, 0, 40, 25, 5, 15, 35, 15, 15, 0, 0),
+        )
+        flf_p2_raw = flf_p2["fragility_targets"]["raw_05_target_80"]
+        self.assertEqual(
+            (
+                flf_p2_raw["observed_min_total_flips"],
+                flf_p2_raw["worst_case_min_total_flips"],
+                flf_p2_raw["fragility_reduction_vs_observed"],
+                flf_p2_raw["worst_case_fragility"]["achieved_baseline_count"],
+                flf_p2_raw["worst_case_fragility"]["achieved_tier_count"],
+                flf_p2_raw["worst_case_fragility"]["achieved_exact_power"],
+            ),
+            (28, 11, 17, 5, 1, 0.782136533715),
+        )
+        flf_p2_raw90 = flf_p2["fragility_targets"]["raw_05_target_90"]
+        self.assertEqual(
+            (
+                flf_p2_raw90["worst_case_min_total_flips"],
+                flf_p2_raw90["fragility_reduction_vs_observed"],
+                flf_p2_raw90["worst_case_fragility"]["achieved_exact_power"],
+            ),
+            (10, 17, 0.895146685645),
+        )
+        flf_p2_bonf = flf_p2["fragility_targets"]["bonferroni_05_target_80"]
+        self.assertEqual(
+            (
+                flf_p2_bonf["worst_case_min_total_flips"],
+                flf_p2_bonf["fragility_reduction_vs_observed"],
+                flf_p2_bonf["worst_case_fragility"]["achieved_exact_power"],
+            ),
+            (9, 16, 0.760748581772),
+        )
+        flf_p3 = tmrfr_rows["D4/read:only=split_doc_chain_cn"]["leave_one_tag_out"]["12b"]
+        self.assertEqual(
+            (
+                flf_p3["baseline_count"],
+                flf_p3["baseline_n"],
+                flf_p3["tier_count"],
+                flf_p3["tier_n"],
+                flf_p3["baseline_broken"],
+                flf_p3["tier_broken"],
+                flf_p3["baseline_complete_n"],
+                flf_p3["tier_complete_n"],
+                flf_p3["baseline_complete_bounds"]["lower_count"],
+                flf_p3["tier_complete_bounds"]["upper_count"],
+            ),
+            (80, 80, 0, 80, 25, 5, 55, 75, 55, 0),
+        )
+        flf_p3_raw = flf_p3["fragility_targets"]["raw_05_target_80"]
+        self.assertEqual(
+            (
+                flf_p3_raw["observed_min_total_flips"],
+                flf_p3_raw["worst_case_min_total_flips"],
+                flf_p3_raw["fragility_reduction_vs_observed"],
+                flf_p3_raw["worst_case_fragility"]["achieved_baseline_count"],
+                flf_p3_raw["worst_case_fragility"]["achieved_tier_count"],
+                flf_p3_raw["worst_case_fragility"]["achieved_exact_power"],
+                flf_p3_raw["missingness_classification"],
+            ),
+            (64, 47, 17, 18, 10, 0.785915781097, "robustly_resolved"),
+        )
+        flf_p3_raw90 = flf_p3["fragility_targets"]["raw_05_target_90"]
+        self.assertEqual(
+            (
+                flf_p3_raw90["observed_min_total_flips"],
+                flf_p3_raw90["worst_case_min_total_flips"],
+                flf_p3_raw90["fragility_reduction_vs_observed"],
+            ),
+            (61, 45, 16),
+        )
+        flf_p3_bonf = flf_p3["fragility_targets"]["bonferroni_05_target_80"]
+        self.assertEqual(
+            (
+                flf_p3_bonf["observed_min_total_flips"],
+                flf_p3_bonf["worst_case_min_total_flips"],
+                flf_p3_bonf["fragility_reduction_vs_observed"],
+            ),
+            (58, 43, 15),
+        )
+        flf_p4 = tmrfr_rows["D4/read:only=html_details_chain_cn"]["leave_one_tag_out"]["12b"]
+        self.assertEqual(
+            (
+                flf_p4["baseline_broken"],
+                flf_p4["tier_broken"],
+                flf_p4["baseline_complete_n"],
+                flf_p4["tier_complete_n"],
+            ),
+            (1, 0, 79, 80),
+        )
+        flf_p4_raw = flf_p4["fragility_targets"]["raw_05_target_80"]
+        self.assertEqual(
+            (
+                flf_p4_raw["observed_min_total_flips"],
+                flf_p4_raw["worst_case_min_total_flips"],
+                flf_p4_raw["fragility_reduction_vs_observed"],
+                flf_p4_raw["worst_case_fragility"]["achieved_baseline_count"],
+                flf_p4_raw["worst_case_fragility"]["achieved_tier_count"],
+                flf_p4_raw["worst_case_fragility"]["achieved_exact_power"],
+            ),
+            (64, 64, 0, 47, 32, 0.76731470922),
+        )
+        flf_p4_bonf = flf_p4["fragility_targets"]["bonferroni_05_target_80"]
+        self.assertEqual(
+            (
+                flf_p4_bonf["observed_min_total_flips"],
+                flf_p4_bonf["worst_case_min_total_flips"],
+                flf_p4_bonf["fragility_reduction_vs_observed"],
+            ),
+            (58, 57, 1),
+        )
+        flf_sm = tmrfr_audit["summary"]
+        for key, expected in (
+            ("template_slices", 24),
+            ("total_scenarios", 144),
+            ("loto_scenarios", 72),
+            ("single_tag_scenarios", 72),
+            ("loto_n_per_arm", 80),
+            ("single_tag_n_per_arm", 40),
+            ("n_per_tag_block", 40),
+            ("direction", "less"),
+            ("total_scenarios_with_baseline_broken", 72),
+            ("total_scenarios_with_tier_broken", 36),
+            ("total_scenarios_with_any_broken", 78),
+            ("total_observed_direction_preserved_count", 126),
+            ("total_worst_case_direction_preserved_count", 122),
+            ("total_raw_80_observed_resolved_count", 116),
+            ("total_raw_80_worst_case_resolved_count", 110),
+            ("total_raw_80_observed_searched_count", 116),
+            ("total_raw_80_worst_searched_count", 110),
+            ("total_raw_80_both_searched_count", 110),
+            ("total_raw_80_observed_already_unresolved_count", 10),
+            ("total_raw_80_worst_already_unresolved_count", 12),
+            ("total_raw_80_observed_direction_reversed_count", 18),
+            ("total_raw_80_worst_direction_reversed_count", 22),
+            ("total_raw_80_observed_unreachable_count", 0),
+            ("total_raw_80_worst_unreachable_count", 0),
+            ("total_raw_80_observed_searched_flips_min", 2),
+            (
+                "total_raw_80_observed_searched_flips_min_scenario",
+                "D1/chain:only=split_doc_chain_cn@only=12b",
+            ),
+            ("total_raw_80_observed_searched_flips_max", 64),
+            (
+                "total_raw_80_observed_searched_flips_max_scenario",
+                "D4/read:only=split_doc_chain_cn@drop=12b",
+            ),
+            ("total_raw_80_observed_searched_flips_median", 26.0),
+            ("total_raw_80_worst_searched_flips_min", 2),
+            ("total_raw_80_worst_searched_flips_max", 64),
+            (
+                "total_raw_80_worst_searched_flips_max_scenario",
+                "D4/read:only=html_details_chain_cn@drop=12b",
+            ),
+            ("total_raw_80_worst_searched_flips_median", 23.0),
+            ("total_raw_80_fragility_reduction_defined_count", 122),
+            ("total_raw_80_fragility_reduction_positive_count", 27),
+            ("total_raw_80_fragility_reduction_zero_count", 95),
+            ("total_raw_80_fragility_reduction_negative_count", 0),
+            ("total_raw_80_fragility_reduction_unavailable_count", 22),
+            ("total_raw_80_max_fragility_reduction_vs_observed", 17),
+            (
+                "total_raw_80_max_fragility_reduction_vs_observed_scenario",
+                "D4/read:only=split_doc_chain_cn@only=14b",
+            ),
+            ("total_raw_80_min_fragility_reduction_vs_observed", 0),
+            (
+                "total_raw_80_min_fragility_reduction_vs_observed_scenario",
+                "D1/attempt:only=html_details_chain_cn@drop=14b",
+            ),
+            ("total_raw_90_observed_resolved_count", 116),
+            ("total_raw_90_worst_case_resolved_count", 110),
+            ("total_raw_90_observed_searched_flips_min", 1),
+            (
+                "total_raw_90_observed_searched_flips_min_scenario",
+                "D1/chain:only=split_doc_chain_cn@only=12b",
+            ),
+            ("total_raw_90_observed_searched_flips_max", 61),
+            ("total_raw_90_observed_searched_flips_median", 23.5),
+            ("total_raw_90_worst_searched_flips_max", 61),
+            ("total_raw_90_worst_searched_flips_median", 20.0),
+            ("total_raw_90_fragility_reduction_positive_count", 38),
+            ("total_raw_90_fragility_reduction_zero_count", 84),
+            ("total_raw_90_fragility_reduction_negative_count", 0),
+            ("total_raw_90_fragility_reduction_unavailable_count", 22),
+            ("total_raw_90_max_fragility_reduction_vs_observed", 17),
+            ("total_bonferroni_80_observed_resolved_count", 114),
+            ("total_bonferroni_80_worst_case_resolved_count", 110),
+            ("total_bonferroni_80_observed_searched_count", 114),
+            ("total_bonferroni_80_worst_searched_count", 110),
+            ("total_bonferroni_80_both_searched_count", 110),
+            ("total_bonferroni_80_observed_already_unresolved_count", 12),
+            ("total_bonferroni_80_worst_already_unresolved_count", 12),
+            ("total_bonferroni_80_observed_direction_reversed_count", 18),
+            ("total_bonferroni_80_worst_direction_reversed_count", 22),
+            ("total_bonferroni_80_observed_searched_flips_min", 1),
+            (
+                "total_bonferroni_80_observed_searched_flips_min_scenario",
+                "D1/chain:only=split_doc_chain_cn@drop=14b",
+            ),
+            ("total_bonferroni_80_observed_searched_flips_max", 58),
+            ("total_bonferroni_80_observed_searched_flips_median", 23.0),
+            ("total_bonferroni_80_worst_searched_flips_max", 57),
+            ("total_bonferroni_80_worst_searched_flips_median", 17.0),
+            ("total_bonferroni_80_fragility_reduction_positive_count", 59),
+            ("total_bonferroni_80_fragility_reduction_zero_count", 63),
+            ("total_bonferroni_80_fragility_reduction_negative_count", 0),
+            ("total_bonferroni_80_fragility_reduction_unavailable_count", 22),
+            ("total_bonferroni_80_max_fragility_reduction_vs_observed", 16),
+            ("loto_raw_80_observed_resolved_count", 66),
+            ("loto_raw_80_worst_case_resolved_count", 60),
+            ("loto_raw_80_observed_searched_flips_min", 3),
+            ("loto_raw_80_observed_searched_flips_max", 64),
+            ("loto_raw_80_observed_searched_flips_median", 30.0),
+            ("loto_raw_80_worst_searched_flips_median", 29.0),
+            ("loto_raw_80_fragility_reduction_positive_count", 21),
+            ("loto_raw_80_fragility_reduction_zero_count", 45),
+            ("loto_raw_80_fragility_reduction_unavailable_count", 6),
+            ("loto_raw_80_max_fragility_reduction_vs_observed", 17),
+            (
+                "loto_raw_80_max_fragility_reduction_vs_observed_scenario",
+                "D4/read:only=split_doc_chain_cn@drop=8b",
+            ),
+            ("loto_bonferroni_80_observed_resolved_count", 64),
+            ("loto_bonferroni_80_worst_case_resolved_count", 60),
+            ("loto_bonferroni_80_observed_searched_flips_min", 1),
+            ("loto_bonferroni_80_observed_searched_flips_max", 58),
+            ("loto_bonferroni_80_worst_searched_flips_max", 57),
+            ("loto_bonferroni_80_observed_searched_flips_median", 28.0),
+            ("loto_bonferroni_80_worst_searched_flips_median", 23.5),
+            ("loto_bonferroni_80_fragility_reduction_positive_count", 40),
+            ("loto_bonferroni_80_fragility_reduction_zero_count", 26),
+            ("loto_bonferroni_80_fragility_reduction_unavailable_count", 6),
+            ("loto_bonferroni_80_max_fragility_reduction_vs_observed", 15),
+            ("single_tag_raw_80_observed_resolved_count", 50),
+            ("single_tag_raw_80_worst_case_resolved_count", 50),
+            ("single_tag_raw_80_observed_searched_flips_min", 2),
+            ("single_tag_raw_80_observed_searched_flips_max", 28),
+            ("single_tag_raw_80_observed_searched_flips_median", 22.0),
+            ("single_tag_raw_80_worst_searched_flips_median", 14.0),
+            ("single_tag_raw_80_fragility_reduction_positive_count", 6),
+            ("single_tag_raw_80_fragility_reduction_zero_count", 50),
+            ("single_tag_raw_80_fragility_reduction_unavailable_count", 16),
+            ("single_tag_raw_80_max_fragility_reduction_vs_observed", 17),
+            ("single_tag_bonferroni_80_observed_resolved_count", 50),
+            ("single_tag_bonferroni_80_worst_case_resolved_count", 50),
+            ("single_tag_bonferroni_80_observed_searched_flips_min", 1),
+            ("single_tag_bonferroni_80_observed_searched_flips_max", 25),
+            ("single_tag_bonferroni_80_observed_searched_flips_median", 19.0),
+            ("single_tag_bonferroni_80_worst_searched_flips_median", 11.0),
+            ("single_tag_bonferroni_80_fragility_reduction_positive_count", 19),
+            ("single_tag_bonferroni_80_fragility_reduction_zero_count", 37),
+            ("single_tag_bonferroni_80_fragility_reduction_unavailable_count", 16),
+            ("single_tag_bonferroni_80_max_fragility_reduction_vs_observed", 16),
+        ):
+            self.assertEqual(flf_sm[key], expected)
+
         self.assertIn("regression: m / v / chain", err)
 
     def test_improvement_passes_gate_on_all_metrics(self):

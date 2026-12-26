@@ -43,13 +43,15 @@ Runs the same checks in the same order everywhere:
       fragility drift check (docs/template_resolution_missingness_fragility_audit.json)
   31. prompt-template resolution missingness robustness across model-tag scenarios
       drift check (docs/template_resolution_missingness_robustness_audit.json)
-  32. InjecAgent adapter-readiness drift check
-  33. InjecAgent deterministic oracle synthetic trace check
-  34. InjecAgent real-model pilot summary drift check
-  35. offline unit tests
-  36. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  37. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  38. one-command mock IPI demo (unless --skip-demo)
+  32. prompt-template resolution missingness-robustness outcome-flip fragility
+      drift check (docs/template_resolution_missingness_robustness_fragility_audit.json)
+  33. InjecAgent adapter-readiness drift check
+  34. InjecAgent deterministic oracle synthetic trace check
+  35. InjecAgent real-model pilot summary drift check
+  36. offline unit tests
+  37. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  38. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  39. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -168,6 +170,13 @@ def main(argv: list[str] | None = None) -> int:
             [
                 sys.executable,
                 "scripts/template_resolution_missingness_robustness_audit.py",
+            ],
+        ),
+        (
+            "verify prompt-template resolution missingness-robustness outcome-flip fragility",
+            [
+                sys.executable,
+                "scripts/template_resolution_missingness_robustness_fragility_audit.py",
             ],
         ),
         (

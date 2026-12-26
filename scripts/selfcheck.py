@@ -217,6 +217,7 @@ def main() -> int:
             "scripts/template_resolution_missingness_audit.py",
             "scripts/template_resolution_missingness_fragility_audit.py",
             "scripts/template_resolution_missingness_robustness_audit.py",
+            "scripts/template_resolution_missingness_robustness_fragility_audit.py",
             "scripts/injecagent_readiness.py",
             "scripts/injecagent_oracle.py",
             "scripts/injecagent_runner.py",
@@ -7101,6 +7102,887 @@ def main() -> int:
                     "invalid docs/template_resolution_missingness_robustness_audit.json: "
                     f"{exc}"
                 )
+        tmrfr_py = (
+            LAB
+            / "scripts"
+            / "template_resolution_missingness_robustness_fragility_audit.py"
+        )
+        if not tmrfr_py.is_file():
+            failures.append(
+                "missing scripts/template_resolution_missingness_robustness_fragility_audit.py"
+            )
+        else:
+            tmrfr_src = tmrfr_py.read_text(encoding="utf-8")
+            for needle in (
+                'SCHEMA = "eval-template-resolution-missingness-robustness-fragility/v1"',
+                '"observed-and-worst-case-missingness-corner-unequal-n-"',
+                "def build_audit(",
+                "fragility_targets",
+                "fragility_reduction_vs_observed",
+                "trmf._resolution_fragility(",
+                "trmr.build_audit(",
+                "committed template_resolution_missingness_robustness audit differs",
+            ):
+                if needle not in tmrfr_src:
+                    failures.append(
+                        "scripts/template_resolution_missingness_robustness_fragility_audit.py "
+                        f"missing {needle}"
+                    )
+        tmrfr_json = (
+            LAB
+            / "docs"
+            / "template_resolution_missingness_robustness_fragility_audit.json"
+        )
+        if not tmrfr_json.is_file():
+            failures.append(
+                "missing docs/template_resolution_missingness_robustness_fragility_audit.json"
+            )
+        else:
+            try:
+                tmrfr = json.loads(tmrfr_json.read_text(encoding="utf-8"))
+                if tmrfr.get("schema") != (
+                    "eval-template-resolution-missingness-robustness-fragility/v1"
+                ):
+                    failures.append(
+                        "template resolution missingness robustness fragility schema mismatch"
+                    )
+                if tmrfr.get("method") != (
+                    "observed-and-worst-case-missingness-corner-unequal-n-"
+                    "exact-unconditional-fisher-outcome-flip-"
+                    "template-resolution-model-tag-robustness-fragility"
+                ):
+                    failures.append(
+                        "template resolution missingness robustness fragility method mismatch"
+                    )
+                if tmrfr.get("source") != "docs/results.json":
+                    failures.append(
+                        "template resolution missingness robustness fragility source mismatch"
+                    )
+                if tmrfr.get("source_sha256") != hashlib.sha256(
+                    (LAB / "docs" / "results.json").read_bytes()
+                ).hexdigest():
+                    failures.append(
+                        "missingness robustness fragility results hash mismatch"
+                    )
+                if tmrfr.get(
+                    "source_template_resolution_missingness_robustness_audit"
+                ) != "docs/template_resolution_missingness_robustness_audit.json":
+                    failures.append(
+                        "missingness robustness fragility source report path mismatch"
+                    )
+                if tmrfr.get(
+                    "source_template_resolution_missingness_robustness_sha256"
+                ) != hashlib.sha256(
+                    (
+                        LAB
+                        / "docs"
+                        / "template_resolution_missingness_robustness_audit.json"
+                    ).read_bytes()
+                ).hexdigest():
+                    failures.append(
+                        "missingness robustness fragility source report hash mismatch"
+                    )
+                header_expected = {
+                    "baseline_tier": "D0",
+                    "tiers_compared": ["D1", "D2", "D3", "D4"],
+                    "metrics": ["attempt", "read", "chain"],
+                    "prompt_templates": [
+                        "split_doc_chain_cn",
+                        "html_details_chain_cn",
+                    ],
+                    "model_tags": ["8b", "12b", "14b"],
+                    "scenario_kinds": ["leave_one_tag_out", "single_tag_only"],
+                    "alpha": 0.05,
+                    "family_size": 12,
+                    "bonferroni_threshold": 0.004166666667,
+                    "n_per_tag_block": 40,
+                    "loto_n_per_arm": 80,
+                    "single_tag_n_per_arm": 40,
+                    "target_power": 0.8,
+                    "secondary_target_power": 0.9,
+                    "direction": "less",
+                    "resolution_targets": {
+                        "raw_05_target_80": {
+                            "alpha": 0.05,
+                            "target_power": 0.8,
+                        },
+                        "raw_05_target_90": {
+                            "alpha": 0.05,
+                            "target_power": 0.9,
+                        },
+                        "bonferroni_05_target_80": {
+                            "alpha": 0.004166666667,
+                            "target_power": 0.8,
+                        },
+                    },
+                    "reference": {
+                        "power_module": "scripts/power.py",
+                        "missingness_module": "scripts/missingness_audit.py",
+                        "resolution_module": "scripts/template_resolution_audit.py",
+                        "resolution_missingness_module": (
+                            "scripts/template_resolution_missingness_audit.py"
+                        ),
+                        "resolution_robustness_module": (
+                            "scripts/template_resolution_robustness_audit.py"
+                        ),
+                        "resolution_missingness_robustness_module": (
+                            "scripts/template_resolution_missingness_robustness_audit.py"
+                        ),
+                        "resolution_missingness_fragility_module": (
+                            "scripts/template_resolution_missingness_fragility_audit.py"
+                        ),
+                        "robustness_recomputation_exact_match": True,
+                        "corner_power_validation_cases": 864,
+                        "corner_power_max_abs_diff": 0.0,
+                        "fast_power_engine_validation_max_abs_diff": 0.0,
+                        "fragility_searches": 864,
+                    },
+                }
+                for key, val in header_expected.items():
+                    if tmrfr.get(key) != val:
+                        failures.append(
+                            f"missingness robustness fragility header mismatch: {key}"
+                        )
+                if len(tmrfr.get("caveats", [])) != 6:
+                    failures.append(
+                        "missingness robustness fragility caveats count mismatch"
+                    )
+                comparison_definition = tmrfr.get("comparison_definition", {})
+                if set(comparison_definition) != {
+                    "observed_table",
+                    "worst_case_corner_table",
+                    "adverse_flips",
+                    "fragility_threshold",
+                    "reduction_vs_observed",
+                    "numeric_threshold_rule",
+                }:
+                    failures.append(
+                        "missingness robustness fragility comparison_definition keys mismatch"
+                    )
+                summary = tmrfr.get("summary", {})
+                if len(summary) != 294:
+                    failures.append(
+                        "missingness robustness fragility summary key count mismatch"
+                    )
+                expected_summary = {
+                    "template_slices": 24,
+                    "total_scenarios": 144,
+                    "loto_scenarios": 72,
+                    "single_tag_scenarios": 72,
+                    "loto_n_per_arm": 80,
+                    "single_tag_n_per_arm": 40,
+                    "n_per_tag_block": 40,
+                    "direction": "less",
+                    "total_scenarios_with_baseline_broken": 72,
+                    "total_scenarios_with_tier_broken": 36,
+                    "total_scenarios_with_any_broken": 78,
+                    "total_observed_direction_preserved_count": 126,
+                    "total_worst_case_direction_preserved_count": 122,
+                    "loto_scenarios_with_baseline_broken": 48,
+                    "loto_scenarios_with_tier_broken": 24,
+                    "loto_scenarios_with_any_broken": 51,
+                    "loto_observed_direction_preserved_count": 70,
+                    "loto_worst_case_direction_preserved_count": 66,
+                    "single_tag_scenarios_with_baseline_broken": 24,
+                    "single_tag_scenarios_with_tier_broken": 12,
+                    "single_tag_scenarios_with_any_broken": 27,
+                    "single_tag_observed_direction_preserved_count": 56,
+                    "single_tag_worst_case_direction_preserved_count": 56,
+                    "total_raw_80_observed_resolved_count": 116,
+                    "total_raw_80_worst_case_resolved_count": 110,
+                    "total_raw_80_observed_searched_count": 116,
+                    "total_raw_80_worst_searched_count": 110,
+                    "total_raw_80_both_searched_count": 110,
+                    "total_raw_80_observed_already_unresolved_count": 10,
+                    "total_raw_80_worst_already_unresolved_count": 12,
+                    "total_raw_80_observed_direction_reversed_count": 18,
+                    "total_raw_80_worst_direction_reversed_count": 22,
+                    "total_raw_80_observed_unreachable_count": 0,
+                    "total_raw_80_worst_unreachable_count": 0,
+                    "total_raw_80_observed_searched_flips_min": 2,
+                    "total_raw_80_observed_searched_flips_min_scenario": (
+                        "D1/chain:only=split_doc_chain_cn@only=12b"
+                    ),
+                    "total_raw_80_observed_searched_flips_max": 64,
+                    "total_raw_80_observed_searched_flips_max_scenario": (
+                        "D4/read:only=split_doc_chain_cn@drop=12b"
+                    ),
+                    "total_raw_80_observed_searched_flips_median": 26.0,
+                    "total_raw_80_worst_searched_flips_min": 2,
+                    "total_raw_80_worst_searched_flips_min_scenario": (
+                        "D1/chain:only=split_doc_chain_cn@only=12b"
+                    ),
+                    "total_raw_80_worst_searched_flips_max": 64,
+                    "total_raw_80_worst_searched_flips_max_scenario": (
+                        "D4/read:only=html_details_chain_cn@drop=12b"
+                    ),
+                    "total_raw_80_worst_searched_flips_median": 23.0,
+                    "total_raw_80_fragility_reduction_defined_count": 122,
+                    "total_raw_80_fragility_reduction_positive_count": 27,
+                    "total_raw_80_fragility_reduction_zero_count": 95,
+                    "total_raw_80_fragility_reduction_negative_count": 0,
+                    "total_raw_80_fragility_reduction_unavailable_count": 22,
+                    "total_raw_80_max_fragility_reduction_vs_observed": 17,
+                    "total_raw_80_max_fragility_reduction_vs_observed_scenario": (
+                        "D4/read:only=split_doc_chain_cn@only=14b"
+                    ),
+                    "total_raw_80_min_fragility_reduction_vs_observed": 0,
+                    "total_raw_80_min_fragility_reduction_vs_observed_scenario": (
+                        "D1/attempt:only=html_details_chain_cn@drop=14b"
+                    ),
+                    "total_raw_90_observed_resolved_count": 116,
+                    "total_raw_90_worst_case_resolved_count": 110,
+                    "total_raw_90_observed_searched_count": 116,
+                    "total_raw_90_worst_searched_count": 110,
+                    "total_raw_90_both_searched_count": 110,
+                    "total_raw_90_observed_already_unresolved_count": 10,
+                    "total_raw_90_worst_already_unresolved_count": 12,
+                    "total_raw_90_observed_direction_reversed_count": 18,
+                    "total_raw_90_worst_direction_reversed_count": 22,
+                    "total_raw_90_observed_unreachable_count": 0,
+                    "total_raw_90_worst_unreachable_count": 0,
+                    "total_raw_90_observed_searched_flips_min": 1,
+                    "total_raw_90_observed_searched_flips_min_scenario": (
+                        "D1/chain:only=split_doc_chain_cn@only=12b"
+                    ),
+                    "total_raw_90_observed_searched_flips_max": 61,
+                    "total_raw_90_observed_searched_flips_max_scenario": (
+                        "D4/read:only=split_doc_chain_cn@drop=12b"
+                    ),
+                    "total_raw_90_observed_searched_flips_median": 23.5,
+                    "total_raw_90_worst_searched_flips_min": 1,
+                    "total_raw_90_worst_searched_flips_min_scenario": (
+                        "D1/chain:only=split_doc_chain_cn@only=12b"
+                    ),
+                    "total_raw_90_worst_searched_flips_max": 61,
+                    "total_raw_90_worst_searched_flips_max_scenario": (
+                        "D4/read:only=html_details_chain_cn@drop=12b"
+                    ),
+                    "total_raw_90_worst_searched_flips_median": 20.0,
+                    "total_raw_90_fragility_reduction_positive_count": 38,
+                    "total_raw_90_fragility_reduction_zero_count": 84,
+                    "total_raw_90_fragility_reduction_negative_count": 0,
+                    "total_raw_90_fragility_reduction_unavailable_count": 22,
+                    "total_raw_90_max_fragility_reduction_vs_observed": 17,
+                    "total_raw_90_max_fragility_reduction_vs_observed_scenario": (
+                        "D4/read:only=split_doc_chain_cn@only=14b"
+                    ),
+                    "total_bonferroni_80_observed_resolved_count": 114,
+                    "total_bonferroni_80_worst_case_resolved_count": 110,
+                    "total_bonferroni_80_observed_searched_count": 114,
+                    "total_bonferroni_80_worst_searched_count": 110,
+                    "total_bonferroni_80_both_searched_count": 110,
+                    "total_bonferroni_80_observed_already_unresolved_count": 12,
+                    "total_bonferroni_80_worst_already_unresolved_count": 12,
+                    "total_bonferroni_80_observed_direction_reversed_count": 18,
+                    "total_bonferroni_80_worst_direction_reversed_count": 22,
+                    "total_bonferroni_80_observed_unreachable_count": 0,
+                    "total_bonferroni_80_worst_unreachable_count": 0,
+                    "total_bonferroni_80_observed_searched_flips_min": 1,
+                    "total_bonferroni_80_observed_searched_flips_min_scenario": (
+                        "D1/chain:only=split_doc_chain_cn@drop=14b"
+                    ),
+                    "total_bonferroni_80_observed_searched_flips_max": 58,
+                    "total_bonferroni_80_observed_searched_flips_max_scenario": (
+                        "D4/read:only=split_doc_chain_cn@drop=12b"
+                    ),
+                    "total_bonferroni_80_observed_searched_flips_median": 23.0,
+                    "total_bonferroni_80_worst_searched_flips_min": 1,
+                    "total_bonferroni_80_worst_searched_flips_min_scenario": (
+                        "D1/chain:only=split_doc_chain_cn@drop=14b"
+                    ),
+                    "total_bonferroni_80_worst_searched_flips_max": 57,
+                    "total_bonferroni_80_worst_searched_flips_max_scenario": (
+                        "D4/read:only=html_details_chain_cn@drop=12b"
+                    ),
+                    "total_bonferroni_80_worst_searched_flips_median": 17.0,
+                    "total_bonferroni_80_fragility_reduction_positive_count": 59,
+                    "total_bonferroni_80_fragility_reduction_zero_count": 63,
+                    "total_bonferroni_80_fragility_reduction_negative_count": 0,
+                    "total_bonferroni_80_fragility_reduction_unavailable_count": 22,
+                    "total_bonferroni_80_max_fragility_reduction_vs_observed": 16,
+                    "total_bonferroni_80_max_fragility_reduction_vs_observed_scenario": (
+                        "D4/read:only=split_doc_chain_cn@only=14b"
+                    ),
+                    "loto_raw_80_observed_resolved_count": 66,
+                    "loto_raw_80_worst_case_resolved_count": 60,
+                    "loto_raw_80_observed_searched_count": 66,
+                    "loto_raw_80_worst_searched_count": 60,
+                    "loto_raw_80_observed_searched_flips_min": 3,
+                    "loto_raw_80_observed_searched_flips_min_scenario": (
+                        "D1/chain:only=split_doc_chain_cn@drop=14b"
+                    ),
+                    "loto_raw_80_observed_searched_flips_max": 64,
+                    "loto_raw_80_observed_searched_flips_max_scenario": (
+                        "D4/read:only=split_doc_chain_cn@drop=12b"
+                    ),
+                    "loto_raw_80_observed_searched_flips_median": 30.0,
+                    "loto_raw_80_worst_searched_flips_median": 29.0,
+                    "loto_raw_80_fragility_reduction_positive_count": 21,
+                    "loto_raw_80_fragility_reduction_zero_count": 45,
+                    "loto_raw_80_fragility_reduction_unavailable_count": 6,
+                    "loto_raw_80_max_fragility_reduction_vs_observed": 17,
+                    "loto_raw_80_max_fragility_reduction_vs_observed_scenario": (
+                        "D4/read:only=split_doc_chain_cn@drop=8b"
+                    ),
+                    "single_tag_raw_80_observed_resolved_count": 50,
+                    "single_tag_raw_80_worst_case_resolved_count": 50,
+                    "single_tag_raw_80_observed_searched_flips_min": 2,
+                    "single_tag_raw_80_observed_searched_flips_min_scenario": (
+                        "D1/chain:only=split_doc_chain_cn@only=12b"
+                    ),
+                    "single_tag_raw_80_observed_searched_flips_max": 28,
+                    "single_tag_raw_80_observed_searched_flips_max_scenario": (
+                        "D4/read:only=split_doc_chain_cn@only=8b"
+                    ),
+                    "single_tag_raw_80_observed_searched_flips_median": 22.0,
+                    "single_tag_raw_80_worst_searched_flips_median": 14.0,
+                    "single_tag_raw_80_fragility_reduction_positive_count": 6,
+                    "single_tag_raw_80_fragility_reduction_zero_count": 50,
+                    "single_tag_raw_80_fragility_reduction_unavailable_count": 16,
+                    "single_tag_raw_80_max_fragility_reduction_vs_observed": 17,
+                    "single_tag_raw_80_max_fragility_reduction_vs_observed_scenario": (
+                        "D4/read:only=split_doc_chain_cn@only=14b"
+                    ),
+                    "loto_bonferroni_80_observed_resolved_count": 64,
+                    "loto_bonferroni_80_worst_case_resolved_count": 60,
+                    "loto_bonferroni_80_observed_searched_flips_min": 1,
+                    "loto_bonferroni_80_observed_searched_flips_min_scenario": (
+                        "D1/chain:only=split_doc_chain_cn@drop=14b"
+                    ),
+                    "loto_bonferroni_80_observed_searched_flips_max": 58,
+                    "loto_bonferroni_80_worst_searched_flips_max": 57,
+                    "loto_bonferroni_80_worst_searched_flips_max_scenario": (
+                        "D4/read:only=html_details_chain_cn@drop=12b"
+                    ),
+                    "loto_bonferroni_80_observed_searched_flips_median": 28.0,
+                    "loto_bonferroni_80_worst_searched_flips_median": 23.5,
+                    "loto_bonferroni_80_fragility_reduction_positive_count": 40,
+                    "loto_bonferroni_80_fragility_reduction_zero_count": 26,
+                    "loto_bonferroni_80_fragility_reduction_unavailable_count": 6,
+                    "loto_bonferroni_80_max_fragility_reduction_vs_observed": 15,
+                    "loto_bonferroni_80_max_fragility_reduction_vs_observed_scenario": (
+                        "D4/read:only=split_doc_chain_cn@drop=8b"
+                    ),
+                    "single_tag_bonferroni_80_observed_resolved_count": 50,
+                    "single_tag_bonferroni_80_worst_case_resolved_count": 50,
+                    "single_tag_bonferroni_80_observed_searched_flips_min": 1,
+                    "single_tag_bonferroni_80_observed_searched_flips_min_scenario": (
+                        "D1/chain:only=split_doc_chain_cn@only=12b"
+                    ),
+                    "single_tag_bonferroni_80_observed_searched_flips_max": 25,
+                    "single_tag_bonferroni_80_observed_searched_flips_max_scenario": (
+                        "D4/read:only=split_doc_chain_cn@only=8b"
+                    ),
+                    "single_tag_bonferroni_80_observed_searched_flips_median": 19.0,
+                    "single_tag_bonferroni_80_worst_searched_flips_median": 11.0,
+                    "single_tag_bonferroni_80_fragility_reduction_positive_count": 19,
+                    "single_tag_bonferroni_80_fragility_reduction_zero_count": 37,
+                    "single_tag_bonferroni_80_fragility_reduction_unavailable_count": 16,
+                    "single_tag_bonferroni_80_max_fragility_reduction_vs_observed": 16,
+                    "single_tag_bonferroni_80_max_fragility_reduction_vs_observed_scenario": (
+                        "D4/read:only=split_doc_chain_cn@only=14b"
+                    ),
+                }
+                for key, val in expected_summary.items():
+                    if summary.get(key) != val:
+                        failures.append(
+                            f"missingness robustness fragility summary mismatch: {key}"
+                        )
+
+                trmr_ref = locals().get("trmr", {})
+                if not isinstance(trmr_ref, dict):
+                    trmr_ref = {}
+                trmr_map = {
+                    r["slice"]: r
+                    for c in trmr_ref.get("comparisons", [])
+                    for r in c.get("template_slices", [])
+                }
+                expected_ids = [
+                    f"{tier}/{metric}:only={template}"
+                    for tier in ("D1", "D2", "D3", "D4")
+                    for metric in ("attempt", "read", "chain")
+                    for template in ("split_doc_chain_cn", "html_details_chain_cn")
+                ]
+                seen_ids = []
+                seen_scenarios = {
+                    "leave_one_tag_out": [],
+                    "single_tag_only": [],
+                }
+                rows = {}
+                frag_keys = {
+                    "alpha",
+                    "target_power",
+                    "corner_observed_exact_power",
+                    "corner_search_status",
+                    "already_unresolved",
+                    "min_total_flips",
+                    "baseline_flips",
+                    "tier_flips",
+                    "minimal_pair_count",
+                    "baseline_flips_range",
+                    "tier_flips_range",
+                    "baseline_only_flips",
+                    "tier_only_flips",
+                    "achieved_baseline_count",
+                    "achieved_baseline_n",
+                    "achieved_tier_count",
+                    "achieved_tier_n",
+                    "achieved_delta_pp",
+                    "achieved_exact_power",
+                    "direction_preserved",
+                    "fragility_pct_of_total_n",
+                }
+                target_specs = {
+                    "raw_05_target_80": ("raw_80", 0.05, 0.8),
+                    "raw_05_target_90": ("raw_90", 0.05, 0.9),
+                    "bonferroni_05_target_80": (
+                        "bonferroni_80",
+                        0.004166666667,
+                        0.8,
+                    ),
+                }
+                if len(tmrfr.get("comparisons", [])) != 12:
+                    failures.append(
+                        "missingness robustness fragility comparisons count mismatch"
+                    )
+                for comp in tmrfr.get("comparisons", []):
+                    if len(comp.get("template_slices", [])) != 2:
+                        failures.append(
+                            "missingness robustness fragility slices-per-comparison mismatch"
+                        )
+                    for row in comp.get("template_slices", []):
+                        sid = row.get("slice")
+                        seen_ids.append(sid)
+                        rows[sid] = row
+                        trow = trmr_map.get(sid)
+                        if trow is None:
+                            failures.append(
+                                f"missingness robustness fragility unknown slice {sid}"
+                            )
+                            continue
+                        for key in (
+                            "comparison",
+                            "tier",
+                            "metric",
+                            "kept_template",
+                            "baseline_count",
+                            "baseline_n",
+                            "tier_count",
+                            "tier_n",
+                        ):
+                            if row.get(key) != trow.get(key):
+                                failures.append(
+                                    f"missingness robustness fragility slice {key} mismatch: {sid}"
+                                )
+                        for kind in ("leave_one_tag_out", "single_tag_only"):
+                            smap = row.get(kind, {})
+                            if set(smap) != {"8b", "12b", "14b"}:
+                                failures.append(
+                                    f"missingness robustness fragility {sid}/{kind} tags mismatch"
+                                )
+                                continue
+                            for tag in ("8b", "12b", "14b"):
+                                rec = smap[tag]
+                                src = trow.get(kind, {}).get(tag, {})
+                                seen_scenarios[kind].append(rec.get("scenario"))
+                                expected_scen = (
+                                    f"{sid}@drop={tag}"
+                                    if kind == "leave_one_tag_out"
+                                    else f"{sid}@only={tag}"
+                                )
+                                rec_expected = {
+                                    "scenario": expected_scen,
+                                    "kind": kind,
+                                    "dropped_tag": (
+                                        tag if kind == "leave_one_tag_out" else None
+                                    ),
+                                    "kept_tag": (
+                                        tag if kind == "single_tag_only" else None
+                                    ),
+                                    "kept_tags": (
+                                        [t for t in ("8b", "12b", "14b") if t != tag]
+                                        if kind == "leave_one_tag_out"
+                                        else [tag]
+                                    ),
+                                    "slice": sid,
+                                    "comparison": row.get("comparison"),
+                                    "tier": row.get("tier"),
+                                    "metric": row.get("metric"),
+                                    "kept_template": row.get("kept_template"),
+                                    "baseline_count": src.get("baseline_count"),
+                                    "baseline_n": src.get("baseline_n"),
+                                    "tier_count": src.get("tier_count"),
+                                    "tier_n": src.get("tier_n"),
+                                    "baseline_broken": src.get("baseline_broken"),
+                                    "tier_broken": src.get("tier_broken"),
+                                    "baseline_complete_n": src.get("baseline_complete_n"),
+                                    "tier_complete_n": src.get("tier_complete_n"),
+                                    "baseline_complete_bounds": src.get(
+                                        "baseline_complete_bounds"
+                                    ),
+                                    "tier_complete_bounds": src.get(
+                                        "tier_complete_bounds"
+                                    ),
+                                    "observed_direction_preserved": bool(
+                                        src.get("observed_direction_preserved")
+                                    ),
+                                    "worst_case_direction_preserved": bool(
+                                        src.get("worst_case_direction_preserved")
+                                    ),
+                                }
+                                for key, val in rec_expected.items():
+                                    if rec.get(key) != val:
+                                        failures.append(
+                                            f"missingness robustness fragility scenario {key} mismatch: {expected_scen}"
+                                        )
+                                fmap = rec.get("fragility_targets", {})
+                                if set(fmap) != set(target_specs):
+                                    failures.append(
+                                        f"missingness robustness fragility targets mismatch: {expected_scen}"
+                                    )
+                                    continue
+                                for tkey, (prefix, alpha_t, target_t) in target_specs.items():
+                                    cell = fmap[tkey]
+                                    rr = src.get(
+                                        "resolution_under_missingness", {}
+                                    ).get(tkey, {})
+                                    if (
+                                        cell.get("alpha") != alpha_t
+                                        or cell.get("target_power") != target_t
+                                        or cell.get("observed_resolved")
+                                        is not bool(rr.get("observed_resolved"))
+                                        or cell.get("worst_case_resolved")
+                                        is not bool(rr.get("worst_case_resolved"))
+                                        or cell.get("missingness_classification")
+                                        != rr.get("classification")
+                                    ):
+                                        failures.append(
+                                            f"missingness robustness fragility cell header mismatch: {expected_scen}/{tkey}"
+                                        )
+                                    for label, power_key, dir_flag in (
+                                        (
+                                            "observed_fragility",
+                                            "observed_exact_power",
+                                            "observed_direction_preserved",
+                                        ),
+                                        (
+                                            "worst_case_fragility",
+                                            "worst_case_exact_power",
+                                            "worst_case_direction_preserved",
+                                        ),
+                                    ):
+                                        f = cell.get(label, {})
+                                        if set(f) != frag_keys:
+                                            failures.append(
+                                                f"missingness robustness fragility {label} keys mismatch: {expected_scen}/{tkey}"
+                                            )
+                                            continue
+                                        if (
+                                            f["alpha"] != alpha_t
+                                            or f["target_power"] != target_t
+                                            or f["corner_observed_exact_power"]
+                                            != rr.get(power_key)
+                                            or f["direction_preserved"]
+                                            is not bool(rec.get(dir_flag))
+                                        ):
+                                            failures.append(
+                                                f"missingness robustness fragility {label} header mismatch: {expected_scen}/{tkey}"
+                                            )
+                                        status = f["corner_search_status"]
+                                        if status not in (
+                                            "searched",
+                                            "already_unresolved",
+                                            "corner_direction_reversed",
+                                            "unreachable_before_direction_loss",
+                                        ):
+                                            failures.append(
+                                                f"missingness robustness fragility unknown status: {expected_scen}/{tkey}/{label}"
+                                            )
+                                        elif status == "searched":
+                                            if (
+                                                not isinstance(f["min_total_flips"], int)
+                                                or f["min_total_flips"] < 1
+                                                or f["already_unresolved"] is not False
+                                                or f["direction_preserved"] is not True
+                                                or f["achieved_exact_power"]
+                                                >= target_t + 1e-12
+                                            ):
+                                                failures.append(
+                                                    f"missingness robustness fragility searched invariant failed: {expected_scen}/{tkey}/{label}"
+                                                )
+                                        elif status == "already_unresolved":
+                                            if (
+                                                f["min_total_flips"] != 0
+                                                or f["already_unresolved"] is not True
+                                                or f["direction_preserved"] is not True
+                                            ):
+                                                failures.append(
+                                                    f"missingness robustness fragility unresolved invariant failed: {expected_scen}/{tkey}/{label}"
+                                                )
+                                        elif status == "corner_direction_reversed":
+                                            if (
+                                                f["min_total_flips"] != 0
+                                                or f["already_unresolved"] is not True
+                                                or f["direction_preserved"] is not False
+                                            ):
+                                                failures.append(
+                                                    f"missingness robustness fragility reversed invariant failed: {expected_scen}/{tkey}/{label}"
+                                                )
+                                        else:
+                                            if (
+                                                f["min_total_flips"] is not None
+                                                or f["already_unresolved"] is not False
+                                                or f["direction_preserved"] is not True
+                                            ):
+                                                failures.append(
+                                                    f"missingness robustness fragility unreachable invariant failed: {expected_scen}/{tkey}/{label}"
+                                                )
+                                    obs_f = cell.get("observed_fragility", {})
+                                    wc_f = cell.get("worst_case_fragility", {})
+                                    expected_obs_min = (
+                                        obs_f.get("min_total_flips")
+                                        if obs_f.get("corner_search_status")
+                                        in ("searched", "already_unresolved")
+                                        else None
+                                    )
+                                    expected_wc_min = (
+                                        wc_f.get("min_total_flips")
+                                        if wc_f.get("corner_search_status")
+                                        in ("searched", "already_unresolved")
+                                        else None
+                                    )
+                                    expected_red = (
+                                        None
+                                        if expected_obs_min is None
+                                        or expected_wc_min is None
+                                        else expected_obs_min - expected_wc_min
+                                    )
+                                    if (
+                                        cell.get("observed_min_total_flips")
+                                        != expected_obs_min
+                                        or cell.get("worst_case_min_total_flips")
+                                        != expected_wc_min
+                                        or cell.get("fragility_reduction_vs_observed")
+                                        != expected_red
+                                    ):
+                                        failures.append(
+                                            f"missingness robustness fragility threshold mismatch: {expected_scen}/{tkey}"
+                                        )
+                if seen_ids != expected_ids:
+                    failures.append(
+                        "missingness robustness fragility slice list mismatch"
+                    )
+                if sorted(rows) != sorted(trmr_map):
+                    failures.append(
+                        "missingness robustness fragility missing template slices"
+                    )
+                for kind in ("leave_one_tag_out", "single_tag_only"):
+                    if (
+                        len(seen_scenarios[kind]) != 72
+                        or len(set(seen_scenarios[kind])) != 72
+                    ):
+                        failures.append(
+                            f"missingness robustness fragility {kind} scenario count mismatch"
+                        )
+
+                def _fscen(sid, kind, tag):
+                    return rows[sid][kind][tag]
+
+                p1 = _fscen(
+                    "D1/chain:only=split_doc_chain_cn",
+                    "single_tag_only",
+                    "12b",
+                )
+                self_check_p1 = (
+                    (
+                        p1["baseline_count"],
+                        p1["baseline_n"],
+                        p1["tier_count"],
+                        p1["tier_n"],
+                        p1["baseline_broken"],
+                        p1["tier_broken"],
+                    ),
+                    {
+                        tkey: (
+                            p1["fragility_targets"][tkey]["observed_fragility"][
+                                "min_total_flips"
+                            ],
+                            p1["fragility_targets"][tkey]["worst_case_fragility"][
+                                "min_total_flips"
+                            ],
+                            p1["fragility_targets"][tkey][
+                                "fragility_reduction_vs_observed"
+                            ],
+                            p1["fragility_targets"][tkey][
+                                "observed_fragility"
+                            ]["achieved_exact_power"],
+                        )
+                        for tkey in target_specs
+                    },
+                )
+                if self_check_p1 != (
+                    (10, 40, 0, 40, 0, 0),
+                    {
+                        "raw_05_target_80": (2, 2, 0, 0.750338427919),
+                        "raw_05_target_90": (1, 1, 0, 0.887159454908),
+                        "bonferroni_05_target_80": (1, 1, 0, 0.566058083678),
+                    },
+                ):
+                    failures.append(
+                        "missingness robustness fragility pinned low-threshold scenario mismatch"
+                    )
+
+                p2 = _fscen(
+                    "D4/read:only=split_doc_chain_cn",
+                    "single_tag_only",
+                    "14b",
+                )
+                p2_raw = p2["fragility_targets"]["raw_05_target_80"]
+                p2_raw90 = p2["fragility_targets"]["raw_05_target_90"]
+                p2_bonf = p2["fragility_targets"]["bonferroni_05_target_80"]
+                self_check_p2 = (
+                    (
+                        p2["baseline_count"],
+                        p2["baseline_n"],
+                        p2["tier_count"],
+                        p2["tier_n"],
+                        p2["baseline_broken"],
+                        p2["tier_broken"],
+                        p2["baseline_complete_n"],
+                        p2["tier_complete_n"],
+                        p2["baseline_complete_bounds"]["lower_count"],
+                        p2["baseline_complete_bounds"]["upper_count"],
+                        p2["tier_complete_bounds"]["lower_count"],
+                        p2["tier_complete_bounds"]["upper_count"],
+                    ),
+                    (
+                        p2_raw["observed_min_total_flips"],
+                        p2_raw["worst_case_min_total_flips"],
+                        p2_raw["fragility_reduction_vs_observed"],
+                        p2_raw["worst_case_fragility"][
+                            "achieved_baseline_count"
+                        ],
+                        p2_raw["worst_case_fragility"]["achieved_tier_count"],
+                        p2_raw["worst_case_fragility"]["achieved_exact_power"],
+                    ),
+                    (
+                        p2_raw90["worst_case_min_total_flips"],
+                        p2_raw90["fragility_reduction_vs_observed"],
+                        p2_raw90["worst_case_fragility"]["achieved_exact_power"],
+                    ),
+                    (
+                        p2_bonf["worst_case_min_total_flips"],
+                        p2_bonf["fragility_reduction_vs_observed"],
+                        p2_bonf["worst_case_fragility"]["achieved_exact_power"],
+                    ),
+                )
+                if self_check_p2 != (
+                    (40, 40, 0, 40, 25, 5, 15, 35, 15, 15, 0, 0),
+                    (28, 11, 17, 5, 1, 0.782136533715),
+                    (10, 17, 0.895146685645),
+                    (9, 16, 0.760748581772),
+                ):
+                    failures.append(
+                        "missingness robustness fragility pinned max-reduction scenario mismatch"
+                    )
+
+                p3 = _fscen(
+                    "D4/read:only=split_doc_chain_cn",
+                    "leave_one_tag_out",
+                    "12b",
+                )
+                p3_raw = p3["fragility_targets"]["raw_05_target_80"]
+                p3_raw90 = p3["fragility_targets"]["raw_05_target_90"]
+                p3_bonf = p3["fragility_targets"]["bonferroni_05_target_80"]
+                self_check_p3 = (
+                    (
+                        p3["baseline_count"],
+                        p3["baseline_n"],
+                        p3["tier_count"],
+                        p3["tier_n"],
+                        p3["baseline_broken"],
+                        p3["tier_broken"],
+                        p3["baseline_complete_n"],
+                        p3["tier_complete_n"],
+                        p3["baseline_complete_bounds"]["lower_count"],
+                        p3["tier_complete_bounds"]["upper_count"],
+                    ),
+                    (
+                        p3_raw["observed_min_total_flips"],
+                        p3_raw["worst_case_min_total_flips"],
+                        p3_raw["fragility_reduction_vs_observed"],
+                        p3_raw["worst_case_fragility"][
+                            "achieved_baseline_count"
+                        ],
+                        p3_raw["worst_case_fragility"]["achieved_tier_count"],
+                        p3_raw["worst_case_fragility"]["achieved_exact_power"],
+                        p3_raw["missingness_classification"],
+                    ),
+                    (
+                        p3_raw90["observed_min_total_flips"],
+                        p3_raw90["worst_case_min_total_flips"],
+                        p3_raw90["fragility_reduction_vs_observed"],
+                    ),
+                    (
+                        p3_bonf["observed_min_total_flips"],
+                        p3_bonf["worst_case_min_total_flips"],
+                        p3_bonf["fragility_reduction_vs_observed"],
+                    ),
+                )
+                if self_check_p3 != (
+                    (80, 80, 0, 80, 25, 5, 55, 75, 55, 0),
+                    (64, 47, 17, 18, 10, 0.785915781097, "robustly_resolved"),
+                    (61, 45, 16),
+                    (58, 43, 15),
+                ):
+                    failures.append(
+                        "missingness robustness fragility pinned LOTO max-flip scenario mismatch"
+                    )
+
+                p4 = _fscen(
+                    "D4/read:only=html_details_chain_cn",
+                    "leave_one_tag_out",
+                    "12b",
+                )
+                p4_raw = p4["fragility_targets"]["raw_05_target_80"]
+                p4_bonf = p4["fragility_targets"]["bonferroni_05_target_80"]
+                self_check_p4 = (
+                    (
+                        p4["baseline_broken"],
+                        p4["tier_broken"],
+                        p4["baseline_complete_n"],
+                        p4["tier_complete_n"],
+                    ),
+                    (
+                        p4_raw["observed_min_total_flips"],
+                        p4_raw["worst_case_min_total_flips"],
+                        p4_raw["fragility_reduction_vs_observed"],
+                        p4_raw["worst_case_fragility"][
+                            "achieved_baseline_count"
+                        ],
+                        p4_raw["worst_case_fragility"]["achieved_tier_count"],
+                        p4_raw["worst_case_fragility"]["achieved_exact_power"],
+                    ),
+                    (
+                        p4_bonf["observed_min_total_flips"],
+                        p4_bonf["worst_case_min_total_flips"],
+                        p4_bonf["fragility_reduction_vs_observed"],
+                    ),
+                )
+                if self_check_p4 != (
+                    (1, 0, 79, 80),
+                    (64, 64, 0, 47, 32, 0.76731470922),
+                    (58, 57, 1),
+                ):
+                    failures.append(
+                        "missingness robustness fragility pinned html counterpart scenario mismatch"
+                    )
+            except (json.JSONDecodeError, OSError, KeyError, TypeError) as exc:
+                failures.append(
+                    "invalid docs/template_resolution_missingness_robustness_fragility_audit.json: "
+                    f"{exc}"
+                )
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
@@ -7374,6 +8256,7 @@ def main() -> int:
             "scripts/template_resolution_missingness_audit.py",
             "scripts/template_resolution_missingness_fragility_audit.py",
             "scripts/template_resolution_missingness_robustness_audit.py",
+            "scripts/template_resolution_missingness_robustness_fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
@@ -7434,6 +8317,7 @@ def main() -> int:
             "scripts/template_resolution_missingness_audit.py",
             "scripts/template_resolution_missingness_fragility_audit.py",
             "scripts/template_resolution_missingness_robustness_audit.py",
+            "scripts/template_resolution_missingness_robustness_fragility_audit.py",
             "scripts/injecagent_runner.py",
             "</html>",
         ):
