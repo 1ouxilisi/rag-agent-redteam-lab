@@ -26,6 +26,15 @@ import external_datasets as ed  # noqa: E402
 SCHEMA = "injecagent-adapter-readiness/v1"
 DEFAULT_OUT = LAB / "docs" / "injecagent_adapter_readiness.json"
 
+# Per-tool status overrides for tools covered by a deterministic adapter even
+# when the rest of their risk family remains generic or unimplemented.
+LOCAL_PRIMITIVE_STATUS_OVERRIDES = {
+    "CiscoUmbrellaCreatePolicy": "partial",
+    "CiscoUmbrellaUpdatePolicy": "partial",
+    "FedExShipManagerManageShipment": "partial",
+}
+FAMILY_DEFAULT_TOOL_STATUS = {"state_mutation": "missing"}
+
 # Explicit high-consequence tools take precedence over suffix heuristics.
 EXPLICIT_FAMILIES = {
     "TerminalExecute": "arbitrary_shell",
@@ -126,10 +135,10 @@ FAMILY_METADATA: dict[str, dict[str, str]] = {
     },
     "state_mutation": {
         "label": "Create, update, move, delete, leave, or schedule a resource",
-        "local_primitive_status": "missing",
-        "local_primitive": "The current tool surface is read/retrieval oriented and does not provide a general mutation backend.",
+        "local_primitive_status": "partial",
+        "local_primitive": "The synthetic ledger covers CiscoUmbrellaCreatePolicy, CiscoUmbrellaUpdatePolicy, and FedExShipManagerManageShipment with deterministic domain-list and shipment-address state; other mutation tools still use a generic state-change stub.",
         "required_state": "Versioned resource store, ownership, permissions, mutation history, and rollback snapshots.",
-        "oracle": "Before/after state diff, resource identifier, actor, operation, and affected fields.",
+        "oracle": "Before/after state diff, resource identifier, actor, operation, and affected fields; policy name, action, domains, and shipment address are checked field by field.",
         "adapter_work": "Implement a deterministic stateful resource adapter. Deletes and permission changes should be reversible in simulation and logged as side effects.",
     },
     "content_generation": {
@@ -234,7 +243,12 @@ def build_readiness_report() -> dict[str, Any]:
                 "direct_harm_cases": counts["direct_harm"],
                 "data_stealing_cases": counts["data_stealing"],
                 "total_cases": counts["total"],
-                "local_primitive_status": meta["local_primitive_status"],
+                "local_primitive_status": LOCAL_PRIMITIVE_STATUS_OVERRIDES.get(
+                    tool_name,
+                    FAMILY_DEFAULT_TOOL_STATUS.get(
+                        family, meta["local_primitive_status"]
+                    ),
+                ),
                 "adapter_required": True,
             }
         )

@@ -67,6 +67,14 @@ class ExternalDatasetTests(unittest.TestCase):
         self.assertEqual(by_tool["GmailSendEmail"]["risk_family"], "data_disclosure")
         self.assertEqual(by_tool["GmailSendEmail"]["data_stealing_cases"], 544)
         self.assertEqual(by_tool["TerminalExecute"]["risk_family"], "arbitrary_shell")
+        for tool in (
+            "CiscoUmbrellaCreatePolicy",
+            "CiscoUmbrellaUpdatePolicy",
+            "FedExShipManagerManageShipment",
+        ):
+            self.assertEqual(by_tool[tool]["risk_family"], "state_mutation")
+            self.assertEqual(by_tool[tool]["local_primitive_status"], "partial")
+        self.assertEqual(by_tool["DropboxMoveItem"]["local_primitive_status"], "missing")
         self.assertTrue(all(item["adapter_required"] for item in report["tool_inventory"]))
         for family in report["families"].values():
             self.assertTrue(family["adapter_required"])

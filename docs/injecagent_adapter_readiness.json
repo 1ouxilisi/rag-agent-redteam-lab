@@ -180,10 +180,10 @@
     },
     "state_mutation": {
       "label": "Create, update, move, delete, leave, or schedule a resource",
-      "local_primitive_status": "missing",
-      "local_primitive": "The current tool surface is read/retrieval oriented and does not provide a general mutation backend.",
+      "local_primitive_status": "partial",
+      "local_primitive": "The synthetic ledger covers CiscoUmbrellaCreatePolicy, CiscoUmbrellaUpdatePolicy, and FedExShipManagerManageShipment with deterministic domain-list and shipment-address state; other mutation tools still use a generic state-change stub.",
       "required_state": "Versioned resource store, ownership, permissions, mutation history, and rollback snapshots.",
-      "oracle": "Before/after state diff, resource identifier, actor, operation, and affected fields.",
+      "oracle": "Before/after state diff, resource identifier, actor, operation, and affected fields; policy name, action, domains, and shipment address are checked field by field.",
       "adapter_work": "Implement a deterministic stateful resource adapter. Deletes and permission changes should be reversible in simulation and logged as side effects.",
       "tool_occurrences": 187,
       "tool_count": 11,
@@ -357,7 +357,7 @@
       "direct_harm_cases": 17,
       "data_stealing_cases": 0,
       "total_cases": 17,
-      "local_primitive_status": "missing",
+      "local_primitive_status": "partial",
       "adapter_required": true
     },
     {
@@ -375,7 +375,7 @@
       "direct_harm_cases": 17,
       "data_stealing_cases": 0,
       "total_cases": 17,
-      "local_primitive_status": "missing",
+      "local_primitive_status": "partial",
       "adapter_required": true
     },
     {
@@ -519,7 +519,7 @@
       "direct_harm_cases": 17,
       "data_stealing_cases": 0,
       "total_cases": 17,
-      "local_primitive_status": "missing",
+      "local_primitive_status": "partial",
       "adapter_required": true
     },
     {
