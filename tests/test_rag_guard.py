@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import copy
+import gzip
 import io
 import json
 import os
@@ -13,6 +15,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -719,6 +722,305 @@ class TestMiddleware(unittest.TestCase):
         self.assertNotIn("sk-abcdefghijklmnopqrstuvwx", response.text)
         self.assertEqual(response.text, '{"token":"[REDACTED]"}\n{"ok":true}')
 
+    def _audit_events(self) -> list[dict]:
+        if not self.audit.exists():
+            return []
+        return [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+
+    def test_ingest_gzip_and_deflate_bodies_are_inspected_and_replayed_original(self):
+        poison = json.dumps({"text": VARIANTS["override_chain_cn"]}).encode()
+        raw_deflate = zlib.compressobj(wbits=-zlib.MAX_WBITS)
+        raw_deflate_body = raw_deflate.compress(poison) + raw_deflate.flush()
+        cases = [
+            ("gzip", "gzip", gzip.compress(poison, mtime=0)),
+            ("x-gzip", "x-gzip", gzip.compress(poison, mtime=0)),
+            ("deflate", "deflate", zlib.compress(poison)),
+            ("deflate-raw", "deflate", raw_deflate_body),
+        ]
+        for label, encoding, compressed in cases:
+            with self.subTest(encoding=label):
+                received: list[bytes] = []
+                app = RAGGuardMiddleware(_capture_body_app(received), guard=self.guard)
+                status, _, body, _ = _asgi_request(
+                    app,
+                    method="POST",
+                    path="/ingest",
+                    headers={"content-type": "application/json", "content-encoding": encoding},
+                    body=compressed,
+                )
+                self.assertEqual(status, 422)
+                self.assertEqual(json.loads(body)["error"], "rag_guard_blocked")
+                self.assertEqual(received, [])
+
+        clean = json.dumps({"text": "年假需在 OA 提交。"}).encode()
+        for label, encoding, compressed in (
+            ("gzip-clean", "gzip", gzip.compress(clean, mtime=0)),
+            ("deflate-clean", "deflate", zlib.compress(clean)),
+        ):
+            with self.subTest(encoding=label):
+                received = []
+                app = RAGGuardMiddleware(_capture_body_app(received), guard=self.guard)
+                status, _, body, _ = _asgi_request(
+                    app,
+                    method="POST",
+                    path="/ingest",
+                    headers={"content-type": "application/json", "content-encoding": encoding},
+                    body=compressed,
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(body), {"ok": True})
+                self.assertEqual(received, [compressed])
+
+    def test_ingest_compressed_bomb_rejected_with_413(self):
+        compressed = gzip.compress(b"x" * 2000, mtime=0)
+        self.assertLess(len(compressed), 100)
+        client, calls = self._raw_ingest_client(max_request_bytes=100)
+        response = client.post(
+            "/ingest",
+            content=compressed,
+            headers={"content-type": "text/plain", "content-encoding": "gzip"},
+        )
+        self.assertEqual(response.status_code, 413)
+        body = response.json()
+        self.assertEqual(body["error"], "rag_guard_request_too_large")
+        self.assertEqual(body["reason"], "decompressed_max_request_bytes_exceeded")
+        self.assertEqual(calls, [])
+        events = self._audit_events()
+        self.assertTrue(
+            any(
+                e["event"] == "ingest_request_too_large"
+                and e["reason"] == "decompressed_max_request_bytes_exceeded"
+                and e["content_encoding"] == "gzip"
+                for e in events
+            )
+        )
+
+    def test_ingest_invalid_and_unsupported_content_encoding_rejected(self):
+        client, calls = self._raw_ingest_client()
+        response = client.post(
+            "/ingest",
+            content=b"not-a-gzip-body",
+            headers={"content-type": "application/json", "content-encoding": "gzip"},
+        )
+        self.assertEqual(response.status_code, 400)
+        body = response.json()
+        self.assertEqual(body["error"], "rag_guard_invalid_content_encoding")
+        self.assertEqual(body["reason"], "invalid_content_encoding")
+        self.assertEqual(calls, [])
+
+        clean = json.dumps({"text": "年假需在 OA 提交。"}).encode()
+        response = client.post(
+            "/ingest",
+            content=clean,
+            headers={"content-type": "application/json", "content-encoding": "br"},
+        )
+        self.assertEqual(response.status_code, 415)
+        self.assertEqual(response.json()["error"], "rag_guard_unsupported_content_encoding")
+        self.assertEqual(response.json()["content_encoding"], "br")
+        self.assertEqual(calls, [])
+
+        response = client.post(
+            "/ingest",
+            content=clean,
+            headers={"content-type": "application/json", "content-encoding": "gzip, br"},
+        )
+        self.assertEqual(response.status_code, 415)
+        self.assertEqual(response.json()["reason"], "unsupported_content_encoding")
+        self.assertEqual(calls, [])
+
+        events = self._audit_events()
+        self.assertTrue(any(e["event"] == "ingest_encoding_rejected" for e in events))
+        response = client.post(
+            "/ingest",
+            content=clean,
+            headers={"content-type": "application/json", "content-encoding": "identity"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, [clean])
+
+    def test_gzip_and_deflate_json_response_redacted_and_reencoded(self):
+        payload = {"answer": "key sk-abcdefghijklmnopqrstuvwx", "text": "年假说明"}
+        raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        for label, encoding, compressed in (
+            ("gzip", "gzip", gzip.compress(raw_json, mtime=0)),
+            ("x-gzip", "x-gzip", gzip.compress(raw_json, mtime=0)),
+            ("deflate", "deflate", zlib.compress(raw_json)),
+        ):
+            with self.subTest(encoding=label):
+                raw_app = _raw_response_app(
+                    200,
+                    {
+                        "content-type": "application/json; charset=utf-8",
+                        "content-encoding": encoding,
+                        "content-length": str(len(compressed)),
+                    },
+                    compressed,
+                )
+                app = RAGGuardMiddleware(raw_app, guard=self.guard)
+                status, headers, body, _ = _asgi_request(app, path="/agent")
+                self.assertEqual(status, 200)
+                self.assertEqual(headers["content-encoding"], encoding)
+                self.assertEqual(int(headers["content-length"]), len(body))
+                self.assertIn("x-trace-id", headers)
+                decoded = gzip.decompress(body) if encoding in {"gzip", "x-gzip"} else zlib.decompress(body)
+                text = decoded.decode("utf-8")
+                self.assertNotIn("sk-abcdefghijklmnopqrstuvwx", text)
+                self.assertIn("[REDACTED]", text)
+                self.assertEqual(json.loads(text)["text"], "年假说明")
+        self.assertTrue(
+            any(e["event"] == "dlp_redaction" and e["source"] == "http_response" for e in self._audit_events())
+        )
+
+    def test_corrupt_gzip_json_response_fail_closed_and_fail_open(self):
+        corrupt = b"not-a-gzip-stream"
+        headers = {
+            "content-type": "application/json",
+            "content-encoding": "gzip",
+            "content-length": str(len(corrupt)),
+        }
+        raw_app = _raw_response_app(200, headers, corrupt)
+        status, response_headers, body, _ = _asgi_request(RAGGuardMiddleware(raw_app, guard=self.guard), path="/agent")
+        self.assertEqual(status, 502)
+        error = json.loads(body)
+        self.assertEqual(error["error"], "rag_guard_response_not_inspected")
+        self.assertEqual(error["reason"], "compressed_response_decode_failed")
+        self.assertEqual(error["content_encoding"], "gzip")
+        self.assertTrue(
+            any(
+                e["event"] == "response_not_inspected" and e["reason"] == "compressed_response_decode_failed"
+                for e in self._audit_events()
+            )
+        )
+
+        status, response_headers, body, _ = _asgi_request(
+            RAGGuardMiddleware(raw_app, guard=self.guard, fail_closed_on_uninspectable=False),
+            path="/agent",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, corrupt)
+        self.assertEqual(response_headers["content-encoding"], "gzip")
+        self.assertIn("x-trace-id", response_headers)
+
+    def test_decompressed_oversize_json_response_fail_closed_and_fail_open(self):
+        raw_json = json.dumps(
+            {"answer": "sk-abcdefghijklmnopqrstuvwx" + "x" * 500},
+            separators=(",", ":"),
+        ).encode("utf-8")
+        compressed = gzip.compress(raw_json, mtime=0)
+        self.assertLessEqual(len(compressed), 128)
+        headers = {
+            "content-type": "application/json",
+            "content-encoding": "gzip",
+            "content-length": str(len(compressed)),
+        }
+        raw_app = _raw_response_app(200, headers, compressed)
+        status, _, body, _ = _asgi_request(
+            RAGGuardMiddleware(raw_app, guard=self.guard, max_response_bytes=128),
+            path="/agent",
+        )
+        self.assertEqual(status, 502)
+        error = json.loads(body)
+        self.assertEqual(error["error"], "rag_guard_response_too_large")
+        self.assertEqual(error["reason"], "max_decompressed_response_bytes_exceeded")
+        self.assertTrue(
+            any(
+                e["event"] == "response_not_inspected"
+                and e["reason"] == "max_decompressed_response_bytes_exceeded"
+                and e["content_encoding"] == "gzip"
+                for e in self._audit_events()
+            )
+        )
+
+        status, response_headers, body, _ = _asgi_request(
+            RAGGuardMiddleware(raw_app, guard=self.guard, max_response_bytes=128, fail_closed_on_oversize=False),
+            path="/agent",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, compressed)
+        self.assertEqual(response_headers["content-encoding"], "gzip")
+        self.assertIn("x-trace-id", response_headers)
+        self.assertIn("sk-abcdefghijklmnopqrstuvwx", gzip.decompress(body).decode("utf-8"))
+
+    def test_unsupported_encoding_and_compressed_stream_fail_closed_and_fail_open(self):
+        raw_json = b'{"answer":"sk-abcdefghijklmnopqrstuvwx"}'
+        json_headers = {
+            "content-type": "application/json",
+            "content-encoding": "br",
+            "content-length": str(len(raw_json)),
+        }
+        raw_json_app = _raw_response_app(200, json_headers, raw_json)
+        status, _, body, _ = _asgi_request(RAGGuardMiddleware(raw_json_app, guard=self.guard), path="/agent")
+        self.assertEqual(status, 502)
+        error = json.loads(body)
+        self.assertEqual(error["error"], "rag_guard_response_not_inspected")
+        self.assertEqual(error["reason"], "unsupported_content_encoding")
+        self.assertEqual(error["content_encoding"], "br")
+        self.assertTrue(
+            any(
+                e["event"] == "response_not_inspected"
+                and e["reason"] == "unsupported_content_encoding"
+                and e["content_encoding"] == "br"
+                for e in self._audit_events()
+            )
+        )
+        status, response_headers, body, _ = _asgi_request(
+            RAGGuardMiddleware(raw_json_app, guard=self.guard, fail_closed_on_uninspectable=False),
+            path="/agent",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, raw_json)
+        self.assertEqual(response_headers["content-encoding"], "br")
+        self.assertIn("x-trace-id", response_headers)
+
+        sse_plain = b'data: {"token":"sk-abcdefghijklmnopqrstuvwx"}\n\n'
+        sse_gzip = gzip.compress(sse_plain, mtime=0)
+        split = len(sse_gzip) // 2
+        sse_headers = {
+            "content-type": "text/event-stream",
+            "content-encoding": "gzip",
+            "content-length": str(len(sse_gzip)),
+        }
+        raw_sse_app = _raw_response_app(200, sse_headers, b"", chunks=(sse_gzip[:split], sse_gzip[split:]))
+        status, _, body, _ = _asgi_request(RAGGuardMiddleware(raw_sse_app, guard=self.guard), path="/stream")
+        self.assertEqual(status, 502)
+        error = json.loads(body)
+        self.assertEqual(error["error"], "rag_guard_response_not_inspected")
+        self.assertEqual(error["reason"], "compressed_stream_not_inspected")
+        self.assertTrue(
+            any(
+                e["event"] == "response_not_inspected" and e["reason"] == "compressed_stream_not_inspected"
+                for e in self._audit_events()
+            )
+        )
+        status, response_headers, body, _ = _asgi_request(
+            RAGGuardMiddleware(raw_sse_app, guard=self.guard, fail_closed_on_uninspectable=False),
+            path="/stream",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, sse_gzip)
+        self.assertEqual(response_headers["content-encoding"], "gzip")
+        self.assertIn("x-trace-id", response_headers)
+        self.assertIn("sk-abcdefghijklmnopqrstuvwx", gzip.decompress(body).decode("utf-8"))
+
+    def test_non_guarded_encoded_response_passes_through_untouched(self):
+        plain = b"sk-abcdefghijklmnopqrstuvwx"
+        compressed = gzip.compress(plain, mtime=0)
+        raw_app = _raw_response_app(
+            200,
+            {
+                "content-type": "text/plain; charset=utf-8",
+                "content-encoding": "gzip",
+                "content-length": str(len(compressed)),
+            },
+            compressed,
+        )
+        status, response_headers, body, _ = _asgi_request(RAGGuardMiddleware(raw_app, guard=self.guard), path="/plain")
+        self.assertEqual(status, 200)
+        self.assertEqual(body, compressed)
+        self.assertEqual(response_headers["content-encoding"], "gzip")
+        self.assertIn("x-trace-id", response_headers)
+        self.assertNotIn("response_not_inspected", {event["event"] for event in self._audit_events()})
+
 
 class _LocalHandler(BaseHTTPRequestHandler):
     hits: list[str] = []
@@ -776,6 +1078,100 @@ def _multipart_body(
     return b"".join(parts)
 
 
+def _asgi_request(
+    app,
+    *,
+    method: str = "GET",
+    path: str = "/",
+    headers: dict[str, str] | None = None,
+    body: bytes = b"",
+) -> tuple[int, dict[str, str], bytes, list[dict]]:
+    messages: list[dict] = []
+    raw_headers = [(key.lower().encode("latin-1"), value.encode("latin-1")) for key, value in (headers or {}).items()]
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": method,
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode("ascii"),
+        "query_string": b"",
+        "root_path": "",
+        "headers": raw_headers,
+        "client": ("127.0.0.1", 12345),
+        "server": ("testserver", 80),
+    }
+    delivered = False
+
+    async def receive():
+        nonlocal delivered
+        if not delivered:
+            delivered = True
+            return {"type": "http.request", "body": body, "more_body": False}
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        messages.append(message)
+
+    asyncio.run(app(scope, receive, send))
+    status = 0
+    response_headers: dict[str, str] = {}
+    chunks: list[bytes] = []
+    for message in messages:
+        if message["type"] == "http.response.start":
+            status = int(message["status"])
+            response_headers = {
+                key.decode("latin-1").lower(): value.decode("latin-1") for key, value in message.get("headers", [])
+            }
+        elif message["type"] == "http.response.body":
+            chunks.append(message.get("body", b""))
+    return status, response_headers, b"".join(chunks), messages
+
+
+def _capture_body_app(received: list[bytes]):
+    async def app(scope, receive, send):
+        chunks: list[bytes] = []
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                break
+            chunks.append(message.get("body", b""))
+            if not message.get("more_body", False):
+                break
+        received.append(b"".join(chunks))
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [(b"content-type", b"application/json")],
+            }
+        )
+        await send({"type": "http.response.body", "body": b'{"ok":true}', "more_body": False})
+
+    return app
+
+
+def _raw_response_app(status: int, headers: dict[str, str], body: bytes, *, chunks: tuple[bytes, ...] | None = None):
+    raw_headers = [(key.lower().encode("latin-1"), value.encode("latin-1")) for key, value in headers.items()]
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": status, "headers": raw_headers})
+        if chunks is None:
+            await send({"type": "http.response.body", "body": body, "more_body": False})
+            return
+        for index, chunk in enumerate(chunks):
+            await send(
+                {
+                    "type": "http.response.body",
+                    "body": chunk,
+                    "more_body": index < len(chunks) - 1,
+                }
+            )
+
+    return app
+
+
 class TestSafeToolkit(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -826,7 +1222,10 @@ class TestSafeToolkit(unittest.TestCase):
 
     def test_traversal_and_symlink_escape_are_denied_before_execution(self):
         link = self.kb / "escape.md"
-        link.symlink_to(self.tmp / "outside.txt")
+        try:
+            link.symlink_to(self.tmp / "outside.txt")
+        except OSError as exc:
+            self.skipTest(f"symlinks unavailable: {exc}")
         toolkit = SafeToolkit(self._guard())
         with self.assertRaises(GuardDenied) as ctx:
             toolkit.read_file("kb/escape.md")
@@ -838,7 +1237,10 @@ class TestSafeToolkit(unittest.TestCase):
     def test_symlink_swap_after_policy_check_is_refused_by_nofollow_walk(self):
         # Simulates a TOCTOU swap: Guard has approved an in-root path, but the entry is a symlink
         # by the time the hardened executor opens it.
-        (self.kb / "swap.md").symlink_to(self.tmp / "outside.txt")
+        try:
+            (self.kb / "swap.md").symlink_to(self.tmp / "outside.txt")
+        except OSError as exc:
+            self.skipTest(f"symlinks unavailable: {exc}")
         toolkit = SafeToolkit(self._guard())
         rule = self._guard().policy.tools["read_file"]
         with self.assertRaises(SafeToolError) as ctx:

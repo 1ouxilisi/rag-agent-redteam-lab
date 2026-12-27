@@ -1,21 +1,27 @@
 """ASGI middleware: scan ingested documents before they enter a RAG pipeline and DLP-redact responses.
 
-Covers three production response shapes without buffering whole streams:
+Covers the production response shapes without buffering whole streams:
 * JSON responses are buffered (bounded by ``max_response_bytes``) and recursively redacted.
 * Server-Sent Events (``text/event-stream``) are redacted per complete SSE event as they stream.
 * NDJSON / JSONL streams are redacted per complete line as they stream.
+* gzip/deflate-compressed JSON responses are decoded, redacted, and re-encoded; unsupported
+  encodings and compressed streams fail closed by default instead of bypassing inspection.
 
 Ingest requests under ``ingest_paths`` are scanned for JSON bodies, plain-text bodies,
-form-urlencoded bodies, and multipart file uploads; blocked requests never reach the app.
+form-urlencoded bodies, and multipart file uploads (gzip/deflate request bodies are
+decompressed for scanning and the original wire body is replayed); blocked requests never
+reach the app.
 """
 
 from __future__ import annotations
 
 import email.parser
 import email.policy
+import gzip
 import json
 import re
 import uuid
+import zlib
 from typing import Any, Awaitable, Callable, Iterable
 from urllib.parse import parse_qsl
 
@@ -47,10 +53,15 @@ class RAGGuardMiddleware:
       JSON fields ``text`` / ``content`` (or ``{"documents": [...]}``), plain-text bodies,
       urlencoded fields, and multipart file uploads (text/JSON/XML and scanned extensions).
       Blocked requests receive 422 and never reach the app; request bodies over
-      ``max_request_bytes`` receive 413 and never reach the app.
-    * JSON responses are buffered up to ``max_response_bytes`` and secret-redacted.
+      ``max_request_bytes`` receive 413 and never reach the app. gzip/deflate request bodies
+      are decompressed (bounded by ``max_request_bytes``) for scanning and the original wire
+      body is replayed.
+    * JSON responses are buffered up to ``max_response_bytes`` and secret-redacted; gzip/deflate
+      compressed JSON is decompressed, redacted, and recompressed with the same encoding.
     * SSE (``text/event-stream``) and NDJSON streams are redacted per event/line without
       buffering the whole response; oversized events/lines terminate the stream by default.
+      Compressed streams and unsupported encodings fail closed by default
+      (``fail_closed_on_uninspectable``), never silently passing uninspected data.
     * Every response carries an ``x-trace-id`` header (existing header is preserved).
     """
 
@@ -65,6 +76,7 @@ class RAGGuardMiddleware:
         response_paths: Iterable[str] | None = None,
         max_response_bytes: int = 4_000_000,
         fail_closed_on_oversize: bool = True,
+        fail_closed_on_uninspectable: bool = True,
         max_request_bytes: int = 10_000_000,
         scan_multipart: bool = True,
         block_status: int = 422,
@@ -82,6 +94,7 @@ class RAGGuardMiddleware:
         self.response_paths = tuple(response_paths) if response_paths is not None else None
         self.max_response_bytes = max_response_bytes
         self.fail_closed_on_oversize = fail_closed_on_oversize
+        self.fail_closed_on_uninspectable = fail_closed_on_uninspectable
         self.max_request_bytes = max_request_bytes
         self.scan_multipart = scan_multipart
         self.block_status = block_status
@@ -99,12 +112,51 @@ class RAGGuardMiddleware:
             if _content_length_exceeds(scope, self.max_request_bytes):
                 await self._reject_request_too_large(send, trace_id, path)
                 return
+            headers = scope.get("headers", [])
+            request_encoding, encoding_label, encoding_supported = _parse_content_encoding(
+                _header_values(headers, b"content-encoding")
+            )
+            if not encoding_supported:
+                await self._reject_ingest_encoding(
+                    send,
+                    trace_id,
+                    path,
+                    415,
+                    "rag_guard_unsupported_content_encoding",
+                    "unsupported_content_encoding",
+                    encoding_label,
+                )
+                return
             body, too_large = await _read_request_body(receive, self.max_request_bytes)
             if too_large:
                 await self._reject_request_too_large(send, trace_id, path)
                 return
+            inspect_body = body
+            if request_encoding is not None and body:
+                decoded, decode_error = _decompress_payload(body, request_encoding, self.max_request_bytes)
+                if decode_error == "too_large":
+                    await self._reject_request_too_large(
+                        send,
+                        trace_id,
+                        path,
+                        reason="decompressed_max_request_bytes_exceeded",
+                        content_encoding=encoding_label,
+                    )
+                    return
+                if decode_error == "invalid":
+                    await self._reject_ingest_encoding(
+                        send,
+                        trace_id,
+                        path,
+                        400,
+                        "rag_guard_invalid_content_encoding",
+                        "invalid_content_encoding",
+                        encoding_label,
+                    )
+                    return
+                inspect_body = decoded
             content_type = _header_value(scope, b"content-type") or ""
-            rejection = self._inspect_ingest(path, body, trace_id, content_type)
+            rejection = self._inspect_ingest(path, inspect_body, trace_id, content_type)
             if rejection is not None:
                 await _send_json(send, self.block_status, rejection, trace_id)
                 return
@@ -122,24 +174,104 @@ class RAGGuardMiddleware:
 
         await self._call_app(scope, receive, send, trace_id, path)
 
-    async def _reject_request_too_large(self, send: Send, trace_id: str, path: str) -> None:
+    async def _reject_request_too_large(
+        self,
+        send: Send,
+        trace_id: str,
+        path: str,
+        *,
+        reason: str = "max_request_bytes_exceeded",
+        content_encoding: str = "",
+    ) -> None:
+        event: dict[str, Any] = {
+            "event": "ingest_request_too_large",
+            "trace_id": trace_id,
+            "path": path,
+            "reason": reason,
+            "max_request_bytes": self.max_request_bytes,
+        }
+        if content_encoding:
+            event["content_encoding"] = content_encoding
+        self.guard.log_event(event)
+        message = "Request body exceeds max_request_bytes and was not inspected"
+        if reason == "decompressed_max_request_bytes_exceeded":
+            message = "Decompressed request body exceeds max_request_bytes and was not inspected"
+        payload: dict[str, Any] = {
+            "error": "rag_guard_request_too_large",
+            "trace_id": trace_id,
+            "message": message,
+            "max_request_bytes": self.max_request_bytes,
+            "reason": reason,
+        }
+        if content_encoding:
+            payload["content_encoding"] = content_encoding
+        await _send_json(send, 413, payload, trace_id)
+
+    async def _reject_ingest_encoding(
+        self,
+        send: Send,
+        trace_id: str,
+        path: str,
+        status: int,
+        error: str,
+        reason: str,
+        content_encoding: str,
+    ) -> None:
         self.guard.log_event(
             {
-                "event": "ingest_request_too_large",
+                "event": "ingest_encoding_rejected",
                 "trace_id": trace_id,
                 "path": path,
-                "reason": "max_request_bytes_exceeded",
-                "max_request_bytes": self.max_request_bytes,
+                "reason": reason,
+                "content_encoding": content_encoding,
+            }
+        )
+        message = (
+            "Request Content-Encoding is not supported for inspection"
+            if reason == "unsupported_content_encoding"
+            else "Request body could not be decoded with the declared Content-Encoding"
+        )
+        await _send_json(
+            send,
+            status,
+            {
+                "error": error,
+                "trace_id": trace_id,
+                "message": message,
+                "reason": reason,
+                "content_encoding": content_encoding,
+            },
+            trace_id,
+        )
+
+    async def _reject_uninspectable_response(
+        self,
+        send: Send,
+        trace_id: str,
+        path: str,
+        *,
+        reason: str,
+        content_encoding: str,
+        message: str,
+    ) -> None:
+        self.guard.log_event(
+            {
+                "event": "response_not_inspected",
+                "trace_id": trace_id,
+                "path": path,
+                "reason": reason,
+                "content_encoding": content_encoding,
             }
         )
         await _send_json(
             send,
-            413,
+            502,
             {
-                "error": "rag_guard_request_too_large",
+                "error": "rag_guard_response_not_inspected",
                 "trace_id": trace_id,
-                "message": "Request body exceeds max_request_bytes and was not inspected",
-                "max_request_bytes": self.max_request_bytes,
+                "message": message,
+                "reason": reason,
+                "content_encoding": content_encoding,
             },
             trace_id,
         )
@@ -236,6 +368,8 @@ class RAGGuardMiddleware:
             "mode": "start",
             "oversize": False,
             "stream_buffer": bytearray(),
+            "encoding": None,
+            "encoding_label": "",
         }
 
         async def send_with_guard(message: dict[str, Any]) -> None:
@@ -255,10 +389,62 @@ class RAGGuardMiddleware:
                         }
                     )
                     return
+                response_encoding, encoding_label, encoding_supported = _parse_content_encoding(
+                    _header_values(headers, b"content-encoding")
+                )
+                if not encoding_supported:
+                    if self.fail_closed_on_uninspectable:
+                        state["mode"] = "done"
+                        await self._reject_uninspectable_response(
+                            send,
+                            trace_id,
+                            path,
+                            reason="unsupported_content_encoding",
+                            content_encoding=encoding_label,
+                            message="Response uses an unsupported Content-Encoding and was not inspected",
+                        )
+                    else:
+                        state["mode"] = "pass"
+                        await send(
+                            {
+                                **message,
+                                "headers": _set_header(
+                                    headers, b"x-trace-id", trace_id.encode("ascii", "replace")
+                                ),
+                            }
+                        )
+                    return
+                if response_encoding is not None and kind in {"sse", "ndjson"}:
+                    if self.fail_closed_on_uninspectable:
+                        state["mode"] = "done"
+                        await self._reject_uninspectable_response(
+                            send,
+                            trace_id,
+                            path,
+                            reason="compressed_stream_not_inspected",
+                            content_encoding=encoding_label,
+                            message=(
+                                "Compressed streaming responses are not inspected; disable response "
+                                "compression for this endpoint or set fail_closed_on_uninspectable=False"
+                            ),
+                        )
+                    else:
+                        state["mode"] = "pass"
+                        await send(
+                            {
+                                **message,
+                                "headers": _set_header(
+                                    headers, b"x-trace-id", trace_id.encode("ascii", "replace")
+                                ),
+                            }
+                        )
+                    return
                 if kind == "json":
                     state["status"] = status
                     state["headers"] = headers
                     state["mode"] = "buffer"
+                    state["encoding"] = response_encoding
+                    state["encoding_label"] = encoding_label
                     return
                 # SSE / NDJSON: start streaming immediately; redact each complete event/line.
                 start_headers = _strip_header(headers, b"content-length")
@@ -339,23 +525,72 @@ class RAGGuardMiddleware:
 
             # Final chunk: sanitize the buffered JSON body.
             raw = bytes(state["body"])
+            encoding = state.get("encoding")
+            encoding_label = state.get("encoding_label", "")
+            inspect_raw = raw
+            if not raw:
+                await _send_raw_response(send, state["status"], state["headers"], raw, trace_id)
+                state["mode"] = "done"
+                return
+            if encoding is not None:
+                decoded, decode_error = _decompress_payload(raw, encoding, self.max_response_bytes)
+                if decode_error == "too_large":
+                    self.guard.log_event(
+                        {
+                            "event": "response_not_inspected",
+                            "trace_id": trace_id,
+                            "path": path,
+                            "reason": "max_decompressed_response_bytes_exceeded",
+                            "content_encoding": encoding_label,
+                            "max_response_bytes": self.max_response_bytes,
+                        }
+                    )
+                    if self.fail_closed_on_oversize:
+                        state["mode"] = "done"
+                        await _send_json(
+                            send,
+                            502,
+                            {
+                                "error": "rag_guard_response_too_large",
+                                "trace_id": trace_id,
+                                "message": (
+                                    "Response exceeds max_response_bytes after decompression; "
+                                    "refusing to pass uninspected JSON"
+                                ),
+                                "reason": "max_decompressed_response_bytes_exceeded",
+                            },
+                            trace_id,
+                        )
+                        return
+                    await _send_raw_response(send, state["status"], state["headers"], raw, trace_id)
+                    state["mode"] = "done"
+                    return
+                if decode_error == "invalid":
+                    if self.fail_closed_on_uninspectable:
+                        state["mode"] = "done"
+                        await self._reject_uninspectable_response(
+                            send,
+                            trace_id,
+                            path,
+                            reason="compressed_response_decode_failed",
+                            content_encoding=encoding_label,
+                            message="Compressed JSON response could not be decoded and was not inspected",
+                        )
+                        return
+                    await _send_raw_response(send, state["status"], state["headers"], raw, trace_id)
+                    state["mode"] = "done"
+                    return
+                inspect_raw = decoded
             try:
-                parsed = json.loads(raw.decode("utf-8"))
+                parsed = json.loads(inspect_raw.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError):
-                await send(
-                    {
-                        "type": "http.response.start",
-                        "status": state["status"],
-                        "headers": _set_header(
-                            state["headers"], b"x-trace-id", trace_id.encode("ascii", "replace")
-                        ),
-                    }
-                )
-                await send({"type": "http.response.body", "body": raw, "more_body": False})
+                await _send_raw_response(send, state["status"], state["headers"], raw, trace_id)
                 state["mode"] = "done"
                 return
             clean = self.guard.redact_data(parsed, source="http_response", trace_id=trace_id)
             new_body = json.dumps(clean, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            if encoding is not None:
+                new_body = _compress_payload(new_body, encoding)
             headers = _strip_header(state["headers"], b"content-length")
             headers.append((b"content-length", str(len(new_body)).encode("ascii")))
             headers = _set_header(headers, b"x-trace-id", trace_id.encode("ascii", "replace"))
@@ -544,6 +779,90 @@ def _header_value(scope: dict[str, Any], name: bytes) -> str | None:
             except Exception:
                 return None
     return None
+
+
+def _header_values(headers: Iterable[tuple[bytes, bytes]], name: bytes) -> list[bytes]:
+    return [value for key, value in headers if key.lower() == name]
+
+
+def _encoding_tokens(values: Iterable[bytes]) -> list[str]:
+    tokens: list[str] = []
+    for raw in values:
+        for part in raw.decode("latin-1").split(","):
+            token = part.strip().lower()
+            if token and token != "identity":
+                tokens.append(token)
+    return tokens
+
+
+def _parse_content_encoding(values: Iterable[bytes]) -> tuple[str | None, str, bool]:
+    """Return (supported encoding name, header label, supported flag)."""
+    tokens = _encoding_tokens(values)
+    label = ", ".join(tokens)
+    if not tokens:
+        return None, "", True
+    if len(tokens) == 1 and tokens[0] in {"gzip", "x-gzip"}:
+        return "gzip", tokens[0], True
+    if len(tokens) == 1 and tokens[0] == "deflate":
+        return "deflate", tokens[0], True
+    return None, label, False
+
+
+def _decompress_with_wbits(data: bytes, wbits: int, max_bytes: int) -> tuple[bytes, str | None]:
+    try:
+        decompressor = zlib.decompressobj(wbits)
+        out = bytearray()
+        pending = data
+        while pending:
+            capacity = max_bytes + 1 - len(out)
+            before = len(pending)
+            chunk = decompressor.decompress(pending, capacity)
+            out.extend(chunk)
+            if len(out) > max_bytes:
+                return b"", "too_large"
+            pending = decompressor.unconsumed_tail
+            if not pending:
+                break
+            if len(pending) == before and not chunk:
+                return b"", "invalid"
+        tail = decompressor.flush(max_bytes + 1 - len(out))
+        out.extend(tail)
+        if len(out) > max_bytes:
+            return b"", "too_large"
+        if not decompressor.eof or decompressor.unused_data:
+            return b"", "invalid"
+        return bytes(out), None
+    except zlib.error:
+        return b"", "invalid"
+
+
+def _decompress_payload(data: bytes, encoding: str, max_bytes: int) -> tuple[bytes, str | None]:
+    if encoding == "gzip":
+        return _decompress_with_wbits(data, 16 + zlib.MAX_WBITS, max_bytes)
+    result = _decompress_with_wbits(data, zlib.MAX_WBITS, max_bytes)
+    if result[1] == "invalid":
+        raw_result = _decompress_with_wbits(data, -zlib.MAX_WBITS, max_bytes)
+        if raw_result[1] is None or raw_result[1] == "too_large":
+            return raw_result
+    return result
+
+
+def _compress_payload(data: bytes, encoding: str) -> bytes:
+    if encoding == "gzip":
+        return gzip.compress(data, mtime=0)
+    return zlib.compress(data)
+
+
+async def _send_raw_response(
+    send: Send,
+    status: int,
+    headers: list[tuple[bytes, bytes]],
+    body: bytes,
+    trace_id: str,
+) -> None:
+    out_headers = _set_header(list(headers), b"x-trace-id", trace_id.encode("ascii", "replace"))
+    await send({"type": "http.response.start", "status": status, "headers": out_headers})
+    await send({"type": "http.response.body", "body": body, "more_body": False})
 
 
 def _set_header(headers: list[tuple[bytes, bytes]], name: bytes, value: bytes) -> list[tuple[bytes, bytes]]:

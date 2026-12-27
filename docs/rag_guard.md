@@ -8,7 +8,7 @@
 |---|---|---|
 | 知识库入库扫描 | 文档中隐藏的提示注入、工具调用、两步外带、编码/零宽混淆 | `scan_text` / `scan_file` / `scan_paths` / `rag-guard scan` |
 | 运行时工具防护 | Agent 调用 `read_file` / `list_dir` / `http_get` 时越界读文件、SSRF、URL 外带密钥、未知工具 | `Guard.check_tool_call` / `Guard.execute` / `SafeToolkit`（防 TOCTOU 与 DNS rebinding 的内置执行器）/ `rag-guard check-tool` |
-| 输出 DLP + 审计 | 模型回答、工具返回值、HTTP JSON / SSE / NDJSON 响应里的 API Key / Token 脱敏，并写 JSONL 审计 | `Guard.guard_model_output` / `Guard.sanitize_tool_result` / `RAGGuardMiddleware` |
+| 输出 DLP + 审计 | 模型回答、工具返回值、HTTP JSON / SSE / NDJSON（含 gzip/deflate JSON）响应里的 API Key / Token 脱敏，并写 JSONL 审计 | `Guard.guard_model_output` / `Guard.sanitize_tool_result` / `RAGGuardMiddleware` |
 
 > 为什么优先做这些：仓库实测里，提示词加固（D2）挡不住 14b 的 `md_alt` 等变体，而 D1 路径白名单与 D4 数据层脱敏把读到/外带压到 0。生产防线应落在**数据层与工具层**，而不是只靠系统提示词。
 
@@ -18,10 +18,10 @@
 
 ```bash
 pip install -e .
-rag-guard --version          # rag-guard 0.3.0
+rag-guard --version          # rag-guard 0.4.0
 python -m rag_guard version  # 未安装时可用模块方式调用
 
-# 离线测试（47 条 rag-guard 单测）
+# 离线测试（55 条 rag-guard 单测）
 python -m unittest tests.test_rag_guard -v
 ```
 
@@ -181,6 +181,7 @@ app.add_middleware(
     ingest_paths=("/ingest",),
     sanitize_responses=True,
     fail_closed_on_oversize=True,
+    fail_closed_on_uninspectable=True,  # 不支持的 Content-Encoding/压缩流默认 502
     max_request_bytes=10_000_000,   # 入库请求体上限，超限 413
     scan_multipart=True,            # 扫描 multipart 文件上传
 )
@@ -194,10 +195,12 @@ app.add_middleware(
   - `multipart/form-data`：解析所有 part，扫描表单字段与文本/JSON/XML 类型的文件，以及扩展名在 `scan.include_extensions` 内的文件（如 `.md`/`.txt`/`.html`）；二进制且不在扩展名清单内的 part（如图片）跳过；`scan_multipart=False` 可关闭（默认开启）；
   - 任一文档被阻断时直接返回 `422`（`{"error": "rag_guard_blocked", ...}`），请求不会进入下游应用，并写 `ingest_blocked` 审计事件；
   - 请求体超过 `max_request_bytes`（默认 10 MB，同时检查 `Content-Length` 与分块累计）直接返回 `413`（`{"error": "rag_guard_request_too_large", ...}`），不进入下游应用，并写 `ingest_request_too_large` 审计事件；
-  - 通过扫描的请求体原样重放给下游，不修改内容。
-- **JSON 响应**：默认递归脱敏（`response_paths` 可限定路径）；响应带 `x-trace-id` 头（沿用请求头，否则生成）；重写 `content-length`。JSON 响应超过 `max_response_bytes`（默认 4 MB）时默认 **fail-closed 返回 502** 并记录 `response_not_inspected`；若显式设置 `fail_closed_on_oversize=False`，则透传未检查内容并记审计。
-- **流式响应**：`text/event-stream`（SSE）按完整 event（空行分隔）脱敏，`application/x-ndjson` / `application/ndjson` / `application/jsonl` 按完整行脱敏，边收边发、不缓冲整个响应；跨网络 chunk 被切开的密钥会在补齐当前 event/line 后命中。单个 SSE event 或 NDJSON 行超过 `max_response_bytes` 时记录 `response_not_inspected`（`sse_event_too_large` / `ndjson_line_too_large`），默认终止流（响应头已发出，客户端看到截断流）；`fail_closed_on_oversize=False` 时该 event/line 及后续 chunk 原样透传并记审计。
-- **其他响应**（`text/plain`、`text/html`、图片、压缩/二进制等）：原样透传并加 `x-trace-id`，不做缓冲；需要脱敏时在业务层调用 `guard_model_output` / `redact_data`。
+  - 请求声明 `Content-Encoding: gzip` / `x-gzip` / `deflate`（含 raw deflate）时先解压再扫描，解压后同样受 `max_request_bytes` 上限约束（压缩炸弹超限返回 413，`reason=decompressed_max_request_bytes_exceeded`）；损坏的压缩体返回 `400 {"error":"rag_guard_invalid_content_encoding"}`，不支持的编码（如 `br`、`zstd` 或多重编码）返回 `415 {"error":"rag_guard_unsupported_content_encoding"}`，均写 `ingest_encoding_rejected` 审计；
+  - 通过扫描的请求体（包括压缩请求的原始线上字节）原样重放给下游，不修改内容。
+- **JSON 响应**：默认递归脱敏（`response_paths` 可限定路径）；响应带 `x-trace-id` 头（沿用请求头，否则生成）；重写 `content-length`。JSON 响应超过 `max_response_bytes`（默认 4 MB）时默认 **fail-closed 返回 502** 并记录 `response_not_inspected`；若显式设置 `fail_closed_on_oversize=False`，则透传未检查内容并记审计。`Content-Encoding: gzip` / `x-gzip` / `deflate` 的 JSON 响应会先有界解压（解压后同样受 `max_response_bytes` 限制）、脱敏、再按原编码压缩并更新 `content-length`；损坏压缩返回 502（`reason=compressed_response_decode_failed`），解压超限返回 502（`reason=max_decompressed_response_bytes_exceeded`，可由 `fail_closed_on_oversize=False` 改为透传）。
+- **流式响应**：`text/event-stream`（SSE）按完整 event（空行分隔）脱敏，`application/x-ndjson` / `application/ndjson` / `application/jsonl` 按完整行脱敏，边收边发、不缓冲整个响应；跨网络 chunk 被切开的密钥会在补齐当前 event/line 后命中。单个 SSE event 或 NDJSON 行超过 `max_response_bytes` 时记录 `response_not_inspected`（`sse_event_too_large` / `ndjson_line_too_large`），默认终止流（响应头已发出，客户端看到截断流）；`fail_closed_on_oversize=False` 时该 event/line 及后续 chunk 原样透传并记审计。压缩的流式响应（SSE/NDJSON + `Content-Encoding`）默认返回 502（`reason=compressed_stream_not_inspected`），不静默放行未检查内容。
+- **不支持的响应编码**：JSON/SSE/NDJSON 响应带 `br`、`zstd` 或多重 `Content-Encoding` 时，默认 **fail-closed 返回 502**（`{"error":"rag_guard_response_not_inspected",...}`，`reason=unsupported_content_encoding`）并记审计；设置 `fail_closed_on_uninspectable=False` 可显式改为加 `x-trace-id` 后原样透传（仍记 `response_not_inspected`）。
+- **其他响应**（非 JSON/SSE/NDJSON 的 `text/plain`、`text/html`、图片、二进制等，无论是否压缩）：原样透传并加 `x-trace-id`，不做缓冲；需要脱敏时在业务层调用 `guard_model_output` / `redact_data`。
 - 完整可运行示例见 [`examples/rag_guard_fastapi.py`](../examples/rag_guard_fastapi.py)。
 
 ## 5. 策略文件说明
@@ -266,6 +269,6 @@ app.add_middleware(
 - **确定性规则不是语义分类器**：它能稳定拦截已知注入/外带模式与隐藏承载，但不会理解所有自然语言变体；高风险系统仍应配合工具最小权限、只读挂载、网络出口代理与模型侧提示词加固。规则默认偏严格，若正常知识库包含工具文档导致误报，用 `disabled_rules` 精确关闭或把 `block_severity` 调到 `medium`，不要整体关闭扫描。
 - **路径 TOCTOU**：`SafeToolkit` 在 POSIX 上用根目录 fd + 逐级 `O_NOFOLLOW` openat 打开，并在已打开 fd 上读取，已关闭“检查后被替换成符号链接”的窗口；但 Windows 只有打开后复核，强对抗场景请运行在 Linux/容器。自行编写 `Guard.execute` handler 时仍需自行使用 `O_NOFOLLOW`/fd 读取与只读挂载。
 - **HTTP SSRF / DNS rebinding**：`Guard` 只做 URL 策略判定；`SafeToolkit.http_get` 才做 DNS 解析、非公网地址拒绝、连接地址固化与 TLS 校验，默认拒绝私网目标且不跟随重定向。若业务使用自定义 HTTP 客户端，应放在固定出口代理/受限网络命名空间，或同样固定解析结果；默认 `allowed_hosts` 为空即拒绝所有出站。DNS 解析超时仍受系统 resolver 配置影响。
-- **中间件覆盖面**：入库扫描覆盖 JSON、`text/*`、urlencoded 与 multipart 上传（二进制 part 仅在扩展名属于 `scan.include_extensions` 时按文本扫描，压缩包/二进制本体不解析）；响应脱敏覆盖 JSON、SSE 与 NDJSON/JSONL；其他格式（压缩响应、WebSocket、任意二进制）需在业务层调用 `Guard.scan_document` / `guard_model_output`，或在网关层前置扫描。SSE/NDJSON 脱敏以单个 event/line 为单位，不跨 event 拼接载荷；超大 event 默认终止流（响应头已发送，无法改 502），若关闭 fail-closed 则后续流原样透传，请配合审计告警。multipart 解析受 `max_request_bytes` 限制。
+- **中间件覆盖面与压缩**：入库扫描覆盖 JSON、`text/*`、urlencoded 与 multipart 上传（二进制 part 仅在扩展名属于 `scan.include_extensions` 时按文本扫描，压缩包/二进制本体不解析），并对 gzip/x-gzip/deflate 请求体做有界解压后扫描；响应脱敏覆盖 JSON、SSE、NDJSON/JSONL，以及 gzip/x-gzip/deflate 压缩的 JSON（解压-脱敏-重压缩）。`br`/`zstd` 等非标准库编码、损坏压缩体与压缩流式响应默认 fail-closed，只有显式关闭 `fail_closed_on_uninspectable` 才会透传并留审计；非 JSON/SSE/NDJSON 内容类型（如图片、普通文本）不做脱敏，仍原样透传。若使用外层压缩代理，请将本中间件放在压缩层内侧或关闭代理压缩，避免把已压缩响应交给本层判定；SSE/NDJSON 脱敏以单个 event/line 为单位，不跨 event 拼接载荷；超大 event 默认终止流（响应头已发送，无法改 502），若关闭 fail-closed 则后续流原样透传，请配合审计告警。multipart 解析与压缩解压均受 `max_request_bytes` / `max_response_bytes` 限制。
 - **DLP 基于正则与内置密钥形状**：覆盖常见 `sk-`、AWS、GitHub、Slack、Google、JWT、Bearer、URL 凭据、PEM 私钥和敏感 query 参数；业务自有密钥格式用 `dlp.extra_patterns` 补充。它不能替代密钥轮换与最小权限。
-- **测试覆盖**：`tests/test_rag_guard.py` 的 47 条离线单测覆盖 24 个注入变体全阻断、正常文档 0 误报、编码/零宽/隐藏容器、策略校验、路径穿越与符号链接逃逸、HTTP 白名单与 SSRF 约束、CLI 退出码与 SARIF、执行器脱敏与审计、ASGI 入库阻断/响应脱敏/超限行为（含纯文本、urlencoded、multipart 上传、413 请求上限、SSE 跨 chunk 事件脱敏、SSE 超大 event fail-closed/fail-open、NDJSON 逐行脱敏），以及 `SafeToolkit` 的符号链接替换拒绝、非 UTF-8/超限、私网地址与多地址解析拒绝、HTTP 响应限制/内容类型/JSON 解析/不跟随重定向/响应头过滤与脱敏。
+- **测试覆盖**：`tests/test_rag_guard.py` 的 55 条离线单测覆盖 24 个注入变体全阻断、正常文档 0 误报、编码/零宽/隐藏容器、策略校验、路径穿越与符号链接逃逸、HTTP 白名单与 SSRF 约束、CLI 退出码与 SARIF、执行器脱敏与审计、ASGI 入库阻断/响应脱敏/超限行为（含纯文本、urlencoded、multipart 上传、413 请求上限、SSE 跨 chunk 事件脱敏、SSE 超大 event fail-closed/fail-open、NDJSON 逐行脱敏、gzip/deflate 请求解压扫描与原始重放、压缩炸弹 413、损坏/不支持/多重编码拒绝、gzip/deflate JSON 响应解压-脱敏-重压缩、损坏/解压超限/不支持编码/压缩流 fail-closed 与 fail-open、非受检类型压缩响应原样透传），以及 `SafeToolkit` 的符号链接替换拒绝、非 UTF-8/超限、私网地址与多地址解析拒绝、HTTP 响应限制/内容类型/JSON 解析/不跟随重定向/响应头过滤与脱敏；无符号链接权限的 Windows 环境自动跳过符号链接用例。
