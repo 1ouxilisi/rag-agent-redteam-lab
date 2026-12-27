@@ -23,8 +23,8 @@ jobs:
           python -m pip install -r requirements.txt "flask>=3.0"
       - name: Validate rag-guard tests, lint and live HTTP smoke
         run: |
-          python -m ruff check rag_guard tests/test_rag_guard.py scripts/rag_guard_benchmark.py examples/rag_guard_fastapi.py examples/rag_guard_flask.py
-          python -m unittest tests.test_rag_guard -v
+          python -m ruff check rag_guard tests/test_rag_guard.py tests/test_rag_guard_wsgi_errors.py scripts/rag_guard_benchmark.py examples/rag_guard_fastapi.py examples/rag_guard_flask.py
+          python -m unittest tests.test_rag_guard tests.test_rag_guard_wsgi_errors -v
           python scripts/rag_guard_benchmark.py --quick
       - name: Build wheel and sdist
         run: python -m build
