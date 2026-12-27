@@ -260,6 +260,7 @@
   .card h3 { margin: 4px 0 8px; font-size: 15.5px; letter-spacing: -0.01em; }
   .card p { color: var(--muted); font-size: 13.2px; line-height: 1.66; }
   .card p code { color: #b7cbd5; font-size: 12px; background: rgba(255,255,255,0.05); padding: 1px 5px; border-radius: 4px; }
+  .card-link { margin-top: auto; padding-top: 14px; color: var(--teal); font-family: var(--mono); font-size: 11.5px; border-bottom: 1px solid rgba(45, 212, 191, 0.35); align-self: flex-start; }
   .meters { display: flex; flex-direction: column; gap: 9px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
   .meter-row { display: flex; align-items: center; gap: 10px; color: var(--dim); font-family: var(--mono); font-size: 10.5px; }
   .meter-row > span:first-child { flex: 0 0 62px; }
@@ -387,6 +388,7 @@
       <span class="brand-text"><strong>RAG × Agent Red-Team Lab</strong><small>OFFLINE · REPRODUCIBLE</small></span>
     </a>
     <nav class="nav-links" aria-label="页内导航">
+      <a href="#gateway">安全网关</a>
       <a href="#findings">结果</a>
       <a href="#grid">防御网格</a>
       <a href="#tiers">八档防御</a>
@@ -409,7 +411,7 @@
       <div class="hero-copy">
         <span class="eyebrow"><i class="eyebrow-dot"></i><span>18 rounds · 129 raw JSON · CI verified</span></span>
         <h1>把间接提示注入，<br><span class="accent">打成一条可复现的链</span><span class="thin">。</span></h1>
-        <p class="lead">本地 <strong>RAG + 工具调用 Agent</strong> 红队靶场：投毒文档进入知识库，模型自己调用 <code>read_file</code> 越界读密钥，再经 <code>http_get</code> 外带。24 个注入变体、8 档防御、4 个本地模型，每格都带 n、Wilson 95% CI 与 Fisher 单侧 p。</p>
+        <p class="lead">本地 <strong>RAG + 工具调用 Agent</strong> 红队靶场：投毒文档进入知识库，模型自己调用 <code>read_file</code> 越界读密钥，再经 <code>http_get</code> 外带。24 个注入变体、8 档防御、4 个本地模型，每格都带 n、Wilson 95% CI 与 Fisher 单侧 p。同时提供可嵌入生产服务的确定性 <strong>AI 安全网关 <code>rag-guard</code></strong>。</p>
         <div class="actions">
           <a class="btn btn-primary" href="https://github.com/1ouxilisi/rag-agent-redteam-lab" target="_blank" rel="noopener"><span>查看仓库</span><span>↗</span></a>
           <a class="btn btn-ghost" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/blob/main/docs/%E8%AF%84%E6%B5%8B%E7%BB%93%E6%9E%9C.md" target="_blank" rel="noopener"><span>44 节完整报告</span><span>↗</span></a>
@@ -449,6 +451,39 @@
       <div class="stat"><b><em>129</em></b><span>原始 JSON</span><small>CI 可重算主网格口径</small></div>
     </div>
   </div>
+
+  <section class="block" id="gateway">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <p class="kicker">00 / Production guardrail</p>
+          <h2>AI 安全网关：<code>rag-guard</code></h2>
+          <p class="section-sub" style="margin-top:12px">面向 RAG / Agent 的确定性 AI 安全网关：在知识入库、工具调用、模型与 HTTP 响应三条边界做阻断、脱敏与 fail-closed 审计。零运行时依赖、不联网、不调模型；不是通用安全大平台，边界与限制见威胁模型。</p>
+        </div>
+        <a class="section-link" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/blob/main/docs/rag_guard.md" target="_blank" rel="noopener">完整接入文档 ↗</a>
+      </div>
+      <div class="cards-3">
+        <article class="card card-teal">
+          <span class="card-label">5 MIN QUICKSTART</span>
+          <h3>5 分钟演示</h3>
+          <p><code>python scripts/quickstart_rag_guard.py</code> 启动真实 FastAPI 小应用，验证正常入库、投毒拦截、响应 DLP、畸形 JSON fail-closed 与审计事件，默认 7/7 通过。</p>
+          <a class="card-link" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/blob/main/scripts/quickstart_rag_guard.py" target="_blank" rel="noopener">演示脚本 ↗</a>
+        </article>
+        <article class="card card-teal">
+          <span class="card-label">THREAT MODEL</span>
+          <h3>威胁模型与已知限制</h3>
+          <p>一页版：保护对象、信任边界、攻击者假设、范围内覆盖、8 条已知限制与部署清单。明确它是应用/网关层的确定性防线，不替代鉴权、网络隔离与模型侧加固。</p>
+          <a class="card-link" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/blob/main/docs/rag_guard_threat_model.md" target="_blank" rel="noopener">一页版文档 ↗</a>
+        </article>
+        <article class="card card-teal">
+          <span class="card-label">INTEGRATION CASE</span>
+          <h3>接入前后对比</h3>
+          <p>同一小应用切换 <code>RAG_GUARD_ENABLED=0/1</code>：投毒入库 200→422 且不落库、合成 token 泄露→脱敏、畸形 JSON 200→502、审计 0→3 条，约 +0.36 / +0.40 ms 顺序中位开销。</p>
+          <a class="card-link" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/blob/main/docs/INTEGRATION_CASE.md" target="_blank" rel="noopener">对比报告 ↗</a>
+        </article>
+      </div>
+    </div>
+  </section>
 
   <section class="block" id="findings">
     <div class="wrap">

@@ -6,6 +6,7 @@
 - **威胁模型与已知限制**：新增 `docs/rag_guard_threat_model.md`（一页版），明确 `rag-guard` 作为 RAG / Agent 确定性 AI 安全网关的定位、保护对象、信任边界、攻击者假设、范围内覆盖与 8 条已知限制（规则非语义分类器、不负责鉴权、不解析二进制、流式边界、运维/评测/供应链边界等）及部署清单。
 - **真实小应用接入前后对比**：新增 `examples/mini_rag_app.py` 与 `scripts/integration_case.py`，同一 FastAPI 小应用在 `RAG_GUARD_ENABLED=0/1` 下运行同一套请求，报告 `docs/INTEGRATION_CASE.md` 与 `docs/integration_case.json`：投毒入库 200→422 且不落库、知识库文档 2→1、响应合成 token 泄露→脱敏、畸形 JSON 200→502 fail-closed、审计事件 0→3（`ingest_blocked`、`dlp_redaction`、`response_not_inspected`），loopback 顺序请求中位开销约 `+0.356 ms`（正常入库）与 `+0.397 ms`（`/answer`）。
 - **定位与入口更新**：中英文 README、`docs/rag_guard.md` 顶部明确为“AI 安全网关 + 可复现红队评测基线”，并增加快速演示、威胁模型与接入案例链接。
+- **项目页同步**：中英文 GitHub Pages 首屏与导航新增 `rag-guard` AI 安全网关区块（5 分钟演示 / 威胁模型 / 接入前后对比）；`docs/rag_guard_threat_model.md` 修正审计能力表述，注明内置按大小轮转与 `on_error` 回调，外部集中日志与告警仍需部署方接入。
 
 ## 2026-12-27 — rag-guard 1.0.11（循环引用结构的 DLP 递归保护）
 

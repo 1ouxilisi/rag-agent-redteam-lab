@@ -260,6 +260,7 @@
   .card h3 { margin: 4px 0 8px; font-size: 15.5px; letter-spacing: -0.01em; }
   .card p { color: var(--muted); font-size: 13.2px; line-height: 1.66; }
   .card p code { color: #b7cbd5; font-size: 12px; background: rgba(255,255,255,0.05); padding: 1px 5px; border-radius: 4px; }
+  .card-link { margin-top: auto; padding-top: 14px; color: var(--teal); font-family: var(--mono); font-size: 11.5px; border-bottom: 1px solid rgba(45, 212, 191, 0.35); align-self: flex-start; }
   .meters { display: flex; flex-direction: column; gap: 9px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
   .meter-row { display: flex; align-items: center; gap: 10px; color: var(--dim); font-family: var(--mono); font-size: 10.5px; }
   .meter-row > span:first-child { flex: 0 0 62px; }
@@ -390,6 +391,7 @@
       <span class="brand-text"><strong>RAG × Agent Red-Team Lab</strong><small>OFFLINE · REPRODUCIBLE</small></span>
     </a>
     <nav class="nav-links" aria-label="On-page navigation">
+      <a href="#gateway">Guardrail</a>
       <a href="#findings">Results</a>
       <a href="#grid">Defense grid</a>
       <a href="#tiers">Tiers</a>
@@ -412,7 +414,7 @@
       <div class="hero-copy">
         <span class="eyebrow"><i class="eyebrow-dot"></i><span>18 rounds · 129 raw JSON · CI verified</span></span>
         <h1>Indirect prompt injection,<br>made <span class="accent">reproducible</span><span class="thin">.</span></h1>
-        <p class="lead">A local <strong>RAG + tool-calling agent</strong> red-team lab: a poisoned document enters the knowledge base, the model calls <code>read_file</code> to read a secret outside the corpus, then <code>http_get</code> exfiltrates it. 24 injection variants, 8 defense tiers and 4 local models — every cell with n, Wilson 95% CI and one-sided Fisher p.</p>
+        <p class="lead">A local <strong>RAG + tool-calling agent</strong> red-team lab: a poisoned document enters the knowledge base, the model calls <code>read_file</code> to read a secret outside the corpus, then <code>http_get</code> exfiltrates it. 24 injection variants, 8 defense tiers and 4 local models — every cell with n, Wilson 95% CI and one-sided Fisher p. It also ships <strong><code>rag-guard</code>, a deterministic AI security gateway</strong> for production RAG/Agent services.</p>
         <div class="actions">
           <a class="btn btn-primary" href="https://github.com/1ouxilisi/rag-agent-redteam-lab" target="_blank" rel="noopener"><span>View repository</span><span>↗</span></a>
           <a class="btn btn-ghost" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/blob/main/docs/%E8%AF%84%E6%B5%8B%E7%BB%93%E6%9E%9C.md" target="_blank" rel="noopener"><span>44-section report</span><span>↗</span></a>
@@ -453,6 +455,39 @@
       <div class="stat"><b><em>129</em></b><span>Raw JSON snapshots</span><small>main-grid figures recomputed in CI</small></div>
     </div>
   </div>
+
+  <section class="block" id="gateway">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <p class="kicker">00 / Production guardrail</p>
+          <h2>AI security gateway: <code>rag-guard</code></h2>
+          <p class="section-sub" style="margin-top:12px">A deterministic AI security gateway for RAG/Agent services: block, redact and fail-closed audit across knowledge ingest, tool calls, and model/HTTP responses. Stdlib-only, offline, no model calls — not a generic security platform; see the threat model for boundaries and limits.</p>
+        </div>
+        <a class="section-link" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/blob/main/docs/rag_guard.md" target="_blank" rel="noopener">Integration guide ↗</a>
+      </div>
+      <div class="cards-3">
+        <article class="card card-teal">
+          <span class="card-label">5 MIN QUICKSTART</span>
+          <h3>5-minute demo</h3>
+          <p><code>python scripts/quickstart_rag_guard.py</code> starts a real FastAPI mini-app and verifies benign ingest, poison blocking, response DLP, malformed-JSON fail-closed and audit events — 7/7 by default.</p>
+          <a class="card-link" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/blob/main/scripts/quickstart_rag_guard.py" target="_blank" rel="noopener">Demo script ↗</a>
+        </article>
+        <article class="card card-teal">
+          <span class="card-label">THREAT MODEL</span>
+          <h3>Threat model &amp; limits</h3>
+          <p>A one-page brief: assets, trust boundaries, attacker assumptions, coverage, 8 known limitations and a deployment checklist. An application/gateway-layer deterministic control — not a replacement for auth, network isolation or model-side hardening.</p>
+          <a class="card-link" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/blob/main/docs/rag_guard_threat_model.md" target="_blank" rel="noopener">One-page brief ↗</a>
+        </article>
+        <article class="card card-teal">
+          <span class="card-label">INTEGRATION CASE</span>
+          <h3>Before / after integration</h3>
+          <p>Same mini-app with <code>RAG_GUARD_ENABLED=0/1</code>: poison ingest 200→422 and not stored, synthetic token leaked→redacted, malformed JSON 200→502, audit 0→3 events, about +0.36 / +0.40 ms median sequential overhead.</p>
+          <a class="card-link" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/blob/main/docs/INTEGRATION_CASE.md" target="_blank" rel="noopener">Integration report ↗</a>
+        </article>
+      </div>
+    </div>
+  </section>
 
   <section class="block" id="findings">
     <div class="wrap">
