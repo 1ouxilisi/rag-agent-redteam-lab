@@ -1,0 +1,422 @@
+"""Hardened built-in executors for rag-guard path and HTTP tools.
+
+``Guard`` decides whether a tool call is allowed under policy. ``SafeToolkit`` closes the
+two gaps that a policy-only check cannot close by itself:
+
+* **TOCTOU on paths**: ``read_file`` / ``list_dir`` open the configured allowed root and
+  walk every path component with ``openat``-style ``dir_fd`` + ``O_NOFOLLOW`` (POSIX),
+  then read from the already-open file descriptor, so replacing a checked file or parent
+  directory with a symlink after the Guard decision cannot escape the root.
+* **DNS rebinding / SSRF on HTTP**: ``http_get`` resolves the host once, rejects
+  non-global addresses unless the policy explicitly sets ``allow_private_ips``, connects
+  to the validated socket address directly, keeps TLS SNI/certificate verification for the
+  original hostname, never follows redirects, bounds response size, and only returns
+  textual/JSON responses with a small allowlist of response headers.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import errno
+import http.client
+import ipaddress
+import json
+import math
+import os
+import re
+import socket
+import ssl
+import stat
+from pathlib import Path
+from typing import Any, Mapping
+from urllib.parse import urlsplit
+
+from .guard import Guard
+from .policy import ToolPolicy
+
+_SAFE_RESPONSE_HEADERS = frozenset(
+    {
+        "cache-control",
+        "content-length",
+        "content-type",
+        "date",
+        "etag",
+        "last-modified",
+        "retry-after",
+        "x-request-id",
+    }
+)
+_CHARSET_RE = re.compile(r"charset\s*=\s*\"?([A-Za-z0-9._:-]+)\"?", re.IGNORECASE)
+_JSON_TYPES = frozenset({"application/json", "application/problem+json", "application/ld+json"})
+_TEXT_TYPES = frozenset(
+    {
+        "application/javascript",
+        "application/x-javascript",
+        "application/xml",
+        "application/xhtml+xml",
+        "application/x-www-form-urlencoded",
+    }
+)
+_SHARED_ADDRESS_SPACE = ipaddress.ip_network("100.64.0.0/10")
+
+
+class SafeToolError(RuntimeError):
+    """Raised when a SafeToolkit execution fails after the policy check allowed it."""
+
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        super().__init__(f"{code}: {message}")
+
+
+class SafeToolkit:
+    """Built-in hardened handlers for ``read_file`` / ``list_dir`` / ``http_get``.
+
+    Usage::
+
+        toolkit = SafeToolkit(guard)
+        text = toolkit.read_file("kb/leave_policy.md")
+        listing = toolkit.list_dir("kb")
+        payload = toolkit.http_get("https://api.example.com/v1/items")
+
+    For custom tool names configured as path/http in the policy, call
+    ``toolkit.execute(tool_name, args)``; policy decisions and auditing still go through
+    the bound :class:`Guard`.
+    """
+
+    def __init__(self, guard: Guard, *, timeout: float = 10.0, user_agent: str | None = None) -> None:
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("timeout must be a positive finite number")
+        if user_agent is not None and (not isinstance(user_agent, str) or not user_agent or "\r" in user_agent or "\n" in user_agent):
+            raise ValueError("user_agent must be a non-empty single-line string")
+        self.guard = guard
+        self.timeout = float(timeout)
+        self.user_agent = user_agent or "rag-guard"
+        self._posix_dir_fd = os.name == "posix" and os.open in os.supports_dir_fd
+
+    # ------------------------------------------------------------------ public API
+    def read_file(self, path: str, trace_id: str | None = None) -> str:
+        return self.execute("read_file", {"path": path}, trace_id=trace_id)
+
+    def list_dir(self, path: str, trace_id: str | None = None) -> list[str]:
+        return self.execute("list_dir", {"path": path}, trace_id=trace_id)
+
+    def http_get(self, url: str, trace_id: str | None = None) -> dict[str, Any]:
+        return self.execute("http_get", {"url": url}, trace_id=trace_id)
+
+    def execute(self, tool: str, args: Mapping[str, Any] | None = None, trace_id: str | None = None) -> Any:
+        """Policy-check ``tool``, run the built-in handler, and DLP-redact its result."""
+        decision = self.guard.enforce_tool_call(tool, args, trace_id=trace_id)
+        rule = self.guard.policy.tools[tool]
+        try:
+            if rule.kind == "path":
+                path = decision.sanitized_args.get("path")
+                if not isinstance(path, str):
+                    raise SafeToolError("invalid_policy", "path argument was not normalized by Guard")
+                if rule.path_mode == "file":
+                    result: Any = self._read_file(rule, Path(path))
+                elif rule.path_mode == "dir":
+                    result = self._list_dir(rule, Path(path))
+                else:
+                    raise SafeToolError("unsupported_path_mode", "SafeToolkit supports path_mode 'file' or 'dir'")
+            elif rule.kind == "http":
+                url = decision.sanitized_args.get("url")
+                if not isinstance(url, str):
+                    raise SafeToolError("invalid_policy", "url argument was not normalized by Guard")
+                result = self._http_get(rule, url)
+            else:
+                raise SafeToolError("unsupported_tool_kind", f"SafeToolkit cannot execute policy kind {rule.kind!r}")
+        except SafeToolError as exc:
+            self.guard.log_event(
+                {
+                    "event": "tool_execution_error",
+                    "trace_id": decision.trace_id,
+                    "tool": tool,
+                    "code": exc.code,
+                    "reason": str(exc),
+                }
+            )
+            raise
+        return self.guard.sanitize_tool_result(result, tool=tool, trace_id=decision.trace_id)
+
+    # ------------------------------------------------------------------ path helpers
+    def _root_for(self, rule: ToolPolicy, resolved: Path) -> tuple[Path, Path]:
+        best: tuple[Path, Path] | None = None
+        for root in rule.allowed_roots:
+            try:
+                rel = resolved.relative_to(root)
+            except ValueError:
+                continue
+            if best is None or len(root.parts) > len(best[0].parts):
+                best = (root, rel)
+        if best is None:
+            raise SafeToolError("path_outside_allowed_roots", "path is not beneath any configured allowed root")
+        return best
+
+    def _path_open_error(self, exc: OSError, path: Path) -> SafeToolError:
+        if exc.errno == errno.ELOOP:
+            return SafeToolError("unsafe_path", f"refusing to follow symlink while opening {path.name!r}")
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR):
+            return SafeToolError("path_not_found", f"path does not exist: {path}")
+        if exc.errno in (errno.EACCES, errno.EPERM):
+            return SafeToolError("path_unreadable", f"permission denied: {path}")
+        return SafeToolError("path_unreadable", f"cannot open path {path}: {exc.strerror or exc}")
+
+    def _open_beneath(self, rule: ToolPolicy, resolved: Path, *, want_dir: bool) -> tuple[contextlib.ExitStack, int]:
+        """Open ``resolved`` beneath its allowed root without following symlinks (POSIX)."""
+        root, rel = self._root_for(rule, resolved)
+        stack = contextlib.ExitStack()
+        try:
+            dir_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+            file_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+            try:
+                root_fd = os.open(root, dir_flags)
+            except OSError as exc:
+                raise self._path_open_error(exc, root) from exc
+            stack.callback(os.close, root_fd)
+            current = root_fd
+            parts = rel.parts
+            if want_dir and not parts:
+                return stack, root_fd
+            if not parts:
+                raise SafeToolError("not_a_file", "a root directory itself is not a file")
+            for component in parts[:-1]:
+                try:
+                    next_fd = os.open(component, dir_flags, dir_fd=current)
+                except OSError as exc:
+                    raise self._path_open_error(exc, Path(component)) from exc
+                stack.callback(os.close, next_fd)
+                current = next_fd
+            final_flags = dir_flags if want_dir else file_flags
+            try:
+                final_fd = os.open(parts[-1], final_flags, dir_fd=current)
+            except OSError as exc:
+                raise self._path_open_error(exc, Path(parts[-1])) from exc
+            stack.callback(os.close, final_fd)
+            return stack, final_fd
+        except BaseException:
+            stack.close()
+            raise
+
+    def _read_file(self, rule: ToolPolicy, resolved: Path) -> str:
+        if self._posix_dir_fd:
+            stack, fd = self._open_beneath(rule, resolved, want_dir=False)
+            with stack:
+                return self._read_fd(rule, fd, resolved)
+        return self._read_file_fallback(rule, resolved)
+
+    def _read_fd(self, rule: ToolPolicy, fd: int, resolved: Path) -> str:
+        try:
+            info = os.fstat(fd)
+        except OSError as exc:
+            raise SafeToolError("path_unreadable", f"cannot stat opened file: {exc}") from exc
+        if not stat.S_ISREG(info.st_mode):
+            raise SafeToolError("not_a_file", f"not a regular file: {resolved}")
+        if info.st_size > rule.max_bytes:
+            raise SafeToolError("file_too_large", f"file size {info.st_size} exceeds max_bytes={rule.max_bytes}")
+        chunks: list[bytes] = []
+        total = 0
+        try:
+            while True:
+                chunk = os.read(fd, min(65_536, rule.max_bytes + 1 - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+                if total > rule.max_bytes:
+                    raise SafeToolError("file_too_large", f"file grew beyond max_bytes={rule.max_bytes} while reading")
+        except OSError as exc:
+            raise SafeToolError("path_unreadable", f"cannot read file: {exc}") from exc
+        try:
+            return b"".join(chunks).decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise SafeToolError("file_not_utf8", f"file is not valid UTF-8: {exc}") from exc
+
+    def _read_file_fallback(self, rule: ToolPolicy, resolved: Path) -> str:
+        # Non-POSIX fallback (e.g. Windows): no dir_fd/O_NOFOLLOW; re-check after open.
+        self._root_for(rule, resolved)
+        try:
+            fd = os.open(resolved, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOINHERIT", 0))
+        except OSError as exc:
+            raise self._path_open_error(exc, resolved) from exc
+        try:
+            try:
+                if resolved.resolve(strict=True) != resolved:
+                    raise SafeToolError("unsafe_path", "path changed after policy check")
+            except OSError as exc:
+                raise SafeToolError("path_not_found", f"path disappeared: {resolved}") from exc
+            return self._read_fd(rule, fd, resolved)
+        finally:
+            os.close(fd)
+
+    def _list_dir(self, rule: ToolPolicy, resolved: Path) -> list[str]:
+        if self._posix_dir_fd:
+            stack, fd = self._open_beneath(rule, resolved, want_dir=True)
+            with stack:
+                try:
+                    entries = os.listdir(fd)
+                except OSError as exc:
+                    raise SafeToolError("path_unreadable", f"cannot list directory: {exc}") from exc
+        else:
+            self._root_for(rule, resolved)
+            try:
+                with os.scandir(resolved) as iterator:
+                    entries = [entry.name for entry in iterator]
+            except OSError as exc:
+                raise self._path_open_error(exc, resolved) from exc
+        if len(entries) > rule.max_entries:
+            raise SafeToolError("too_many_entries", f"directory has more than max_entries={rule.max_entries} entries")
+        return sorted(entries)
+
+    # ------------------------------------------------------------------ HTTP helpers
+    def _http_get(self, rule: ToolPolicy, url: str) -> dict[str, Any]:
+        parts = urlsplit(url)
+        scheme = parts.scheme.lower()
+        host = (parts.hostname or "").lower().rstrip(".")
+        if scheme not in {"http", "https"} or not host:
+            raise SafeToolError("invalid_url", "SafeToolkit only supports http/https URLs with a host")
+        port = parts.port if parts.port is not None else (443 if scheme == "https" else 80)
+        family, socktype, proto, sockaddr = self._resolve_validated(rule, host, port)
+        target = parts.path or "/"
+        if parts.query:
+            target = f"{target}?{parts.query}"
+        host_header = f"[{host}]" if ":" in host else host
+        if parts.port is not None:
+            host_header = f"{host_header}:{parts.port}"
+        request = (
+            f"GET {target} HTTP/1.1\r\n"
+            f"Host: {host_header}\r\n"
+            f"User-Agent: {self.user_agent}\r\n"
+            "Accept: application/json, text/*;q=0.9, application/xml;q=0.8\r\n"
+            "Accept-Encoding: identity\r\n"
+            "Connection: close\r\n"
+            "\r\n"
+        ).encode("ascii")
+
+        raw_sock: socket.socket | None = None
+        sock: socket.socket | None = None
+        response: http.client.HTTPResponse | None = None
+        try:
+            raw_sock = socket.socket(family, socktype, proto)
+            raw_sock.settimeout(self.timeout)
+            raw_sock.connect(sockaddr)
+            sock = raw_sock
+            if scheme == "https":
+                context = ssl.create_default_context()
+                sock = context.wrap_socket(raw_sock, server_hostname=host)
+                sock.settimeout(self.timeout)
+            sock.sendall(request)
+            response = http.client.HTTPResponse(sock, method="GET")
+            response.begin()
+            status = response.status
+            headers = _select_headers(response.getheaders())
+            content_type_header = response.getheader("content-type") or ""
+            content_type = content_type_header.split(";", 1)[0].strip().lower()
+            charset_match = _CHARSET_RE.search(content_type_header)
+            charset = charset_match.group(1) if charset_match else "utf-8"
+            body = response.read(rule.max_response_bytes + 1)
+        except SafeToolError:
+            raise
+        except socket.timeout as exc:
+            raise SafeToolError("http_timeout", f"request timed out after {self.timeout:g}s") from exc
+        except ssl.SSLError as exc:
+            raise SafeToolError("tls_error", f"TLS verification/connection failed: {exc}") from exc
+        except (http.client.HTTPException, ValueError) as exc:
+            raise SafeToolError("invalid_http_response", f"malformed HTTP response: {exc}") from exc
+        except OSError as exc:
+            raise SafeToolError("http_request_failed", f"HTTP request failed: {exc}") from exc
+        finally:
+            if response is not None:
+                with contextlib.suppress(Exception):
+                    response.close()
+            if sock is not None:
+                with contextlib.suppress(Exception):
+                    sock.close()
+            if raw_sock is not None and raw_sock is not sock:
+                with contextlib.suppress(Exception):
+                    raw_sock.close()
+
+        if len(body) > rule.max_response_bytes:
+            raise SafeToolError(
+                "response_too_large",
+                f"response body exceeds max_response_bytes={rule.max_response_bytes}",
+            )
+        textual = (
+            not content_type
+            or content_type.startswith("text/")
+            or content_type in _JSON_TYPES
+            or content_type in _TEXT_TYPES
+            or content_type.endswith("+json")
+            or content_type.endswith("+xml")
+        )
+        if not textual:
+            raise SafeToolError("unsupported_content_type", f"response content-type {content_type!r} is not textual/JSON")
+        try:
+            text = body.decode(charset, errors="strict")
+        except (LookupError, UnicodeDecodeError) as exc:
+            raise SafeToolError("invalid_response_encoding", f"response body is not valid {charset}: {exc}") from exc
+        payload: dict[str, Any] = {
+            "status": status,
+            "headers": headers,
+            "content_type": content_type or "text/plain",
+        }
+        if content_type in _JSON_TYPES or content_type.endswith("+json"):
+            try:
+                payload["json"] = json.loads(text)
+            except json.JSONDecodeError as exc:
+                raise SafeToolError("invalid_json_response", f"response declared JSON but did not parse: {exc}") from exc
+        else:
+            payload["text"] = text
+        return payload
+
+    def _resolve_validated(self, rule: ToolPolicy, host: str, port: int) -> tuple[int, int, int, tuple]:
+        try:
+            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except socket.gaierror as exc:
+            raise SafeToolError("dns_resolution_failed", f"cannot resolve host {host!r}: {exc}") from exc
+        candidates: list[tuple[int, int, int, tuple]] = []
+        for family, socktype, proto, _canonname, sockaddr in infos:
+            if family not in (socket.AF_INET, socket.AF_INET6):
+                continue
+            address = sockaddr[0]
+            if isinstance(address, bytes):
+                address = address.decode("ascii", "ignore")
+            address = str(address).split("%", 1)[0]
+            try:
+                ip = ipaddress.ip_address(address)
+            except ValueError as exc:
+                raise SafeToolError("dns_resolution_failed", f"host {host!r} returned an invalid address") from exc
+            if not rule.allow_private_ips and not _is_public_address(ip):
+                raise SafeToolError(
+                    "private_address_blocked",
+                    f"host {host!r} resolves to non-public address {address}; set allow_private_ips=true only for trusted internal targets",
+                )
+            candidates.append((family, socktype, proto, sockaddr))
+        if not candidates:
+            raise SafeToolError("dns_resolution_failed", f"host {host!r} returned no IPv4/IPv6 address")
+        return candidates[0]
+
+
+def _is_public_address(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    if isinstance(ip, ipaddress.IPv4Address) and ip in _SHARED_ADDRESS_SPACE:
+        return False
+    if (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    ):
+        return False
+    return bool(ip.is_global)
+
+
+def _select_headers(headers: list[tuple[str, str]]) -> dict[str, str]:
+    selected: dict[str, str] = {}
+    for key, value in headers:
+        lowered = key.lower()
+        if lowered in _SAFE_RESPONSE_HEADERS and lowered not in selected:
+            selected[lowered] = value[:1024]
+    return selected

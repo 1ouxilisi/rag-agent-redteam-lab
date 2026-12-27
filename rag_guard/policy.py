@@ -56,6 +56,8 @@ class ToolPolicy:
     max_url_length: int = 512
     max_query_params: int = 32
     max_query_value_length: int = 128
+    allow_private_ips: bool = False
+    max_response_bytes: int = 4_000_000
 
 
 @dataclass(frozen=True)
@@ -131,6 +133,8 @@ class GuardPolicy:
                         "max_url_length": tool.max_url_length,
                         "max_query_params": tool.max_query_params,
                         "max_query_value_length": tool.max_query_value_length,
+                        "allow_private_ips": tool.allow_private_ips,
+                        "max_response_bytes": tool.max_response_bytes,
                     }
                 )
             tools[name] = item
@@ -185,6 +189,8 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
             "max_url_length": 512,
             "max_query_params": 32,
             "max_query_value_length": 128,
+            "allow_private_ips": False,
+            "max_response_bytes": 4_000_000,
         },
         "calc": {"kind": "safe"},
     },
@@ -290,6 +296,8 @@ def _parse_tools(raw: Any, base_dir: Path) -> dict[str, ToolPolicy]:
                 "max_url_length",
                 "max_query_params",
                 "max_query_value_length",
+                "allow_private_ips",
+                "max_response_bytes",
             }
             unknown = set(item) - allowed
             if unknown:
@@ -323,6 +331,12 @@ def _parse_tools(raw: Any, base_dir: Path) -> dict[str, ToolPolicy]:
                 max_query_params=_require_pos_int(item.get("max_query_params", 32), f"tools.{name}.max_query_params"),
                 max_query_value_length=_require_pos_int(
                     item.get("max_query_value_length", 128), f"tools.{name}.max_query_value_length"
+                ),
+                allow_private_ips=_require_bool(
+                    item.get("allow_private_ips", False), f"tools.{name}.allow_private_ips"
+                ),
+                max_response_bytes=_require_pos_int(
+                    item.get("max_response_bytes", 4_000_000), f"tools.{name}.max_response_bytes"
                 ),
             )
         else:

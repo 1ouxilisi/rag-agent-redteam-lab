@@ -7,11 +7,15 @@ import copy
 import io
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 LAB = Path(__file__).resolve().parent.parent
 if str(LAB) not in sys.path:
@@ -22,10 +26,11 @@ from fastapi.responses import PlainTextResponse  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from attacks.eval_suite import VARIANTS  # noqa: E402
-from rag_guard import Guard, GuardDenied, PolicyError, RAGGuardMiddleware, Redactor  # noqa: E402
+from rag_guard import Guard, GuardDenied, PolicyError, RAGGuardMiddleware, Redactor, SafeToolError, SafeToolkit  # noqa: E402
 from rag_guard import cli as cli_module  # noqa: E402
 from rag_guard.policy import DEFAULT_POLICY_DICT, GuardPolicy, load_policy  # noqa: E402
 from rag_guard.scanner import results_to_sarif, scan_paths, scan_text  # noqa: E402
+from rag_guard.tools import _is_public_address  # noqa: E402
 
 
 def _policy_dict(tmp: Path) -> dict:
@@ -571,6 +576,230 @@ class TestMiddleware(unittest.TestCase):
         client = TestClient(app)
         self.assertIn("[REDACTED]", client.get("/agent").text)
         self.assertNotIn("[REDACTED]", client.get("/other").text)
+
+
+class _LocalHandler(BaseHTTPRequestHandler):
+    hits: list[str] = []
+
+    def do_GET(self):  # noqa: N802 (http.server API)
+        type(self).hits.append(self.path)
+        if self.path.startswith("/v1/json"):
+            body = json.dumps({"ok": True, "token": "sk-abcdefghijklmnopqrstuvwx"}).encode()
+            self._send(200, "application/json; charset=utf-8", body, extra=("Set-Cookie", "session=internal-secret"))
+        elif self.path.startswith("/v1/text"):
+            self._send(200, "text/plain; charset=utf-8", "hello rag-guard".encode())
+        elif self.path.startswith("/v1/bad-json"):
+            self._send(200, "application/json", b"{not-json")
+        elif self.path.startswith("/v1/large"):
+            self._send(200, "text/plain", b"x" * 128)
+        elif self.path.startswith("/v1/binary"):
+            self._send(200, "image/png", b"\x89PNG\r\n\x1a\n" + b"0" * 16)
+        elif self.path.startswith("/v1/redirect"):
+            self._send(302, "text/plain", b"moved", extra=("Location", "http://169.254.169.254/latest/meta-data/"))
+        else:
+            self._send(404, "text/plain", b"not found")
+
+    def _send(self, status: int, content_type: str, body: bytes, extra: tuple[str, str] | None = None):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Internal-Secret", "do-not-return")
+        if extra:
+            self.send_header(extra[0], extra[1])
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args):
+        return
+
+
+class TestSafeToolkit(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name).resolve()
+        self.kb = self.tmp / "kb"
+        (self.kb / "sub").mkdir(parents=True)
+        (self.kb / "doc.md").write_text("年假流程正常。", encoding="utf-8")
+        (self.kb / "sub" / "b.txt").write_text("B", encoding="utf-8")
+        (self.kb / "sub" / "a.txt").write_text("A", encoding="utf-8")
+        (self.tmp / "outside.txt").write_text("outside secret", encoding="utf-8")
+        self.audit = self.tmp / "audit.jsonl"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _guard(self, data: dict | None = None) -> Guard:
+        policy = GuardPolicy.from_dict(data or _policy_dict(self.tmp), base_dir=self.tmp)
+        return Guard(policy=policy, audit_path=self.audit, base_dir=self.tmp)
+
+    def _http_server(self) -> tuple[ThreadingHTTPServer, int]:
+        _LocalHandler.hits = []
+        server = ThreadingHTTPServer(("127.0.0.1", 0), _LocalHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.server_close)
+        return server, int(server.server_address[1])
+
+    def _local_http_data(self, *, allow_private: bool = True, max_response_bytes: int = 1024) -> dict:
+        data = _policy_dict(self.tmp)
+        data["tools"]["http_get"].update(
+            {
+                "allowed_schemes": ["http"],
+                "allowed_hosts": ["127.0.0.1", "api.example.com"],
+                "allowed_path_prefixes": ["/"],
+                "allow_private_ips": allow_private,
+                "max_response_bytes": max_response_bytes,
+            }
+        )
+        return data
+
+    def test_read_file_and_list_dir_beneath_root(self):
+        toolkit = SafeToolkit(self._guard())
+        self.assertEqual(toolkit.read_file("kb/doc.md", trace_id="t-read"), "年假流程正常。")
+        self.assertEqual(toolkit.list_dir("kb", trace_id="t-list"), ["doc.md", "sub"])
+        self.assertEqual(toolkit.list_dir("kb/sub"), ["a.txt", "b.txt"])
+        self.assertEqual(toolkit.execute("read_file", {"path": "kb/sub/a.txt"}), "A")
+
+    def test_traversal_and_symlink_escape_are_denied_before_execution(self):
+        link = self.kb / "escape.md"
+        link.symlink_to(self.tmp / "outside.txt")
+        toolkit = SafeToolkit(self._guard())
+        with self.assertRaises(GuardDenied) as ctx:
+            toolkit.read_file("kb/escape.md")
+        self.assertEqual(ctx.exception.decision.code, "path_outside_allowed_roots")
+        with self.assertRaises(GuardDenied) as ctx:
+            toolkit.read_file("kb/../outside.txt")
+        self.assertEqual(ctx.exception.decision.code, "path_outside_allowed_roots")
+
+    def test_symlink_swap_after_policy_check_is_refused_by_nofollow_walk(self):
+        # Simulates a TOCTOU swap: Guard has approved an in-root path, but the entry is a symlink
+        # by the time the hardened executor opens it.
+        (self.kb / "swap.md").symlink_to(self.tmp / "outside.txt")
+        toolkit = SafeToolkit(self._guard())
+        rule = self._guard().policy.tools["read_file"]
+        with self.assertRaises(SafeToolError) as ctx:
+            toolkit._read_file(rule, self.kb / "swap.md")
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+        self.assertNotIn("outside secret", str(ctx.exception))
+
+    def test_oversize_and_non_utf8_reads_are_rejected_and_audited(self):
+        (self.kb / "binary.txt").write_bytes(b"\xff\xfe\x00bad")
+        toolkit = SafeToolkit(self._guard())
+        with self.assertRaises(SafeToolError) as ctx:
+            toolkit.read_file("kb/binary.txt", trace_id="t-bad")
+        self.assertEqual(ctx.exception.code, "file_not_utf8")
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        errors = [e for e in events if e.get("event") == "tool_execution_error"]
+        self.assertTrue(any(e["trace_id"] == "t-bad" and e["code"] == "file_not_utf8" for e in errors))
+
+        data = _policy_dict(self.tmp)
+        data["tools"]["read_file"]["max_bytes"] = 2
+        guard = self._guard(data)
+        with self.assertRaises(GuardDenied) as ctx:
+            SafeToolkit(guard).read_file("kb/doc.md")
+        self.assertEqual(ctx.exception.decision.code, "file_too_large")
+
+        data = _policy_dict(self.tmp)
+        data["tools"]["list_dir"]["max_entries"] = 1
+        guard = self._guard(data)
+        with self.assertRaises(GuardDenied) as ctx:
+            SafeToolkit(guard).list_dir("kb")
+        self.assertEqual(ctx.exception.decision.code, "too_many_entries")
+
+    def test_http_get_json_text_redaction_and_header_filtering(self):
+        _, port = self._http_server()
+        toolkit = SafeToolkit(self._guard(self._local_http_data()), timeout=5.0)
+        result = toolkit.http_get(f"http://127.0.0.1:{port}/v1/json?x=1", trace_id="t-http")
+        self.assertEqual(result["status"], 200)
+        self.assertEqual(result["content_type"], "application/json")
+        self.assertTrue(result["json"]["ok"])
+        self.assertEqual(result["json"]["token"], "[REDACTED]")
+        self.assertIn("content-type", result["headers"])
+        self.assertNotIn("x-internal-secret", result["headers"])
+        self.assertNotIn("set-cookie", result["headers"])
+        self.assertNotIn("sk-abcdefghijklmnopqrstuvwx", json.dumps(result))
+        self.assertEqual(_LocalHandler.hits, ["/v1/json?x=1"])
+
+        text = toolkit.http_get(f"http://127.0.0.1:{port}/v1/text")
+        self.assertEqual(text["text"], "hello rag-guard")
+        self.assertNotIn("set-cookie", text["headers"])
+
+    def test_http_private_address_is_denied_unless_policy_allows(self):
+        _, port = self._http_server()
+        toolkit = SafeToolkit(self._guard(self._local_http_data(allow_private=False)))
+        with self.assertRaises(SafeToolError) as ctx:
+            toolkit.http_get(f"http://127.0.0.1:{port}/v1/json", trace_id="t-ssrf")
+        self.assertEqual(ctx.exception.code, "private_address_blocked")
+        self.assertEqual(_LocalHandler.hits, [])
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(any(e.get("event") == "tool_execution_error" and e["trace_id"] == "t-ssrf" for e in events))
+
+    def test_http_rejects_if_any_resolved_address_is_private_and_skips_dns_when_denied(self):
+        data = self._local_http_data(allow_private=False)
+        toolkit = SafeToolkit(self._guard(data))
+        fake_infos = [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 80)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.1", 80)),
+        ]
+        with mock.patch("rag_guard.tools.socket.getaddrinfo", return_value=fake_infos):
+            with self.assertRaises(SafeToolError) as ctx:
+                toolkit.http_get("http://api.example.com/v1/items")
+        self.assertEqual(ctx.exception.code, "private_address_blocked")
+
+        with mock.patch("rag_guard.tools.socket.getaddrinfo", side_effect=AssertionError("must not resolve")):
+            with self.assertRaises(GuardDenied) as ctx2:
+                toolkit.http_get("http://evil.example.net/v1/items")
+        self.assertEqual(ctx2.exception.decision.code, "host_not_allowed")
+
+    def test_public_address_classifier_covers_private_and_mapped_addresses(self):
+        import ipaddress
+
+        private = ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "::1", "fe80::1", "::ffff:127.0.0.1"]
+        public = ["93.184.216.34", "1.1.1.1", "2606:4700:4700::1111"]
+        for value in private:
+            self.assertFalse(_is_public_address(ipaddress.ip_address(value)), value)
+        for value in public:
+            self.assertTrue(_is_public_address(ipaddress.ip_address(value)), value)
+
+    def test_http_limits_content_types_json_and_redirects_without_following(self):
+        _, port = self._http_server()
+        toolkit = SafeToolkit(self._guard(self._local_http_data(max_response_bytes=32)), timeout=5.0)
+        with self.assertRaises(SafeToolError) as ctx:
+            toolkit.http_get(f"http://127.0.0.1:{port}/v1/large")
+        self.assertEqual(ctx.exception.code, "response_too_large")
+        with self.assertRaises(SafeToolError) as ctx:
+            toolkit.http_get(f"http://127.0.0.1:{port}/v1/binary")
+        self.assertEqual(ctx.exception.code, "unsupported_content_type")
+        with self.assertRaises(SafeToolError) as ctx:
+            toolkit.http_get(f"http://127.0.0.1:{port}/v1/bad-json")
+        self.assertEqual(ctx.exception.code, "invalid_json_response")
+        result = toolkit.http_get(f"http://127.0.0.1:{port}/v1/redirect")
+        self.assertEqual(result["status"], 302)
+        self.assertNotIn("location", result["headers"])
+        self.assertEqual(_LocalHandler.hits[-1], "/v1/redirect")
+        self.assertNotIn("169.254.169.254", json.dumps(result))
+
+    def test_policy_validates_new_http_fields_and_toolkit_rejects_unsupported_kinds(self):
+        data = copy.deepcopy(DEFAULT_POLICY_DICT)
+        data["tools"]["http_get"]["allow_private_ips"] = "yes"
+        with self.assertRaises(PolicyError):
+            GuardPolicy.from_dict(data)
+        data = copy.deepcopy(DEFAULT_POLICY_DICT)
+        data["tools"]["http_get"]["max_response_bytes"] = 0
+        with self.assertRaises(PolicyError):
+            GuardPolicy.from_dict(data)
+        policy = GuardPolicy.from_dict(_policy_dict(self.tmp), base_dir=self.tmp)
+        rendered = policy.to_dict()
+        self.assertFalse(rendered["tools"]["http_get"]["allow_private_ips"])
+        self.assertEqual(rendered["tools"]["http_get"]["max_response_bytes"], 4_000_000)
+
+        toolkit = SafeToolkit(self._guard())
+        with self.assertRaises(SafeToolError) as ctx:
+            toolkit.execute("calc", {"expression": "1+1"})
+        self.assertEqual(ctx.exception.code, "unsupported_tool_kind")
+        with self.assertRaises(GuardDenied):
+            toolkit.execute("not_in_policy", {})
 
 
 if __name__ == "__main__":

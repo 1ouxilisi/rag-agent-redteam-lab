@@ -43,7 +43,9 @@
       "block_secret_in_url": true,
       "max_url_length": 512,
       "max_query_params": 32,
-      "max_query_value_length": 128
+      "max_query_value_length": 128,
+      "allow_private_ips": false,
+      "max_response_bytes": 4000000
     },
     "calc": {"kind": "safe"}
   },

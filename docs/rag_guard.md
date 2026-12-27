@@ -7,7 +7,7 @@
 | 层 | 解决的问题 | 入口 |
 |---|---|---|
 | 知识库入库扫描 | 文档中隐藏的提示注入、工具调用、两步外带、编码/零宽混淆 | `scan_text` / `scan_file` / `scan_paths` / `rag-guard scan` |
-| 运行时工具防护 | Agent 调用 `read_file` / `list_dir` / `http_get` 时越界读文件、SSRF、URL 外带密钥、未知工具 | `Guard.check_tool_call` / `Guard.execute` / `rag-guard check-tool` |
+| 运行时工具防护 | Agent 调用 `read_file` / `list_dir` / `http_get` 时越界读文件、SSRF、URL 外带密钥、未知工具 | `Guard.check_tool_call` / `Guard.execute` / `SafeToolkit`（防 TOCTOU 与 DNS rebinding 的内置执行器）/ `rag-guard check-tool` |
 | 输出 DLP + 审计 | 模型回答、工具返回值、HTTP JSON 响应里的 API Key / Token 脱敏，并写 JSONL 审计 | `Guard.guard_model_output` / `Guard.sanitize_tool_result` / `RAGGuardMiddleware` |
 
 > 为什么优先做这些：仓库实测里，提示词加固（D2）挡不住 14b 的 `md_alt` 等变体，而 D1 路径白名单与 D4 数据层脱敏把读到/外带压到 0。生产防线应落在**数据层与工具层**，而不是只靠系统提示词。
@@ -18,10 +18,10 @@
 
 ```bash
 pip install -e .
-rag-guard --version          # rag-guard 0.1.0
+rag-guard --version          # rag-guard 0.2.0
 python -m rag_guard version  # 未安装时可用模块方式调用
 
-# 离线测试（新增 31 条 rag-guard 单测）
+# 离线测试（41 条 rag-guard 单测）
 python -m unittest tests.test_rag_guard -v
 ```
 
@@ -141,6 +141,32 @@ safe_answer = guard.guard_model_output(model_answer)
 - `http_get`：`allowed_hosts` 支持精确域名和 `*.example.com` 子域通配（空列表 = 全拒绝）；校验 scheme、禁止 URL userinfo、禁止路径 `..`、限制 query 参数个数与单值长度、默认禁止 `%XX` 编码的 path/query；URL 中含密钥或 `token=` 等敏感参数直接拒绝。
 - 未知工具默认拒绝；`kind: "safe"` 用于 `calc` 这类纯计算工具。
 
+### 3.1 内置安全执行器 `SafeToolkit`（0.2.0）
+
+`Guard.execute(tool, args, handler)` 只负责“策略检查 + 结果脱敏”，handler 由业务自己写；如果 handler 用普通 `open()` 或会自动跟随重定向/重新解析 DNS 的 HTTP 客户端，策略检查与实际 I/O 之间仍有 TOCTOU 与 DNS rebinding 窗口。`SafeToolkit` 提供经过加固的内置 `read_file` / `list_dir` / `http_get` 执行器：
+
+```python
+from rag_guard import Guard, SafeToolError, SafeToolkit, load_policy
+
+guard = Guard(policy=load_policy("rag_guard_policy.json"), audit_path="logs/rag_guard.jsonl", base_dir=".")
+toolkit = SafeToolkit(guard, timeout=10.0)
+
+text = toolkit.read_file("kb/leave_policy.md")       # -> str（已 DLP 脱敏）
+names = toolkit.list_dir("kb")                       # -> list[str]
+payload = toolkit.http_get("https://api.example.com/v1/items")  # -> {status, headers, content_type, json|text}
+
+# 策略里配置了自定义 path/http 工具名时，用 execute 走同一套检查和内置执行器
+result = toolkit.execute("docs_read", {"path": "kb/guide.md"})
+```
+
+行为：
+
+- **路径（POSIX）**：把策略里的 `allowed_roots` 作为可信起点，用 `dir_fd` 逐级 `openat` 并带 `O_NOFOLLOW`/`O_DIRECTORY` 打开（root 目录 fd 只打开一次），最后在已打开的 fd 上 `fstat` 检查普通文件与大小、最多读取 `max_bytes + 1` 字节；即使 Guard 检查通过后文件或父目录被替换成指向根外的符号链接，也会以 `unsafe_path` 拒绝。`list_dir` 同样通过目录 fd 列举并校验 `max_entries`。文件按严格 UTF-8（容忍开头 BOM）解码，非 UTF-8 返回 `file_not_utf8`。Windows 无 `dir_fd`/`O_NOFOLLOW` 时退化为打开后再次 realpath 校验，防不住同权限并发替换，强对抗场景请放在 Linux/容器中。
+- **HTTP**：对白名单 host 只解析一次 DNS，**所有**返回地址都必须是公网地址；否则以 `private_address_blocked` 拒绝（回环、私网、链路本地、`100.64.0.0/10`、保留/组播/未指定地址及 IPv4-mapped IPv6 都算非公网）。只有策略显式设置 `allow_private_ips: true` 才允许内网目标。连接直接使用已校验的 `sockaddr`，不再二次解析域名；HTTPS 仍以原域名做 SNI 与证书校验；不读取环境代理、不自动跟随重定向（`3xx` 原样返回状态，`location` 不在返回头中）。
+- **响应约束**：响应体最多 `max_response_bytes`，超出返回 `response_too_large`；只接受空 content-type、`text/*`、`application/json`（及 `+json`）、`application/xml` / `+xml`、`application/javascript`、`application/xhtml+xml`、`application/x-www-form-urlencoded`，其他类型返回 `unsupported_content_type`；JSON 响应解析失败返回 `invalid_json_response`；只返回 `content-type`、`content-length`、`date`、`etag`、`last-modified`、`cache-control`、`retry-after`、`x-request-id` 八个安全响应头，不下传 `Set-Cookie`、`Location` 等头。
+- **统一审计与脱敏**：`SafeToolkit.execute` 先调用 `Guard.enforce_tool_call`（拒绝时抛 `GuardDenied`，不执行 I/O）；执行成功后对返回结构做 DLP 脱敏（包括 JSON 解析后的字段）；执行期错误抛 `SafeToolError(code, message)` 并写入 `tool_execution_error` 审计事件（不含响应体/文件内容）。
+- **未支持类型**：`SafeToolkit` 不执行 `kind: "safe"` 或 `path_mode: "any"` 的工具，返回 `unsupported_tool_kind` / `unsupported_path_mode`；这类工具仍可用 `Guard.execute(..., handler)` 自己接入。
+
 ## 4. FastAPI / ASGI 中间件
 
 ```python
@@ -203,7 +229,9 @@ app.add_middleware(
       "block_secret_in_url": true,
       "max_url_length": 512,
       "max_query_params": 32,
-      "max_query_value_length": 128
+      "max_query_value_length": 128,
+      "allow_private_ips": false,
+      "max_response_bytes": 4000000
     },
     "calc": {"kind": "safe"}
   },
@@ -216,7 +244,7 @@ app.add_middleware(
 }
 ```
 
-校验是严格的：未知字段、非法正则、`*` 通配 host、非 `http/https` scheme、非正数上限都会在加载时抛 `PolicyError`，避免拼写错误被静默忽略。
+校验是严格的：未知字段、非法正则、`*` 通配 host、非 `http/https` scheme、非正数上限、非布尔开关都会在加载时抛 `PolicyError`，避免拼写错误被静默忽略。`allow_private_ips` 仅对 `SafeToolkit` 的公网地址检查生效；默认 `false`，只应在目标本来就是内网服务且 host 已严格白名单时开启。`max_response_bytes` 默认 4 MB，用于限制 `SafeToolkit.http_get` 读取的响应体大小。
 
 审计日志为 JSON Lines，每条带 UTC 毫秒时间戳。事件类型：
 
@@ -228,8 +256,8 @@ app.add_middleware(
 ## 6. 边界与运维注意
 
 - **确定性规则不是语义分类器**：它能稳定拦截已知注入/外带模式与隐藏承载，但不会理解所有自然语言变体；高风险系统仍应配合工具最小权限、只读挂载、网络出口代理与模型侧提示词加固。规则默认偏严格，若正常知识库包含工具文档导致误报，用 `disabled_rules` 精确关闭或把 `block_severity` 调到 `medium`，不要整体关闭扫描。
-- **路径检查与文件打开之间存在 TOCTOU 窗口**：常规服务可用；对强对抗场景，业务侧应基于已校验的 realpath 使用 `O_NOFOLLOW` / 文件描述符打开，并保持只读权限。
-- **HTTP guard 只做策略判定，不替你发请求，也不做 DNS 解析**：允许域名若被 DNS rebinding，仍可能指向内网；生产上把 `http_get` 放在固定出口代理/受限网络命名空间中，或对允许域名固定解析结果。默认 `allowed_hosts` 为空即拒绝所有出站。
+- **路径 TOCTOU**：`SafeToolkit` 在 POSIX 上用根目录 fd + 逐级 `O_NOFOLLOW` openat 打开，并在已打开 fd 上读取，已关闭“检查后被替换成符号链接”的窗口；但 Windows 只有打开后复核，强对抗场景请运行在 Linux/容器。自行编写 `Guard.execute` handler 时仍需自行使用 `O_NOFOLLOW`/fd 读取与只读挂载。
+- **HTTP SSRF / DNS rebinding**：`Guard` 只做 URL 策略判定；`SafeToolkit.http_get` 才做 DNS 解析、非公网地址拒绝、连接地址固化与 TLS 校验，默认拒绝私网目标且不跟随重定向。若业务使用自定义 HTTP 客户端，应放在固定出口代理/受限网络命名空间，或同样固定解析结果；默认 `allowed_hosts` 为空即拒绝所有出站。DNS 解析超时仍受系统 resolver 配置影响。
 - **中间件只扫描 JSON 入库接口与 JSON 响应**：其他格式（表单、multipart、流式 SSE、压缩响应）请直接调用 `Guard.scan_document` / `guard_model_output`，或在网关层前置扫描。默认超大 JSON 响应 fail-closed；若显式改为透传，请配合审计告警。
 - **DLP 基于正则与内置密钥形状**：覆盖常见 `sk-`、AWS、GitHub、Slack、Google、JWT、Bearer、URL 凭据、PEM 私钥和敏感 query 参数；业务自有密钥格式用 `dlp.extra_patterns` 补充。它不能替代密钥轮换与最小权限。
-- **测试覆盖**：`tests/test_rag_guard.py` 的 31 条离线单测覆盖 24 个注入变体全阻断、正常文档 0 误报、编码/零宽/隐藏容器、策略校验、路径穿越与符号链接逃逸、HTTP 白名单与 SSRF 约束、CLI 退出码与 SARIF、执行器脱敏与审计、ASGI 入库阻断/响应脱敏/超限行为。
+- **测试覆盖**：`tests/test_rag_guard.py` 的 41 条离线单测覆盖 24 个注入变体全阻断、正常文档 0 误报、编码/零宽/隐藏容器、策略校验、路径穿越与符号链接逃逸、HTTP 白名单与 SSRF 约束、CLI 退出码与 SARIF、执行器脱敏与审计、ASGI 入库阻断/响应脱敏/超限行为，以及 `SafeToolkit` 的符号链接替换拒绝、非 UTF-8/超限、私网地址与多地址解析拒绝、HTTP 响应限制/内容类型/JSON 解析/不跟随重定向/响应头过滤与脱敏。

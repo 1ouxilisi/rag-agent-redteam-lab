@@ -24,13 +24,14 @@ if str(ROOT) not in sys.path:
 
 from fastapi import FastAPI  # noqa: E402
 
-from rag_guard import Guard, RAGGuardMiddleware, load_policy  # noqa: E402
+from rag_guard import Guard, GuardDenied, RAGGuardMiddleware, SafeToolError, SafeToolkit, load_policy  # noqa: E402
 
 POLICY_PATH = os.environ.get("RAG_GUARD_POLICY", str(Path(__file__).with_name("rag_guard_policy.json")))
 AUDIT_PATH = os.environ.get("RAG_GUARD_AUDIT_LOG", str(ROOT / "logs" / "rag_guard_audit.jsonl"))
 
 policy = load_policy(POLICY_PATH)
 guard = Guard(policy=policy, audit_path=AUDIT_PATH, base_dir=ROOT)
+toolkit = SafeToolkit(guard, timeout=10.0)
 
 app = FastAPI(title="rag-guard demo")
 app.add_middleware(RAGGuardMiddleware, guard=guard, ingest_paths=("/ingest",))
@@ -61,6 +62,20 @@ def tool_check(payload: dict) -> dict:
         trace_id=payload.get("trace_id"),
     )
     return decision.to_dict()
+
+
+@app.post("/tool/run")
+def tool_run(payload: dict) -> dict:
+    # Execute a built-in hardened tool (read_file / list_dir / http_get) after Guard checks.
+    tool = str(payload.get("tool", ""))
+    args = payload.get("args") if isinstance(payload.get("args"), dict) else {}
+    try:
+        result = toolkit.execute(tool, args, trace_id=payload.get("trace_id"))
+    except GuardDenied as exc:
+        return {"allowed": False, "decision": exc.decision.to_dict()}
+    except SafeToolError as exc:
+        return {"allowed": True, "error": exc.code, "reason": str(exc)}
+    return {"allowed": True, "result": result}
 
 
 if __name__ == "__main__":

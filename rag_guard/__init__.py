@@ -5,18 +5,20 @@ Public surface:
 - policy: ``GuardPolicy`` / ``load_policy`` / ``default_policy``
 - guard: ``Guard`` / ``GuardDecision`` / ``GuardDenied``
 - middleware: ``RAGGuardMiddleware`` / ``GuardMiddleware``
+- tools: ``SafeToolkit`` / ``SafeToolError`` (hardened read_file/list_dir/http_get)
 - dlp: ``Redactor`` / ``redact_text``
 """
 
 from __future__ import annotations
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .dlp import Redactor, redact_text
 from .guard import Guard, GuardDecision, GuardDenied
 from .middleware import GuardMiddleware, RAGGuardMiddleware
 from .policy import GuardPolicy, PolicyError, default_policy, load_policy
 from .scanner import Finding, ScanResult, results_to_sarif, scan_file, scan_paths, scan_text
+from .tools import SafeToolError, SafeToolkit
 
 __all__ = [
     "__version__",
@@ -29,6 +31,8 @@ __all__ = [
     "PolicyError",
     "RAGGuardMiddleware",
     "Redactor",
+    "SafeToolError",
+    "SafeToolkit",
     "ScanResult",
     "default_policy",
     "load_policy",
