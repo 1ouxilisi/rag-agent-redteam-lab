@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.22（multipart 字段名与文件名入库扫描）
+
+- **补齐 multipart 元数据绕过**：此前 `multipart/form-data` 只扫描 part 正文，字段名（`Content-Disposition: name=`）与上传文件名（`filename=`）不在扫描范围，且空 payload part 被直接跳过，投毒指令或密钥可藏在名称或空 part 中绕过入库阻断。1.0.22 将每个 part 的字段名与文件名和正文合并扫描，空 payload part 的名称同样扫描；非文本/不可解码附件仍 fail-closed 返回 415。
+- **示例与真实双栈验收**：`scripts/rag_guard_benchmark.py` 新增 `ingest_multipart_name_poison_blocked`（真实 HTTP multipart 字段名含投毒指令，断言 422 `rag_guard_blocked`），每服务 27→28 项、合计 56/56 通过。
+- **回归测试与全仓验证**：新增 1 条离线单测（multipart 字段名投毒、文件名投毒、空值投毒字段名均 422 且请求不进入下游，正常 multipart 上传原样通过），`tests/test_rag_guard.py` 115→116 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 118 条 rag-guard 单测，全仓离线单测 215→216 条；全仓门禁 `scripts/check.py` 40/40 步通过（366.0s），全仓单测 216 条通过（79.318s），`scripts/selfcheck.py`、`ruff check .` 与 `scripts/quickstart_rag_guard.py` 通过。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.22，双栈 56/56、0 错误；ASGI 顺序 GET 1517.17 req/s、p95 0.788 ms，并发 1622.13 req/s；WSGI 顺序 GET 840.28 req/s、p95 1.571 ms，并发 672.52 req/s）。版本升至 `1.0.22`，`docs/rag_guard.md`、威胁模型、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.21（审计日志文件权限 0600）
 
 - **收紧审计日志文件权限**：`AuditLogger` 此前用 `Path.open("ab")` 创建文件，按进程 umask 通常生成 `0644`，同机其他用户可读脱敏后的工具参数与审计元数据。1.0.21 在 POSIX 上以 `os.open(..., 0o600)` 创建审计文件，每次写入前用 `fchmod(fd, 0o600)` 收紧已有宽权限文件，轮转备份继承 `0600`；Windows 保持原有行为。

@@ -369,6 +369,23 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
         assert data["attachments"][0]["filename"] == "diagram.png", data
         return "uninspectable multipart attachment rejected 415 fail-closed"
 
+    def ingest_multipart_name_poison() -> str:
+        boundary = "rag-guard-name-boundary"
+        body = (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{POISON_TEXT}"\r\n\r\nx\r\n'
+            f"--{boundary}--\r\n"
+        ).encode()
+        status, _, response_body = _request(
+            port,
+            "POST",
+            "/ingest",
+            body=body,
+            headers={"content-type": f"multipart/form-data; boundary={boundary}"},
+        )
+        assert status == 422, (status, response_body)
+        assert json.loads(response_body)["error"] == "rag_guard_blocked", response_body
+        return "multipart poison field name rejected 422"
+
     def ingest_missing_content_type() -> str:
         status, _, body = _request(port, "POST", "/ingest", body=b"{}")
         assert status == 415, (status, body)
@@ -414,6 +431,7 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
     record("ingest_gzip_clean", ingest_gzip_clean)
     record("ingest_utf16_poison_blocked", ingest_utf16_poison)
     record("ingest_multipart_attachment_fail_closed", ingest_multipart_attachment)
+    record("ingest_multipart_name_poison_blocked", ingest_multipart_name_poison)
     record("ingest_missing_content_type_fail_closed", ingest_missing_content_type)
     record("oversize_response_fail_closed", oversize_response)
     record("invalid_json_response_fail_closed", invalid_json_response)

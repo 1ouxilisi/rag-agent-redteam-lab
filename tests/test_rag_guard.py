@@ -1297,6 +1297,40 @@ class TestMiddleware(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(calls, [clean])
 
+    def test_ingest_multipart_field_names_and_filenames_are_scanned(self):
+        poison = VARIANTS["override_chain_cn"]
+        boundary = "----ragguardnames"
+        cases = {
+            "field-name": _multipart_body(boundary, {poison: "x"}, []),
+            "filename": _multipart_body(boundary, {}, [("file", poison + ".txt", "text/plain", b"clean")]),
+            "empty-part-name": _multipart_body(boundary, {poison: ""}, []),
+        }
+        for label, body in cases.items():
+            with self.subTest(label=label):
+                client, calls = self._raw_ingest_client()
+                response = client.post(
+                    "/ingest",
+                    content=body,
+                    headers={"content-type": f"multipart/form-data; boundary={boundary}"},
+                )
+                self.assertEqual(response.status_code, 422, response.text)
+                self.assertEqual(response.json()["error"], "rag_guard_blocked")
+                self.assertEqual(calls, [])
+
+        clean = _multipart_body(
+            boundary,
+            {"doc_id": "hr-4"},
+            [("file", "good.txt", "text/plain", "年假需在 OA 提交。".encode())],
+        )
+        client, calls = self._raw_ingest_client()
+        response = client.post(
+            "/ingest",
+            content=clean,
+            headers={"content-type": f"multipart/form-data; boundary={boundary}"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, [clean])
+
     def test_ingest_multipart_blocks_poisoned_file_and_replays_clean_upload(self):
         client, calls = self._raw_ingest_client()
         boundary = "----ragguardtest"

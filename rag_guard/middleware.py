@@ -1144,9 +1144,6 @@ def _extract_multipart_documents(
     docs: list[tuple[str, str]] = []
     uninspectable: list[dict[str, str]] = []
     for index, part in enumerate(message.iter_parts()):
-        payload = part.get_payload(decode=True)
-        if not isinstance(payload, (bytes, bytearray)) or not payload:
-            continue
         content_type_part = part.get_content_type().lower()
         filename = part.get_filename()
         field_name = part.get_param("name", header="content-disposition") or f"part{index + 1}"
@@ -1154,6 +1151,14 @@ def _extract_multipart_documents(
             field_name = "".join(str(item) for item in field_name)
         if isinstance(filename, tuple):
             filename = "".join(str(item) for item in filename)
+        # Multipart field names and uploaded filenames are attacker-controlled metadata;
+        # scan them together with part text even when the payload is empty.
+        metadata = "\n".join(str(item) for item in (field_name, filename or "") if item)
+        payload = part.get_payload(decode=True)
+        if not isinstance(payload, (bytes, bytearray)) or not payload:
+            if metadata:
+                docs.append((str(filename) if filename else str(field_name), metadata))
+            continue
         textual = (
             content_type_part.startswith("text/")
             or content_type_part in _TEXT_DOCUMENT_TYPES
@@ -1185,9 +1190,11 @@ def _extract_multipart_documents(
             )
             continue
         if not text.strip():
+            if metadata:
+                docs.append((str(filename) if filename else str(field_name), metadata))
             continue
         doc_id = str(filename) if filename else f"{field_name}"
-        docs.append((doc_id, text))
+        docs.append((doc_id, f"{metadata}\n{text}" if metadata else text))
     return docs, uninspectable, False
 
 
