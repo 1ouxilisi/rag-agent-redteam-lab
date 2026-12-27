@@ -1014,6 +1014,43 @@ class TestMiddleware(unittest.TestCase):
             [secret],
         )
 
+    def test_websocket_utf8_binary_frames_are_redacted_and_opaque_binary_passes(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        outgoing = [
+            {"type": "websocket.send", "bytes": f'{{"message":"token={secret}"}}'.encode()},
+            {"type": "websocket.send", "bytes": b"\xff\xfe\x00opaque"},
+            {"type": "websocket.close", "code": 1000},
+        ]
+        sent = _asgi_websocket(
+            RAGGuardMiddleware(_websocket_response_app(outgoing), guard=self.guard),
+            path="/ws/stream",
+            headers={"x-trace-id": "ws-binary-1"},
+        )
+        binaries = [m["bytes"] for m in sent if m["type"] == "websocket.send" and m.get("bytes") is not None]
+        self.assertEqual(
+            binaries,
+            [b'{"message":"token=[REDACTED]"}', b"\xff\xfe\x00opaque"],
+        )
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "websocket_response"
+                and e["trace_id"] == "ws-binary-1"
+                for e in self._audit_events()
+            )
+        )
+
+        oversized = _asgi_websocket(
+            RAGGuardMiddleware(
+                _websocket_response_app([{"type": "websocket.send", "bytes": b"x" * 100}]),
+                guard=self.guard,
+                max_response_bytes=64,
+            ),
+            path="/ws/stream",
+        )
+        self.assertEqual([m for m in oversized if m["type"] == "websocket.send"], [])
+        self.assertEqual([m for m in oversized if m["type"] == "websocket.close"][-1]["code"], 1009)
+
     def test_websocket_oversize_message_fails_closed_or_open(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"
         oversized = "x" * 80 + secret

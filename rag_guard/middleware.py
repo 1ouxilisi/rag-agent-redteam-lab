@@ -414,56 +414,74 @@ class RAGGuardMiddleware:
                 await send(message)
                 return
             text = message.get("text")
+            raw_bytes = message.get("bytes")
+            is_binary = not isinstance(text, str) and isinstance(raw_bytes, (bytes, bytearray))
             if isinstance(text, str):
+                candidate = text
                 size = len(text.encode("utf-8", "surrogatepass"))
-                if size > self.max_response_bytes:
+            elif is_binary:
+                payload_bytes = bytes(raw_bytes)
+                size = len(payload_bytes)
+                try:
+                    # Text sent in a binary frame (common for JSON/protobuf bridges) still
+                    # needs DLP; opaque non-UTF-8 binary remains untouched.
+                    candidate = payload_bytes.decode("utf-8")
+                except UnicodeDecodeError:
+                    candidate = None
+            else:
+                await send(message)
+                return
+            if size > self.max_response_bytes:
+                self.guard.log_event(
+                    {
+                        "event": "websocket_message_not_inspected",
+                        "trace_id": trace_id,
+                        "path": path,
+                        "reason": "message_too_large",
+                        "max_response_bytes": self.max_response_bytes,
+                    }
+                )
+                if self.fail_closed_on_oversize:
+                    closed = True
+                    await send(
+                        {
+                            "type": "websocket.close",
+                            "code": 1009,
+                            "reason": "message too large",
+                        }
+                    )
+                    return
+            elif candidate is not None:
+                try:
+                    clean = self.guard.redact_text(
+                        candidate, source="websocket_response", trace_id=trace_id
+                    )
+                except Exception as exc:
                     self.guard.log_event(
                         {
                             "event": "websocket_message_not_inspected",
                             "trace_id": trace_id,
                             "path": path,
-                            "reason": "message_too_large",
-                            "max_response_bytes": self.max_response_bytes,
+                            "reason": "redaction_error",
+                            "error": type(exc).__name__,
                         }
                     )
-                    if self.fail_closed_on_oversize:
+                    if self.fail_closed_on_uninspectable:
                         closed = True
                         await send(
                             {
                                 "type": "websocket.close",
-                                "code": 1009,
-                                "reason": "message too large",
+                                "code": 1011,
+                                "reason": "message not inspected",
                             }
                         )
                         return
                 else:
-                    try:
-                        clean = self.guard.redact_text(
-                            text, source="websocket_response", trace_id=trace_id
-                        )
-                    except Exception as exc:
-                        self.guard.log_event(
-                            {
-                                "event": "websocket_message_not_inspected",
-                                "trace_id": trace_id,
-                                "path": path,
-                                "reason": "redaction_error",
-                                "error": type(exc).__name__,
-                            }
-                        )
-                        if self.fail_closed_on_uninspectable:
-                            closed = True
-                            await send(
-                                {
-                                    "type": "websocket.close",
-                                    "code": 1011,
-                                    "reason": "message not inspected",
-                                }
-                            )
-                            return
-                    else:
-                        if clean != text:
-                            message = dict(message)
+                    if clean != candidate:
+                        message = dict(message)
+                        if is_binary:
+                            message["bytes"] = clean.encode("utf-8")
+                        else:
                             message["text"] = clean
             await send(message)
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.23（WebSocket UTF-8 二进制帧 DLP 与二进制超限关闭）
+
+- **补齐 WebSocket 二进制帧 DLP 绕过**：此前 ASGI WebSocket 保护只检查 `websocket.send` 的 `text` 字段，服务端把 JSON/文本放进 `bytes` 二进制帧即可绕过脱敏，且二进制帧不检查 `max_response_bytes`。1.0.23 对可按严格 UTF-8 解码的二进制帧执行同一套 DLP（命中则替换为脱敏后的 UTF-8 字节，审计 `source=websocket_response`），无法 UTF-8 解码的不透明二进制帧保持原样但同样受帧大小上限约束；超限默认 close `1009`，脱敏异常默认 close `1011`。
+- **回归测试与全仓验证**：新增 1 条离线单测（UTF-8 二进制 JSON 中的密钥被脱敏、不透明非 UTF-8 二进制原样透传、二进制超限关闭 `1009`），`tests/test_rag_guard.py` 116→117 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 119 条 rag-guard 单测，全仓离线单测 216→217 条；全仓门禁 `scripts/check.py` 40/40 步通过（370.7s），全仓单测 217 条通过（78.909s），`scripts/selfcheck.py`、`ruff check .` 与 `scripts/quickstart_rag_guard.py` 通过。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.23，双栈 56/56、0 错误；ASGI 顺序 GET 1416.49 req/s、p95 0.858 ms，并发 1566.61 req/s；WSGI 顺序 GET 757.78 req/s、p95 1.679 ms，并发 616.43 req/s）。版本升至 `1.0.23`，`docs/rag_guard.md`、威胁模型、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.22（multipart 字段名与文件名入库扫描）
 
 - **补齐 multipart 元数据绕过**：此前 `multipart/form-data` 只扫描 part 正文，字段名（`Content-Disposition: name=`）与上传文件名（`filename=`）不在扫描范围，且空 payload part 被直接跳过，投毒指令或密钥可藏在名称或空 part 中绕过入库阻断。1.0.22 将每个 part 的字段名与文件名和正文合并扫描，空 payload part 的名称同样扫描；非文本/不可解码附件仍 fail-closed 返回 415。
