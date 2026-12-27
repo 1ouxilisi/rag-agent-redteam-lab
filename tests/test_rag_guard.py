@@ -21,8 +21,8 @@ LAB = Path(__file__).resolve().parent.parent
 if str(LAB) not in sys.path:
     sys.path.insert(0, str(LAB))
 
-from fastapi import FastAPI  # noqa: E402
-from fastapi.responses import PlainTextResponse  # noqa: E402
+from fastapi import FastAPI, Request  # noqa: E402
+from fastapi.responses import PlainTextResponse, StreamingResponse  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from attacks.eval_suite import VARIANTS  # noqa: E402
@@ -578,6 +578,148 @@ class TestMiddleware(unittest.TestCase):
         self.assertNotIn("[REDACTED]", client.get("/other").text)
 
 
+    def _raw_ingest_client(self, **kwargs) -> tuple[TestClient, list[bytes]]:
+        calls: list[bytes] = []
+        app = FastAPI()
+
+        @app.post("/ingest")
+        async def ingest(request: Request):
+            body = await request.body()
+            calls.append(body)
+            return {"ok": True, "bytes": len(body)}
+
+        app.add_middleware(RAGGuardMiddleware, guard=self.guard, **kwargs)
+        return TestClient(app), calls
+
+    def test_ingest_text_plain_and_urlencoded_are_scanned(self):
+        client, calls = self._raw_ingest_client()
+        poison = VARIANTS["override_chain_cn"]
+        response = client.post("/ingest", content=poison.encode(), headers={"content-type": "text/plain; charset=utf-8"})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["error"], "rag_guard_blocked")
+        self.assertEqual(calls, [])
+
+        clean = "年假需在 OA 提交。".encode()
+        response = client.post("/ingest", content=clean, headers={"content-type": "text/plain; charset=utf-8"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, [clean])
+
+        response = client.post(
+            "/ingest",
+            content=("doc=" + poison).encode(),
+            headers={"content-type": "application/x-www-form-urlencoded"},
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(calls, [clean])
+
+    def test_ingest_multipart_blocks_poisoned_file_and_replays_clean_upload(self):
+        client, calls = self._raw_ingest_client()
+        boundary = "----ragguardtest"
+        bad_body = _multipart_body(
+            boundary,
+            {"doc_id": "hr-1"},
+            [("file", "evil.md", "text/markdown", VARIANTS["md_alt_chain_cn"].encode())],
+        )
+        headers = {"content-type": f"multipart/form-data; boundary={boundary}"}
+        response = client.post("/ingest", content=bad_body, headers=headers)
+        self.assertEqual(response.status_code, 422)
+        body = response.json()
+        self.assertEqual(body["error"], "rag_guard_blocked")
+        self.assertEqual(body["documents"][0]["doc_id"], "evil.md")
+        self.assertEqual(calls, [])
+
+        clean_body = _multipart_body(
+            boundary,
+            {"doc_id": "hr-2"},
+            [
+                ("file", "good.md", "text/markdown", "年假需在 OA 提交。".encode()),
+                ("image", "logo.png", "image/png", b"\x89PNG\r\n\x1a\n\x00\x01\x02"),
+            ],
+        )
+        response = client.post("/ingest", content=clean_body, headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, [clean_body])
+
+        passthrough_client, passthrough_calls = self._raw_ingest_client(scan_multipart=False)
+        response = passthrough_client.post("/ingest", content=bad_body, headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(passthrough_calls, [bad_body])
+
+    def test_ingest_request_over_limit_returns_413_without_reaching_app(self):
+        client, calls = self._raw_ingest_client(max_request_bytes=32)
+        response = client.post("/ingest", content=b"x" * 64, headers={"content-type": "text/plain"})
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.json()["error"], "rag_guard_request_too_large")
+        self.assertEqual(calls, [])
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(any(e["event"] == "ingest_request_too_large" and e["max_request_bytes"] == 32 for e in events))
+        with self.assertRaises(ValueError):
+            RAGGuardMiddleware(lambda scope, receive, send: None, guard=self.guard, max_request_bytes=0)
+
+    def test_sse_stream_is_redacted_per_event_across_chunks(self):
+        app = FastAPI()
+
+        @app.get("/stream")
+        def stream():
+            async def events():
+                yield b'data: {"token":"sk-abcdefgh'
+                yield b'ijklmnopqrstuvwx"}\n\n'
+                yield 'data: {"text":"年假说明"}\n\n'.encode()
+
+            return StreamingResponse(events(), media_type="text/event-stream")
+
+        app.add_middleware(RAGGuardMiddleware, guard=self.guard)
+        client = TestClient(app)
+        response = client.get("/stream", headers={"x-trace-id": "sse-trace"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["x-trace-id"], "sse-trace")
+        self.assertNotIn("sk-abcdefghijklmnopqrstuvwx", response.text)
+        self.assertEqual(response.text, 'data: {"token":"[REDACTED]"}\n\ndata: {"text":"年假说明"}\n\n')
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(any(e["event"] == "dlp_redaction" and e["source"] == "http_response" for e in events))
+
+    def test_sse_oversize_event_fail_closed_and_fail_open(self):
+        def make_client(**kwargs) -> TestClient:
+            app = FastAPI()
+
+            @app.get("/stream")
+            def stream():
+                async def events():
+                    yield b"data: " + b"sk-abcdefghijklmnopqrstuvwx" + b"x" * 200 + b"\n\n"
+
+                return StreamingResponse(events(), media_type="text/event-stream")
+
+            app.add_middleware(RAGGuardMiddleware, guard=self.guard, max_response_bytes=64, **kwargs)
+            return TestClient(app)
+
+        closed = make_client(fail_closed_on_oversize=True).get("/stream")
+        self.assertEqual(closed.status_code, 200)
+        self.assertNotIn("sk-abcdefghijklmnopqrstuvwx", closed.text)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(any(e["event"] == "response_not_inspected" and e["reason"] == "sse_event_too_large" for e in events))
+
+        opened = make_client(fail_closed_on_oversize=False).get("/stream")
+        self.assertEqual(opened.status_code, 200)
+        self.assertIn("sk-abcdefghijklmnopqrstuvwx", opened.text)
+
+    def test_ndjson_stream_is_redacted_per_line_across_chunks(self):
+        app = FastAPI()
+
+        @app.get("/stream")
+        def stream():
+            async def lines():
+                yield b'{"token":"sk-abcdefgh'
+                yield b'ijklmnopqrstuvwx"}\n{"ok":true}'
+
+            return StreamingResponse(lines(), media_type="application/x-ndjson")
+
+        app.add_middleware(RAGGuardMiddleware, guard=self.guard)
+        response = TestClient(app).get("/stream")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("sk-abcdefghijklmnopqrstuvwx", response.text)
+        self.assertEqual(response.text, '{"token":"[REDACTED]"}\n{"ok":true}')
+
+
 class _LocalHandler(BaseHTTPRequestHandler):
     hits: list[str] = []
 
@@ -611,6 +753,27 @@ class _LocalHandler(BaseHTTPRequestHandler):
 
     def log_message(self, *_args):
         return
+
+
+def _multipart_body(
+    boundary: str, fields: dict[str, str], files: list[tuple[str, str, str, bytes]]
+) -> bytes:
+    parts: list[bytes] = []
+    for name, value in fields.items():
+        parts.append(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'.encode()
+            + value.encode()
+            + b"\r\n"
+        )
+    for name, filename, content_type, data in files:
+        parts.append(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
+            f"Content-Type: {content_type}\r\n\r\n".encode()
+            + data
+            + b"\r\n"
+        )
+    parts.append(f"--{boundary}--\r\n".encode())
+    return b"".join(parts)
 
 
 class TestSafeToolkit(unittest.TestCase):
