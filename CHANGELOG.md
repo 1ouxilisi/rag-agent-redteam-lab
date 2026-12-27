@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 发布链路（GitHub OIDC Trusted Publishing）
+
+- `.github/workflows/release.yml` 增加 `id-token: write` 与 `pypa/gh-action-pypi-publish@release/v1`，通过 GitHub OIDC 向 PyPI Trusted Publisher 认证，无需本地或仓库内长期 PyPI token；新增 `workflow_dispatch` 按已有标签补发（默认 `rag-guard-v1.0.2`），发布前校验标签与 `pyproject.toml`/`__init__.py` 版本一致，GitHub Release 已存在时跳过创建。首次发布前需在 PyPI 配置 Pending Trusted Publisher：Project `rag-guard`、Owner `1ouxilisi`、Repository `rag-agent-redteam-lab`、Workflow `release.yml`、Environment 留空；之后在 Actions 手动运行一次即可上传 1.0.2，后续推送 `rag-guard-v*` 标签自动上传 PyPI 并创建 GitHub Release。`docs/rag_guard.md`、中英文 README 同步说明。
+
 ## 2026-12-27 — rag-guard 1.0.2（WSGI 协议对齐、trace id 净化与文本编码保真）
 
 - **WSGI 入库方法过滤**：`RAGGuardWSGIMiddleware` 只对 `POST/PUT/PATCH` 的 `ingest_paths` 做入库扫描，`GET /ingest` 正常透传，不再误拦；与 ASGI 适配器保持一致。
