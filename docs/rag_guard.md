@@ -1,6 +1,8 @@
-# rag-guard：RAG / Agent 生产防护工具
+# rag-guard：RAG / Agent 的 AI 安全网关与生产防护工具
 
 `rag-guard` 是把靶场里验证过的**确定性防线**（路径白名单、出口 URL 白名单、密钥脱敏、审计）抽出来的生产工具，不是新的靶场或评测脚本。它零运行时依赖、不联网、不调用模型，可直接作为 Python SDK、CLI 或 ASGI / WSGI 中间件接入现有 RAG / Agent 服务。
+
+> **定位与边界**：面向 RAG / Agent 的确定性 AI 安全网关 + 可复现红队评测基线中的防御组件，不是通用安全大平台。先看 [`rag_guard_threat_model.md`](rag_guard_threat_model.md)（威胁模型与已知限制）；5 分钟演示运行 `python scripts/quickstart_rag_guard.py`；真实小应用接入前后对比见 [`INTEGRATION_CASE.md`](INTEGRATION_CASE.md)（报告 [`integration_case.json`](integration_case.json)）。
 
 它覆盖三层：
 
@@ -23,6 +25,9 @@ python -m rag_guard version  # 未安装时可用模块方式调用
 
 # 离线测试（103 条 rag-guard 单测）
 python -m unittest tests.test_rag_guard tests.test_rag_guard_wsgi_errors -v
+
+# 5 分钟演示（7 项真实 HTTP 检查：正常入库、投毒拦截、响应 DLP、畸形 JSON fail-closed、审计）
+python scripts/quickstart_rag_guard.py
 ```
 
 ## 2. 快速开始（CLI）
@@ -311,6 +316,8 @@ guard = Guard(
 - `response_not_inspected`：`path`、`reason`、`max_response_bytes`、`content_encoding`（如适用）。
 
 ## 6. 边界与运维注意
+
+> 一页版威胁模型、攻击者假设、范围内外与已知限制见 [`rag_guard_threat_model.md`](rag_guard_threat_model.md)；本节只列实现和运维层面的关键注意点。
 
 - **确定性规则不是语义分类器**：它能稳定拦截已知注入/外带模式与隐藏承载，但不会理解所有自然语言变体；高风险系统仍应配合工具最小权限、只读挂载、网络出口代理与模型侧提示词加固。规则默认偏严格，若正常知识库包含工具文档导致误报，用 `disabled_rules` 精确关闭或把 `block_severity` 调到 `medium`，不要整体关闭扫描。
 - **路径 TOCTOU**：`SafeToolkit` 在 POSIX 上用根目录 fd + 逐级 `O_NOFOLLOW` openat 打开，并在已打开 fd 上读取，已关闭“检查后被替换成符号链接”的窗口；但 Windows 只有打开后复核，强对抗场景请运行在 Linux/容器。自行编写 `Guard.execute` handler 时仍需自行使用 `O_NOFOLLOW`/fd 读取与只读挂载。

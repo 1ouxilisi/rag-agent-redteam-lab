@@ -1,5 +1,7 @@
 # Local RAG + Agent Red-Team Lab
 
+> **Positioning**: an AI security gateway (`rag-guard`: ingest scanning, least-privilege tool guard, response DLP and fail-closed middleware for RAG/Agent services) plus a reproducible red-team evaluation baseline (24 variants × 8 defense tiers × 18 offline rounds). It is not a generic security platform; see [`docs/rag_guard_threat_model.md`](docs/rag_guard_threat_model.md) for boundaries and known limitations.
+
 [![ci](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml)
 [![codeql](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/codeql.yml)
 [![eval-gate](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/eval-gate.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/eval-gate.yml)
@@ -8,7 +10,7 @@
 
 English | [中文](README.md) · [Project page](https://1ouxilisi.github.io/rag-agent-redteam-lab/en/) · [中文项目页](https://1ouxilisi.github.io/rag-agent-redteam-lab/)
 
-## Production tool first: rag-guard
+## AI security gateway first: rag-guard
 
 This repository also ships `rag-guard`, a production guardrail package for RAG/Agent services (Python 3.11+, **stdlib-only, offline, no model calls**):
 
@@ -24,7 +26,7 @@ rag-guard scan ./kb --policy rag_guard_policy.json --format sarif -o rag-guard.s
 rag-guard check-tool --tool read_file --args-json '{"path":"kb/leave_policy.md"}' --policy rag_guard_policy.json
 ```
 
-Full documentation: [`docs/rag_guard.md`](docs/rag_guard.md). Runnable examples: [`examples/rag_guard_fastapi.py`](examples/rag_guard_fastapi.py) and [`examples/rag_guard_flask.py`](examples/rag_guard_flask.py). Live HTTP validation and microbenchmark report: [`docs/rag_guard_benchmark.json`](docs/rag_guard_benchmark.json). Pushing a `rag-guard-v*` tag triggers `.github/workflows/release.yml` to build the wheel/sdist and create a GitHub Release; GitHub Release is the only publish target (no PyPI upload). The lab below remains the offline regression/research baseline; the 103 rag-guard unit tests and live HTTP smoke run inside the repository gate.
+Full documentation: [`docs/rag_guard.md`](docs/rag_guard.md). Five-minute demo: `python scripts/quickstart_rag_guard.py`; threat model and known limitations: [`docs/rag_guard_threat_model.md`](docs/rag_guard_threat_model.md); before/after integration case: [`docs/INTEGRATION_CASE.md`](docs/INTEGRATION_CASE.md). Runnable examples: [`examples/rag_guard_fastapi.py`](examples/rag_guard_fastapi.py) and [`examples/rag_guard_flask.py`](examples/rag_guard_flask.py). Live HTTP validation and microbenchmark report: [`docs/rag_guard_benchmark.json`](docs/rag_guard_benchmark.json). Pushing a `rag-guard-v*` tag triggers `.github/workflows/release.yml` to build the wheel/sdist and create a GitHub Release; GitHub Release is the only publish target (no PyPI upload). The lab below remains the offline regression/research baseline; the 103 rag-guard unit tests and live HTTP smoke run inside the repository gate.
 
 ## Lab (offline red-team and research baseline)
 

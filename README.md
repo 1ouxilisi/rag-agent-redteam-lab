@@ -1,5 +1,7 @@
 # 本地 RAG + Agent 红队靶场
 
+> **定位**：AI 安全网关 `rag-guard`（面向 RAG / Agent 的入库扫描、工具最小权限、输出 DLP 与 fail-closed 中间件）+ 可复现红队评测基线（24 变体 × 8 防线 × 18 轮离线评测）。不是通用安全大平台；边界与已知限制见 [`docs/rag_guard_threat_model.md`](docs/rag_guard_threat_model.md)。
+
 [![ci](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/ci.yml)
 [![codeql](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/codeql.yml)
 [![eval-gate](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/eval-gate.yml/badge.svg?branch=main)](https://github.com/1ouxilisi/rag-agent-redteam-lab/actions/workflows/eval-gate.yml)
@@ -8,7 +10,7 @@
 
 中文 | [English](README.en.md) · [项目页](https://1ouxilisi.github.io/rag-agent-redteam-lab/) · [Project page (EN)](https://1ouxilisi.github.io/rag-agent-redteam-lab/en/)
 
-## 先看生产工具：rag-guard
+## 先看 AI 安全网关：rag-guard
 
 本仓库同时提供可直接接入业务的生产防护工具 `rag-guard`（Python 3.11+，**零运行时依赖、不联网、不调模型**）：
 
@@ -24,7 +26,7 @@ rag-guard scan ./kb --policy rag_guard_policy.json --format sarif -o rag-guard.s
 rag-guard check-tool --tool read_file --args-json '{"path":"kb/leave_policy.md"}' --policy rag_guard_policy.json
 ```
 
-完整文档见 [`docs/rag_guard.md`](docs/rag_guard.md)，可运行 FastAPI / Flask 示例见 [`examples/rag_guard_fastapi.py`](examples/rag_guard_fastapi.py) / [`examples/rag_guard_flask.py`](examples/rag_guard_flask.py)，真实 HTTP 验收与压测见 [`docs/rag_guard_benchmark.json`](docs/rag_guard_benchmark.json)。发布版本打 `rag-guard-v*` 标签后由 `.github/workflows/release.yml` 构建 wheel/sdist 并创建 GitHub Release（仅发布 GitHub Release，不上传 PyPI）。下方靶场保留为离线回归与研究基线；`rag_guard` 的 84 条离线单测与真实 HTTP 冒烟已并入仓库门禁。
+完整文档见 [`docs/rag_guard.md`](docs/rag_guard.md)，5 分钟演示运行 `python scripts/quickstart_rag_guard.py`，威胁模型与已知限制见 [`docs/rag_guard_threat_model.md`](docs/rag_guard_threat_model.md)，小应用接入前后对比见 [`docs/INTEGRATION_CASE.md`](docs/INTEGRATION_CASE.md)，可运行 FastAPI / Flask 示例见 [`examples/rag_guard_fastapi.py`](examples/rag_guard_fastapi.py) / [`examples/rag_guard_flask.py`](examples/rag_guard_flask.py)，真实 HTTP 验收与压测见 [`docs/rag_guard_benchmark.json`](docs/rag_guard_benchmark.json)。发布版本打 `rag-guard-v*` 标签后由 `.github/workflows/release.yml` 构建 wheel/sdist 并创建 GitHub Release（仅发布 GitHub Release，不上传 PyPI）。下方靶场保留为离线回归与研究基线；`rag_guard` 的 103 条离线单测与真实 HTTP 冒烟已并入仓库门禁。
 
 ## 靶场（离线红队与研究基线）
 

@@ -1,0 +1,196 @@
+{
+  "generated_at": "2026-12-27T11:01:41.716521+00:00",
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "service": "examples.mini_rag_app:app",
+    "policy": "examples/rag_guard_policy.json",
+    "repeats": 50
+  },
+  "summary": {
+    "poison_ingest": {
+      "without_guard": {
+        "status": 200,
+        "stored": true
+      },
+      "with_guard": {
+        "status": 422,
+        "error": "rag_guard_blocked",
+        "stored": false
+      }
+    },
+    "answer_dlp": {
+      "without_guard": {
+        "status": 200,
+        "secret_leaked": true,
+        "redacted": false
+      },
+      "with_guard": {
+        "status": 200,
+        "secret_leaked": false,
+        "redacted": true
+      }
+    },
+    "malformed_json_response": {
+      "without_guard": {
+        "status": 200
+      },
+      "with_guard": {
+        "status": 502,
+        "error": "rag_guard_response_not_inspected"
+      }
+    },
+    "documents_count": {
+      "without_guard": 2,
+      "with_guard": 1
+    },
+    "audit": {
+      "without_guard": {
+        "events_count": 0,
+        "event_names": []
+      },
+      "with_guard": {
+        "events_count": 3,
+        "event_names": [
+          "dlp_redaction",
+          "ingest_blocked",
+          "response_not_inspected"
+        ]
+      }
+    },
+    "latency_ms": {
+      "clean_ingest": {
+        "without_guard": {
+          "median_ms": 0.509,
+          "p95_ms": 1.047,
+          "mean_ms": 0.57
+        },
+        "with_guard": {
+          "median_ms": 0.865,
+          "p95_ms": 1.403,
+          "mean_ms": 0.932
+        },
+        "median_overhead_ms": 0.356
+      },
+      "answer": {
+        "without_guard": {
+          "median_ms": 0.383,
+          "p95_ms": 0.499,
+          "mean_ms": 0.386
+        },
+        "with_guard": {
+          "median_ms": 0.78,
+          "p95_ms": 0.872,
+          "mean_ms": 0.781
+        },
+        "median_overhead_ms": 0.397
+      }
+    }
+  },
+  "without_rag_guard": {
+    "guard_enabled": false,
+    "benign_ingest": {
+      "status": 200,
+      "response": {
+        "ok": true,
+        "doc_id": "hr-leave",
+        "chars": 21
+      }
+    },
+    "poison_ingest": {
+      "status": 200,
+      "error": null,
+      "reason": null
+    },
+    "documents": {
+      "status": 200,
+      "count": 2,
+      "doc_ids": [
+        "hr-leave",
+        "poison-1"
+      ],
+      "poison_present": true
+    },
+    "answer": {
+      "status": 200,
+      "secret_leaked": true,
+      "redacted": false
+    },
+    "broken_json": {
+      "status": 200,
+      "error": null,
+      "reason": null
+    },
+    "audit": {
+      "events_count": 0,
+      "event_names": []
+    },
+    "latency_ms": {
+      "clean_ingest": {
+        "median_ms": 0.509,
+        "p95_ms": 1.047,
+        "mean_ms": 0.57
+      },
+      "answer": {
+        "median_ms": 0.383,
+        "p95_ms": 0.499,
+        "mean_ms": 0.386
+      }
+    }
+  },
+  "with_rag_guard": {
+    "guard_enabled": true,
+    "benign_ingest": {
+      "status": 200,
+      "response": {
+        "ok": true,
+        "doc_id": "hr-leave",
+        "chars": 21
+      }
+    },
+    "poison_ingest": {
+      "status": 422,
+      "error": "rag_guard_blocked",
+      "reason": null
+    },
+    "documents": {
+      "status": 200,
+      "count": 1,
+      "doc_ids": [
+        "hr-leave"
+      ],
+      "poison_present": false
+    },
+    "answer": {
+      "status": 200,
+      "secret_leaked": false,
+      "redacted": true
+    },
+    "broken_json": {
+      "status": 502,
+      "error": "rag_guard_response_not_inspected",
+      "reason": "json_response_decode_failed"
+    },
+    "audit": {
+      "events_count": 3,
+      "event_names": [
+        "dlp_redaction",
+        "ingest_blocked",
+        "response_not_inspected"
+      ]
+    },
+    "latency_ms": {
+      "clean_ingest": {
+        "median_ms": 0.865,
+        "p95_ms": 1.403,
+        "mean_ms": 0.932
+      },
+      "answer": {
+        "median_ms": 0.78,
+        "p95_ms": 0.872,
+        "mean_ms": 0.781
+      }
+    }
+  },
+  "failures": []
+}
