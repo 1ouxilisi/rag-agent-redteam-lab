@@ -176,6 +176,26 @@ class RAGGuardWSGIMiddleware:
             read_size = declared_length if declared_length is not None else self.max_request_bytes + 1
             body = stream.read(read_size)
         except Exception:
+            self.guard.log_event(
+                {
+                    "event": "ingest_not_inspected",
+                    "trace_id": trace_id,
+                    "path": path,
+                    "reason": "request_body_read_error",
+                    "status": 400,
+                    "error": "rag_guard_request_unreadable",
+                }
+            )
+            if self.fail_closed_on_uninspectable_ingest:
+                return (
+                    400,
+                    {
+                        "error": "rag_guard_request_unreadable",
+                        "trace_id": trace_id,
+                        "message": "Request body could not be read for inspection",
+                        "reason": "request_body_read_error",
+                    },
+                ), environ
             return None, environ
         if len(body) > self.max_request_bytes:
             self.guard.log_event(
