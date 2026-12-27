@@ -762,6 +762,17 @@ class RAGGuardMiddleware:
                 try:
                     parsed = json.loads(inspect_raw.decode("utf-8"))
                 except (UnicodeDecodeError, json.JSONDecodeError):
+                    if self.fail_closed_on_uninspectable:
+                        state["mode"] = "done"
+                        await self._reject_uninspectable_response(
+                            send,
+                            trace_id,
+                            path,
+                            reason="json_response_decode_failed",
+                            content_encoding=encoding_label,
+                            message="JSON response could not be parsed for DLP inspection",
+                        )
+                        return
                     await _send_raw_response(send, state["status"], state["headers"], raw, trace_id)
                     state["mode"] = "done"
                     return

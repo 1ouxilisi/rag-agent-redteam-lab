@@ -76,6 +76,12 @@ def ndjson_events():
     return Response(generate(), mimetype="application/x-ndjson")
 
 
+@app.get("/bad-json")
+def bad_json():
+    # Truncated JSON carrying a secret: middleware must fail closed instead of passing it raw.
+    return Response(f'{{"token":"{DEMO_SECRET}"', mimetype="application/json")
+
+
 @app.get("/big")
 def big_payload():
     # Larger than the default max_response_bytes (4,000,000): middleware returns 502.

@@ -621,6 +621,36 @@ class TestMiddleware(unittest.TestCase):
         self.assertEqual(response_body, body)
         self.assertIn("x-trace-id", response_headers)
 
+    def test_invalid_json_response_fails_closed_and_opt_out_passes_raw(self):
+        body = b'{"token":"sk-abcdefghijklmnopqrstuvwx"'
+        headers = {"content-type": "application/json", "content-length": str(len(body))}
+        raw_app = _raw_response_app(200, headers, body)
+        status, response_headers, response_body, _ = _asgi_request(
+            RAGGuardMiddleware(raw_app, guard=self.guard), path="/agent"
+        )
+        self.assertEqual(status, 502)
+        self.assertNotIn(b"sk-abcdefghijklmnopqrstuvwx", response_body)
+        error = json.loads(response_body)
+        self.assertEqual(error["error"], "rag_guard_response_not_inspected")
+        self.assertEqual(error["reason"], "json_response_decode_failed")
+        self.assertEqual(response_headers["content-type"], "application/json; charset=utf-8")
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "response_not_inspected"
+                and e["reason"] == "json_response_decode_failed"
+                for e in events
+            )
+        )
+
+        status, response_headers, response_body, _ = _asgi_request(
+            RAGGuardMiddleware(raw_app, guard=self.guard, fail_closed_on_uninspectable=False),
+            path="/agent",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(response_body, body)
+        self.assertIn("x-trace-id", response_headers)
+
     def test_oversize_behavior_passthrough_and_fail_closed(self):
         client = self._client(max_response_bytes=8, fail_closed_on_oversize=False)
         response = client.get("/agent")
@@ -1551,6 +1581,35 @@ class TestWSGIMiddleware(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body, big)
         self.assertIn("x-trace-id", headers)
+
+    def test_wsgi_invalid_json_response_fails_closed_and_opt_out_passes_raw(self):
+        body = b'{"token":"sk-abcdefghijklmnopqrstuvwx"'
+        headers = {"content-type": "application/json", "content-length": str(len(body))}
+        app = RAGGuardWSGIMiddleware(_wsgi_response_app(headers=headers, body=body), guard=self.guard)
+        status, response_headers, response_body = _wsgi_request(app, path="/agent")
+        self.assertEqual(status, 502)
+        self.assertNotIn(b"sk-abcdefghijklmnopqrstuvwx", response_body)
+        error = json.loads(response_body)
+        self.assertEqual(error["error"], "rag_guard_response_not_inspected")
+        self.assertEqual(error["reason"], "json_response_decode_failed")
+        self.assertEqual(response_headers["content-type"], "application/json; charset=utf-8")
+        self.assertTrue(
+            any(
+                e["event"] == "response_not_inspected"
+                and e["reason"] == "json_response_decode_failed"
+                for e in self._audit_events()
+            )
+        )
+
+        app = RAGGuardWSGIMiddleware(
+            _wsgi_response_app(headers=headers, body=body),
+            guard=self.guard,
+            fail_closed_on_uninspectable=False,
+        )
+        status, response_headers, response_body = _wsgi_request(app, path="/agent")
+        self.assertEqual(status, 200)
+        self.assertEqual(response_body, body)
+        self.assertIn("x-trace-id", response_headers)
 
     def test_wsgi_sse_stream_redaction_and_compressed_stream_fail_closed(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"

@@ -574,6 +574,21 @@ class RAGGuardWSGIMiddleware:
             try:
                 parsed = json.loads(inspect_raw.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError):
+                if self.fail_closed_on_uninspectable:
+                    self._log_response_not_inspected(
+                        trace_id, path, "json_response_decode_failed", encoding_label
+                    )
+                    return _json_response(
+                        start_response,
+                        502,
+                        _response_not_inspected_payload(
+                            trace_id,
+                            "json_response_decode_failed",
+                            encoding_label,
+                            "JSON response could not be parsed for DLP inspection",
+                        ),
+                        trace_id,
+                    )
                 start_response(status_line, trace_headers, exc_info)
                 return [raw]
             clean_data = self.guard.redact_data(parsed, source="http_response", trace_id=trace_id)

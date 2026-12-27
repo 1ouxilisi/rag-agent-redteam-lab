@@ -25,7 +25,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from fastapi import FastAPI  # noqa: E402
-from fastapi.responses import PlainTextResponse, StreamingResponse  # noqa: E402
+from fastapi.responses import PlainTextResponse, Response, StreamingResponse  # noqa: E402
 
 from rag_guard import Guard, GuardDenied, RAGGuardMiddleware, SafeToolError, SafeToolkit, load_policy  # noqa: E402
 
@@ -80,6 +80,12 @@ def ndjson_events() -> StreamingResponse:
         yield f'{{"token":"{DEMO_SECRET}"}}\n'
 
     return StreamingResponse(generate(), media_type="application/x-ndjson")
+
+
+@app.get("/bad-json")
+def bad_json() -> Response:
+    # Truncated JSON carrying a secret: middleware must fail closed instead of passing it raw.
+    return Response(content=f'{{"token":"{DEMO_SECRET}"', media_type="application/json")
 
 
 @app.get("/big")

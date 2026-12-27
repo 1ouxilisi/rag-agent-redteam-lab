@@ -242,6 +242,15 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
         assert json.loads(body)["error"] == "rag_guard_response_too_large", body
         return "oversize JSON response rejected 502 fail-closed"
 
+    def invalid_json_response() -> str:
+        status, _, body = _request(port, "GET", "/bad-json")
+        assert status == 502, (status, body)
+        assert DEMO_SECRET not in body.decode("utf-8"), body
+        payload = json.loads(body)
+        assert payload["error"] == "rag_guard_response_not_inspected", payload
+        assert payload["reason"] == "json_response_decode_failed", payload
+        return "invalid JSON response rejected 502 fail-closed"
+
     record("health", health)
     record("json_response_dlp", json_dlp)
     record("text_response_dlp", text_dlp)
@@ -256,6 +265,7 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
     record("ingest_multipart_attachment_fail_closed", ingest_multipart_attachment)
     record("ingest_missing_content_type_fail_closed", ingest_missing_content_type)
     record("oversize_response_fail_closed", oversize_response)
+    record("invalid_json_response_fail_closed", invalid_json_response)
     return checks
 
 
