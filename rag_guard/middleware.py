@@ -236,6 +236,7 @@ class RAGGuardMiddleware:
         policy: GuardPolicy | str | Path | None = None,
         ingest_paths: Iterable[str] = ("/ingest",),
         sanitize_responses: bool = True,
+        sanitize_websocket: bool = True,
         response_paths: Iterable[str] | None = None,
         max_response_bytes: int = 4_000_000,
         fail_closed_on_oversize: bool = True,
@@ -255,6 +256,7 @@ class RAGGuardMiddleware:
         self.guard = guard if guard is not None else Guard(policy=policy)
         self.ingest_paths = tuple(ingest_paths)
         self.sanitize_responses = sanitize_responses
+        self.sanitize_websocket = sanitize_websocket
         self.response_paths = tuple(response_paths) if response_paths is not None else None
         self.max_response_bytes = max_response_bytes
         self.fail_closed_on_oversize = fail_closed_on_oversize
@@ -265,7 +267,11 @@ class RAGGuardMiddleware:
         self.block_status = block_status
 
     async def __call__(self, scope: dict[str, Any], receive: Receive, send: Send) -> None:
-        if scope.get("type") != "http":
+        scope_type = scope.get("type")
+        if scope_type == "websocket":
+            await self._handle_websocket(scope, receive, send)
+            return
+        if scope_type != "http":
             await self.app(scope, receive, send)
             return
 
@@ -386,6 +392,79 @@ class RAGGuardMiddleware:
             return
 
         await self._call_app(scope, receive, send, trace_id, path)
+
+    async def _handle_websocket(self, scope: dict[str, Any], receive: Receive, send: Send) -> None:
+        path = scope.get("path", "")
+        if not self.sanitize_websocket or (
+            self.response_paths is not None and not _path_matches(path, self.response_paths)
+        ):
+            await self.app(scope, receive, send)
+            return
+        trace_id = normalize_trace_id(_header_value(scope, b"x-trace-id"))
+        closed = False
+
+        async def guarded_send(message: dict[str, Any]) -> None:
+            nonlocal closed
+            if closed:
+                return
+            if message.get("type") != "websocket.send":
+                await send(message)
+                return
+            text = message.get("text")
+            if isinstance(text, str):
+                size = len(text.encode("utf-8", "surrogatepass"))
+                if size > self.max_response_bytes:
+                    self.guard.log_event(
+                        {
+                            "event": "websocket_message_not_inspected",
+                            "trace_id": trace_id,
+                            "path": path,
+                            "reason": "message_too_large",
+                            "max_response_bytes": self.max_response_bytes,
+                        }
+                    )
+                    if self.fail_closed_on_oversize:
+                        closed = True
+                        await send(
+                            {
+                                "type": "websocket.close",
+                                "code": 1009,
+                                "reason": "message too large",
+                            }
+                        )
+                        return
+                else:
+                    try:
+                        clean = self.guard.redact_text(
+                            text, source="websocket_response", trace_id=trace_id
+                        )
+                    except Exception as exc:
+                        self.guard.log_event(
+                            {
+                                "event": "websocket_message_not_inspected",
+                                "trace_id": trace_id,
+                                "path": path,
+                                "reason": "redaction_error",
+                                "error": type(exc).__name__,
+                            }
+                        )
+                        if self.fail_closed_on_uninspectable:
+                            closed = True
+                            await send(
+                                {
+                                    "type": "websocket.close",
+                                    "code": 1011,
+                                    "reason": "message not inspected",
+                                }
+                            )
+                            return
+                    else:
+                        if clean != text:
+                            message = dict(message)
+                            message["text"] = clean
+            await send(message)
+
+        await self.app(scope, receive, guarded_send)
 
     async def _reject_request_too_large(
         self,

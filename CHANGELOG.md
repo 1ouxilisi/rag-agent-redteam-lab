@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.15（ASGI WebSocket 出站文本消息 DLP）
+
+- **补齐 ASGI WebSocket 出站 DLP**：此前 ASGI 中间件对 `websocket` scope 直接透传，WebSocket 推送模型输出中的 API Key/Token 不受保护，是威胁模型列出的主要边界缺口。1.0.15 默认拦截 `websocket.send` 文本帧并调用 `Guard.redact_text` 脱敏（审计 `dlp_redaction`，`source=websocket_response`，沿用握手 `x-trace-id`），原样保留握手 `websocket.accept`、`websocket.close` 控制帧与二进制帧；`RAGGuardMiddleware` 新增 `sanitize_websocket=True` 可单独关闭，`response_paths` 同时限定 WebSocket 路径。
+- **超限与异常 fail-closed**：单个 WebSocket 文本帧 UTF-8 字节数超过 `max_response_bytes` 时记录 `websocket_message_not_inspected`（`reason=message_too_large`），默认发送 close `1009` 并停止转发后续消息（`fail_closed_on_oversize=False` 时透传原帧并继续逐帧检查）；脱敏过程异常记录 `reason=redaction_error`，默认发送 close `1011`（`fail_closed_on_uninspectable=False` 时透传原帧）。二进制帧、客户端入站消息与跨帧拆分的流式 token 仍不在 DLP 范围，文档与威胁模型已更新边界说明。
+- **回归测试与全仓验证**：新增 2 条离线单测（WebSocket 出站文本脱敏/二进制透传/`sanitize_websocket=False` 与 `response_paths` 过滤；超限 close `1009`、fail-open 透传、脱敏异常 close `1011` 与审计事件），`tests/test_rag_guard.py` 106→108 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 110 条 rag-guard 单测，全仓离线单测 206→208 条；真实双栈基准重跑并更新 `docs/rag_guard_benchmark.json`（1.0.15，ASGI 顺序 GET 1560.48 req/s、p95 0.74 ms，WSGI 顺序 GET 854.05 req/s、p95 1.53 ms，双栈 46/46、0 错误）；全仓门禁 `scripts/check.py` 40/40 步通过（368.0s），全仓单测 208 条通过（80.030s）。版本升至 `1.0.15`，`docs/rag_guard.md`、威胁模型、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.14（敏感响应头名称整值脱敏）
 
 - **修复响应头短凭据值不脱敏**：1.0.6 起的响应头 DLP 只扫描头值中的密钥形状，`X-API-Key: short-key`、`X-Auth-Token: opaque-token`、`Authorization: opaque-auth`、`Set-Cookie: sid=abc123` 等短值或不规则值会原样泄漏。1.0.14 将 1.0.13 的敏感名称规则扩展到 HTTP 响应头：头名归一化（小写、去分隔符）后命中敏感后缀集合（`password` / `secret` / `apikey` / `token` / `authorization` / `cookie` / `sessionid` 等）时整值替换为脱敏标签并计入 `dlp_redaction`（`source=http_response_header`），普通头（如 `X-Request-ID`）与协议头（`content-length` / `content-encoding` / `transfer-encoding` / `connection`）保持原样；ASGI 与 WSGI 共用同一字段脱敏入口。

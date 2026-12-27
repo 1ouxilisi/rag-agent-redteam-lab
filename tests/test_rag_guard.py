@@ -842,6 +842,115 @@ class TestMiddleware(unittest.TestCase):
             )
         )
 
+    def test_websocket_outbound_text_dlp_binary_passthrough_and_opt_out(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        outgoing = [
+            {"type": "websocket.send", "text": f"answer token={secret}"},
+            {"type": "websocket.send", "bytes": b"\x89PNG\r\n\x1a\nraw"},
+            {"type": "websocket.send", "text": "plain message"},
+            {"type": "websocket.close", "code": 1000},
+        ]
+        sent = _asgi_websocket(
+            RAGGuardMiddleware(_websocket_response_app(outgoing), guard=self.guard),
+            path="/ws/stream",
+            headers={"x-trace-id": "ws-trace-1"},
+        )
+        self.assertEqual(sent[0]["type"], "websocket.accept")
+        self.assertEqual(sent[-1]["type"], "websocket.close")
+        texts = [m["text"] for m in sent if m["type"] == "websocket.send" and m.get("text") is not None]
+        self.assertEqual(texts, ["answer token=[REDACTED]", "plain message"])
+        binaries = [m["bytes"] for m in sent if m["type"] == "websocket.send" and m.get("bytes") is not None]
+        self.assertEqual(binaries, [b"\x89PNG\r\n\x1a\nraw"])
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "websocket_response"
+                and e["trace_id"] == "ws-trace-1"
+                for e in self._audit_events()
+            )
+        )
+        opted_out = _asgi_websocket(
+            RAGGuardMiddleware(
+                _websocket_response_app([{"type": "websocket.send", "text": secret}]),
+                guard=self.guard,
+                sanitize_websocket=False,
+            ),
+            path="/ws/stream",
+        )
+        self.assertEqual(
+            [m["text"] for m in opted_out if m["type"] == "websocket.send" and m.get("text")],
+            [secret],
+        )
+        filtered = _asgi_websocket(
+            RAGGuardMiddleware(
+                _websocket_response_app([{"type": "websocket.send", "text": secret}]),
+                guard=self.guard,
+                response_paths=("/ws/allowed",),
+            ),
+            path="/ws/other",
+        )
+        self.assertEqual(
+            [m["text"] for m in filtered if m["type"] == "websocket.send" and m.get("text")],
+            [secret],
+        )
+
+    def test_websocket_oversize_message_fails_closed_or_open(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        oversized = "x" * 80 + secret
+        outgoing = [
+            {"type": "websocket.send", "text": oversized},
+            {"type": "websocket.send", "text": f"after {secret}"},
+            {"type": "websocket.close", "code": 1000},
+        ]
+        sent = _asgi_websocket(
+            RAGGuardMiddleware(
+                _websocket_response_app(outgoing),
+                guard=self.guard,
+                max_response_bytes=64,
+            ),
+            path="/ws/stream",
+        )
+        self.assertEqual([m for m in sent if m["type"] == "websocket.send"], [])
+        closes = [m for m in sent if m["type"] == "websocket.close"]
+        self.assertEqual(len(closes), 1)
+        self.assertEqual(closes[0]["code"], 1009)
+        events = self._audit_events()
+        self.assertTrue(
+            any(
+                e["event"] == "websocket_message_not_inspected"
+                and e["reason"] == "message_too_large"
+                for e in events
+            )
+        )
+        fail_open = _asgi_websocket(
+            RAGGuardMiddleware(
+                _websocket_response_app(outgoing),
+                guard=self.guard,
+                max_response_bytes=64,
+                fail_closed_on_oversize=False,
+            ),
+            path="/ws/stream",
+        )
+        texts = [m["text"] for m in fail_open if m["type"] == "websocket.send" and m.get("text") is not None]
+        self.assertEqual(texts, [oversized, "after [REDACTED]"])
+        self.assertEqual([m for m in fail_open if m["type"] == "websocket.close"][-1]["code"], 1000)
+        with mock.patch.object(self.guard, "redact_text", side_effect=RuntimeError("dlp failure")):
+            errored = _asgi_websocket(
+                RAGGuardMiddleware(
+                    _websocket_response_app([{"type": "websocket.send", "text": f"hi {secret}"}]),
+                    guard=self.guard,
+                ),
+                path="/ws/stream",
+            )
+        self.assertEqual([m for m in errored if m["type"] == "websocket.send"], [])
+        self.assertEqual([m for m in errored if m["type"] == "websocket.close"][-1]["code"], 1011)
+        self.assertTrue(
+            any(
+                e["event"] == "websocket_message_not_inspected" and e["reason"] == "redaction_error"
+                for e in self._audit_events()
+            )
+        )
+
     def test_text_response_is_redacted_and_length_updated(self):
         client = self._client()
         response = client.get("/plain")
@@ -2610,6 +2719,60 @@ def _asgi_request(
         elif message["type"] == "http.response.body":
             chunks.append(message.get("body", b""))
     return status, response_headers, b"".join(chunks), messages
+
+
+def _websocket_response_app(outgoing: list[dict]):
+    async def app(scope, receive, send):
+        message = await receive()
+        assert message["type"] == "websocket.connect"
+        await send({"type": "websocket.accept"})
+        for item in outgoing:
+            await send(item)
+
+    return app
+
+
+def _asgi_websocket(
+    app,
+    *,
+    path: str = "/ws",
+    headers: dict[str, str] | None = None,
+    incoming: list[dict] | None = None,
+) -> list[dict]:
+    messages: list[dict] = []
+    raw_headers = [
+        (key.lower().encode("latin-1"), value.encode("latin-1"))
+        for key, value in (headers or {}).items()
+    ]
+    scope = {
+        "type": "websocket",
+        "asgi": {"version": "3.0"},
+        "scheme": "ws",
+        "path": path,
+        "raw_path": path.encode("ascii"),
+        "query_string": b"",
+        "root_path": "",
+        "headers": raw_headers,
+        "client": ("127.0.0.1", 12345),
+        "server": ("testserver", 80),
+        "subprotocols": [],
+    }
+    pending = list(incoming or [{"type": "websocket.connect"}])
+    index = 0
+
+    async def receive():
+        nonlocal index
+        if index < len(pending):
+            item = pending[index]
+            index += 1
+            return item
+        return {"type": "websocket.disconnect", "code": 1000}
+
+    async def send(message):
+        messages.append(message)
+
+    asyncio.run(app(scope, receive, send))
+    return messages
 
 
 def _asgi_request_with_receive(

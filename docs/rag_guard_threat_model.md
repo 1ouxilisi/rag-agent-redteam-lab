@@ -8,7 +8,7 @@
 |---|---|---|
 | 知识入库 | 不可信文档、JSON/表单/multipart 上传、gzip/deflate 请求体 | `scan_text` 与 ASGI/WSGI 中间件扫描提示注入、隐藏承载、编码/零宽/HTML 注释/Markdown alt 等；不支持或畸形入库默认 fail-closed，请求体超限返回 413 |
 | 工具调用 | 被投毒上下文诱发的 `read_file` / `list_dir` / `http_get` 等调用 | `SafeToolkit` 路径白名单与符号链接逃逸检查、HTTP scheme/host/path/query 白名单、默认拒绝私网地址与出站、未知工具默认拒绝、结果 DLP |
-| 响应输出 | 模型回答、工具结果、JSON/文本/SSE/NDJSON 响应、压缩响应 | 递归 JSON 脱敏、文本按字符集解码脱敏、SSE/NDJSON 逐 event/line 脱敏；畸形 JSON、不可解码文本、超限响应默认 fail-closed 502，并写审计 |
+| 响应输出 | 模型回答、工具结果、JSON/文本/SSE/NDJSON 响应、压缩响应、ASGI WebSocket 出站文本帧 | 递归 JSON 脱敏、文本按字符集解码脱敏、SSE/NDJSON 逐 event/line 脱敏、响应头按敏感头名/密钥形状脱敏、WebSocket 出站文本逐帧脱敏；畸形 JSON、不可解码文本、超限响应默认 fail-closed 502，WebSocket 超限/脱敏异常默认 close `1009`/`1011`，并写审计 |
 | 审计 | 经过边界的决定与规则命中 | JSONL 审计记录 `trace_id`、事件、规则、状态码；参数/敏感值先脱敏 |
 
 受信任但必须由部署方保护的资产：应用代码、策略文件、环境变量、审计日志目录。攻击者若能改写这些内容，就不在 `rag-guard` 的防护假设内。
@@ -24,7 +24,7 @@
 
 - 提示注入与外带模式扫描、隐藏容器与编码检测、文件名/路径/HTTP 参数白名单。
 - ASGI/WSGI 两栈一致的入库扫描、请求压缩解码与有界读取、超限/不可检默认 fail-closed。
-- 模型输出、工具结果与 HTTP JSON/文本/SSE/NDJSON 响应及响应头的确定性脱敏（含结构化敏感字段名与敏感响应头名称整值脱敏）与审计。
+- 模型输出、工具结果与 HTTP JSON/文本/SSE/NDJSON 响应及响应头的确定性脱敏（含结构化敏感字段名与敏感响应头名称整值脱敏）、ASGI WebSocket 出站文本帧脱敏与审计。
 - 发布工作流固定 actions 到 commit SHA、构建/测试依赖固定精确版本；GitHub Release 产物附 `SHA256SUMS`。
 
 ## 已知限制（必须如实对外说明）
@@ -33,7 +33,7 @@
 2. **不负责鉴权与多租户隔离**：中间件不校验用户身份、不限制 API 权限；生产部署必须在上游加认证、授权与租户隔离。
 3. **不是模型安全平台**：不训练/评测模型本体，不做语义意图判别，不替代模型侧 system prompt 加固、输出审核模型或红队流程；它是应用/网关层的一道确定性防线。
 4. **非文本内容不脱敏**：图片、音视频、二进制及不在 `scan.include_extensions` 内的内容原样透传；压缩包/二进制本体不解析；不支持或损坏的编码默认 fail-closed，仅在显式配置时透传并留审计。
-5. **流式响应边界**：SSE/NDJSON 以单个 event/line 为单位脱敏，不跨 event 拼接载荷；超限 event/line 在响应头已发送时无法改成 502，默认终止后续流并写审计，需配合告警。
+5. **流式与 WebSocket 边界**：SSE/NDJSON 以单个 event/line 为单位脱敏，不跨 event 拼接载荷；WebSocket 仅保护 ASGI 服务端出站文本 `websocket.send` 帧，二进制帧、客户端入站消息与跨帧拆分的流式 token 不做 DLP（`sanitize_websocket=False` 可整体关闭）；超限文本帧默认 close `1009`，脱敏异常默认 close `1011`，超限 event/line 在响应头已发送时无法改成 502，默认终止后续流并写审计，需配合告警。
 6. **运维与策略风险**：`disabled_rules`、关闭 `fail_closed_*`、过宽的 host/path 白名单都会降低覆盖；策略文件需评审并随攻击面更新。审计日志内置按大小轮转（`audit_max_bytes` / `audit_backup_count`）与写失败隔离（`audit_failure_policy` / `on_error` 回调），但外部持久化、集中收集、权限保护与告警后端仍需部署方自行接入。敏感字段与响应头脱敏按归一化名称后缀匹配，非标准命名的凭据字段需配置 `dlp.extra_sensitive_keys`，短值或高误删场景（例如需要透传会话 `Set-Cookie` 的登录路由）应结合业务路径审查。
 7. **评测口径边界**：仓库红队评测基于离线本地 3B–14B 模型（样本量 n=30/10），真实 HTTP 压测是单机 loopback 微基准，不代表生产 SLA 或所有线上模型表现；统计结论仅对应已记录的实验设置。
 8. **供应链边界**：Python 运行时、应用依赖、策略文件与发布产物仍需持续打补丁和校验；`rag-guard` 自身零运行时依赖，但不能消除宿主环境的供应链风险。
