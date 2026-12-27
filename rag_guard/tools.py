@@ -27,6 +27,8 @@ import re
 import socket
 import ssl
 import stat
+import threading
+import time
 from pathlib import Path
 from typing import Any, Mapping
 from urllib.parse import urlsplit
@@ -275,6 +277,16 @@ class SafeToolkit:
         if scheme not in {"http", "https"} or not host:
             raise SafeToolError("invalid_url", "SafeToolkit only supports http/https URLs with a host")
         port = parts.port if parts.port is not None else (443 if scheme == "https" else 80)
+        # ``timeout`` is a total request deadline (DNS wait excluded), not a per-recv
+        # timeout: a slow-drip server cannot keep a request alive forever.
+        deadline = time.monotonic() + self.timeout
+
+        def remaining() -> float:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise socket.timeout(f"request timed out after {self.timeout:g}s")
+            return left
+
         family, socktype, proto, sockaddr = self._resolve_validated(rule, host, port)
         target = parts.path or "/"
         if parts.query:
@@ -295,17 +307,33 @@ class SafeToolkit:
         raw_sock: socket.socket | None = None
         sock: socket.socket | None = None
         response: http.client.HTTPResponse | None = None
+        expired = threading.Event()
+        timer: threading.Timer | None = None
+
+        def expire_request() -> None:
+            expired.set()
+            if raw_sock is not None:
+                with contextlib.suppress(OSError):
+                    raw_sock.shutdown(socket.SHUT_RDWR)
+                with contextlib.suppress(OSError):
+                    raw_sock.close()
+
         try:
             raw_sock = socket.socket(family, socktype, proto)
-            raw_sock.settimeout(self.timeout)
+            timer = threading.Timer(max(0.0, deadline - time.monotonic()), expire_request)
+            timer.daemon = True
+            timer.start()
+            raw_sock.settimeout(remaining())
             raw_sock.connect(sockaddr)
             sock = raw_sock
             if scheme == "https":
                 context = ssl.create_default_context()
+                sock.settimeout(remaining())
                 sock = context.wrap_socket(raw_sock, server_hostname=host)
-                sock.settimeout(self.timeout)
+            sock.settimeout(remaining())
             sock.sendall(request)
             response = http.client.HTTPResponse(sock, method="GET")
+            sock.settimeout(remaining())
             response.begin()
             status = response.status
             headers = _select_headers(response.getheaders())
@@ -313,18 +341,40 @@ class SafeToolkit:
             content_type = content_type_header.split(";", 1)[0].strip().lower()
             charset_match = _CHARSET_RE.search(content_type_header)
             charset = charset_match.group(1) if charset_match else "utf-8"
-            body = response.read(rule.max_response_bytes + 1)
+            chunks: list[bytes] = []
+            total = 0
+            limit = rule.max_response_bytes + 1
+            while total < limit:
+                if expired.is_set():
+                    raise socket.timeout(f"request timed out after {self.timeout:g}s")
+                sock.settimeout(remaining())
+                chunk = response.read1(min(65536, limit - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            body = b"".join(chunks)
+            if expired.is_set():
+                raise socket.timeout(f"request timed out after {self.timeout:g}s")
         except SafeToolError:
             raise
         except socket.timeout as exc:
             raise SafeToolError("http_timeout", f"request timed out after {self.timeout:g}s") from exc
         except ssl.SSLError as exc:
+            if expired.is_set():
+                raise SafeToolError("http_timeout", f"request timed out after {self.timeout:g}s") from exc
             raise SafeToolError("tls_error", f"TLS verification/connection failed: {exc}") from exc
         except (http.client.HTTPException, ValueError) as exc:
+            if expired.is_set():
+                raise SafeToolError("http_timeout", f"request timed out after {self.timeout:g}s") from exc
             raise SafeToolError("invalid_http_response", f"malformed HTTP response: {exc}") from exc
         except OSError as exc:
+            if expired.is_set():
+                raise SafeToolError("http_timeout", f"request timed out after {self.timeout:g}s") from exc
             raise SafeToolError("http_request_failed", f"HTTP request failed: {exc}") from exc
         finally:
+            if timer is not None:
+                timer.cancel()
             if response is not None:
                 with contextlib.suppress(Exception):
                     response.close()

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.20（SafeToolkit HTTP 总时长硬截止）
+
+- **修复慢速滴流响应可无限续期**：`SafeToolkit.http_get` 此前把 `timeout` 作为每次 socket 操作的超时，服务端只要按小于 timeout 的间隔逐字节发送响应，单次请求就会远超总超时。1.0.20 以单调时钟计算请求总截止时间，连接/TLS/发送/响应头/响应体每次 I/O 使用剩余预算，并启动守护定时器在到期时主动关闭底层 socket；响应体改为 `read1` 分块读取，到期统一返回 `http_timeout`（仍写 `tool_execution_error` 审计）。
+- **回归测试与全仓验证**：新增 1 条离线单测（本地服务端每 0.05s 滴流 1 字节、总时长 5s，`timeout=0.3` 时必须在 2s 内返回 `http_timeout` 并记录审计，旧实现会拖满 5s），`tests/test_rag_guard.py` 113→114 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 116 条 rag-guard 单测，全仓离线单测 213→214 条；全仓门禁 `scripts/check.py` 40/40 步通过（367.6s），全仓单测 214 条通过（79.564s），`scripts/selfcheck.py`、`ruff check .` 与 `scripts/quickstart_rag_guard.py` 通过。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.20，双栈 54/54、0 错误；ASGI 顺序 GET 1532.92 req/s、p95 0.761 ms，并发 1653.24 req/s；WSGI 顺序 GET 794.58 req/s、p95 1.629 ms，并发 660.24 req/s）。版本升至 `1.0.20`，`docs/rag_guard.md`、威胁模型、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.19（URL 密钥阻断独立于 DLP 开关 + urlencoded 字段名入库扫描）
 
 - **修复关闭输出 DLP 时 URL 密钥阻断被静默跳过**：`Guard` 之前只在 `dlp.enabled=true` 时构造 `Redactor`，而 `tools.http_get.block_secret_in_url` 复用同一个 `_redactor`，导致关闭输出脱敏后含 `sk-...`、`token=` 等敏感参数的 URL 直接放行外带。1.0.19 构造独立的 `_secret_probe` 用于 URL 密钥判定，`_redactor` 仍只控制输出 DLP；`block_secret_in_url` 策略开关继续单独生效。

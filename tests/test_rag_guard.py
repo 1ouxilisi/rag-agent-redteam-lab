@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -2759,6 +2760,18 @@ class _LocalHandler(BaseHTTPRequestHandler):
             self._send(200, "text/plain", b"x" * 128)
         elif self.path.startswith("/v1/binary"):
             self._send(200, "image/png", b"\x89PNG\r\n\x1a\n" + b"0" * 16)
+        elif self.path.startswith("/v1/drip"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", "100")
+            self.end_headers()
+            for _ in range(100):
+                try:
+                    self.wfile.write(b"x")
+                    self.wfile.flush()
+                except OSError:
+                    return
+                time.sleep(0.05)
         elif self.path.startswith("/v1/redirect"):
             self._send(302, "text/plain", b"moved", extra=("Location", "http://169.254.169.254/latest/meta-data/"))
         else:
@@ -3234,6 +3247,25 @@ class TestSafeToolkit(unittest.TestCase):
             self.assertFalse(_is_public_address(ipaddress.ip_address(value)), value)
         for value in public:
             self.assertTrue(_is_public_address(ipaddress.ip_address(value)), value)
+
+    def test_http_total_timeout_stops_slow_drip_response(self):
+        _, port = self._http_server()
+        toolkit = SafeToolkit(self._guard(self._local_http_data()), timeout=0.3)
+        started = time.monotonic()
+        with self.assertRaises(SafeToolError) as ctx:
+            toolkit.http_get(f"http://127.0.0.1:{port}/v1/drip", trace_id="t-drip")
+        elapsed = time.monotonic() - started
+        self.assertEqual(ctx.exception.code, "http_timeout")
+        self.assertLess(elapsed, 2.0)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e.get("event") == "tool_execution_error"
+                and e.get("trace_id") == "t-drip"
+                and e.get("code") == "http_timeout"
+                for e in events
+            )
+        )
 
     def test_http_limits_content_types_json_and_redirects_without_following(self):
         _, port = self._http_server()
