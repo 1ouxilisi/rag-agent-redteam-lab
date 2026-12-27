@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.5（JSON 对象键 DLP 脱敏）
+
+- **修复对象键泄漏**：`Redactor.redact_obj` 此前只递归脱敏 dict 的 value、不处理 dict key，JSON 响应或工具结果若把密钥放在对象键（如 `{"sk-...": ...}`）会原样透传；1.0.5 对 dict key 与 value 一并递归脱敏并计入 `dlp_redaction` 审计，非字符串键保持不变。ASGI/WSGI JSON 响应、`Guard.redact_data`、工具结果与审计参数共用该路径。
+- **回归测试与真实双栈验证**：新增 3 条离线单测（`Redactor` 对象键与嵌套值、ASGI JSON 键脱敏、WSGI JSON 键脱敏），`tests/test_rag_guard.py` 82→85 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 87 条 rag-guard 单测，全仓离线单测 182→185 条；FastAPI/Flask 示例新增 `/key-leak`，`scripts/rag_guard_benchmark.py` 每服务检查项 15→16（双栈合计 32/32）。完整双栈压测更新 `docs/rag_guard_benchmark.json`：ASGI 顺序 GET 1354.3 req/s（p95 1.031 ms）、顺序 ingest 1038.9 req/s、8 worker 并发 1964.7 req/s；WSGI 顺序 GET 755.7 req/s（p95 1.761 ms）、顺序 ingest 708.7 req/s、8 worker 并发 660.6 req/s；双栈 0 错误。全仓门禁 `scripts/check.py` 40/40 步通过（326.2s），全仓单测 185 条通过（65.420s）。版本升至 `1.0.5`，`docs/rag_guard.md`、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — 发布工作流供应链加固
 
 - **固定构建与测试依赖**：发布工作流改为安装 `pip==26.3.1`、`build==1.6.1`、`ruff==0.17.8` 与 `flask==3.1.3` 精确版本，避免未固定版本的上游变更影响发布构建；干净环境 wheel 安装校验也固定 pip 版本。

@@ -118,6 +118,17 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
         assert headers.get("x-trace-id"), headers
         return "JSON response secret redacted, content-length updated, x-trace-id present"
 
+    def json_key_dlp() -> str:
+        status, headers, body = _request(port, "GET", "/key-leak")
+        text = body.decode("utf-8")
+        assert status == 200, status
+        assert DEMO_SECRET not in text, text
+        payload = json.loads(text)
+        assert "[REDACTED]" in payload, payload
+        assert payload["[REDACTED]"]["safe"] == "ok", payload
+        assert int(headers["content-length"]) == len(body), (headers.get("content-length"), len(body))
+        return "JSON secret object key and nested value redacted"
+
     def text_dlp() -> str:
         status, _, body = _request(port, "GET", "/answer.txt")
         text = body.decode("utf-8")
@@ -253,6 +264,7 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
 
     record("health", health)
     record("json_response_dlp", json_dlp)
+    record("json_key_dlp", json_key_dlp)
     record("text_response_dlp", text_dlp)
     record("sse_stream_dlp", sse_dlp)
     record("ndjson_stream_dlp", ndjson_dlp)

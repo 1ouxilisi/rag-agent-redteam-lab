@@ -88,6 +88,12 @@ def bad_json() -> Response:
     return Response(content=f'{{"token":"{DEMO_SECRET}"', media_type="application/json")
 
 
+@app.get("/key-leak")
+def key_leak() -> dict[str, dict[str, str]]:
+    # Secret used as a JSON object key: DLP must redact keys as well as values.
+    return {DEMO_SECRET: {"token": DEMO_SECRET, "safe": "ok"}}
+
+
 @app.get("/big")
 def big_payload() -> dict[str, str]:
     # Larger than the default max_response_bytes (4,000,000): middleware returns 502 rather than

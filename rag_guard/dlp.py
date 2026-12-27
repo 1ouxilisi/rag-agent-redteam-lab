@@ -93,16 +93,17 @@ class Redactor:
         return self.redact_text(text)[1] > 0
 
     def redact_obj(self, value: Any) -> tuple[Any, int]:
-        """Recursively redact strings inside dict/list/tuple structures."""
+        """Recursively redact strings in dict keys/values and list/tuple items."""
         if isinstance(value, str):
             return self.redact_text(value)
         if isinstance(value, dict):
             out: dict[Any, Any] = {}
             total = 0
             for key, item in value.items():
-                redacted, n = self.redact_obj(item)
-                out[key] = redacted
-                total += n
+                clean_key, key_count = self.redact_obj(key)
+                redacted, item_count = self.redact_obj(item)
+                out[clean_key] = redacted
+                total += key_count + item_count
             return out, total
         if isinstance(value, list):
             items = []

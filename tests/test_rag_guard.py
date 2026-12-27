@@ -198,6 +198,22 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertNotIn("sk-1234567890abcdef", json.dumps(clean))
         self.assertEqual(clean["nested"][0], "ok")
 
+    def test_redact_obj_redacts_secret_dict_keys(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        token = "Bearer abcdefghijklmnopqrstuv"
+        redactor = Redactor()
+        clean, count = redactor.redact_obj(
+            {secret: {"value": secret, "safe": "ok"}, "nested": {token: ["plain"]}}
+        )
+        self.assertGreaterEqual(count, 3)
+        serialized = json.dumps(clean)
+        self.assertNotIn(secret, serialized)
+        self.assertNotIn("abcdefghijklmnopqrstuv", serialized)
+        self.assertIn("[REDACTED]", clean)
+        self.assertEqual(clean["[REDACTED]"]["value"], "[REDACTED]")
+        self.assertEqual(clean["[REDACTED]"]["safe"], "ok")
+        self.assertEqual(clean["nested"]["Bearer [REDACTED]"], ["plain"])
+
 
 class TestGuardToolPolicy(unittest.TestCase):
     def setUp(self):
@@ -549,6 +565,23 @@ class TestMiddleware(unittest.TestCase):
         self.assertNotIn("Bearer abcdefghijklmnopqrstuv", response.text)
         self.assertIn("[REDACTED]", response.text)
         self.assertEqual(int(response.headers["content-length"]), len(response.content))
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(any(e["event"] == "dlp_redaction" and e["source"] == "http_response" for e in events))
+
+    def test_json_response_redacts_secret_object_keys(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        body = json.dumps({secret: {"nested": secret, "safe": "ok"}}).encode()
+        headers = {"content-type": "application/json", "content-length": str(len(body))}
+        status, response_headers, response_body, _ = _asgi_request(
+            RAGGuardMiddleware(_raw_response_app(200, headers, body), guard=self.guard),
+            path="/agent",
+        )
+        self.assertEqual(status, 200)
+        self.assertNotIn(secret.encode(), response_body)
+        parsed = json.loads(response_body)
+        self.assertIn("[REDACTED]", parsed)
+        self.assertEqual(parsed["[REDACTED]"]["safe"], "ok")
+        self.assertEqual(int(response_headers["content-length"]), len(response_body))
         events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
         self.assertTrue(any(e["event"] == "dlp_redaction" and e["source"] == "http_response" for e in events))
 
@@ -1443,6 +1476,25 @@ class TestWSGIMiddleware(unittest.TestCase):
                 self.assertIn(b"[REDACTED]", plain)
                 self.assertEqual(int(response_headers["content-length"]), len(response_body))
                 self.assertIn("x-trace-id", response_headers)
+
+    def test_wsgi_json_response_redacts_secret_object_keys(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        body = json.dumps({secret: {"nested": secret, "safe": "ok"}}).encode()
+        headers = {"content-type": "application/json", "content-length": str(len(body))}
+        app = RAGGuardWSGIMiddleware(_wsgi_response_app(headers=headers, body=body), guard=self.guard)
+        status, response_headers, response_body = _wsgi_request(app, path="/answer")
+        self.assertEqual(status, 200)
+        self.assertNotIn(secret.encode(), response_body)
+        parsed = json.loads(response_body)
+        self.assertIn("[REDACTED]", parsed)
+        self.assertEqual(parsed["[REDACTED]"]["safe"], "ok")
+        self.assertEqual(int(response_headers["content-length"]), len(response_body))
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction" and e["source"] == "http_response"
+                for e in self._audit_events()
+            )
+        )
 
     def test_wsgi_ingest_blocks_poison_and_forwards_decoded_clean_gzip(self):
         received: list[tuple[bytes, str | None]] = []
