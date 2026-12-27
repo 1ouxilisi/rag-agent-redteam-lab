@@ -1978,6 +1978,45 @@ class TestWSGIMiddleware(unittest.TestCase):
             )
         )
 
+    def test_sensitive_header_names_are_redacted_on_asgi_and_wsgi(self):
+        body = b'{"ok":true}'
+        headers = {
+            "content-type": "application/json",
+            "content-length": str(len(body)),
+            "x-api-key": "short-key",
+            "x-auth-token": "opaque-token",
+            "authorization": "opaque-auth",
+            "set-cookie": "sid=abc123",
+            "x-request-id": "req-123",
+        }
+        status, response_headers, response_body, _ = _asgi_request(
+            RAGGuardMiddleware(_raw_response_app(200, headers, body), guard=self.guard),
+            path="/agent",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(response_body, body)
+        for name in ("x-api-key", "x-auth-token", "authorization", "set-cookie"):
+            self.assertEqual(response_headers[name], "[REDACTED]", name)
+        self.assertEqual(response_headers["x-request-id"], "req-123")
+        self.assertEqual(response_headers["content-type"], "application/json")
+        self.assertEqual(int(response_headers["content-length"]), len(body))
+        app = RAGGuardWSGIMiddleware(
+            _wsgi_response_app(headers=headers, body=body), guard=self.guard
+        )
+        status, wsgi_headers, wsgi_body = _wsgi_request(app, path="/answer")
+        self.assertEqual(status, 200)
+        self.assertEqual(wsgi_body, body)
+        for name in ("x-api-key", "x-auth-token", "authorization", "set-cookie"):
+            self.assertEqual(wsgi_headers[name], "[REDACTED]", name)
+        self.assertEqual(wsgi_headers["x-request-id"], "req-123")
+        self.assertEqual(int(wsgi_headers["content-length"]), len(body))
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction" and e["source"] == "http_response_header"
+                for e in self._audit_events()
+            )
+        )
+
     def test_wsgi_ingest_blocks_poison_and_forwards_decoded_clean_gzip(self):
         received: list[tuple[bytes, str | None]] = []
 

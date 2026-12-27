@@ -98,13 +98,21 @@ class Redactor:
             suffixes.add(normalized)
         self._sensitive_key_suffixes = frozenset(suffixes)
 
-    def _is_sensitive_key(self, key: Any) -> bool:
+    def is_sensitive_key(self, key: Any) -> bool:
         if not isinstance(key, str) or not key:
             return False
         normalized = _normalize_key_name(key)
         return bool(normalized) and any(
             normalized.endswith(suffix) for suffix in self._sensitive_key_suffixes
         )
+
+    def redact_field(self, name: Any, value: Any) -> tuple[Any, int]:
+        """Redact a named scalar field (e.g. an HTTP header value) by name and content."""
+        if not isinstance(value, str):
+            return value, 0
+        if value and self.is_sensitive_key(name):
+            return self.label, 1
+        return self.redact_text(value)
 
     def _apply(self, pattern: re.Pattern[str], text: str, replacement) -> tuple[str, int]:
         return pattern.subn(replacement, text)
@@ -171,7 +179,7 @@ class Redactor:
                     total = 0
                     for key, item in value.items():
                         clean_key, key_count = self._redact_obj(key, active)
-                        if self._is_sensitive_key(key) and item is not None and item != "":
+                        if self.is_sensitive_key(key) and item is not None and item != "":
                             out[clean_key] = self.label
                             total += key_count + 1
                         else:

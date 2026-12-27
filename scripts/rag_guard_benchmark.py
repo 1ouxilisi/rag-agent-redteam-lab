@@ -149,6 +149,15 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
         assert "[REDACTED]" in location, location
         return "response header secrets redacted while clean body preserved"
 
+    def sensitive_header_name_dlp() -> str:
+        status, headers, body = _request(port, "GET", "/header-fields")
+        assert status == 200, (status, body)
+        assert headers.get("x-api-key") == "[REDACTED]", headers
+        assert headers.get("x-auth-token") == "[REDACTED]", headers
+        assert headers.get("x-request-id") == "req-123", headers
+        assert json.loads(body) == {"ok": True}, body
+        return "credential-named response headers redacted while normal headers preserved"
+
     def deep_json_dlp() -> str:
         status, headers, body = _request(port, "GET", "/deep-json")
         assert status == 502, (status, body[:200])
@@ -331,6 +340,7 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
     record("json_key_dlp", json_key_dlp)
     record("credential_key_dlp", credential_key_dlp)
     record("response_header_dlp", response_header_dlp)
+    record("sensitive_header_name_dlp", sensitive_header_name_dlp)
     record("deep_json_dlp", deep_json_dlp)
     record("cjk_adjacent_dlp", cjk_adjacent_dlp)
     record("text_response_dlp", text_dlp)

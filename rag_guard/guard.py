@@ -478,6 +478,22 @@ class Guard:
         clean = self.redact_data(text, source=source, trace_id=trace_id)
         return clean if isinstance(clean, str) else str(clean)
 
+    def redact_field(self, name: str, value: str, *, source: str = "field", trace_id: str | None = None) -> str:
+        """Redact a named scalar field: credential-named fields are replaced whole, others scanned."""
+        if self._redactor is None:
+            return value
+        clean, count = self._redactor.redact_field(name, value)
+        if count:
+            self.log_event(
+                {
+                    "event": "dlp_redaction",
+                    "trace_id": trace_id or uuid.uuid4().hex,
+                    "source": source,
+                    "count": count,
+                }
+            )
+        return clean if isinstance(clean, str) else str(clean)
+
 
 def _is_within(path: Path, root: Path) -> bool:
     try:

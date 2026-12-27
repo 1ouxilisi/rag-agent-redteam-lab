@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.14（敏感响应头名称整值脱敏）
+
+- **修复响应头短凭据值不脱敏**：1.0.6 起的响应头 DLP 只扫描头值中的密钥形状，`X-API-Key: short-key`、`X-Auth-Token: opaque-token`、`Authorization: opaque-auth`、`Set-Cookie: sid=abc123` 等短值或不规则值会原样泄漏。1.0.14 将 1.0.13 的敏感名称规则扩展到 HTTP 响应头：头名归一化（小写、去分隔符）后命中敏感后缀集合（`password` / `secret` / `apikey` / `token` / `authorization` / `cookie` / `sessionid` 等）时整值替换为脱敏标签并计入 `dlp_redaction`（`source=http_response_header`），普通头（如 `X-Request-ID`）与协议头（`content-length` / `content-encoding` / `transfer-encoding` / `connection`）保持原样；ASGI 与 WSGI 共用同一字段脱敏入口。
+- **SDK 暴露字段级脱敏**：`Redactor.is_sensitive_key(name)` 与 `Redactor.redact_field(name, value)`、`Guard.redact_field(name, value, source=..., trace_id=...)` 供业务自定义头/字段复用同一规则并保留审计；`redact_obj` 的字典敏感键逻辑复用 `is_sensitive_key`。
+- **示例与真实双栈验收**：FastAPI / Flask 示例新增 `/header-fields`（`X-API-Key`、`X-Auth-Token` 短值 + 普通 `X-Request-ID`），`scripts/rag_guard_benchmark.py` 新增 `sensitive_header_name_dlp` 检查，每服务 22→23 项、双栈合计 46/46 通过；`docs/rag_guard_benchmark.json`、`docs/rag_guard.md`、威胁模型、README、两页 Pages 与 CHANGELOG 同步更新（ASGI 顺序 GET 1551.63 req/s、p95 0.786 ms；WSGI 顺序 GET 802.01 req/s、p95 1.626 ms；0 错误）。
+- **回归测试与全仓验证**：新增 1 条 ASGI/WSGI 敏感响应头名称脱敏单测（短凭据头整值替换、普通头与协议头保持、响应体与 `content-length` 不变、审计事件存在），`tests/test_rag_guard.py` 105→106 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 108 条 rag-guard 单测，全仓离线单测 205→206 条；全仓门禁 `scripts/check.py` 40/40 步通过（370.2s），全仓单测 206 条通过（80.194s）。版本升至 `1.0.14`。
+
 ## 2026-12-27 — rag-guard 1.0.13（结构化敏感字段名 DLP 脱敏）
 
 - **修复结构化对象中短口令 / API Key 不脱敏**：`Redactor.redact_obj` 此前只按值的已知密钥形状脱敏，模型或工具返回 `{"password":"hunter2","api_key":"abc123","client_secret":"s3cr3t"}` 这类短口令时原样泄漏且计数为 0。1.0.13 对 dict 字段名做归一化（小写并去除分隔符），字段名以 `password` / `passwd` / `pwd` / `passcode` / `passphrase` / `secret` / `apikey` / `accesskey` / `accesskeyid` / `secretkey` / `privatekey` / `signingkey` / `token` / `authorization` / `cookie` / `sessionid` 结尾时整值替换为脱敏标签并计入脱敏次数；兼容 `db_password`、`X-API-Key`、`clientSecret`、`debug_token`、`Set-Cookie` 等命名，不误删 `token_count`、`tokens`、`secretary`、`public_key`、空值与 `null`。

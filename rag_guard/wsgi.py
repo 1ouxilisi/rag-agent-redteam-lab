@@ -801,7 +801,9 @@ def _redact_wsgi_response_headers(
         if key.lower() in _WSGI_HEADER_SKIP or not isinstance(value, str):
             out.append((key, value))
             continue
-        clean = guard.redact_text(value, source="http_response_header", trace_id=trace_id)
+        clean = guard.redact_field(
+            key, value, source="http_response_header", trace_id=trace_id
+        )
         if clean != value:
             changed = True
         out.append((key, clean))

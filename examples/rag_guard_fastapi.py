@@ -25,7 +25,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from fastapi import FastAPI  # noqa: E402
-from fastapi.responses import PlainTextResponse, Response, StreamingResponse  # noqa: E402
+from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse  # noqa: E402
 
 from rag_guard import Guard, GuardDenied, RAGGuardMiddleware, SafeToolError, SafeToolkit, load_policy  # noqa: E402
 
@@ -109,6 +109,19 @@ def header_leak() -> Response:
         headers={
             "x-debug-token": DEMO_SECRET,
             "location": f"https://user:pass@example.com/cb?token={DEMO_SECRET}",
+        },
+    )
+
+
+@app.get("/header-fields")
+def header_fields() -> JSONResponse:
+    # Short credential values in credential-named headers: DLP must redact by header name.
+    return JSONResponse(
+        {"ok": True},
+        headers={
+            "X-API-Key": "short-header-key",
+            "X-Auth-Token": "opaque-header-token",
+            "X-Request-ID": "req-123",
         },
     )
 

@@ -1263,11 +1263,14 @@ def _redact_asgi_response_headers(
             out.append((key, value))
             continue
         try:
+            name = key.decode("latin-1")
             text = value.decode("latin-1")
         except Exception:
             out.append((key, value))
             continue
-        clean = guard.redact_text(text, source="http_response_header", trace_id=trace_id)
+        clean = guard.redact_field(
+            name, text, source="http_response_header", trace_id=trace_id
+        )
         if clean != text:
             changed = True
             value = clean.encode("latin-1", errors="replace")

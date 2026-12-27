@@ -122,6 +122,16 @@ def header_leak():
     )
 
 
+@app.get("/header-fields")
+def header_fields():
+    # Short credential values in credential-named headers: DLP must redact by header name.
+    response = jsonify({"ok": True})
+    response.headers["X-API-Key"] = "short-header-key"
+    response.headers["X-Auth-Token"] = "opaque-header-token"
+    response.headers["X-Request-ID"] = "req-123"
+    return response
+
+
 @app.get("/deep-json")
 def deep_json():
     # Deeply nested JSON: inspection must fail closed, not crash the middleware with 500.
