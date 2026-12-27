@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.17（扫描器 RG012 与 DLP 字面量规则统一）
+
+- **修复入库扫描与输出脱敏规则漂移**：`scanner.py` 的 `RG012_SECRET_LITERAL` 此前维护独立正则，只识别 `sk-`/AWS/GitHub/JWT，导致 1.0.16 新增的 Stripe、Hugging Face、Groq、npm、PyPI、SendGrid、Google OAuth、Slack `xapp-` 以及 Slack `xox*`、Google `AIza`、PEM 私钥等密钥字面量在知识入库时不被阻断（输出侧却会脱敏）。1.0.17 在 `dlp.py` 抽取共享 `_LITERAL_SECRET_RULES` 与公开 `find_secret_literal_spans()`，`Redactor` 与扫描器 `RG012` 共用同一组字面量规则，后续新增形状不再两处漂移。
+- **`dlp.extra_patterns` 同步参与入库阻断**：策略配置的业务自定义密钥正则现在同样用于 `RG012` 扫描，命中时按 high 阻断入库；`RG012` 规则说明与威胁模型同步更新。
+- **示例与真实双栈验收**：`scripts/rag_guard_benchmark.py` 新增 `ingest_provider_secret_blocked`（经真实 HTTP `POST /ingest` 提交 `sk_live_...` 文档，断言 422 `rag_guard_blocked` 且未写入知识库），每服务 24→25 项、双栈合计 50/50 通过。
+- **回归测试与全仓验证**：新增 1 条离线单测（12 种扩展字面量（含 PEM 私钥）紧邻中文均命中 `RG012_SECRET_LITERAL` high 且 excerpt 脱敏、3 种近似串 0 命中、`dlp.extra_patterns` 自定义令牌入库阻断），`tests/test_rag_guard.py` 109→110 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 112 条 rag-guard 单测，全仓离线单测 209→210 条；全仓门禁 `scripts/check.py` 40/40 步通过（368.6s），全仓单测 210 条通过（79.367s），`scripts/selfcheck.py` 通过。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.17，双栈 50/50、0 错误；ASGI 顺序 GET 1414.24 req/s、p95 0.846 ms，并发 1645.16 req/s；WSGI 顺序 GET 790.27 req/s、p95 1.614 ms，并发 621.4 req/s）。版本升至 `1.0.17`，`docs/rag_guard.md`、威胁模型、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.16（常见服务商密钥形状 DLP 扩展）
 
 - **扩充内置密钥形状**：补齐常见支付、AI 平台与包仓库令牌，避免短前缀密钥原样泄漏——Stripe `sk_live_`/`sk_test_`/`rk_live_`/`rk_test_` 与 `whsec_`、Hugging Face `hf_`、Groq `gsk_`、npm `npm_`、PyPI `pypi-`、SendGrid `SG.<seg>.<seg>`、Google OAuth `ya29.`，并将 Slack 匹配从 `xox[abprs]-` 扩展到 `xapp-`。所有规则继续使用 ASCII 标识符边界，密钥紧邻中文也能命中，短值/错形不误报。

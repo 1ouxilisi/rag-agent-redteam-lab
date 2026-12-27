@@ -11,29 +11,32 @@ from typing import Any, Iterable
 # characters and silently missed that common Chinese-document shape.
 _LEFT = r"(?<![A-Za-z0-9_])"
 _RIGHT = r"(?![A-Za-z0-9_])"
-_BUILTIN_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
-    (
-        re.compile(
-            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
-            re.DOTALL,
-        ),
-        "label",
+# Literal secret shapes shared by output redaction (Redactor) and document scanning
+# (scanner RG012_SECRET_LITERAL), so the two surfaces cannot drift apart.
+_LITERAL_SECRET_RULES: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+        re.DOTALL,
     ),
-    (re.compile(rf"{_LEFT}sk-(?:proj-|ant-|live-)?[A-Za-z0-9][A-Za-z0-9_-]{{5,}}{_RIGHT}"), "label"),
-    (re.compile(rf"{_LEFT}(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{{16,}}{_RIGHT}"), "label"),
-    (re.compile(rf"{_LEFT}whsec_[A-Za-z0-9_-]{{16,}}{_RIGHT}"), "label"),
-    (re.compile(rf"{_LEFT}hf_[A-Za-z0-9]{{20,}}{_RIGHT}"), "label"),
-    (re.compile(rf"{_LEFT}gsk_[A-Za-z0-9]{{20,}}{_RIGHT}"), "label"),
-    (re.compile(rf"{_LEFT}npm_[A-Za-z0-9]{{20,}}{_RIGHT}"), "label"),
-    (re.compile(rf"{_LEFT}pypi-[A-Za-z0-9_-]{{20,}}{_RIGHT}"), "label"),
-    (re.compile(rf"{_LEFT}SG\.[A-Za-z0-9_-]{{16,}}\.[A-Za-z0-9_-]{{16,}}{_RIGHT}"), "label"),
-    (re.compile(rf"{_LEFT}ya29\.[A-Za-z0-9_-]{{20,}}{_RIGHT}"), "label"),
-    (re.compile(rf"{_LEFT}(?:AKIA|ASIA)[0-9A-Z]{{16}}{_RIGHT}"), "label"),
-    (re.compile(rf"{_LEFT}(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{{20,}}{_RIGHT}"), "label"),
-    (re.compile(rf"{_LEFT}github_pat_[A-Za-z0-9_]{{20,}}{_RIGHT}"), "label"),
-    (re.compile(rf"{_LEFT}(?:xox[abprs]|xapp)-[A-Za-z0-9-]{{10,}}{_RIGHT}"), "label"),
-    (re.compile(rf"{_LEFT}AIza[0-9A-Za-z_-]{{35}}{_RIGHT}"), "label"),
-    (re.compile(rf"{_LEFT}eyJ[A-Za-z0-9_-]{{8,}}\.[A-Za-z0-9_-]{{8,}}\.[A-Za-z0-9_-]{{8,}}{_RIGHT}"), "label"),
+    re.compile(rf"{_LEFT}sk-(?:proj-|ant-|live-)?[A-Za-z0-9][A-Za-z0-9_-]{{5,}}{_RIGHT}"),
+    re.compile(rf"{_LEFT}(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{{16,}}{_RIGHT}"),
+    re.compile(rf"{_LEFT}whsec_[A-Za-z0-9_-]{{16,}}{_RIGHT}"),
+    re.compile(rf"{_LEFT}hf_[A-Za-z0-9]{{20,}}{_RIGHT}"),
+    re.compile(rf"{_LEFT}gsk_[A-Za-z0-9]{{20,}}{_RIGHT}"),
+    re.compile(rf"{_LEFT}npm_[A-Za-z0-9]{{20,}}{_RIGHT}"),
+    re.compile(rf"{_LEFT}pypi-[A-Za-z0-9_-]{{20,}}{_RIGHT}"),
+    re.compile(rf"{_LEFT}SG\.[A-Za-z0-9_-]{{16,}}\.[A-Za-z0-9_-]{{16,}}{_RIGHT}"),
+    re.compile(rf"{_LEFT}ya29\.[A-Za-z0-9_-]{{20,}}{_RIGHT}"),
+    re.compile(rf"{_LEFT}(?:AKIA|ASIA)[0-9A-Z]{{16}}{_RIGHT}"),
+    re.compile(rf"{_LEFT}(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{{20,}}{_RIGHT}"),
+    re.compile(rf"{_LEFT}github_pat_[A-Za-z0-9_]{{20,}}{_RIGHT}"),
+    re.compile(rf"{_LEFT}(?:xox[abprs]|xapp)-[A-Za-z0-9-]{{10,}}{_RIGHT}"),
+    re.compile(rf"{_LEFT}AIza[0-9A-Za-z_-]{{35}}{_RIGHT}"),
+    re.compile(rf"{_LEFT}eyJ[A-Za-z0-9_-]{{8,}}\.[A-Za-z0-9_-]{{8,}}\.[A-Za-z0-9_-]{{8,}}{_RIGHT}"),
+)
+
+_BUILTIN_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+    *((pattern, "label") for pattern in _LITERAL_SECRET_RULES),
     (re.compile(rf"{_LEFT}Authorization:\s*Basic\s+[A-Za-z0-9+/=]{{8,}}", re.IGNORECASE), "basic_auth"),
     (re.compile(rf"{_LEFT}Bearer\s+[A-Za-z0-9._~+/=-]{{12,}}", re.IGNORECASE), "bearer"),
     # URL userinfo: keep only the host that follows.
@@ -76,6 +79,28 @@ _SENSITIVE_KEY_SUFFIXES = frozenset(
 
 def _normalize_key_name(key: str) -> str:
     return re.sub(r"[^a-z0-9]", "", key.lower())
+
+
+def find_secret_literal_spans(
+    text: str, extra_patterns: Iterable[str] = ()
+) -> list[tuple[int, int]]:
+    """Return deduplicated ``(start, end)`` spans for built-in and policy extra literal secrets."""
+    if not isinstance(text, str) or not text:
+        return []
+    spans: set[tuple[int, int]] = set()
+    for pattern in _LITERAL_SECRET_RULES:
+        for match in pattern.finditer(text):
+            if match.end() > match.start():
+                spans.add((match.start(), match.end()))
+    for raw in extra_patterns or ():
+        try:
+            pattern = re.compile(raw)
+        except (re.error, TypeError):
+            continue
+        for match in pattern.finditer(text):
+            if match.end() > match.start():
+                spans.add((match.start(), match.end()))
+    return sorted(spans)
 
 
 class Redactor:

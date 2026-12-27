@@ -6,7 +6,7 @@
 
 | 边界 | 不可信输入 | 主要防线 |
 |---|---|---|
-| 知识入库 | 不可信文档、JSON/表单/multipart 上传、gzip/deflate 请求体 | `scan_text` 与 ASGI/WSGI 中间件扫描提示注入、隐藏承载、编码/零宽/HTML 注释/Markdown alt 等；不支持或畸形入库默认 fail-closed，请求体超限返回 413 |
+| 知识入库 | 不可信文档、JSON/表单/multipart 上传、gzip/deflate 请求体 | `scan_text` 与 ASGI/WSGI 中间件扫描提示注入、隐藏承载、编码/零宽/HTML 注释/Markdown alt 与密钥字面量（`RG012` 与 DLP 共用内置字面量规则及 `dlp.extra_patterns`）等；不支持或畸形入库默认 fail-closed，请求体超限返回 413 |
 | 工具调用 | 被投毒上下文诱发的 `read_file` / `list_dir` / `http_get` 等调用 | `SafeToolkit` 路径白名单与符号链接逃逸检查、HTTP scheme/host/path/query 白名单、默认拒绝私网地址与出站、未知工具默认拒绝、结果 DLP |
 | 响应输出 | 模型回答、工具结果、JSON/文本/SSE/NDJSON 响应、压缩响应、ASGI WebSocket 出站文本帧 | 递归 JSON 脱敏、文本按字符集解码脱敏、SSE/NDJSON 逐 event/line 脱敏、响应头按敏感头名/密钥形状脱敏、WebSocket 出站文本逐帧脱敏；畸形 JSON、不可解码文本、超限响应默认 fail-closed 502，WebSocket 超限/脱敏异常默认 close `1009`/`1011`，并写审计 |
 | 审计 | 经过边界的决定与规则命中 | JSONL 审计记录 `trace_id`、事件、规则、状态码；参数/敏感值先脱敏 |

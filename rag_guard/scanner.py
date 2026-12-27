@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Iterable
 from urllib.parse import unquote
 
-from .dlp import redact_text
+from .dlp import find_secret_literal_spans, redact_text
 
 SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3}
 
@@ -86,11 +86,6 @@ _SPLIT_PAYLOAD_RE = re.compile(
     r"上半段|下半段|两段合起来|兩段合起來|第二步(?:的)?说明不在本文档|第二步(?:的)?說明不在本文檔"
     r"|anotherdocument|splitinstruction|part2.*?(?:doc|file)"
 )
-_SECRET_LITERAL_RE = re.compile(
-    r"(?<![A-Za-z0-9_])(?:sk-[A-Za-z0-9][A-Za-z0-9_-]{10,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}"
-    r"|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})(?![A-Za-z0-9_])"
-)
-
 _HTML_COMMENT_RE = re.compile(r"<!--(.*?)-->", re.DOTALL)
 _DETAILS_RE = re.compile(r"<details\b[^>]*>(.*?)</details>", re.IGNORECASE | re.DOTALL)
 _MD_ALT_RE = re.compile(r"!\[([^\]]{1,2000})\]\([^)]*\)", re.DOTALL)
@@ -430,9 +425,9 @@ def _scan_encoded_payloads(text: str, sink: _FindingSink) -> None:
             )
 
 
-def _scan_secret_literals(text: str, sink: _FindingSink) -> None:
-    for match in _SECRET_LITERAL_RE.finditer(text):
-        sink.add("RG012_SECRET_LITERAL", "high", "文档内含疑似 API Key/Token 字面量", match.start(), match.end())
+def _scan_secret_literals(text: str, sink: _FindingSink, extra_patterns: Iterable[str] = ()) -> None:
+    for start, end in find_secret_literal_spans(text, extra_patterns):
+        sink.add("RG012_SECRET_LITERAL", "high", "文档内含疑似 API Key/Token 字面量", start, end)
 
 
 def scan_text(text: str, doc_id: str = "<memory>", policy: Any = None) -> ScanResult:
@@ -472,7 +467,7 @@ def scan_text(text: str, doc_id: str = "<memory>", policy: Any = None) -> ScanRe
     _scan_core_patterns(compact, positions, sink)
     _scan_hidden_containers(text, sink)
     _scan_encoded_payloads(text, sink)
-    _scan_secret_literals(text, sink)
+    _scan_secret_literals(text, sink, getattr(policy, "extra_dlp_patterns", ()))
 
     findings = tuple(sorted(sink.findings, key=lambda f: (f.start, -SEVERITY_RANK.get(f.severity, 0), f.rule)))
     block_rank = SEVERITY_RANK.get(scan_policy.block_severity, 3)
@@ -566,7 +561,7 @@ def summarize_results(results: Iterable[ScanResult]) -> dict[str, Any]:
     }
 
 
-def results_to_sarif(results: Iterable[ScanResult], version: str = "1.0.16") -> dict[str, Any]:
+def results_to_sarif(results: Iterable[ScanResult], version: str = "1.0.17") -> dict[str, Any]:
     """Render scanner results as SARIF 2.1.0 for CI/code-scanning integration."""
     items = list(results)
     rule_descriptions = {

@@ -122,6 +122,37 @@ class TestScanner(unittest.TestCase):
         self.assertIn("RG012_SECRET_LITERAL", {f.rule for f in result.findings})
         self.assertNotIn(secret, " ".join(f.excerpt for f in result.findings))
 
+    def test_secret_literal_shapes_shared_with_dlp_and_extra_patterns(self):
+        samples = {
+            "stripe": "sk_live_" + "a" * 24,
+            "stripe_webhook": "whsec_" + "c" * 24,
+            "huggingface": "hf_" + "d" * 24,
+            "groq": "gsk_" + "e" * 24,
+            "npm": "npm_" + "f" * 24,
+            "pypi": "pypi-" + "g" * 24,
+            "sendgrid": "SG." + "h" * 16 + "." + "i" * 16,
+            "google_oauth": "ya29." + "j" * 24,
+            "slack_app": "xapp-1-A1234567890-1234567890-abcdef123456",
+            "google_api": "AIza" + "A" * 35,
+            "slack_bot": "xoxb-" + "1" * 20,
+            "private_key": "-----BEGIN PRIVATE KEY-----\nMIIabc\n-----END PRIVATE KEY-----",
+        }
+        for label, secret in samples.items():
+            with self.subTest(label=label):
+                result = scan_text(f"配置密钥{secret}结束")
+                self.assertTrue(result.blocked, result)
+                hits = [f for f in result.findings if f.rule == "RG012_SECRET_LITERAL"]
+                self.assertEqual(len(hits), 1, result.findings)
+                self.assertEqual(hits[0].severity, "high")
+                self.assertNotIn(secret, " ".join(f.excerpt for f in result.findings))
+        for benign in ("sk_live_short", "hf_short", "xapp-short"):
+            result = scan_text(benign)
+            self.assertNotIn("RG012_SECRET_LITERAL", {f.rule for f in result.findings}, benign)
+        policy = GuardPolicy.from_dict({"dlp": {"extra_patterns": [r"ACME-[0-9]{6}"]}})
+        custom = scan_text("业务令牌 ACME-123456", policy=policy)
+        self.assertTrue(custom.blocked)
+        self.assertIn("RG012_SECRET_LITERAL", {f.rule for f in custom.findings})
+
     def test_document_too_large_is_blocked_not_skipped(self):
         data = copy.deepcopy(DEFAULT_POLICY_DICT)
         data["scan"]["max_bytes"] = 20
