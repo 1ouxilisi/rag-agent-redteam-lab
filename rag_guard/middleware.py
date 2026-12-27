@@ -144,6 +144,11 @@ def inspect_ingest_request(
             _collect_json_strings(data, "doc", docs)
         except (ValueError, RecursionError):
             return None, _invalid_ingest_payload(content_type)
+    elif media_type == "application/xml" or media_type.endswith("+xml"):
+        text = _decode_text_bytes(body, charset)
+        if text is None:
+            return None, _invalid_ingest_payload(content_type)
+        docs.append((f"{path}#body", text))
     else:
         return None, {
             "status": 415,
@@ -1319,6 +1324,8 @@ def _collect_json_strings(root: Any, prefix: str, out: list[tuple[str, str]]) ->
                     break
             for key, value in node.items():
                 child_path = f"{path}#{key}"
+                if isinstance(key, str):
+                    out.append((f"{local_id if local_id is not None else path}#key", key))
                 if isinstance(value, str):
                     doc_id = local_id if local_id is not None else child_path
                     out.append((doc_id, value))

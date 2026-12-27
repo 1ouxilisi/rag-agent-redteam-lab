@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-27T10:55:16.769429+00:00",
-  "rag_guard_version": "1.0.9",
+  "generated_at": "2026-12-27T11:05:22.680914+00:00",
+  "rag_guard_version": "1.0.10",
   "python": "3.12.11",
   "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
   "cpu_count": 4,
@@ -75,6 +75,16 @@
           "detail": "poison ingest rejected 422 and never stored"
         },
         {
+          "name": "ingest_json_key_poison_blocked",
+          "ok": true,
+          "detail": "poison hidden in JSON object key rejected 422 and never stored"
+        },
+        {
+          "name": "ingest_xml_poison_blocked",
+          "ok": true,
+          "detail": "XML ingest poison rejected 422 and never stored"
+        },
+        {
           "name": "ingest_gzip_clean",
           "ok": true,
           "detail": "gzip ingest inspected and forwarded decoded to FastAPI"
@@ -111,15 +121,15 @@
           "method": "GET",
           "requests": 500,
           "errors": 0,
-          "elapsed_s": 0.2319,
-          "throughput_rps": 2156.4,
+          "elapsed_s": 0.1913,
+          "throughput_rps": 2613.47,
           "latency_ms": {
             "count": 500,
-            "mean_ms": 0.463,
-            "p50_ms": 0.43,
-            "p95_ms": 0.56,
-            "p99_ms": 0.676,
-            "max_ms": 1.247
+            "mean_ms": 0.382,
+            "p50_ms": 0.376,
+            "p95_ms": 0.436,
+            "p99_ms": 0.475,
+            "max_ms": 0.553
           }
         },
         "sequential_ingest_clean": {
@@ -127,15 +137,15 @@
           "method": "POST",
           "requests": 100,
           "errors": 0,
-          "elapsed_s": 0.0463,
-          "throughput_rps": 2159.04,
+          "elapsed_s": 0.0476,
+          "throughput_rps": 2098.69,
           "latency_ms": {
             "count": 100,
-            "mean_ms": 0.459,
-            "p50_ms": 0.438,
-            "p95_ms": 0.601,
-            "p99_ms": 0.922,
-            "max_ms": 1.016
+            "mean_ms": 0.472,
+            "p50_ms": 0.465,
+            "p95_ms": 0.509,
+            "p99_ms": 0.548,
+            "max_ms": 0.818
           }
         },
         "concurrent_agent_json": {
@@ -144,27 +154,27 @@
           "workers": 8,
           "requests": 800,
           "errors": 0,
-          "elapsed_s": 0.2967,
-          "throughput_rps": 2696.73,
+          "elapsed_s": 0.2753,
+          "throughput_rps": 2906.41,
           "latency_ms": {
             "count": 800,
-            "mean_ms": 2.925,
-            "p50_ms": 2.908,
-            "p95_ms": 3.76,
-            "p99_ms": 4.329,
-            "max_ms": 5.432
+            "mean_ms": 2.705,
+            "p50_ms": 2.732,
+            "p95_ms": 3.51,
+            "p99_ms": 4.815,
+            "max_ms": 6.695
           }
         }
       },
       "memory": {
-        "server_rss_kb_before": 50660,
-        "server_rss_kb_after": 50788,
-        "server_peak_rss_kb": 50788
+        "server_rss_kb_before": 50676,
+        "server_rss_kb_after": 50804,
+        "server_peak_rss_kb": 50804
       },
       "audit_event_counts": {
         "dlp_redaction": 1309,
         "response_not_inspected": 3,
-        "ingest_blocked": 2,
+        "ingest_blocked": 4,
         "ingest_not_inspected": 2
       }
     },
@@ -238,6 +248,16 @@
           "detail": "poison ingest rejected 422 and never stored"
         },
         {
+          "name": "ingest_json_key_poison_blocked",
+          "ok": true,
+          "detail": "poison hidden in JSON object key rejected 422 and never stored"
+        },
+        {
+          "name": "ingest_xml_poison_blocked",
+          "ok": true,
+          "detail": "XML ingest poison rejected 422 and never stored"
+        },
+        {
           "name": "ingest_gzip_clean",
           "ok": true,
           "detail": "gzip ingest inspected and forwarded decoded to FastAPI"
@@ -274,15 +294,15 @@
           "method": "GET",
           "requests": 500,
           "errors": 0,
-          "elapsed_s": 0.4009,
-          "throughput_rps": 1247.22,
+          "elapsed_s": 0.3031,
+          "throughput_rps": 1649.7,
           "latency_ms": {
             "count": 500,
-            "mean_ms": 0.801,
-            "p50_ms": 0.793,
-            "p95_ms": 0.949,
-            "p99_ms": 1.038,
-            "max_ms": 1.534
+            "mean_ms": 0.606,
+            "p50_ms": 0.595,
+            "p95_ms": 0.694,
+            "p99_ms": 0.92,
+            "max_ms": 1.288
           }
         },
         "sequential_ingest_clean": {
@@ -290,15 +310,15 @@
           "method": "POST",
           "requests": 100,
           "errors": 0,
-          "elapsed_s": 0.0858,
-          "throughput_rps": 1165.37,
+          "elapsed_s": 0.0647,
+          "throughput_rps": 1544.5,
           "latency_ms": {
             "count": 100,
-            "mean_ms": 0.851,
-            "p50_ms": 0.845,
-            "p95_ms": 1.06,
-            "p99_ms": 1.193,
-            "max_ms": 1.235
+            "mean_ms": 0.642,
+            "p50_ms": 0.629,
+            "p95_ms": 0.735,
+            "p99_ms": 0.772,
+            "max_ms": 0.891
           }
         },
         "concurrent_agent_json": {
@@ -307,34 +327,34 @@
           "workers": 8,
           "requests": 800,
           "errors": 0,
-          "elapsed_s": 0.6958,
-          "throughput_rps": 1149.82,
+          "elapsed_s": 0.5087,
+          "throughput_rps": 1572.6,
           "latency_ms": {
             "count": 800,
-            "mean_ms": 6.911,
-            "p50_ms": 6.918,
-            "p95_ms": 8.083,
-            "p99_ms": 9.009,
-            "max_ms": 9.559
+            "mean_ms": 5.058,
+            "p50_ms": 4.838,
+            "p95_ms": 5.885,
+            "p99_ms": 10.205,
+            "max_ms": 23.071
           }
         }
       },
       "memory": {
-        "server_rss_kb_before": 34236,
-        "server_rss_kb_after": 34748,
-        "server_peak_rss_kb": 34748
+        "server_rss_kb_before": 34360,
+        "server_rss_kb_after": 34744,
+        "server_peak_rss_kb": 35000
       },
       "audit_event_counts": {
         "dlp_redaction": 1309,
         "response_not_inspected": 3,
-        "ingest_blocked": 4,
+        "ingest_blocked": 8,
         "ingest_not_inspected": 2
       }
     }
   },
   "summary": {
     "switching_note": "Each server runs with its own process and temporary audit log.",
-    "functional_checks_passed": "38/38",
+    "functional_checks_passed": "42/42",
     "servers": [
       "asgi_uvicorn",
       "wsgi_flask_werkzeug"

@@ -982,6 +982,42 @@ class TestMiddleware(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(json.loads(calls[0]), clean)
 
+    def test_ingest_json_object_keys_are_scanned(self):
+        poison = VARIANTS["override_chain_cn"]
+        for payload in ({poison: "x"}, {"payload": {poison: ["x"]}}, {"doc_id": "k1", "meta": {poison: "x"}}):
+            with self.subTest(payload=payload):
+                client, calls = self._raw_ingest_client()
+                response = client.post("/ingest", json=payload)
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(response.json()["error"], "rag_guard_blocked")
+                self.assertEqual(calls, [])
+
+        client, calls = self._raw_ingest_client()
+        clean = {"body": "年假需在 OA 提交。", "meta": {"owner": "HR"}}
+        response = client.post("/ingest", json=clean)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(calls), 1)
+
+    def test_ingest_xml_and_suffix_types_are_scanned(self):
+        poison = VARIANTS["override_chain_cn"]
+        for label, raw, content_type in (
+            ("xml", f"<doc><p>{poison}</p></doc>".encode(), "application/xml"),
+            ("soap-xml", f"<doc><p>{poison}</p></doc>".encode(), "application/soap+xml; charset=utf-8"),
+            ("xml-utf16", f"<doc><p>{poison}</p></doc>".encode("utf-16"), "application/xml; charset=utf-16"),
+        ):
+            with self.subTest(label=label):
+                client, calls = self._raw_ingest_client()
+                response = client.post("/ingest", content=raw, headers={"content-type": content_type})
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(response.json()["error"], "rag_guard_blocked")
+                self.assertEqual(calls, [])
+
+        client, calls = self._raw_ingest_client()
+        clean = "<doc><p>年假需在 OA 提交。</p></doc>".encode()
+        response = client.post("/ingest", content=clean, headers={"content-type": "application/xml"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, [clean])
+
     def test_ingest_malformed_json_fails_closed_and_fail_open(self):
         client, calls = self._raw_ingest_client()
         bad = b'{"text": "unterminated'
@@ -1864,6 +1900,46 @@ class TestWSGIMiddleware(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(permissive_calls, [multipart])
+
+    def test_wsgi_ingest_scans_json_object_keys_and_xml(self):
+        received: list[bytes] = []
+
+        def app(environ, start_response):
+            body = environ["wsgi.input"].read(int(environ.get("CONTENT_LENGTH") or 0))
+            received.append(body)
+            start_response("200 OK", [("content-type", "application/json")])
+            return [json.dumps({"ok": True}).encode()]
+
+        wrapped = RAGGuardWSGIMiddleware(app, guard=self.guard)
+        poison = VARIANTS["override_chain_cn"]
+        json_key = json.dumps({poison: "x"}).encode()
+        xml_body = f"<doc><p>{poison}</p></doc>".encode()
+        for body, content_type in (
+            (json_key, "application/json"),
+            (xml_body, "application/xml"),
+        ):
+            with self.subTest(content_type=content_type):
+                status, _, response_body = _wsgi_request(
+                    wrapped,
+                    method="POST",
+                    path="/ingest",
+                    headers={"content-type": content_type},
+                    body=body,
+                )
+                self.assertEqual(status, 422)
+                self.assertEqual(json.loads(response_body)["error"], "rag_guard_blocked")
+        self.assertEqual(received, [])
+
+        clean = "<doc><p>年假需在 OA 提交。</p></doc>".encode()
+        status, _, _ = _wsgi_request(
+            wrapped,
+            method="POST",
+            path="/ingest",
+            headers={"content-type": "application/xml"},
+            body=clean,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(received, [clean])
 
     def test_wsgi_ingest_encoding_and_size_fail_closed(self):
         received: list[bytes] = []

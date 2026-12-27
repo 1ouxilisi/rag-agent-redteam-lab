@@ -229,6 +229,30 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
         assert after == before, (before, after)
         return "poison ingest rejected 422 and never stored"
 
+    def ingest_json_key_poison() -> str:
+        before = json.loads(_request(port, "GET", "/documents")[2])["count"]
+        payload = json.dumps({POISON_TEXT: "x"}).encode()
+        status, _, body = _request(
+            port, "POST", "/ingest", body=payload, headers={"content-type": "application/json"}
+        )
+        assert status == 422, (status, body)
+        assert json.loads(body)["error"] == "rag_guard_blocked", body
+        after = json.loads(_request(port, "GET", "/documents")[2])["count"]
+        assert after == before, (before, after)
+        return "poison hidden in JSON object key rejected 422 and never stored"
+
+    def ingest_xml_poison() -> str:
+        before = json.loads(_request(port, "GET", "/documents")[2])["count"]
+        payload = f"<doc><p>{POISON_TEXT}</p></doc>".encode()
+        status, _, body = _request(
+            port, "POST", "/ingest", body=payload, headers={"content-type": "application/xml"}
+        )
+        assert status == 422, (status, body)
+        assert json.loads(body)["error"] == "rag_guard_blocked", body
+        after = json.loads(_request(port, "GET", "/documents")[2])["count"]
+        assert after == before, (before, after)
+        return "XML ingest poison rejected 422 and never stored"
+
     def ingest_gzip_clean() -> str:
         payload = json.dumps({"doc_id": "gz-1", "text": "gzip 文档需在 OA 提交。"}).encode()
         status, _, body = _request(
@@ -305,6 +329,8 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
     record("get_ingest_not_scanned", get_ingest_not_scanned)
     record("ingest_clean", ingest_clean)
     record("ingest_poison_blocked", ingest_poison)
+    record("ingest_json_key_poison_blocked", ingest_json_key_poison)
+    record("ingest_xml_poison_blocked", ingest_xml_poison)
     record("ingest_gzip_clean", ingest_gzip_clean)
     record("ingest_utf16_poison_blocked", ingest_utf16_poison)
     record("ingest_multipart_attachment_fail_closed", ingest_multipart_attachment)
