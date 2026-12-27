@@ -585,6 +585,38 @@ class TestMiddleware(unittest.TestCase):
         events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
         self.assertTrue(any(e["event"] == "dlp_redaction" and e["source"] == "http_response" for e in events))
 
+    def test_response_headers_are_redacted_for_text_and_passthrough_responses(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        url = f"https://user:pass@example.com/cb?token={secret}"
+        for content_type, body in (
+            ("application/json", b'{"ok":true}'),
+            ("image/png", b"\x89PNG\r\n\x1a\nraw"),
+        ):
+            with self.subTest(content_type=content_type):
+                headers = {
+                    "content-type": content_type,
+                    "content-length": str(len(body)),
+                    "x-debug-token": secret,
+                    "location": url,
+                }
+                status, response_headers, response_body, _ = _asgi_request(
+                    RAGGuardMiddleware(_raw_response_app(200, headers, body), guard=self.guard),
+                    path="/agent",
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(response_body, body)
+                self.assertEqual(response_headers["x-debug-token"], "[REDACTED]")
+                self.assertNotIn(secret, response_headers["location"])
+                self.assertNotIn("user:pass", response_headers["location"])
+                self.assertIn("[REDACTED]", response_headers["location"])
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction" and e["source"] == "http_response_header"
+                for e in events
+            )
+        )
+
     def test_text_response_is_redacted_and_length_updated(self):
         client = self._client()
         response = client.get("/plain")
@@ -1492,6 +1524,37 @@ class TestWSGIMiddleware(unittest.TestCase):
         self.assertTrue(
             any(
                 e["event"] == "dlp_redaction" and e["source"] == "http_response"
+                for e in self._audit_events()
+            )
+        )
+
+    def test_wsgi_response_headers_are_redacted_for_text_and_passthrough_responses(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        url = f"https://user:pass@example.com/cb?token={secret}"
+        for content_type, body in (
+            ("application/json", b'{"ok":true}'),
+            ("image/png", b"\x89PNG\r\n\x1a\nraw"),
+        ):
+            with self.subTest(content_type=content_type):
+                headers = {
+                    "content-type": content_type,
+                    "content-length": str(len(body)),
+                    "x-debug-token": secret,
+                    "location": url,
+                }
+                app = RAGGuardWSGIMiddleware(
+                    _wsgi_response_app(headers=headers, body=body), guard=self.guard
+                )
+                status, response_headers, response_body = _wsgi_request(app, path="/answer")
+                self.assertEqual(status, 200)
+                self.assertEqual(response_body, body)
+                self.assertEqual(response_headers["x-debug-token"], "[REDACTED]")
+                self.assertNotIn(secret, response_headers["location"])
+                self.assertNotIn("user:pass", response_headers["location"])
+                self.assertIn("[REDACTED]", response_headers["location"])
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction" and e["source"] == "http_response_header"
                 for e in self._audit_events()
             )
         )

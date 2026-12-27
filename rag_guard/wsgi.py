@@ -96,17 +96,25 @@ class RAGGuardWSGIMiddleware:
         path = str(environ.get("PATH_INFO", "/") or "/")
         method = str(environ.get("REQUEST_METHOD", "GET") or "GET").upper()
         forward_environ = environ
+        should_redact_headers = self.sanitize_responses and (
+            self.response_paths is None or _path_matches(path, self.response_paths)
+        )
+
+        def output_start_response(status: str, headers: list[tuple[str, str]], exc_info: Any = None) -> WriteCallable:
+            if should_redact_headers:
+                headers = _redact_wsgi_response_headers(self.guard, list(headers), trace_id)
+            if exc_info is not None:
+                return start_response(status, headers, exc_info)
+            return start_response(status, headers)
 
         if method in {"POST", "PUT", "PATCH"} and _path_matches(path, self.ingest_paths):
             outcome, forward_environ = self._handle_ingest(environ, trace_id, path)
             if outcome is not None:
                 status, payload = outcome
-                return _json_response(start_response, status, payload, trace_id)
+                return _json_response(output_start_response, status, payload, trace_id)
 
-        if not self.sanitize_responses or (
-            self.response_paths is not None and not _path_matches(path, self.response_paths)
-        ):
-            return self._call_passthrough(forward_environ, start_response, trace_id)
+        if not should_redact_headers:
+            return self._call_passthrough(forward_environ, output_start_response, trace_id)
 
         captured: dict[str, Any] = {}
         written: list[bytes] = []
@@ -126,7 +134,7 @@ class RAGGuardWSGIMiddleware:
                 captured,
                 written,
                 app_iter,
-                start_response,
+                output_start_response,
                 trace_id,
                 path,
             )
@@ -741,6 +749,25 @@ def _response_not_inspected_payload(
         "reason": reason,
         "content_encoding": content_encoding,
     }
+
+
+_WSGI_HEADER_SKIP = frozenset({"content-length", "content-encoding", "transfer-encoding", "connection"})
+
+
+def _redact_wsgi_response_headers(
+    guard: Guard, headers: list[tuple[str, str]], trace_id: str
+) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    changed = False
+    for key, value in headers:
+        if key.lower() in _WSGI_HEADER_SKIP or not isinstance(value, str):
+            out.append((key, value))
+            continue
+        clean = guard.redact_text(value, source="http_response_header", trace_id=trace_id)
+        if clean != value:
+            changed = True
+        out.append((key, clean))
+    return out if changed else headers
 
 
 def _append_trace_header(raw_headers: list[tuple[str, str]], trace_id: str) -> list[tuple[str, str]]:

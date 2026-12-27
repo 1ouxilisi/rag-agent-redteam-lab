@@ -267,6 +267,10 @@ class RAGGuardMiddleware:
         path = scope.get("path", "")
         method = scope.get("method", "").upper()
         trace_id = normalize_trace_id(_header_value(scope, b"x-trace-id"))
+        if self.sanitize_responses and (
+            self.response_paths is None or _path_matches(path, self.response_paths)
+        ):
+            send = self._response_header_redacting_send(send, trace_id)
 
         if method in {"POST", "PUT", "PATCH"} and _path_matches(path, self.ingest_paths):
             if _content_length_exceeds(scope, self.max_request_bytes):
@@ -491,6 +495,17 @@ class RAGGuardMiddleware:
             content_type,
             scan_multipart=self.scan_multipart,
         )
+
+    def _response_header_redacting_send(self, send: Send, trace_id: str) -> Send:
+        async def send_with_header_dlp(message: dict[str, Any]) -> None:
+            if message.get("type") == "http.response.start":
+                headers = list(message.get("headers", []))
+                clean_headers = _redact_asgi_response_headers(self.guard, headers, trace_id)
+                if clean_headers is not headers:
+                    message = {**message, "headers": clean_headers}
+            await send(message)
+
+        return send_with_header_dlp
 
     async def _call_app(
         self,
@@ -1188,6 +1203,33 @@ def _set_header(headers: list[tuple[bytes, bytes]], name: bytes, value: bytes) -
 
 def _strip_header(headers: list[tuple[bytes, bytes]], name: bytes) -> list[tuple[bytes, bytes]]:
     return [(key, val) for key, val in headers if key.lower() != name.lower()]
+
+
+_RESPONSE_HEADER_SKIP = frozenset(
+    {b"content-length", b"content-encoding", b"transfer-encoding", b"connection"}
+)
+
+
+def _redact_asgi_response_headers(
+    guard: Any, headers: list[tuple[bytes, bytes]], trace_id: str
+) -> list[tuple[bytes, bytes]]:
+    out: list[tuple[bytes, bytes]] = []
+    changed = False
+    for key, value in headers:
+        if key.lower() in _RESPONSE_HEADER_SKIP:
+            out.append((key, value))
+            continue
+        try:
+            text = value.decode("latin-1")
+        except Exception:
+            out.append((key, value))
+            continue
+        clean = guard.redact_text(text, source="http_response_header", trace_id=trace_id)
+        if clean != text:
+            changed = True
+            value = clean.encode("latin-1", errors="replace")
+        out.append((key, value))
+    return out if changed else headers
 
 
 def _response_kind(headers: list[tuple[bytes, bytes]]) -> str | None:

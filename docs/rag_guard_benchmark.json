@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-27T09:05:26.130128+00:00",
-  "rag_guard_version": "1.0.5",
+  "generated_at": "2026-12-27T09:16:38.107947+00:00",
+  "rag_guard_version": "1.0.6",
   "python": "3.12.11",
   "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
   "cpu_count": 4,
@@ -23,6 +23,11 @@
           "name": "json_key_dlp",
           "ok": true,
           "detail": "JSON secret object key and nested value redacted"
+        },
+        {
+          "name": "response_header_dlp",
+          "ok": true,
+          "detail": "response header secrets redacted while clean body preserved"
         },
         {
           "name": "text_response_dlp",
@@ -96,15 +101,15 @@
           "method": "GET",
           "requests": 500,
           "errors": 0,
-          "elapsed_s": 0.3692,
-          "throughput_rps": 1354.31,
+          "elapsed_s": 0.3547,
+          "throughput_rps": 1409.44,
           "latency_ms": {
             "count": 500,
-            "mean_ms": 0.736,
-            "p50_ms": 0.675,
-            "p95_ms": 1.031,
-            "p99_ms": 1.576,
-            "max_ms": 3.905
+            "mean_ms": 0.707,
+            "p50_ms": 0.642,
+            "p95_ms": 1.097,
+            "p99_ms": 1.539,
+            "max_ms": 2.507
           }
         },
         "sequential_ingest_clean": {
@@ -112,15 +117,15 @@
           "method": "POST",
           "requests": 100,
           "errors": 0,
-          "elapsed_s": 0.0963,
-          "throughput_rps": 1038.88,
+          "elapsed_s": 0.0871,
+          "throughput_rps": 1148.57,
           "latency_ms": {
             "count": 100,
-            "mean_ms": 0.95,
-            "p50_ms": 0.826,
-            "p95_ms": 1.411,
-            "p99_ms": 4.002,
-            "max_ms": 5.693
+            "mean_ms": 0.861,
+            "p50_ms": 0.827,
+            "p95_ms": 1.12,
+            "p99_ms": 1.413,
+            "max_ms": 1.912
           }
         },
         "concurrent_agent_json": {
@@ -129,25 +134,25 @@
           "workers": 8,
           "requests": 800,
           "errors": 0,
-          "elapsed_s": 0.4072,
-          "throughput_rps": 1964.67,
+          "elapsed_s": 0.4125,
+          "throughput_rps": 1939.22,
           "latency_ms": {
             "count": 800,
-            "mean_ms": 4.005,
+            "mean_ms": 4.036,
             "p50_ms": 3.862,
-            "p95_ms": 5.447,
-            "p99_ms": 7.392,
-            "max_ms": 12.612
+            "p95_ms": 5.763,
+            "p99_ms": 9.595,
+            "max_ms": 12.005
           }
         }
       },
       "memory": {
-        "server_rss_kb_before": 50060,
-        "server_rss_kb_after": 50444,
-        "server_peak_rss_kb": 50444
+        "server_rss_kb_before": 50292,
+        "server_rss_kb_after": 50420,
+        "server_peak_rss_kb": 50420
       },
       "audit_event_counts": {
-        "dlp_redaction": 1306,
+        "dlp_redaction": 1308,
         "ingest_blocked": 2,
         "ingest_not_inspected": 2,
         "response_not_inspected": 2
@@ -173,6 +178,11 @@
           "detail": "JSON secret object key and nested value redacted"
         },
         {
+          "name": "response_header_dlp",
+          "ok": true,
+          "detail": "response header secrets redacted while clean body preserved"
+        },
+        {
           "name": "text_response_dlp",
           "ok": true,
           "detail": "plain text response redacted"
@@ -244,15 +254,15 @@
           "method": "GET",
           "requests": 500,
           "errors": 0,
-          "elapsed_s": 0.6617,
-          "throughput_rps": 755.69,
+          "elapsed_s": 0.7009,
+          "throughput_rps": 713.36,
           "latency_ms": {
             "count": 500,
-            "mean_ms": 1.321,
-            "p50_ms": 1.275,
-            "p95_ms": 1.761,
-            "p99_ms": 2.107,
-            "max_ms": 3.506
+            "mean_ms": 1.399,
+            "p50_ms": 1.357,
+            "p95_ms": 1.844,
+            "p99_ms": 2.315,
+            "max_ms": 3.076
           }
         },
         "sequential_ingest_clean": {
@@ -260,15 +270,15 @@
           "method": "POST",
           "requests": 100,
           "errors": 0,
-          "elapsed_s": 0.1411,
-          "throughput_rps": 708.74,
+          "elapsed_s": 0.1558,
+          "throughput_rps": 641.65,
           "latency_ms": {
             "count": 100,
-            "mean_ms": 1.397,
-            "p50_ms": 1.336,
-            "p95_ms": 1.816,
-            "p99_ms": 2.136,
-            "max_ms": 2.497
+            "mean_ms": 1.544,
+            "p50_ms": 1.479,
+            "p95_ms": 1.845,
+            "p99_ms": 2.366,
+            "max_ms": 2.454
           }
         },
         "concurrent_agent_json": {
@@ -277,25 +287,25 @@
           "workers": 8,
           "requests": 800,
           "errors": 0,
-          "elapsed_s": 1.211,
-          "throughput_rps": 660.61,
+          "elapsed_s": 1.1851,
+          "throughput_rps": 675.03,
           "latency_ms": {
             "count": 800,
-            "mean_ms": 12.012,
-            "p50_ms": 12.04,
-            "p95_ms": 14.776,
-            "p99_ms": 16.417,
-            "max_ms": 20.05
+            "mean_ms": 11.724,
+            "p50_ms": 11.838,
+            "p95_ms": 15.998,
+            "p99_ms": 19.372,
+            "max_ms": 22.193
           }
         }
       },
       "memory": {
-        "server_rss_kb_before": 33588,
-        "server_rss_kb_after": 34228,
-        "server_peak_rss_kb": 34484
+        "server_rss_kb_before": 33716,
+        "server_rss_kb_after": 34356,
+        "server_peak_rss_kb": 34356
       },
       "audit_event_counts": {
-        "dlp_redaction": 1306,
+        "dlp_redaction": 1308,
         "ingest_blocked": 4,
         "ingest_not_inspected": 2,
         "response_not_inspected": 2
@@ -304,7 +314,7 @@
   },
   "summary": {
     "switching_note": "Each server runs with its own process and temporary audit log.",
-    "functional_checks_passed": "32/32",
+    "functional_checks_passed": "34/34",
     "servers": [
       "asgi_uvicorn",
       "wsgi_flask_werkzeug"

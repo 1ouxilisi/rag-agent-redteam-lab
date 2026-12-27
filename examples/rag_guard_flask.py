@@ -88,6 +88,19 @@ def key_leak():
     return jsonify({DEMO_SECRET: {"token": DEMO_SECRET, "safe": "ok"}})
 
 
+@app.get("/header-leak")
+def header_leak():
+    # Secret in response header: DLP must redact headers even when the body is clean.
+    return Response(
+        '{"ok":true}',
+        mimetype="application/json",
+        headers={
+            "x-debug-token": DEMO_SECRET,
+            "location": f"https://user:pass@example.com/cb?token={DEMO_SECRET}",
+        },
+    )
+
+
 @app.get("/big")
 def big_payload():
     # Larger than the default max_response_bytes (4,000,000): middleware returns 502.

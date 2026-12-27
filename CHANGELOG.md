@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.6（响应头 DLP 脱敏）
+
+- **修复响应头 DLP 绕过**：ASGI 与 WSGI 中间件此前只对响应体做 DLP 脱敏，响应头值原样透传；上游若用 `X-Debug-Token: sk-...`、带凭据或 token 的 `Location` 等响应头携带密钥即可绕过检查。1.0.6 在 `sanitize_responses=True` 且路径匹配 `response_paths` 时，对 ASGI `http.response.start` 与 WSGI `start_response` 的全部非协议响应头值调用 `Guard.redact_text` 脱敏（`source=http_response_header`，写 `dlp_redaction` 审计），跳过 `content-length`/`content-encoding`/`transfer-encoding`/`connection` 以免破坏帧边界；JSON、文本、SSE/NDJSON 与透传二进制响应的响应头均纳入。
+- **回归测试与真实双栈验证**：新增 ASGI/WSGI 各 1 条响应头脱敏回归测试（分别覆盖 JSON 与透传二进制响应的 `X-Debug-Token`、含 userinfo 与 token query 的 `Location`，并断言审计事件）；`tests/test_rag_guard.py` 85→87 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 89 条 rag-guard 单测，全仓离线单测 185→187 条；FastAPI/Flask 示例新增 `/header-leak`，`scripts/rag_guard_benchmark.py` 每服务检查项 16→17（双栈合计 34/34）。完整双栈压测更新 `docs/rag_guard_benchmark.json`：ASGI 顺序 GET 1409.4 req/s（p95 1.097 ms）、顺序 ingest 1148.6 req/s、8 worker 并发 1939.2 req/s；WSGI 顺序 GET 713.4 req/s（p95 1.844 ms）、顺序 ingest 641.7 req/s、8 worker 并发 675.0 req/s；双栈 0 错误。全仓门禁 `scripts/check.py` 40/40 步通过（328.6s），全仓单测 187 条通过（65.758s）。版本升至 `1.0.6`，`docs/rag_guard.md`、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.5（JSON 对象键 DLP 脱敏）
 
 - **修复对象键泄漏**：`Redactor.redact_obj` 此前只递归脱敏 dict 的 value、不处理 dict key，JSON 响应或工具结果若把密钥放在对象键（如 `{"sk-...": ...}`）会原样透传；1.0.5 对 dict key 与 value 一并递归脱敏并计入 `dlp_redaction` 审计，非字符串键保持不变。ASGI/WSGI JSON 响应、`Guard.redact_data`、工具结果与审计参数共用该路径。
