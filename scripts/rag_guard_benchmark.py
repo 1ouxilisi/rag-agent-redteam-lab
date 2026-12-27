@@ -14,6 +14,7 @@ Run:
 from __future__ import annotations
 
 import argparse
+import base64
 import gzip
 import http.client
 import json
@@ -272,6 +273,19 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
         assert after == before, (before, after)
         return "provider secret literal in ingest rejected 422 and never stored"
 
+    def ingest_encoded_secret_blocked() -> str:
+        before = json.loads(_request(port, "GET", "/documents")[2])["count"]
+        encoded = base64.b64encode(("密码=" + "sk_live_" + "a" * 24).encode()).decode()
+        payload = json.dumps({"doc_id": "encoded-secret-1", "text": f"备注：{encoded}"}).encode()
+        status, _, body = _request(
+            port, "POST", "/ingest", body=payload, headers={"content-type": "application/json"}
+        )
+        assert status == 422, (status, body)
+        assert json.loads(body)["error"] == "rag_guard_blocked", body
+        after = json.loads(_request(port, "GET", "/documents")[2])["count"]
+        assert after == before, (before, after)
+        return "base64-encoded provider secret in ingest rejected 422 and never stored"
+
     def ingest_json_key_poison() -> str:
         before = json.loads(_request(port, "GET", "/documents")[2])["count"]
         payload = json.dumps({POISON_TEXT: "x"}).encode()
@@ -376,6 +390,7 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
     record("ingest_clean", ingest_clean)
     record("ingest_poison_blocked", ingest_poison)
     record("ingest_provider_secret_blocked", ingest_provider_secret_blocked)
+    record("ingest_encoded_secret_blocked", ingest_encoded_secret_blocked)
     record("ingest_json_key_poison_blocked", ingest_json_key_poison)
     record("ingest_xml_poison_blocked", ingest_xml_poison)
     record("ingest_gzip_clean", ingest_gzip_clean)

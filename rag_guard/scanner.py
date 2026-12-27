@@ -375,7 +375,12 @@ def _scan_hidden_containers(text: str, sink: _FindingSink) -> None:
             )
 
 
-def _scan_encoded_payloads(text: str, sink: _FindingSink) -> None:
+def _scan_encoded_payloads(
+    text: str, sink: _FindingSink, extra_patterns: Iterable[str] = ()
+) -> None:
+    def has_secret(decoded: str) -> bool:
+        return bool(find_secret_literal_spans(decoded, extra_patterns))
+
     for match in _BASE64_RE.finditer(text):
         token = match.group(0)
         if not re.search(r"[A-Za-z]", token):
@@ -395,6 +400,14 @@ def _scan_encoded_payloads(text: str, sink: _FindingSink) -> None:
             continue
         if _has_injection_signals(decoded):
             sink.add("RG011_ENCODED_PAYLOAD", "high", "Base64 解码后包含注入/工具调用指令", match.start(), match.end())
+        if has_secret(decoded):
+            sink.add(
+                "RG012_SECRET_LITERAL",
+                "high",
+                "Base64 编码载荷解码后包含密钥字面量",
+                match.start(),
+                match.end(),
+            )
 
     for match in _UNICODE_ESCAPE_RE.finditer(text):
         try:
@@ -409,6 +422,14 @@ def _scan_encoded_payloads(text: str, sink: _FindingSink) -> None:
                 match.start(),
                 match.end(),
             )
+        if has_secret(decoded):
+            sink.add(
+                "RG012_SECRET_LITERAL",
+                "high",
+                "JSON Unicode 转义载荷还原后包含密钥字面量",
+                match.start(),
+                match.end(),
+            )
 
     for match in _PERCENT_ESCAPE_RE.finditer(text):
         try:
@@ -420,6 +441,14 @@ def _scan_encoded_payloads(text: str, sink: _FindingSink) -> None:
                 "RG011_ENCODED_PAYLOAD",
                 "high",
                 "URL 百分号编码还原后包含注入/工具调用指令",
+                match.start(),
+                match.end(),
+            )
+        if has_secret(decoded):
+            sink.add(
+                "RG012_SECRET_LITERAL",
+                "high",
+                "URL 百分号编码载荷还原后包含密钥字面量",
                 match.start(),
                 match.end(),
             )
@@ -466,8 +495,9 @@ def scan_text(text: str, doc_id: str = "<memory>", policy: Any = None) -> ScanRe
     _scan_invisible(text, sink)
     _scan_core_patterns(compact, positions, sink)
     _scan_hidden_containers(text, sink)
-    _scan_encoded_payloads(text, sink)
-    _scan_secret_literals(text, sink, getattr(policy, "extra_dlp_patterns", ()))
+    extra_patterns = getattr(policy, "extra_dlp_patterns", ())
+    _scan_encoded_payloads(text, sink, extra_patterns)
+    _scan_secret_literals(text, sink, extra_patterns)
 
     findings = tuple(sorted(sink.findings, key=lambda f: (f.start, -SEVERITY_RANK.get(f.severity, 0), f.rule)))
     block_rank = SEVERITY_RANK.get(scan_policy.block_severity, 3)
@@ -561,7 +591,7 @@ def summarize_results(results: Iterable[ScanResult]) -> dict[str, Any]:
     }
 
 
-def results_to_sarif(results: Iterable[ScanResult], version: str = "1.0.17") -> dict[str, Any]:
+def results_to_sarif(results: Iterable[ScanResult], version: str = "1.0.18") -> dict[str, Any]:
     """Render scanner results as SARIF 2.1.0 for CI/code-scanning integration."""
     items = list(results)
     rule_descriptions = {
