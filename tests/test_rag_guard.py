@@ -242,6 +242,26 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertEqual(clean["nested"]["Bearer [REDACTED]"], ["plain"])
 
 
+    def test_redact_obj_handles_reference_cycles_and_shared_references(self):
+        redactor = Redactor()
+        payload: dict = {"secret": "sk-abcdefghijklmnopqrstuvwx", "safe": "ok"}
+        payload["self"] = payload
+        list_cycle: list = []
+        list_cycle.append(list_cycle)
+        payload["list_cycle"] = list_cycle
+        shared = {"token": "Bearer abcdefghijklmnopqrstuv"}
+        payload["shared"] = [shared, shared]
+        clean, count = redactor.redact_obj(payload)
+        self.assertGreaterEqual(count, 5)
+        self.assertEqual(clean["secret"], "[REDACTED]")
+        self.assertEqual(clean["safe"], "ok")
+        self.assertEqual(clean["self"], "[REDACTED]")
+        self.assertEqual(clean["list_cycle"], ["[REDACTED]"])
+        self.assertEqual(clean["shared"][0]["token"], "Bearer [REDACTED]")
+        self.assertEqual(clean["shared"][0], clean["shared"][1])
+        self.assertNotIn("abcdefghijklmnopqrstuv", json.dumps(clean))
+
+
 class TestGuardToolPolicy(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -304,6 +324,27 @@ class TestGuardToolPolicy(unittest.TestCase):
         denied = guard.check_tool_call("list_dir", {"path": "kb"})
         self.assertFalse(denied.allowed)
         self.assertEqual(denied.code, "too_many_entries")
+
+    def test_cyclic_tool_args_and_results_are_redacted_without_recursion_error(self):
+        cyclic_args: dict = {"cmd": "sk-abcdefghijklmnopqrstuvwx"}
+        cyclic_args["self"] = cyclic_args
+        decision = self.guard.check_tool_call("shell", cyclic_args)
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.code, "unknown_tool")
+        self.assertEqual(decision.sanitized_args["cmd"], "[REDACTED]")
+        self.assertEqual(decision.sanitized_args["self"]["self"], "[REDACTED]")
+        self.assertEqual(decision.sanitized_args["self"]["cmd"], "[REDACTED]")
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        tool_events = [e for e in events if e.get("event") == "tool_call" and e.get("tool") == "shell"]
+        self.assertEqual(len(tool_events), 1)
+        self.assertEqual(tool_events[0]["args"]["cmd"], "[REDACTED]")
+
+        cyclic_result: dict = {"text": "token sk-abcdefghijklmnopqrstuvwx"}
+        cyclic_result["self"] = cyclic_result
+        cleaned = self.guard.sanitize_tool_result(cyclic_result, trace_id="t-cycle")
+        self.assertEqual(cleaned["text"], "token [REDACTED]")
+        self.assertEqual(cleaned["self"], "[REDACTED]")
+        self.assertNotIn("sk-abcdefghijklmnopqrstuvwx", json.dumps(cleaned))
 
     def test_unknown_tool_default_deny_and_safe_tool(self):
         d = self.guard.check_tool_call("shell", {"cmd": "cat /etc/passwd"})

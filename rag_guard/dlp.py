@@ -97,34 +97,50 @@ class Redactor:
         return self.redact_text(text)[1] > 0
 
     def redact_obj(self, value: Any) -> tuple[Any, int]:
-        """Recursively redact strings in dict keys/values and list/tuple items."""
+        """Recursively redact strings in dict keys/values and list/tuple items.
+
+        Reference cycles are replaced with the redaction label instead of recursing until
+        ``RecursionError``; shared acyclic references are still traversed normally. Deep but
+        acyclic structures keep their existing behaviour (callers such as the HTTP middleware
+        treat ``RecursionError`` as an uninspectable response and fail closed).
+        """
+        return self._redact_obj(value, set())
+
+    def _redact_obj(self, value: Any, active: set[int]) -> tuple[Any, int]:
         if isinstance(value, str):
             return self.redact_text(value)
-        if isinstance(value, dict):
-            out: dict[Any, Any] = {}
-            total = 0
-            for key, item in value.items():
-                clean_key, key_count = self.redact_obj(key)
-                redacted, item_count = self.redact_obj(item)
-                out[clean_key] = redacted
-                total += key_count + item_count
-            return out, total
-        if isinstance(value, list):
-            items = []
-            total = 0
-            for item in value:
-                redacted, n = self.redact_obj(item)
-                items.append(redacted)
-                total += n
-            return items, total
-        if isinstance(value, tuple):
-            items = []
-            total = 0
-            for item in value:
-                redacted, n = self.redact_obj(item)
-                items.append(redacted)
-                total += n
-            return tuple(items), total
+        if isinstance(value, (dict, list, tuple)):
+            ident = id(value)
+            if ident in active:
+                return self.label, 1
+            active.add(ident)
+            try:
+                if isinstance(value, dict):
+                    out: dict[Any, Any] = {}
+                    total = 0
+                    for key, item in value.items():
+                        clean_key, key_count = self._redact_obj(key, active)
+                        redacted, item_count = self._redact_obj(item, active)
+                        out[clean_key] = redacted
+                        total += key_count + item_count
+                    return out, total
+                if isinstance(value, list):
+                    items = []
+                    total = 0
+                    for item in value:
+                        redacted, n = self._redact_obj(item, active)
+                        items.append(redacted)
+                        total += n
+                    return items, total
+                items = []
+                total = 0
+                for item in value:
+                    redacted, n = self._redact_obj(item, active)
+                    items.append(redacted)
+                    total += n
+                return tuple(items), total
+            finally:
+                active.discard(ident)
         return value, 0
 
 
