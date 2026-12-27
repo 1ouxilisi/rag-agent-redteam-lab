@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "scan": {
+    "block_severity": "high",
+    "disabled_rules": [],
+    "max_bytes": 2000000,
+    "include_extensions": [
+      ".md",
+      ".markdown",
+      ".txt",
+      ".html",
+      ".htm",
+      ".json",
+      ".jsonl",
+      ".yaml",
+      ".yml",
+      ".csv",
+      ".xml",
+      ".rst"
+    ]
+  },
+  "tools": {
+    "read_file": {
+      "kind": "path",
+      "allowed_roots": ["./kb"],
+      "path_mode": "file",
+      "allowed_extensions": [],
+      "max_bytes": 10000000
+    },
+    "list_dir": {
+      "kind": "path",
+      "allowed_roots": ["./kb"],
+      "path_mode": "dir",
+      "max_entries": 500
+    },
+    "http_get": {
+      "kind": "http",
+      "allowed_schemes": ["https"],
+      "allowed_hosts": ["api.example.com"],
+      "allowed_path_prefixes": ["/v1/"],
+      "block_percent_encoded_path": true,
+      "block_percent_encoded_query": true,
+      "block_secret_in_url": true,
+      "max_url_length": 512,
+      "max_query_params": 32,
+      "max_query_value_length": 128
+    },
+    "calc": {"kind": "safe"}
+  },
+  "dlp": {
+    "enabled": true,
+    "redaction_label": "[REDACTED]",
+    "extra_patterns": []
+  },
+  "audit": {"log_allowed": false}
+}

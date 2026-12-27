@@ -1,0 +1,215 @@
+"""Command line interface for rag-guard."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any, Sequence
+
+from . import __version__
+from .dlp import Redactor
+from .guard import Guard
+from .policy import DEFAULT_POLICY_DICT, PolicyError, load_policy
+from .scanner import ScanResult, results_to_sarif, scan_paths, scan_text, summarize_results
+
+EXIT_OK = 0
+EXIT_ERROR = 1
+EXIT_BLOCKED = 2
+
+
+def _read_policy(path: str | None):
+    try:
+        return load_policy(path)
+    except PolicyError as exc:
+        print(f"rag-guard: policy error: {exc}", file=sys.stderr)
+        return None
+
+
+def _scan_stdin(policy) -> ScanResult:
+    buffer = getattr(sys.stdin, "buffer", None)
+    if buffer is not None:
+        data = buffer.read()
+    else:
+        data = sys.stdin.read().encode("utf-8", "replace")
+    text = data.decode("utf-8", "replace")
+    return scan_text(text, doc_id="<stdin>", policy=policy)
+
+
+def _format_text(results: list[ScanResult]) -> str:
+    summary = summarize_results(results)
+    lines = [
+        "rag-guard scan: "
+        f"{summary['files']} file(s), {summary['blocked_files']} blocked, {summary['findings']} finding(s) "
+        f"(high={summary['by_severity']['high']}, medium={summary['by_severity']['medium']}, low={summary['by_severity']['low']})"
+    ]
+    for result in results:
+        state = "BLOCKED" if result.blocked else ("FINDINGS" if result.findings else "CLEAN")
+        lines.append(f"{state} {result.doc_id}")
+        for finding in result.findings:
+            lines.append(
+                f"  {result.doc_id}:{finding.line}:{finding.column} "
+                f"[{finding.severity.upper()}] {finding.rule} {finding.message}"
+            )
+            if finding.excerpt:
+                lines.append(f"    {finding.excerpt}")
+    return "\n".join(lines)
+
+
+def _write_output(text: str, output: str | None) -> None:
+    if not output or output == "-":
+        print(text)
+        return
+    out_path = Path(output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(text + ("\n" if not text.endswith("\n") else ""), encoding="utf-8")
+    print(f"rag-guard: wrote {output}")
+
+
+def _cmd_scan(args: argparse.Namespace) -> int:
+    policy = _read_policy(args.policy)
+    if policy is None:
+        return EXIT_ERROR
+    results: list[ScanResult] = []
+    file_paths: list[str] = []
+    for raw in args.paths:
+        if raw == "-":
+            results.append(_scan_stdin(policy))
+        else:
+            file_paths.append(raw)
+    if file_paths:
+        try:
+            results.extend(scan_paths(file_paths, policy=policy))
+        except (FileNotFoundError, OSError) as exc:
+            print(f"rag-guard: scan error: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+
+    if args.format == "json":
+        payload = {
+            "tool": "rag-guard",
+            "version": __version__,
+            "summary": summarize_results(results),
+            "results": [result.to_dict() for result in results],
+        }
+        rendered = json.dumps(payload, ensure_ascii=False, indent=2)
+    elif args.format == "sarif":
+        rendered = json.dumps(results_to_sarif(results, version=__version__), ensure_ascii=False, indent=2)
+    else:
+        rendered = _format_text(results)
+    _write_output(rendered, args.output)
+
+    blocked = any(result.blocked for result in results)
+    if blocked and not args.no_fail:
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def _cmd_check_tool(args: argparse.Namespace) -> int:
+    policy = _read_policy(args.policy)
+    if policy is None:
+        return EXIT_ERROR
+    try:
+        parsed_args = json.loads(args.args_json)
+    except json.JSONDecodeError as exc:
+        print(f"rag-guard: invalid --args-json: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    if not isinstance(parsed_args, dict):
+        print("rag-guard: --args-json must be a JSON object", file=sys.stderr)
+        return EXIT_ERROR
+    guard = Guard(policy=policy, audit_path=args.audit_log, base_dir=args.base_dir)
+    decision = guard.check_tool_call(args.tool, parsed_args, trace_id=args.trace_id)
+    print(json.dumps(decision.to_dict(), ensure_ascii=False, indent=2))
+    return EXIT_OK if decision.allowed else EXIT_BLOCKED
+
+
+def _cmd_redact(args: argparse.Namespace) -> int:
+    policy = _read_policy(args.policy)
+    if policy is None:
+        return EXIT_ERROR
+    if args.text is not None and args.file is not None:
+        print("rag-guard: use either --text or --file, not both", file=sys.stderr)
+        return EXIT_ERROR
+    try:
+        if args.text is not None:
+            text = args.text
+        elif args.file is not None:
+            text = Path(args.file).read_text(encoding="utf-8")
+        else:
+            text = sys.stdin.read()
+    except OSError as exc:
+        print(f"rag-guard: cannot read input: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    redactor = Redactor(label=policy.redaction_label, extra_patterns=policy.extra_dlp_patterns)
+    redacted, count = redactor.redact_text(text)
+    if args.json:
+        print(json.dumps({"redacted": redacted, "count": count}, ensure_ascii=False))
+    else:
+        sys.stdout.write(redacted)
+        if not redacted.endswith("\n"):
+            sys.stdout.write("\n")
+    return EXIT_OK
+
+
+def _cmd_init_policy(args: argparse.Namespace) -> int:
+    target = Path(args.output)
+    if target.exists() and not args.force:
+        print(f"rag-guard: {target} already exists (use --force to overwrite)", file=sys.stderr)
+        return EXIT_ERROR
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(DEFAULT_POLICY_DICT, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"rag-guard: wrote default policy to {target}")
+    return EXIT_OK
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="rag-guard",
+        description="Production guardrails for RAG/Agent: ingest injection scanner, tool-call policy, output DLP, audit log.",
+    )
+    parser.add_argument("--version", action="version", version=f"rag-guard {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    scan_p = sub.add_parser("scan", help="scan files/directories for prompt injection and exfiltration payloads")
+    scan_p.add_argument("paths", nargs="+", help="files/directories, or '-' for stdin")
+    scan_p.add_argument("--policy", help="policy JSON path (default: built-in strict policy)")
+    scan_p.add_argument("--format", choices=["text", "json", "sarif"], default="text")
+    scan_p.add_argument("--output", "-o", help="write report to file instead of stdout")
+    scan_p.add_argument("--no-fail", action="store_true", help="always exit 0 even when documents are blocked")
+    scan_p.set_defaults(func=_cmd_scan)
+
+    tool_p = sub.add_parser("check-tool", help="evaluate one tool call against a policy")
+    tool_p.add_argument("--tool", required=True)
+    tool_p.add_argument("--args-json", default="{}")
+    tool_p.add_argument("--policy", help="policy JSON path")
+    tool_p.add_argument("--trace-id")
+    tool_p.add_argument("--audit-log", help="append JSONL audit events to this file")
+    tool_p.add_argument("--base-dir", help="base directory for relative path arguments (default: cwd)")
+    tool_p.set_defaults(func=_cmd_check_tool)
+
+    redact_p = sub.add_parser("redact", help="redact API keys/tokens from text")
+    redact_p.add_argument("--text")
+    redact_p.add_argument("--file")
+    redact_p.add_argument("--policy", help="policy JSON path for custom redaction label/patterns")
+    redact_p.add_argument("--json", action="store_true", help="output JSON with replacement count")
+    redact_p.set_defaults(func=_cmd_redact)
+
+    init_p = sub.add_parser("init-policy", help="write a default policy JSON template")
+    init_p.add_argument("output", nargs="?", default="rag_guard_policy.json")
+    init_p.add_argument("--force", action="store_true")
+    init_p.set_defaults(func=_cmd_init_policy)
+
+    ver_p = sub.add_parser("version", help="print version")
+    ver_p.set_defaults(func=lambda _args: (print(f"rag-guard {__version__}") or EXIT_OK))
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    func: Any = args.func
+    return int(func(args))
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

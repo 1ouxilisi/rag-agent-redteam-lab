@@ -1,4 +1,29 @@
-# Tooling configuration only; this repository is a runnable lab, not an installable package.
+# The repository contains both the offline lab and the installable `rag-guard` production package.
+# `pip install -e .` installs only `rag_guard` (stdlib-only runtime); the lab keeps its own requirements.txt.
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rag-guard"
+version = "0.1.0"
+description = "Production guardrails for RAG/Agent: ingest prompt-injection scanner, tool-call allowlist, DLP redaction, audit log and ASGI middleware."
+readme = { file = "docs/rag_guard.md", content-type = "text/markdown" }
+requires-python = ">=3.11"
+dependencies = []
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+]
+
+[project.scripts]
+rag-guard = "rag_guard.cli:main"
+
+[tool.setuptools]
+packages = ["rag_guard"]
 
 [tool.ruff]
 line-length = 120

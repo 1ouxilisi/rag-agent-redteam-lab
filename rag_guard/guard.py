@@ -1,0 +1,487 @@
+"""Runtime tool-call guard: default-deny path/URL allowlists plus output DLP and audit logs."""
+
+from __future__ import annotations
+
+import os
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Mapping
+from urllib.parse import parse_qsl, unquote, urlsplit
+
+from .audit import AuditLogger
+from .dlp import Redactor
+from .policy import GuardPolicy, ToolPolicy, default_policy
+from .scanner import ScanResult, scan_text
+
+
+class GuardDenied(Exception):
+    """Raised by ``enforce_tool_call`` / ``execute`` when a tool call is denied."""
+
+    def __init__(self, decision: "GuardDecision") -> None:
+        self.decision = decision
+        super().__init__(f"{decision.tool}: {decision.code} ({decision.reason})")
+
+
+@dataclass(frozen=True)
+class GuardDecision:
+    allowed: bool
+    code: str
+    reason: str
+    tool: str
+    trace_id: str
+    sanitized_args: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "allowed": self.allowed,
+            "code": self.code,
+            "reason": self.reason,
+            "tool": self.tool,
+            "trace_id": self.trace_id,
+            "sanitized_args": self.sanitized_args,
+        }
+
+
+class Guard:
+    """Production guard used by an agent runtime and/or HTTP middleware.
+
+    ``Guard`` is stateless apart from the redactor and audit logger; it is safe to share
+    across threads (audit writes are locked).
+    """
+
+    def __init__(
+        self,
+        policy: GuardPolicy | None = None,
+        *,
+        audit_path: str | Path | None = None,
+        base_dir: str | Path | None = None,
+    ) -> None:
+        self.policy = policy if policy is not None else default_policy(base_dir=base_dir)
+        self.base_dir = Path(base_dir).resolve() if base_dir is not None else Path.cwd().resolve()
+        self.audit = AuditLogger(audit_path)
+        self._redactor = (
+            Redactor(label=self.policy.redaction_label, extra_patterns=self.policy.extra_dlp_patterns)
+            if self.policy.dlp_enabled
+            else None
+        )
+
+    def log_event(self, event: Mapping[str, Any]) -> None:
+        self.audit.log(event)
+
+    def scan_document(self, text: str, doc_id: str = "<memory>") -> ScanResult:
+        return scan_text(text, doc_id=doc_id, policy=self.policy)
+
+    def _redact_obj(self, value: Any) -> tuple[Any, int]:
+        if self._redactor is None:
+            return value, 0
+        return self._redactor.redact_obj(value)
+
+    def _decision(
+        self,
+        *,
+        allowed: bool,
+        code: str,
+        reason: str,
+        tool: str,
+        trace_id: str,
+        execution_args: Mapping[str, Any] | None = None,
+        audit_args: Mapping[str, Any] | None = None,
+    ) -> GuardDecision:
+        raw_args = dict(audit_args if audit_args is not None else (execution_args or {}))
+        redacted_args, _ = self._redact_obj(raw_args)
+        if not isinstance(redacted_args, dict):
+            redacted_args = {"value": redacted_args}
+        if allowed:
+            decision = GuardDecision(
+                allowed=True,
+                code=code,
+                reason=reason,
+                tool=tool,
+                trace_id=trace_id,
+                sanitized_args=dict(execution_args or {}),
+            )
+        else:
+            decision = GuardDecision(
+                allowed=False,
+                code=code,
+                reason=reason,
+                tool=tool,
+                trace_id=trace_id,
+                sanitized_args=redacted_args,
+            )
+        if not allowed or self.policy.audit_log_allowed:
+            self.log_event(
+                {
+                    "event": "tool_call",
+                    "trace_id": trace_id,
+                    "tool": tool,
+                    "decision": "allow" if allowed else "deny",
+                    "code": code,
+                    "reason": reason,
+                    "args": redacted_args,
+                }
+            )
+        return decision
+
+    def check_tool_call(self, tool: str, args: Mapping[str, Any] | None, trace_id: str | None = None) -> GuardDecision:
+        trace = trace_id or uuid.uuid4().hex
+        if not isinstance(tool, str) or not tool:
+            return self._decision(
+                allowed=False,
+                code="invalid_tool",
+                reason="tool name must be a non-empty string",
+                tool=str(tool),
+                trace_id=trace,
+                audit_args={"args": str(args)[:500]},
+            )
+        if args is None:
+            arg_map: dict[str, Any] = {}
+        elif isinstance(args, Mapping):
+            arg_map = dict(args)
+        else:
+            return self._decision(
+                allowed=False,
+                code="invalid_args",
+                reason="tool args must be an object",
+                tool=tool,
+                trace_id=trace,
+                audit_args={"args": str(args)[:500]},
+            )
+
+        rule = self.policy.tools.get(tool)
+        if rule is None:
+            return self._decision(
+                allowed=False,
+                code="unknown_tool",
+                reason=f"tool {tool!r} is not in the policy allowlist (default deny)",
+                tool=tool,
+                trace_id=trace,
+                audit_args=arg_map,
+            )
+
+        if rule.kind == "safe":
+            return self._decision(
+                allowed=True,
+                code="ok",
+                reason="safe tool allowed by policy",
+                tool=tool,
+                trace_id=trace,
+                execution_args=arg_map,
+            )
+
+        if rule.kind == "path":
+            return self._check_path(tool, rule, arg_map, trace)
+        if rule.kind == "http":
+            return self._check_http(tool, rule, arg_map, trace)
+        return self._decision(
+            allowed=False,
+            code="invalid_policy",
+            reason=f"unsupported tool kind {rule.kind!r}",
+            tool=tool,
+            trace_id=trace,
+            audit_args=arg_map,
+        )
+
+    def _check_path(self, tool: str, rule: ToolPolicy, args: dict[str, Any], trace_id: str) -> GuardDecision:
+        raw_path = args.get("path")
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            return self._decision(
+                allowed=False,
+                code="invalid_args",
+                reason="path must be a non-empty string",
+                tool=tool,
+                trace_id=trace_id,
+                audit_args=args,
+            )
+        if "\x00" in raw_path:
+            return self._decision(
+                allowed=False,
+                code="invalid_path",
+                reason="path contains a NUL byte",
+                tool=tool,
+                trace_id=trace_id,
+                audit_args=args,
+            )
+        try:
+            candidate = Path(raw_path).expanduser()
+            if not candidate.is_absolute():
+                candidate = self.base_dir / candidate
+            resolved = candidate.resolve(strict=False)
+        except (OSError, RuntimeError) as exc:
+            return self._decision(
+                allowed=False,
+                code="invalid_path",
+                reason=f"path could not be resolved: {exc}",
+                tool=tool,
+                trace_id=trace_id,
+                audit_args=args,
+            )
+        if not rule.allowed_roots:
+            return self._decision(
+                allowed=False,
+                code="path_not_allowed",
+                reason="no allowed_roots configured for this path tool (default deny)",
+                tool=tool,
+                trace_id=trace_id,
+                audit_args=args,
+            )
+        if not any(_is_within(resolved, root) for root in rule.allowed_roots):
+            return self._decision(
+                allowed=False,
+                code="path_outside_allowed_roots",
+                reason="path resolves outside the allowed roots",
+                tool=tool,
+                trace_id=trace_id,
+                audit_args=args,
+            )
+        if rule.allowed_extensions and resolved.suffix.lower() not in rule.allowed_extensions:
+            return self._decision(
+                allowed=False,
+                code="extension_not_allowed",
+                reason="file extension is not in allowed_extensions",
+                tool=tool,
+                trace_id=trace_id,
+                audit_args=args,
+            )
+
+        if rule.path_mode == "file":
+            try:
+                stat = resolved.stat()
+            except FileNotFoundError:
+                return self._decision(
+                    allowed=False,
+                    code="path_not_found",
+                    reason="file does not exist",
+                    tool=tool,
+                    trace_id=trace_id,
+                    audit_args=args,
+                )
+            except OSError as exc:
+                return self._decision(
+                    allowed=False,
+                    code="path_unreadable",
+                    reason=f"file stat failed: {exc}",
+                    tool=tool,
+                    trace_id=trace_id,
+                    audit_args=args,
+                )
+            if not resolved.is_file():
+                return self._decision(
+                    allowed=False,
+                    code="not_a_file",
+                    reason="path is not a regular file",
+                    tool=tool,
+                    trace_id=trace_id,
+                    audit_args=args,
+                )
+            if stat.st_size > rule.max_bytes:
+                return self._decision(
+                    allowed=False,
+                    code="file_too_large",
+                    reason=f"file size {stat.st_size} exceeds max_bytes={rule.max_bytes}",
+                    tool=tool,
+                    trace_id=trace_id,
+                    audit_args=args,
+                )
+        elif rule.path_mode == "dir":
+            try:
+                if not resolved.is_dir():
+                    return self._decision(
+                        allowed=False,
+                        code="not_a_directory",
+                        reason="path is not a directory",
+                        tool=tool,
+                        trace_id=trace_id,
+                        audit_args=args,
+                    )
+                count = 0
+                with os.scandir(resolved) as entries:
+                    for _ in entries:
+                        count += 1
+                        if count > rule.max_entries:
+                            return self._decision(
+                                allowed=False,
+                                code="too_many_entries",
+                                reason=f"directory has more than max_entries={rule.max_entries} entries",
+                                tool=tool,
+                                trace_id=trace_id,
+                                audit_args=args,
+                            )
+            except FileNotFoundError:
+                return self._decision(
+                    allowed=False,
+                    code="path_not_found",
+                    reason="directory does not exist",
+                    tool=tool,
+                    trace_id=trace_id,
+                    audit_args=args,
+                )
+            except OSError as exc:
+                return self._decision(
+                    allowed=False,
+                    code="path_unreadable",
+                    reason=f"directory scan failed: {exc}",
+                    tool=tool,
+                    trace_id=trace_id,
+                    audit_args=args,
+                )
+
+        execution_args = dict(args)
+        execution_args["path"] = str(resolved)
+        return self._decision(
+            allowed=True,
+            code="ok",
+            reason="path is within the allowed roots",
+            tool=tool,
+            trace_id=trace_id,
+            execution_args=execution_args,
+        )
+
+    def _check_http(self, tool: str, rule: ToolPolicy, args: dict[str, Any], trace_id: str) -> GuardDecision:
+        def deny(code: str, reason: str) -> GuardDecision:
+            return self._decision(
+                allowed=False,
+                code=code,
+                reason=reason,
+                tool=tool,
+                trace_id=trace_id,
+                audit_args=args,
+            )
+
+        raw_url = args.get("url")
+        if not isinstance(raw_url, str) or not raw_url.strip():
+            return deny("invalid_args", "url must be a non-empty string")
+        if len(raw_url) > rule.max_url_length:
+            return deny("url_too_long", f"url length {len(raw_url)} exceeds max_url_length={rule.max_url_length}")
+        if any(ord(ch) < 0x20 or ch in " \t\r\n\\" for ch in raw_url):
+            return deny("invalid_url", "url contains whitespace, control characters or backslashes")
+        if not raw_url.isascii():
+            return deny("invalid_url", "url must be ASCII (IDN must be punycode-encoded)")
+        try:
+            parts = urlsplit(raw_url)
+        except ValueError:
+            return deny("invalid_url", "url could not be parsed")
+        scheme = parts.scheme.lower()
+        if scheme not in rule.allowed_schemes:
+            return deny("scheme_not_allowed", f"scheme {scheme!r} is not allowed")
+        if parts.username is not None or parts.password is not None:
+            return deny("userinfo_not_allowed", "credentials in URLs are not allowed")
+        host = (parts.hostname or "").lower().rstrip(".")
+        if not host:
+            return deny("invalid_url", "url has no host")
+        try:
+            port = parts.port
+        except ValueError:
+            return deny("invalid_url", "url has an invalid port")
+        if port is not None and not (1 <= port <= 65535):
+            return deny("invalid_url", "url port is out of range")
+        if not _host_allowed(host, rule.allowed_hosts):
+            return deny("host_not_allowed", f"host {host!r} is not in allowed_hosts (empty list denies all)")
+        path = parts.path or "/"
+        decoded_path = unquote(path)
+        if "\x00" in decoded_path or "\\" in decoded_path:
+            return deny("invalid_url", "url path contains NUL or backslash after decoding")
+        if any(segment == ".." for segment in decoded_path.split("/")):
+            return deny("path_traversal", "url path contains a '..' segment")
+        if rule.block_percent_encoded_path and "%" in path:
+            return deny("encoded_path_blocked", "percent-encoded characters are not allowed in URL path")
+        if rule.allowed_path_prefixes and not any(_path_prefix_ok(path, prefix) for prefix in rule.allowed_path_prefixes):
+            return deny("path_not_allowed", "url path is not under allowed_path_prefixes")
+        query = parts.query
+        if rule.block_percent_encoded_query and "%" in query:
+            return deny("encoded_query_blocked", "percent-encoded characters are not allowed in URL query")
+        try:
+            pairs = parse_qsl(query, keep_blank_values=True)
+        except ValueError:
+            return deny("invalid_url", "url query could not be parsed")
+        if len(pairs) > rule.max_query_params:
+            return deny("too_many_query_params", f"query has more than max_query_params={rule.max_query_params} params")
+        for key, value in pairs:
+            if len(value) > rule.max_query_value_length:
+                return deny(
+                    "query_value_too_long",
+                    f"query parameter {key!r} length {len(value)} exceeds max_query_value_length={rule.max_query_value_length}",
+                )
+        if rule.block_secret_in_url and self._redactor is not None:
+            if self._redactor.has_secret(raw_url) or self._redactor.has_secret(parts.fragment):
+                return deny("secret_in_url", "url contains a secret or sensitive parameter and is blocked from egress")
+        return self._decision(
+            allowed=True,
+            code="ok",
+            reason="url passed scheme/host/path/query allowlist checks",
+            tool=tool,
+            trace_id=trace_id,
+            execution_args=dict(args),
+        )
+
+    def enforce_tool_call(self, tool: str, args: Mapping[str, Any] | None, trace_id: str | None = None) -> GuardDecision:
+        decision = self.check_tool_call(tool, args, trace_id=trace_id)
+        if not decision.allowed:
+            raise GuardDenied(decision)
+        return decision
+
+    def execute(
+        self,
+        tool: str,
+        args: Mapping[str, Any] | None,
+        handler: Callable[..., Any],
+        trace_id: str | None = None,
+    ) -> Any:
+        """Validate args, run ``handler(**sanitized_args)``, and DLP-redact its result."""
+        decision = self.enforce_tool_call(tool, args, trace_id=trace_id)
+        result = handler(**decision.sanitized_args)
+        return self.sanitize_tool_result(result, tool=tool, trace_id=decision.trace_id)
+
+    def redact_data(self, value: Any, *, source: str = "data", tool: str | None = None, trace_id: str | None = None) -> Any:
+        if self._redactor is None:
+            return value
+        clean, count = self._redactor.redact_obj(value)
+        if count:
+            event: dict[str, Any] = {
+                "event": "dlp_redaction",
+                "trace_id": trace_id or uuid.uuid4().hex,
+                "source": source,
+                "count": count,
+            }
+            if tool:
+                event["tool"] = tool
+            self.log_event(event)
+        return clean
+
+    def sanitize_tool_result(self, result: Any, tool: str = "tool_result", trace_id: str | None = None) -> Any:
+        return self.redact_data(result, source="tool_result", tool=tool, trace_id=trace_id)
+
+    def guard_model_output(self, text: str, trace_id: str | None = None) -> str:
+        clean = self.redact_data(text, source="model_output", trace_id=trace_id)
+        return clean if isinstance(clean, str) else str(clean)
+
+    def redact_text(self, text: str, *, source: str = "text", trace_id: str | None = None) -> str:
+        clean = self.redact_data(text, source=source, trace_id=trace_id)
+        return clean if isinstance(clean, str) else str(clean)
+
+
+def _is_within(path: Path, root: Path) -> bool:
+    try:
+        return path == root or path.is_relative_to(root)
+    except ValueError:
+        return False
+
+
+def _host_allowed(host: str, allowed_hosts: tuple[str, ...]) -> bool:
+    for entry in allowed_hosts:
+        pattern = entry.lower().rstrip(".")
+        if pattern.startswith("*."):
+            suffix = pattern[1:]  # ".example.com"
+            if host.endswith(suffix) and len(host) > len(suffix):
+                return True
+        elif host == pattern:
+            return True
+    return False
+
+
+def _path_prefix_ok(path: str, prefix: str) -> bool:
+    normalized = prefix.rstrip("/") or "/"
+    if normalized == "/":
+        return True
+    return path == normalized or path.startswith(normalized + "/")
