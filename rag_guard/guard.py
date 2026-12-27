@@ -107,7 +107,9 @@ class Guard:
         audit_args: Mapping[str, Any] | None = None,
     ) -> GuardDecision:
         raw_args = dict(audit_args if audit_args is not None else (execution_args or {}))
-        redacted_args, _ = self._redact_obj(raw_args)
+        # Audit records and denied-call arguments are always secret-redacted, even when
+        # output DLP is disabled (``dlp.enabled=false`` only turns off model/tool output DLP).
+        redacted_args, _ = self._secret_probe.redact_obj(raw_args)
         if not isinstance(redacted_args, dict):
             redacted_args = {"value": redacted_args}
         if allowed:

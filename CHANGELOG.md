@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.24（关闭输出 DLP 时审计与拒绝参数仍强制脱敏）
+
+- **修复关闭输出 DLP 后审计落明文**：`Guard._decision` 之前用 `_redactor`（受 `dlp.enabled` 控制）脱敏审计参数，并把它同时用于拒绝决定的 `sanitized_args`；关闭输出 DLP 后，工具调用审计与拒绝返回值会包含原始密钥，与“审计日志只记录脱敏后的参数、不写原始密钥”的承诺不符。1.0.24 改为始终用独立 `_secret_probe` 脱敏审计参数与拒绝决定的 `sanitized_args`；允许调用传给执行器的参数仍按 `dlp.enabled` 原样传递，输出 DLP 开关语义不变。
+- **回归测试与全仓验证**：新增 1 条离线单测（`dlp.enabled=false` 时拒绝调用返回与审计参数均为 `[REDACTED]`、允许调用执行参数保持原值、审计文件不含原始密钥），`tests/test_rag_guard.py` 117→118 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 120 条 rag-guard 单测，全仓离线单测 217→218 条；全仓门禁 `scripts/check.py` 40/40 步通过（366.2s），全仓单测 218 条通过（78.824s），`scripts/selfcheck.py`、`ruff check .` 与 `scripts/quickstart_rag_guard.py` 通过。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.24，双栈 56/56、0 错误；ASGI 顺序 GET 1671.37 req/s、p95 0.643 ms，并发 1741.38 req/s；WSGI 顺序 GET 964.52 req/s、p95 1.268 ms，并发 704.0 req/s）。版本升至 `1.0.24`，`docs/rag_guard.md`、威胁模型、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.23（WebSocket UTF-8 二进制帧 DLP 与二进制超限关闭）
 
 - **补齐 WebSocket 二进制帧 DLP 绕过**：此前 ASGI WebSocket 保护只检查 `websocket.send` 的 `text` 字段，服务端把 JSON/文本放进 `bytes` 二进制帧即可绕过脱敏，且二进制帧不检查 `max_response_bytes`。1.0.23 对可按严格 UTF-8 解码的二进制帧执行同一套 DLP（命中则替换为脱敏后的 UTF-8 字节，审计 `source=websocket_response`），无法 UTF-8 解码的不透明二进制帧保持原样但同样受帧大小上限约束；超限默认 close `1009`，脱敏异常默认 close `1011`。

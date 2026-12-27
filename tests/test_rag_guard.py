@@ -580,6 +580,38 @@ class TestGuardToolPolicy(unittest.TestCase):
         self.assertEqual(denied[0]["code"], "path_outside_allowed_roots")
         self.assertEqual(denied[0]["args"]["token"], "[REDACTED]")
 
+    def test_audit_args_and_denied_args_stay_redacted_when_output_dlp_is_disabled(self):
+        data = _policy_dict(self.tmp)
+        data["dlp"] = {"enabled": False}
+        data["audit"] = {"log_allowed": True}
+        audit_path = self.tmp / "audit-no-dlp.jsonl"
+        guard = Guard(
+            policy=GuardPolicy.from_dict(data, base_dir=self.tmp),
+            audit_path=audit_path,
+            base_dir=self.tmp,
+        )
+        secret = "sk-abcdefghijklmnop"
+        denied = guard.check_tool_call(
+            "read_file",
+            {"path": str(self.tmp / "outside.txt"), "token": secret},
+            trace_id="t-no-dlp-deny",
+        )
+        self.assertFalse(denied.allowed)
+        self.assertEqual(denied.sanitized_args["token"], "[REDACTED]")
+        allowed = guard.check_tool_call(
+            "read_file",
+            {"path": str(self.tmp / "kb" / "doc.md"), "token": secret},
+            trace_id="t-no-dlp-allow",
+        )
+        self.assertTrue(allowed.allowed)
+        self.assertEqual(allowed.sanitized_args["token"], secret)
+        raw = audit_path.read_text(encoding="utf-8")
+        self.assertNotIn(secret, raw)
+        events = [json.loads(line) for line in raw.splitlines()]
+        tool_events = [e for e in events if e["event"] == "tool_call"]
+        self.assertGreaterEqual(len(tool_events), 2)
+        self.assertTrue(all(e["args"]["token"] == "[REDACTED]" for e in tool_events))
+
     def test_model_output_redaction_and_logging(self):
         out = self.guard.guard_model_output("answer key: sk-abcdefghijklmnopqrstuvwx", trace_id="t-out")
         self.assertEqual(out, "answer key: [REDACTED]")
