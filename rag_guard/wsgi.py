@@ -129,18 +129,67 @@ class RAGGuardWSGIMiddleware:
             return write
 
         app_iter = self.app(forward_environ, capture)
+        interleaved = _interleave_written(app_iter, written)
         try:
+            if "status" not in captured:
+                return self._deferred_response(
+                    interleaved,
+                    captured,
+                    output_start_response,
+                    trace_id,
+                    path,
+                )
             return self._guarded_response(
                 captured,
-                written,
-                app_iter,
+                interleaved,
                 output_start_response,
                 trace_id,
                 path,
             )
         except Exception:
-            _close_iterable(app_iter)
+            _close_iterable(interleaved)
             raise
+
+    def _deferred_response(
+        self,
+        interleaved: Iterable[bytes],
+        captured: dict[str, Any],
+        start_response: StartResponse,
+        trace_id: str,
+        path: str,
+    ) -> Iterable[bytes]:
+        """Handle WSGI generators that call ``start_response`` only on first iteration.
+
+        PEP 3333 allows an application to return a generator that calls
+        ``start_response`` before its first yielded chunk. The response kind and headers
+        are not known until that generator is primed, so defer ``_guarded_response`` and
+        replay prefetched chunks in order.
+        """
+        def generate() -> Iterable[bytes]:
+            iterator = iter(interleaved)
+            prefetched: list[bytes] = []
+            try:
+                while "status" not in captured:
+                    try:
+                        chunk = next(iterator)
+                    except StopIteration:
+                        break
+                    chunk = bytes(chunk)
+                    if chunk:
+                        if "status" not in captured:
+                            raise RuntimeError(
+                                "WSGI application yielded response body before calling start_response"
+                            )
+                        prefetched.append(chunk)
+                primed = _prepend_iterable(prefetched, iterator)
+                response_iter = self._guarded_response(
+                    captured, primed, start_response, trace_id, path
+                )
+                yield from response_iter
+            finally:
+                _close_iterable(interleaved)
+
+        return generate()
 
     # ------------------------------------------------------------------ ingest
     def _handle_ingest(
@@ -397,7 +446,6 @@ class RAGGuardWSGIMiddleware:
     def _guarded_response(
         self,
         captured: dict[str, Any],
-        written: list[bytes],
         app_iter: Iterable[bytes],
         start_response: StartResponse,
         trace_id: str,
@@ -409,7 +457,7 @@ class RAGGuardWSGIMiddleware:
         kind = _response_kind(header_bytes)
         if kind is None:
             start_response(status_line, _append_trace_header(raw_headers, trace_id), captured.get("exc_info"))
-            return _prepend_iterable(written, app_iter)
+            return _prepend_iterable([], app_iter)
 
         response_encoding, encoding_label, encoding_supported = _parse_content_encoding(
             [v for k, v in header_bytes if k.lower() == b"content-encoding"]
@@ -430,7 +478,7 @@ class RAGGuardWSGIMiddleware:
                     trace_id,
                 )
             start_response(status_line, _append_trace_header(raw_headers, trace_id), captured.get("exc_info"))
-            return _prepend_iterable(written, app_iter)
+            return _prepend_iterable([], app_iter)
 
         if response_encoding is not None and kind in {"sse", "ndjson"}:
             if self.fail_closed_on_uninspectable:
@@ -449,14 +497,13 @@ class RAGGuardWSGIMiddleware:
                     trace_id,
                 )
             start_response(status_line, _append_trace_header(raw_headers, trace_id), captured.get("exc_info"))
-            return _prepend_iterable(written, app_iter)
+            return _prepend_iterable([], app_iter)
 
         if kind in {"json", "text"}:
             return self._buffered_response(
                 status_line,
                 raw_headers,
                 header_bytes,
-                written,
                 app_iter,
                 start_response,
                 trace_id,
@@ -471,14 +518,13 @@ class RAGGuardWSGIMiddleware:
         stream_headers = _strip_str_header(raw_headers, "content-length")
         stream_headers = _append_trace_header(stream_headers, trace_id)
         start_response(status_line, stream_headers, captured.get("exc_info"))
-        return self._stream_iterable(app_iter, written, kind, trace_id, path)
+        return self._stream_iterable(app_iter, kind, trace_id, path)
 
     def _buffered_response(
         self,
         status_line: str,
         raw_headers: list[tuple[str, str]],
         header_bytes: list[tuple[bytes, bytes]],
-        written: list[bytes],
         app_iter: Iterable[bytes],
         start_response: StartResponse,
         trace_id: str,
@@ -488,12 +534,7 @@ class RAGGuardWSGIMiddleware:
         encoding_label: str,
         exc_info: Any,
     ) -> Iterable[bytes]:
-        prefix = b"".join(written)
-        if len(prefix) > self.max_response_bytes:
-            return self._oversize_response(
-                [prefix], app_iter, raw_headers, status_line, start_response, trace_id, path, exc_info
-            )
-        buffered = bytearray(prefix)
+        buffered = bytearray()
         iterator = iter(app_iter)
         for chunk in iterator:
             buffered.extend(chunk)
@@ -645,7 +686,6 @@ class RAGGuardWSGIMiddleware:
     def _stream_iterable(
         self,
         app_iter: Iterable[bytes],
-        written: list[bytes],
         kind: str,
         trace_id: str,
         path: str,
@@ -653,8 +693,6 @@ class RAGGuardWSGIMiddleware:
         def generate() -> Iterable[bytes]:
             buffer = bytearray()
             try:
-                if written:
-                    buffer.extend(b"".join(written))
                 for chunk in app_iter:
                     buffer.extend(chunk)
                     while True:
@@ -792,6 +830,56 @@ def _prepend_iterable(initial: list[bytes], app_iter: Iterable[bytes]) -> Iterab
             _close_iterable(app_iter)
 
     return generate()
+
+
+def _drain_written(written: list[bytes]) -> bytes:
+    if not written:
+        return b""
+    data = b"".join(written)
+    written.clear()
+    return data
+
+
+class _WrittenInterleavingIterable:
+    """Preserve WSGI ``write()`` ordering, including calls made while iterating.
+
+    A small iterable object is used instead of a bare generator so ``close()`` releases
+    the wrapped application iterable even when iteration never starts (for example when
+    the middleware rejects a compressed streaming response before reading the body).
+    """
+
+    def __init__(self, app_iter: Iterable[bytes], written: list[bytes]) -> None:
+        self._app_iter = app_iter
+        self._written = written
+        self._closed = False
+
+    def __iter__(self) -> Iterable[bytes]:
+        try:
+            pending = _drain_written(self._written)
+            if pending:
+                yield pending
+            for chunk in self._app_iter:
+                pending = _drain_written(self._written)
+                if pending:
+                    yield pending
+                yield bytes(chunk)
+            pending = _drain_written(self._written)
+            if pending:
+                yield pending
+        finally:
+            self._close()
+
+    def _close(self) -> None:
+        if not self._closed:
+            self._closed = True
+            _close_iterable(self._app_iter)
+
+    def close(self) -> None:
+        self._close()
+
+
+def _interleave_written(app_iter: Iterable[bytes], written: list[bytes]) -> Iterable[bytes]:
+    return _WrittenInterleavingIterable(app_iter, written)
 
 
 def _close_iterable(app_iter: Iterable[bytes]) -> None:

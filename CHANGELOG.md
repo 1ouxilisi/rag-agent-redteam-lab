@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.12（WSGI 延迟 start_response 与 write() 顺序修复）
+
+- **修复延迟 `start_response` 生成器绕过响应脱敏**：部分 WSGI 应用按 PEP 3333 在返回的生成器首次迭代时才调用 `start_response`；此前中间件在 `app()` 返回后立刻读取捕获的头信息（为空），把响应误判为二进制透传，以空响应头和 `200 OK` 直接交给服务器，既不脱敏也丢失原始 `content-type` 等头。1.0.12 检测到 `captured` 尚无状态时返回延迟响应生成器，先迭代应用直到 `start_response` 被调用并预取首批响应块，再走统一的 JSON/文本/SSE/NDJSON 检查与脱敏；若应用违反 WSGI 在未调用 `start_response` 前就 yield 非空字节，则抛出 `RuntimeError` 并关闭底层迭代器。
+- **修复迭代期间 `write()` 字节顺序与丢失**：新增 `_WrittenInterleavingIterable` 包装应用迭代器，在每块 yield 前后按实际调用顺序把 `write()` 写入的字节并入响应流；此前只在开始迭代前读取一次 `written`，生成器内部或后续 `write()` 的字节会丢失，且没有在提前 fail-closed 分支可靠关闭底层应用迭代器。修复后缓冲、流式与早停分支都保持 WSGI `write()` 语义并幂等关闭底层资源。
+- **回归测试与全仓验证**：新增 2 条 WSGI 离线单测（延迟 `start_response` 的 JSON 与 SSE 响应仍按对应类型脱敏并保留 `content-type`/`x-trace-id`；延迟生成器内多次 `write()` 与 yield 交错时字节顺序完全保持并完成 DLP 脱敏与 `content-length` 重算），`tests/test_rag_guard.py` 101→103 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 105 条 rag-guard 单测，全仓离线单测 201→203 条；完整双栈压测更新 `docs/rag_guard_benchmark.json`（1.0.12，ASGI 顺序 GET 1483.6 req/s、p95 0.760 ms，WSGI 顺序 GET 808.8 req/s、p95 1.654 ms，双栈 42/42、0 错误）。全仓门禁 `scripts/check.py` 40/40 步通过（368.6s），全仓单测 203 条通过（79.093s）。版本升至 `1.0.12`，`docs/rag_guard.md`、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — 5 分钟演示、威胁模型与接入案例
 
 - **5 分钟演示脚本**：新增 `scripts/quickstart_rag_guard.py`，自动启动 `examples/mini_rag_app.py`（FastAPI + `RAGGuardMiddleware`），走真实 HTTP 验证 7 项：健康检查、正常入库、投毒拦截 422 `rag_guard_blocked`、投毒未落库、响应 DLP 脱敏、畸形 JSON 响应 502 fail-closed、审计事件完整；默认输出 7/7 通过。

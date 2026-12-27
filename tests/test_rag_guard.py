@@ -1830,6 +1830,50 @@ class TestWSGIMiddleware(unittest.TestCase):
             )
         )
 
+    def test_wsgi_deferred_start_response_is_guarded_and_redacted(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        for content_type, chunk in (
+            ("application/json; charset=utf-8", json.dumps({"token": secret}).encode()),
+            ("text/event-stream; charset=utf-8", f"data: {secret}\n\n".encode()),
+        ):
+            with self.subTest(content_type=content_type):
+                def app(environ, start_response, _ct=content_type, _chunk=chunk):
+                    def generate():
+                        start_response("200 OK", [("content-type", _ct)])
+                        yield _chunk
+                    return generate()
+
+                wrapped = RAGGuardWSGIMiddleware(app, guard=self.guard)
+                status, headers, body = _wsgi_request(wrapped, path="/answer")
+                self.assertEqual(status, 200)
+                self.assertEqual(headers["content-type"], content_type)
+                self.assertIn("x-trace-id", headers)
+                self.assertNotIn(secret.encode(), body)
+                self.assertIn(b"[REDACTED]", body)
+
+    def test_wsgi_deferred_start_response_preserves_write_callable_order_and_redaction(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+
+        def app(environ, start_response):
+            def generate():
+                write = start_response("200 OK", [("content-type", "text/plain; charset=utf-8")])
+                write(b"write-before ")
+                yield b"yield-1 "
+                write(b"write-after ")
+                yield f"token {secret}".encode()
+            return generate()
+
+        wrapped = RAGGuardWSGIMiddleware(app, guard=self.guard)
+        status, headers, body = _wsgi_request(wrapped, path="/answer")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["content-type"], "text/plain; charset=utf-8")
+        self.assertEqual(
+            body.decode("utf-8"),
+            "write-before yield-1 write-after token [REDACTED]",
+        )
+        self.assertEqual(int(headers["content-length"]), len(body))
+        self.assertIn("x-trace-id", headers)
+
     def test_wsgi_response_headers_are_redacted_for_text_and_passthrough_responses(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"
         url = f"https://user:pass@example.com/cb?token={secret}"
