@@ -7,14 +7,17 @@ Covers the production response shapes without buffering whole streams:
 * gzip/deflate-compressed JSON responses are decoded, redacted, and re-encoded; unsupported
   encodings and compressed streams fail closed by default instead of bypassing inspection.
 
-Ingest requests under ``ingest_paths`` are scanned for JSON bodies, plain-text bodies,
-form-urlencoded bodies, and multipart file uploads (gzip/deflate request bodies are
-decompressed for scanning and the original wire body is replayed); blocked requests never
-reach the app.
+Ingest requests under ``ingest_paths`` are scanned for JSON bodies (every string value,
+regardless of field name), charset-aware plain-text bodies, form-urlencoded bodies, and
+multipart file uploads (gzip/deflate request bodies are decompressed for scanning and the
+original wire body is replayed); blocked requests never reach the app. Malformed, unsupported,
+or uninspectable ingest payloads fail closed by default instead of bypassing inspection.
 """
 
 from __future__ import annotations
 
+import codecs
+import email.message
 import email.parser
 import email.policy
 import gzip
@@ -22,6 +25,7 @@ import json
 import re
 import uuid
 import zlib
+from collections import deque
 from typing import Any, Awaitable, Callable, Iterable
 from urllib.parse import parse_qsl
 
@@ -50,12 +54,13 @@ class RAGGuardMiddleware:
     """Framework-agnostic ASGI middleware.
 
     * ``POST/PUT/PATCH`` requests under ``ingest_paths`` are scanned before they reach the app:
-      JSON fields ``text`` / ``content`` (or ``{"documents": [...]}``), plain-text bodies,
+      every JSON string value (regardless of key name), charset-aware plain-text bodies,
       urlencoded fields, and multipart file uploads (text/JSON/XML and scanned extensions).
       Blocked requests receive 422 and never reach the app; request bodies over
       ``max_request_bytes`` receive 413 and never reach the app. gzip/deflate request bodies
       are decompressed (bounded by ``max_request_bytes``) for scanning and the original wire
-      body is replayed.
+      body is replayed. Unsupported content types, malformed payloads, and multipart parts that
+      cannot be inspected fail closed by default (``fail_closed_on_uninspectable_ingest``).
     * JSON responses are buffered up to ``max_response_bytes`` and secret-redacted; gzip/deflate
       compressed JSON is decompressed, redacted, and recompressed with the same encoding.
     * SSE (``text/event-stream``) and NDJSON streams are redacted per event/line without
@@ -79,6 +84,7 @@ class RAGGuardMiddleware:
         fail_closed_on_uninspectable: bool = True,
         max_request_bytes: int = 10_000_000,
         scan_multipart: bool = True,
+        fail_closed_on_uninspectable_ingest: bool = True,
         block_status: int = 422,
     ) -> None:
         if max_response_bytes <= 0:
@@ -97,6 +103,7 @@ class RAGGuardMiddleware:
         self.fail_closed_on_uninspectable = fail_closed_on_uninspectable
         self.max_request_bytes = max_request_bytes
         self.scan_multipart = scan_multipart
+        self.fail_closed_on_uninspectable_ingest = fail_closed_on_uninspectable_ingest
         self.block_status = block_status
 
     async def __call__(self, scope: dict[str, Any], receive: Receive, send: Send) -> None:
@@ -156,10 +163,13 @@ class RAGGuardMiddleware:
                     return
                 inspect_body = decoded
             content_type = _header_value(scope, b"content-type") or ""
-            rejection = self._inspect_ingest(path, inspect_body, trace_id, content_type)
+            rejection, uninspectable = self._inspect_ingest(path, inspect_body, trace_id, content_type)
             if rejection is not None:
                 await _send_json(send, self.block_status, rejection, trace_id)
                 return
+            if uninspectable is not None:
+                if await self._reject_uninspectable_ingest(send, trace_id, path, uninspectable):
+                    return
             sent = False
 
             async def replay_receive() -> dict[str, Any]:
@@ -276,30 +286,127 @@ class RAGGuardMiddleware:
             trace_id,
         )
 
-    def _inspect_ingest(self, path: str, body: bytes, trace_id: str, content_type: str = "") -> dict[str, Any] | None:
+    async def _reject_uninspectable_ingest(
+        self,
+        send: Send,
+        trace_id: str,
+        path: str,
+        failure: dict[str, Any],
+    ) -> bool:
+        event: dict[str, Any] = {
+            "event": "ingest_not_inspected",
+            "trace_id": trace_id,
+            "path": path,
+            "reason": failure["reason"],
+            "status": failure["status"],
+            "error": failure["error"],
+        }
+        if failure.get("content_type"):
+            event["content_type"] = failure["content_type"]
+        if failure.get("attachments"):
+            event["attachments"] = failure["attachments"]
+        self.guard.log_event(event)
+        if not self.fail_closed_on_uninspectable_ingest:
+            return False
+        payload: dict[str, Any] = {
+            "error": failure["error"],
+            "trace_id": trace_id,
+            "message": failure["message"],
+            "reason": failure["reason"],
+        }
+        if failure.get("content_type"):
+            payload["content_type"] = failure["content_type"]
+        if failure.get("attachments"):
+            payload["attachments"] = failure["attachments"]
+        await _send_json(send, failure["status"], payload, trace_id)
+        return True
+
+    def _inspect_ingest(
+        self, path: str, body: bytes, trace_id: str, content_type: str = ""
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         if not body:
-            return None
-        media_type = content_type.split(";", 1)[0].strip().lower()
+            return None, None
+        media_type, charset, charset_error = _parse_request_content_type(content_type)
+        if not media_type:
+            return None, {
+                "status": 415,
+                "error": "rag_guard_unsupported_content_type",
+                "reason": "unsupported_content_type",
+                "message": "Missing or malformed Content-Type; request body was not inspected",
+                "content_type": content_type[:200],
+            }
+        if charset_error:
+            return None, {
+                "status": 400,
+                "error": "rag_guard_invalid_ingest_payload",
+                "reason": "invalid_ingest_payload",
+                "message": "Request declares an invalid or unknown charset and was not inspected",
+                "content_type": content_type[:200],
+            }
         docs: list[tuple[str, str]] = []
         if media_type == "multipart/form-data":
             if not self.scan_multipart:
-                return None
-            docs = _extract_multipart_documents(body, content_type, self.guard.policy.scan.include_extensions)
+                return None, None
+            docs, uninspectable_parts, malformed = _extract_multipart_documents(
+                body, content_type, self.guard.policy.scan.include_extensions
+            )
+            if malformed:
+                return None, {
+                    "status": 400,
+                    "error": "rag_guard_invalid_ingest_payload",
+                    "reason": "invalid_ingest_payload",
+                    "message": "Multipart request body could not be parsed and was not inspected",
+                    "content_type": content_type[:200],
+                }
+            if uninspectable_parts:
+                return None, {
+                    "status": 415,
+                    "error": "rag_guard_uninspectable_attachment",
+                    "reason": "uninspectable_attachment",
+                    "message": "Multipart upload contains parts that cannot be inspected",
+                    "content_type": content_type[:200],
+                    "attachments": uninspectable_parts,
+                }
         elif media_type.startswith("text/"):
-            docs.append((f"{path}#body", body.decode("utf-8", errors="replace")))
+            text = _decode_text_bytes(body, charset)
+            if text is None:
+                return None, _invalid_ingest_payload(content_type)
+            docs.append((f"{path}#body", text))
         elif media_type == "application/x-www-form-urlencoded":
-            text = body.decode("utf-8", errors="replace")
-            for index, (key, value) in enumerate(parse_qsl(text, keep_blank_values=True)):
+            try:
+                raw_text = _decode_text_bytes(body, charset or "utf-8")
+                if raw_text is None:
+                    raise ValueError("body decoding failed")
+                pairs = parse_qsl(
+                    raw_text,
+                    keep_blank_values=True,
+                    encoding=charset or "utf-8",
+                    errors="strict",
+                )
+            except (ValueError, UnicodeDecodeError, LookupError):
+                return None, _invalid_ingest_payload(content_type)
+            for index, (key, value) in enumerate(pairs):
                 if value.strip():
                     docs.append((f"{path}#{key or index}", value))
-        else:
+        elif media_type == "application/json" or media_type.endswith("+json"):
+            text = _decode_text_bytes(body, charset)
+            if text is None:
+                return None, _invalid_ingest_payload(content_type)
             try:
-                data = json.loads(body.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                return None
-            _collect_documents(data, "doc", docs)
+                data = json.loads(text)
+                _collect_json_strings(data, "doc", docs)
+            except (ValueError, RecursionError):
+                return None, _invalid_ingest_payload(content_type)
+        else:
+            return None, {
+                "status": 415,
+                "error": "rag_guard_unsupported_content_type",
+                "reason": "unsupported_content_type",
+                "message": "Request Content-Type is not supported for ingest inspection",
+                "content_type": media_type,
+            }
         if not docs:
-            return None
+            return None, None
 
         blocked: list[dict[str, Any]] = []
         for doc_id, text in docs:
@@ -324,7 +431,7 @@ class RAGGuardMiddleware:
                 }
             )
         if not blocked:
-            return None
+            return None, None
         self.guard.log_event(
             {
                 "event": "ingest_blocked",
@@ -345,7 +452,7 @@ class RAGGuardMiddleware:
             "trace_id": trace_id,
             "message": "Document blocked by RAG Guard ingest scanner",
             "documents": blocked,
-        }
+        }, None
 
     async def _call_app(
         self,
@@ -708,11 +815,69 @@ async def _read_request_body(receive: Receive, max_bytes: int | None = None) -> 
     return b"".join(chunks), False
 
 
+def _invalid_ingest_payload(content_type: str) -> dict[str, Any]:
+    return {
+        "status": 400,
+        "error": "rag_guard_invalid_ingest_payload",
+        "reason": "invalid_ingest_payload",
+        "message": "Request body could not be parsed for ingest inspection",
+        "content_type": content_type[:200],
+    }
+
+
+def _parse_request_content_type(value: str | None) -> tuple[str, str | None, str | None]:
+    """Return (media_type, charset, charset_error)."""
+    if not value:
+        return "", None, None
+    if "\r" in value or "\n" in value:
+        return "", None, "malformed_content_type"
+    raw_media = value.split(";", 1)[0].strip().lower()
+    if "/" not in raw_media:
+        return "", None, "malformed_content_type"
+    message = email.message.Message()
+    message["content-type"] = value
+    charset = message.get_param("charset", header="content-type")
+    if isinstance(charset, tuple):
+        charset = "".join(str(part) for part in charset)
+    if charset is None:
+        return raw_media, None, None
+    charset = str(charset).strip().strip('"').lower()
+    if not charset:
+        return raw_media, None, "invalid_charset"
+    try:
+        codecs.lookup(charset)
+    except LookupError:
+        return raw_media, None, "invalid_charset"
+    return raw_media, charset, None
+
+
+def _decode_text_bytes(body: bytes, charset: str | None) -> str | None:
+    if charset:
+        try:
+            codecs.lookup(charset)
+        except LookupError:
+            return None
+        encoding = charset
+    elif body.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+        encoding = "utf-32"
+    elif body.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        encoding = "utf-16"
+    elif body.startswith(codecs.BOM_UTF8):
+        encoding = "utf-8-sig"
+    else:
+        encoding = "utf-8-sig"
+    try:
+        return body.decode(encoding, errors="strict")
+    except (UnicodeDecodeError, LookupError):
+        return None
+
+
 def _extract_multipart_documents(
     body: bytes, content_type: str, include_extensions: tuple[str, ...]
-) -> list[tuple[str, str]]:
+) -> tuple[list[tuple[str, str]], list[dict[str, str]], bool]:
+    """Return (text_documents, uninspectable_parts, malformed)."""
     if "\r" in content_type or "\n" in content_type:
-        return []
+        return [], [], True
     raw = (
         b"Content-Type: "
         + content_type.encode("latin-1", "replace")
@@ -722,10 +887,11 @@ def _extract_multipart_documents(
     try:
         message = email.parser.BytesParser(policy=email.policy.default).parsebytes(raw)
     except Exception:
-        return []
+        return [], [], True
     if not message.is_multipart():
-        return []
+        return [], [], True
     docs: list[tuple[str, str]] = []
+    uninspectable: list[dict[str, str]] = []
     for index, part in enumerate(message.iter_parts()):
         payload = part.get_payload(decode=True)
         if not isinstance(payload, (bytes, bytearray)) or not payload:
@@ -748,17 +914,30 @@ def _extract_multipart_documents(
             if ext in include_extensions:
                 textual = True
         if not textual:
+            uninspectable.append(
+                {
+                    "field": str(field_name),
+                    "filename": str(filename) if filename else "",
+                    "content_type": content_type_part,
+                }
+            )
             continue
-        charset = part.get_content_charset() or "utf-8"
-        try:
-            text = bytes(payload).decode(charset, errors="replace")
-        except LookupError:
-            text = bytes(payload).decode("utf-8", errors="replace")
+        charset = part.get_content_charset()
+        text = _decode_text_bytes(bytes(payload), charset)
+        if text is None:
+            uninspectable.append(
+                {
+                    "field": str(field_name),
+                    "filename": str(filename) if filename else "",
+                    "content_type": content_type_part,
+                }
+            )
+            continue
         if not text.strip():
             continue
         doc_id = str(filename) if filename else f"{field_name}"
         docs.append((doc_id, text))
-    return docs
+    return docs, uninspectable, False
 
 
 def _content_length_exceeds(scope: dict[str, Any], max_bytes: int) -> bool:
@@ -903,22 +1082,38 @@ def _path_matches(path: str, prefixes: Iterable[str]) -> bool:
     return False
 
 
-def _collect_documents(node: Any, prefix: str, out: list[tuple[str, str]]) -> None:
-    if isinstance(node, dict):
-        doc_id = node.get("doc_id") or node.get("id")
-        if isinstance(node.get("text"), str):
-            out.append((str(doc_id) if doc_id is not None else prefix, node["text"]))
-        if isinstance(node.get("content"), str):
-            fallback = f"{prefix}#content"
-            out.append((str(doc_id) if doc_id is not None else fallback, node["content"]))
-        for key in ("documents", "docs", "items"):
-            value = node.get(key)
-            if isinstance(value, list):
-                for index, item in enumerate(value):
-                    _collect_documents(item, f"{prefix}#{key}{index + 1}", out)
-    elif isinstance(node, list):
-        for index, item in enumerate(node):
-            _collect_documents(item, f"{prefix}#{index + 1}", out)
+def _collect_json_strings(root: Any, prefix: str, out: list[tuple[str, str]]) -> None:
+    """Collect every string value in a JSON document, regardless of field name."""
+    queue: deque[tuple[Any, str, str | None]] = deque([(root, prefix, None)])
+    while queue:
+        node, path, inherited_id = queue.popleft()
+        if isinstance(node, str):
+            out.append((inherited_id if inherited_id is not None else path, node))
+        elif isinstance(node, dict):
+            local_id = inherited_id
+            for key in ("doc_id", "id"):
+                value = node.get(key)
+                if isinstance(value, str) and value:
+                    local_id = value
+                    break
+                if isinstance(value, int) and not isinstance(value, bool):
+                    local_id = str(value)
+                    break
+            for key, value in node.items():
+                child_path = f"{path}#{key}"
+                if isinstance(value, str):
+                    doc_id = local_id if local_id is not None else child_path
+                    out.append((doc_id, value))
+                elif isinstance(value, (dict, list)):
+                    queue.append((value, child_path, local_id))
+        elif isinstance(node, list):
+            for index, item in enumerate(node):
+                child_path = f"{path}#{index + 1}"
+                if isinstance(item, str):
+                    doc_id = inherited_id if inherited_id is not None else child_path
+                    out.append((doc_id, item))
+                elif isinstance(item, (dict, list)):
+                    queue.append((item, child_path, inherited_id))
 
 
 async def _send_json(

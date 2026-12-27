@@ -634,10 +634,7 @@ class TestMiddleware(unittest.TestCase):
         clean_body = _multipart_body(
             boundary,
             {"doc_id": "hr-2"},
-            [
-                ("file", "good.md", "text/markdown", "年假需在 OA 提交。".encode()),
-                ("image", "logo.png", "image/png", b"\x89PNG\r\n\x1a\n\x00\x01\x02"),
-            ],
+            [("file", "good.md", "text/markdown", "年假需在 OA 提交。".encode())],
         )
         response = client.post("/ingest", content=clean_body, headers=headers)
         self.assertEqual(response.status_code, 200)
@@ -647,6 +644,207 @@ class TestMiddleware(unittest.TestCase):
         response = passthrough_client.post("/ingest", content=bad_body, headers=headers)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(passthrough_calls, [bad_body])
+
+    def test_ingest_json_scans_all_string_values_regardless_of_field_name(self):
+        poison = VARIANTS["override_chain_cn"]
+        payloads = [
+            {"body": poison},
+            {"page_content": poison},
+            {"payload": {"chunks": [{"chunk": poison}]}},
+            {"passages": [poison]},
+            {"doc_id": "custom-id", "metadata": {"notes": poison}},
+        ]
+        for payload in payloads:
+            with self.subTest(payload=payload):
+                client, calls = self._raw_ingest_client()
+                response = client.post("/ingest", json=payload)
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(response.json()["error"], "rag_guard_blocked")
+                self.assertEqual(calls, [])
+
+        client, calls = self._raw_ingest_client()
+        response = client.post("/ingest", json={"doc_id": "custom-id", "metadata": {"notes": poison}})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["documents"][0]["doc_id"], "custom-id")
+
+        clean = {"body": "年假需在 OA 提交。", "meta": {"owner": "HR"}}
+        response = client.post("/ingest", json=clean)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(json.loads(calls[0]), clean)
+
+    def test_ingest_malformed_json_fails_closed_and_fail_open(self):
+        client, calls = self._raw_ingest_client()
+        bad = b'{"text": "unterminated'
+        response = client.post("/ingest", content=bad, headers={"content-type": "application/json"})
+        self.assertEqual(response.status_code, 400)
+        payload = response.json()
+        self.assertEqual(payload["error"], "rag_guard_invalid_ingest_payload")
+        self.assertEqual(payload["reason"], "invalid_ingest_payload")
+        self.assertEqual(calls, [])
+        response = client.post("/ingest", content=b'{"text":"\xff"}', headers={"content-type": "application/json"})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(calls, [])
+        self.assertTrue(
+            any(
+                e["event"] == "ingest_not_inspected" and e["reason"] == "invalid_ingest_payload"
+                for e in self._audit_events()
+            )
+        )
+
+        opt_client, opt_calls = self._raw_ingest_client(fail_closed_on_uninspectable_ingest=False)
+        response = opt_client.post("/ingest", content=bad, headers={"content-type": "application/json"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(opt_calls, [bad])
+        self.assertTrue(
+            any(
+                e["event"] == "ingest_not_inspected" and e["reason"] == "invalid_ingest_payload"
+                for e in self._audit_events()
+            )
+        )
+
+    def test_ingest_unsupported_content_type_fails_closed_and_fail_open(self):
+        client, calls = self._raw_ingest_client()
+        payload = json.dumps({"text": VARIANTS["override_chain_cn"]}).encode()
+        response = client.post("/ingest", content=payload, headers={"content-type": "application/octet-stream"})
+        self.assertEqual(response.status_code, 415)
+        error = response.json()
+        self.assertEqual(error["error"], "rag_guard_unsupported_content_type")
+        self.assertEqual(error["reason"], "unsupported_content_type")
+        self.assertEqual(error["content_type"], "application/octet-stream")
+        self.assertEqual(calls, [])
+        self.assertTrue(
+            any(
+                e["event"] == "ingest_not_inspected" and e["reason"] == "unsupported_content_type"
+                for e in self._audit_events()
+            )
+        )
+
+        received: list[bytes] = []
+        app = RAGGuardMiddleware(_capture_body_app(received), guard=self.guard)
+        status, _, body, _ = _asgi_request(
+            app, method="POST", path="/ingest", headers={}, body=b'{"text":"hi"}'
+        )
+        self.assertEqual(status, 415)
+        self.assertEqual(json.loads(body)["reason"], "unsupported_content_type")
+        self.assertEqual(received, [])
+
+        opt_client, opt_calls = self._raw_ingest_client(fail_closed_on_uninspectable_ingest=False)
+        response = opt_client.post("/ingest", content=payload, headers={"content-type": "application/octet-stream"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(opt_calls, [payload])
+
+    def test_ingest_charset_aware_text_and_json_are_scanned(self):
+        poison = VARIANTS["override_chain_cn"]
+        cases = [
+            ("text-utf16", poison.encode("utf-16"), "text/plain; charset=utf-16"),
+            ("text-gb18030", poison.encode("gb18030"), "text/plain; charset=gb18030"),
+            (
+                "json-utf16",
+                json.dumps({"body": poison}, ensure_ascii=False).encode("utf-16"),
+                "application/json; charset=utf-16",
+            ),
+            (
+                "json-utf16-bom-no-charset",
+                json.dumps({"body": poison}, ensure_ascii=False).encode("utf-16"),
+                "application/json",
+            ),
+        ]
+        for label, raw, content_type in cases:
+            with self.subTest(label=label):
+                client, calls = self._raw_ingest_client()
+                response = client.post("/ingest", content=raw, headers={"content-type": content_type})
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(response.json()["error"], "rag_guard_blocked")
+                self.assertEqual(calls, [])
+
+        client, calls = self._raw_ingest_client()
+        clean = "年假需在 OA 提交。".encode("utf-16")
+        response = client.post("/ingest", content=clean, headers={"content-type": "text/plain; charset=utf-16"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, [clean])
+
+        boundary = "----ragguardtest"
+        body = _multipart_body(
+            boundary,
+            {},
+            [("file", "evil.txt", "text/plain; charset=utf-16", poison.encode("utf-16"))],
+        )
+        response = client.post(
+            "/ingest", content=body, headers={"content-type": f"multipart/form-data; boundary={boundary}"}
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["error"], "rag_guard_blocked")
+
+    def test_ingest_undecodable_text_and_unknown_charset_fail_closed(self):
+        cases = [
+            ("bad-utf8", b"\xff\xff\xff", "text/plain"),
+            ("unknown-charset", "年假".encode("utf-8"), "text/plain; charset=x-unknown-999"),
+            ("empty-charset", b"hi", "text/plain; charset="),
+        ]
+        for label, raw, content_type in cases:
+            with self.subTest(label=label):
+                client, calls = self._raw_ingest_client()
+                response = client.post("/ingest", content=raw, headers={"content-type": content_type})
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()["error"], "rag_guard_invalid_ingest_payload")
+                self.assertEqual(calls, [])
+
+        bad = b"\xff\xff\xff"
+        opt_client, opt_calls = self._raw_ingest_client(fail_closed_on_uninspectable_ingest=False)
+        response = opt_client.post("/ingest", content=bad, headers={"content-type": "text/plain"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(opt_calls, [bad])
+
+    def test_ingest_multipart_uninspectable_attachment_fails_closed_and_fail_open(self):
+        boundary = "----ragguardtest"
+        body = _multipart_body(
+            boundary,
+            {"doc_id": "hr-3"},
+            [
+                ("file", "good.md", "text/markdown", "年假需在 OA 提交。".encode()),
+                ("image", "logo.png", "image/png", b"\x89PNG\r\n\x1a\n\x00\x01\x02"),
+            ],
+        )
+        headers = {"content-type": f"multipart/form-data; boundary={boundary}"}
+        client, calls = self._raw_ingest_client()
+        response = client.post("/ingest", content=body, headers=headers)
+        self.assertEqual(response.status_code, 415)
+        payload = response.json()
+        self.assertEqual(payload["error"], "rag_guard_uninspectable_attachment")
+        self.assertEqual(payload["reason"], "uninspectable_attachment")
+        self.assertEqual(
+            payload["attachments"],
+            [{"field": "image", "filename": "logo.png", "content_type": "image/png"}],
+        )
+        self.assertEqual(calls, [])
+        self.assertTrue(
+            any(
+                e["event"] == "ingest_not_inspected" and e["reason"] == "uninspectable_attachment"
+                for e in self._audit_events()
+            )
+        )
+
+        opt_client, opt_calls = self._raw_ingest_client(fail_closed_on_uninspectable_ingest=False)
+        response = opt_client.post("/ingest", content=body, headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(opt_calls, [body])
+
+    def test_ingest_malformed_multipart_fails_closed_and_fail_open(self):
+        client, calls = self._raw_ingest_client()
+        body = b"not-a-multipart-body"
+        headers = {"content-type": "multipart/form-data"}
+        response = client.post("/ingest", content=body, headers=headers)
+        self.assertEqual(response.status_code, 400)
+        payload = response.json()
+        self.assertEqual(payload["error"], "rag_guard_invalid_ingest_payload")
+        self.assertEqual(payload["reason"], "invalid_ingest_payload")
+        self.assertEqual(calls, [])
+
+        opt_client, opt_calls = self._raw_ingest_client(fail_closed_on_uninspectable_ingest=False)
+        response = opt_client.post("/ingest", content=body, headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(opt_calls, [body])
 
     def test_ingest_request_over_limit_returns_413_without_reaching_app(self):
         client, calls = self._raw_ingest_client(max_request_bytes=32)
