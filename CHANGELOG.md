@@ -68,6 +68,12 @@
 - **示例与真实双栈验收**：FastAPI / Flask 示例新增 `/credential-fields`（短口令、`api_key`、`token` 与 `token_count`/`tokens` 计数并存），`scripts/rag_guard_benchmark.py` 新增 `credential_key_dlp` 检查项，每服务检查 21→22 项、双栈合计 44/44 通过；`docs/rag_guard_benchmark.json`、`docs/rag_guard.md` 基准表、威胁模型、README 与两页 Pages 同步更新（ASGI 顺序 GET 1419.72 req/s、p95 0.853 ms；WSGI 顺序 GET 894.76 req/s、p95 1.436 ms；ASGI 与 WSGI 0 错误）。
 - **回归测试与全仓验证**：新增 2 条离线单测（敏感字段名整值脱敏且计数字段/非凭据字段保持、`extra_sensitive_keys` 策略扩展与非法值拒绝及 Guard 集成），`tests/test_rag_guard.py` 103→105 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 107 条 rag-guard 单测，全仓离线单测 203→205 条；全仓门禁 `scripts/check.py` 40/40 步通过（368.1s），全仓单测 205 条通过（78.494s）。版本升至 `1.0.13`。
 
+## 2026-12-27 — 真实开源 RAG 项目接入案例（Local PDF Chat RAG）
+
+- **第三方真实项目接入**：新增 `examples/local_pdf_chat_rag_guard_app.py` 与 `scripts/adoption_case.py`，接入开源项目 `weiwill88/Local_Pdf_Chat_RAG`（MIT，v2.1.0，commit `38b39f6`）的 FastAPI `api_router:app`；**不修改上游源码**，仅在适配层挂载 `RAGGuardMiddleware`，覆盖 `/api/upload` 入库扫描与 `/api/status`、`/api/upload`、`/api/ask` 响应检查。
+- **同 App 前后对比**：固定上游 commit + loopback OpenAI-compatible mock LLM（真实保留上游解析、分块、嵌入、FAISS/BM25 检索与 FastAPI 路由），同一套请求下投毒上传 `200 success` 且进入回答上下文 → `422 rag_guard_blocked` 且不进入上下文；`/api/ask` 合成 token 原样泄露 → `[REDACTED]`；截断 JSON 响应 `200` → `502 rag_guard_response_not_inspected`（`json_response_decode_failed`）；审计 `0` → `3` 条（`ingest_blocked`、`dlp_redaction`、`response_not_inspected`）。在 rag-guard 1.0.22 上重跑 50 次 loopback 顺序中位差值：`/api/status` `+0.253 ms`（0.294→0.547 ms），`/api/ask` `-1.876 ms`（12.401→10.525 ms，p95 14.445→11.936 ms，含嵌入检索与 mock LLM；均落在单机测量噪声内，非生产 SLA）。
+- **文档与入口**：新增 [`docs/ADOPTION_CASE.md`](docs/ADOPTION_CASE.md) 与 [`docs/adoption_case.json`](docs/adoption_case.json)，明确 mock LLM、适配层诊断路由与上游内存索引等边界；中英文 README、`docs/rag_guard.md` 与中英文项目页同步加入真实开源项目接入案例入口。
+
 ## 2026-12-27 — rag-guard 1.0.12（WSGI 延迟 start_response 与 write() 顺序修复）
 
 - **修复延迟 `start_response` 生成器绕过响应脱敏**：部分 WSGI 应用按 PEP 3333 在返回的生成器首次迭代时才调用 `start_response`；此前中间件在 `app()` 返回后立刻读取捕获的头信息（为空），把响应误判为二进制透传，以空响应头和 `200 OK` 直接交给服务器，既不脱敏也丢失原始 `content-type` 等头。1.0.12 检测到 `captured` 尚无状态时返回延迟响应生成器，先迭代应用直到 `start_response` 被调用并预取首批响应块，再走统一的 JSON/文本/SSE/NDJSON 检查与脱敏；若应用违反 WSGI 在未调用 `start_response` 前就 yield 非空字节，则抛出 `RuntimeError` 并关闭底层迭代器。

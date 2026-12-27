@@ -573,6 +573,8 @@ python -m unittest tests.test_external_datasets tests.test_injecagent_oracle tes
 
 ---
 
+真实开源项目 Local PDF Chat RAG 接入案例见 [`docs/ADOPTION_CASE.md`](docs/ADOPTION_CASE.md)（脚本 `python scripts/adoption_case.py`）。
+
 ## License
 
 MIT © 2026 Hongxin Zhang，见 [`LICENSE`](LICENSE)。
