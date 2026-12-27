@@ -581,7 +581,9 @@ class RAGGuardWSGIMiddleware:
         else:
             try:
                 parsed = json.loads(inspect_raw.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
+                clean_data = self.guard.redact_data(parsed, source="http_response", trace_id=trace_id)
+                new_body = json.dumps(clean_data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            except (UnicodeDecodeError, ValueError, RecursionError):
                 if self.fail_closed_on_uninspectable:
                     self._log_response_not_inspected(
                         trace_id, path, "json_response_decode_failed", encoding_label
@@ -599,8 +601,6 @@ class RAGGuardWSGIMiddleware:
                     )
                 start_response(status_line, trace_headers, exc_info)
                 return [raw]
-            clean_data = self.guard.redact_data(parsed, source="http_response", trace_id=trace_id)
-            new_body = json.dumps(clean_data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
         if encoding is not None:
             new_body = _compress_payload(new_body, encoding)

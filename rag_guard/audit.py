@@ -1,23 +1,55 @@
-"""Thread-safe JSONL audit logging for rag-guard."""
+"""Thread-safe, rotation-aware JSONL audit logging for rag-guard."""
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Iterator, Mapping
+
+try:  # POSIX advisory lock for multi-worker rotation; unavailable on Windows.
+    import fcntl
+except ImportError:  # pragma: no cover - Windows
+    fcntl = None  # type: ignore[assignment]
 
 
 class AuditLogger:
     """Append structured events as JSON Lines.
 
     A ``None`` path makes the logger a no-op, which is useful for embedded usage and tests.
+    ``failure_policy="drop"`` keeps audit filesystem failures from turning a handled request
+    or denied tool call into a 500; dropped writes are counted and optionally reported through
+    ``on_error``. Use ``failure_policy="raise"`` for strict compliance deployments.
     """
 
-    def __init__(self, path: str | Path | None = None) -> None:
+    def __init__(
+        self,
+        path: str | Path | None = None,
+        *,
+        max_bytes: int | None = 10_000_000,
+        backup_count: int = 3,
+        failure_policy: str = "drop",
+        on_error: Callable[[OSError], None] | None = None,
+    ) -> None:
+        if failure_policy not in {"drop", "raise"}:
+            raise ValueError("failure_policy must be 'drop' or 'raise'")
+        if max_bytes is not None and (
+            isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes <= 0
+        ):
+            raise ValueError("max_bytes must be a positive integer or None")
+        if isinstance(backup_count, bool) or not isinstance(backup_count, int) or backup_count < 0:
+            raise ValueError("backup_count must be a non-negative integer")
         self.path = Path(path) if path is not None else None
+        self.max_bytes = max_bytes
+        self.backup_count = backup_count
+        self.failure_policy = failure_policy
+        self.on_error = on_error
         self._lock = threading.Lock()
+        self.dropped_events = 0
+        self.last_error: str | None = None
         if self.path is not None:
             self.path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -35,7 +67,67 @@ class AuditLogger:
             .isoformat(timespec="milliseconds")
             .replace("+00:00", "Z"),
         )
-        line = json.dumps(payload, ensure_ascii=False, default=str, separators=(",", ":"))
-        with self._lock:
-            with self.path.open("a", encoding="utf-8") as handle:
-                handle.write(line + "\n")
+        line = json.dumps(payload, ensure_ascii=False, default=str, separators=(",", ":")) + "\n"
+        encoded = line.encode("utf-8")
+        try:
+            with self._lock:
+                with self._cross_process_lock():
+                    self._write_locked(encoded)
+        except OSError as exc:
+            if self.failure_policy == "raise":
+                raise
+            with self._lock:
+                self.dropped_events += 1
+                self.last_error = f"{type(exc).__name__}: {exc}"
+            if self.on_error is not None:
+                try:
+                    self.on_error(exc)
+                except Exception:
+                    pass
+
+    def _write_locked(self, encoded: bytes) -> None:
+        if self.path is None:
+            return
+        if self.max_bytes is not None:
+            try:
+                current_size = self.path.stat().st_size if self.path.exists() else 0
+            except OSError:
+                current_size = 0
+            if current_size > 0 and current_size + len(encoded) > self.max_bytes:
+                self._rotate_locked()
+        with self.path.open("ab") as handle:
+            handle.write(encoded)
+
+    def _rotate_locked(self) -> None:
+        if self.path is None:
+            return
+        if self.backup_count == 0:
+            self.path.unlink(missing_ok=True)
+            return
+        for index in range(self.backup_count - 1, 0, -1):
+            source = self.path.with_name(f"{self.path.name}.{index}")
+            target = self.path.with_name(f"{self.path.name}.{index + 1}")
+            if source.exists():
+                os.replace(source, target)
+        os.replace(self.path, self.path.with_name(f"{self.path.name}.1"))
+
+    @contextlib.contextmanager
+    def _cross_process_lock(self) -> Iterator[None]:
+        handle = None
+        if fcntl is not None and self.path is not None:
+            try:
+                handle = self.path.with_name(f"{self.path.name}.lock").open("a+b")
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            except OSError:
+                if handle is not None:
+                    handle.close()
+                handle = None
+        try:
+            yield
+        finally:
+            if handle is not None:
+                try:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                except OSError:
+                    pass
+                handle.close()

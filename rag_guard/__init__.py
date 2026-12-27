@@ -8,12 +8,14 @@ Public surface:
 - wsgi: ``RAGGuardWSGIMiddleware`` / ``GuardWSGIMiddleware`` (Flask/Django WSGI)
 - tools: ``SafeToolkit`` / ``SafeToolError`` (hardened read_file/list_dir/http_get)
 - dlp: ``Redactor`` / ``redact_text``
+- audit: ``AuditLogger`` (rotation, failure isolation)
 """
 
 from __future__ import annotations
 
-__version__ = "1.0.7"
+__version__ = "1.0.8"
 
+from .audit import AuditLogger
 from .dlp import Redactor, redact_text
 from .guard import Guard, GuardDecision, GuardDenied
 from .middleware import GuardMiddleware, RAGGuardMiddleware
@@ -24,6 +26,7 @@ from .wsgi import GuardWSGIMiddleware, RAGGuardWSGIMiddleware
 
 __all__ = [
     "__version__",
+    "AuditLogger",
     "Finding",
     "Guard",
     "GuardDecision",

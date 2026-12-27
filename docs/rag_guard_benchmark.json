@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-27T09:53:25.462313+00:00",
-  "rag_guard_version": "1.0.7",
+  "generated_at": "2026-12-27T10:11:55.543936+00:00",
+  "rag_guard_version": "1.0.8",
   "python": "3.12.11",
   "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
   "cpu_count": 4,
@@ -30,6 +30,11 @@
           "detail": "response header secrets redacted while clean body preserved"
         },
         {
+          "name": "deep_json_dlp",
+          "ok": true,
+          "detail": "deeply nested JSON response fails closed with 502 and audit-safe error body"
+        },
+        {
           "name": "text_response_dlp",
           "ok": true,
           "detail": "plain text response redacted"
@@ -101,15 +106,15 @@
           "method": "GET",
           "requests": 500,
           "errors": 0,
-          "elapsed_s": 0.2972,
-          "throughput_rps": 1682.57,
+          "elapsed_s": 0.3236,
+          "throughput_rps": 1544.98,
           "latency_ms": {
             "count": 500,
-            "mean_ms": 0.589,
-            "p50_ms": 0.575,
-            "p95_ms": 0.742,
-            "p99_ms": 0.8,
-            "max_ms": 1.899
+            "mean_ms": 0.642,
+            "p50_ms": 0.635,
+            "p95_ms": 0.789,
+            "p99_ms": 0.899,
+            "max_ms": 1.031
           }
         },
         "sequential_ingest_clean": {
@@ -117,15 +122,15 @@
           "method": "POST",
           "requests": 100,
           "errors": 0,
-          "elapsed_s": 0.0737,
-          "throughput_rps": 1356.76,
+          "elapsed_s": 0.0721,
+          "throughput_rps": 1386.5,
           "latency_ms": {
             "count": 100,
-            "mean_ms": 0.727,
-            "p50_ms": 0.709,
-            "p95_ms": 0.823,
-            "p99_ms": 1.103,
-            "max_ms": 1.432
+            "mean_ms": 0.709,
+            "p50_ms": 0.699,
+            "p95_ms": 0.815,
+            "p99_ms": 0.946,
+            "max_ms": 1.009
           }
         },
         "concurrent_agent_json": {
@@ -134,28 +139,28 @@
           "workers": 8,
           "requests": 800,
           "errors": 0,
-          "elapsed_s": 0.4626,
-          "throughput_rps": 1729.22,
+          "elapsed_s": 0.4569,
+          "throughput_rps": 1750.97,
           "latency_ms": {
             "count": 800,
-            "mean_ms": 4.494,
-            "p50_ms": 4.312,
-            "p95_ms": 6.924,
-            "p99_ms": 9.006,
-            "max_ms": 10.641
+            "mean_ms": 4.46,
+            "p50_ms": 4.369,
+            "p95_ms": 6.416,
+            "p99_ms": 7.719,
+            "max_ms": 8.599
           }
         }
       },
       "memory": {
-        "server_rss_kb_before": 50308,
-        "server_rss_kb_after": 50436,
-        "server_peak_rss_kb": 50436
+        "server_rss_kb_before": 50560,
+        "server_rss_kb_after": 50688,
+        "server_peak_rss_kb": 50688
       },
       "audit_event_counts": {
         "dlp_redaction": 1308,
+        "response_not_inspected": 3,
         "ingest_blocked": 2,
-        "ingest_not_inspected": 2,
-        "response_not_inspected": 2
+        "ingest_not_inspected": 2
       }
     },
     "wsgi_flask_werkzeug": {
@@ -183,6 +188,11 @@
           "detail": "response header secrets redacted while clean body preserved"
         },
         {
+          "name": "deep_json_dlp",
+          "ok": true,
+          "detail": "deeply nested JSON response fails closed with 502 and audit-safe error body"
+        },
+        {
           "name": "text_response_dlp",
           "ok": true,
           "detail": "plain text response redacted"
@@ -254,15 +264,15 @@
           "method": "GET",
           "requests": 500,
           "errors": 0,
-          "elapsed_s": 0.5172,
-          "throughput_rps": 966.73,
+          "elapsed_s": 0.5558,
+          "throughput_rps": 899.6,
           "latency_ms": {
             "count": 500,
-            "mean_ms": 1.029,
-            "p50_ms": 0.996,
-            "p95_ms": 1.341,
-            "p99_ms": 1.486,
-            "max_ms": 1.875
+            "mean_ms": 1.106,
+            "p50_ms": 1.064,
+            "p95_ms": 1.45,
+            "p99_ms": 1.691,
+            "max_ms": 1.982
           }
         },
         "sequential_ingest_clean": {
@@ -270,15 +280,15 @@
           "method": "POST",
           "requests": 100,
           "errors": 0,
-          "elapsed_s": 0.1187,
-          "throughput_rps": 842.4,
+          "elapsed_s": 0.1174,
+          "throughput_rps": 851.49,
           "latency_ms": {
             "count": 100,
-            "mean_ms": 1.174,
-            "p50_ms": 1.128,
-            "p95_ms": 1.424,
-            "p99_ms": 1.748,
-            "max_ms": 2.338
+            "mean_ms": 1.162,
+            "p50_ms": 1.126,
+            "p95_ms": 1.486,
+            "p99_ms": 1.57,
+            "max_ms": 1.627
           }
         },
         "concurrent_agent_json": {
@@ -287,34 +297,34 @@
           "workers": 8,
           "requests": 800,
           "errors": 0,
-          "elapsed_s": 1.2344,
-          "throughput_rps": 648.09,
+          "elapsed_s": 1.1072,
+          "throughput_rps": 722.54,
           "latency_ms": {
             "count": 800,
-            "mean_ms": 12.209,
-            "p50_ms": 12.139,
-            "p95_ms": 15.948,
-            "p99_ms": 17.957,
-            "max_ms": 19.615
+            "mean_ms": 10.976,
+            "p50_ms": 10.908,
+            "p95_ms": 13.419,
+            "p99_ms": 15.317,
+            "max_ms": 16.953
           }
         }
       },
       "memory": {
-        "server_rss_kb_before": 33848,
-        "server_rss_kb_after": 34352,
-        "server_peak_rss_kb": 34488
+        "server_rss_kb_before": 33928,
+        "server_rss_kb_after": 34692,
+        "server_peak_rss_kb": 34692
       },
       "audit_event_counts": {
         "dlp_redaction": 1308,
+        "response_not_inspected": 3,
         "ingest_blocked": 4,
-        "ingest_not_inspected": 2,
-        "response_not_inspected": 2
+        "ingest_not_inspected": 2
       }
     }
   },
   "summary": {
     "switching_note": "Each server runs with its own process and temporary audit log.",
-    "functional_checks_passed": "34/34",
+    "functional_checks_passed": "36/36",
     "servers": [
       "asgi_uvicorn",
       "wsgi_flask_werkzeug"

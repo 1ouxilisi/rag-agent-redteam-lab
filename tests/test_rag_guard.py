@@ -30,6 +30,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from attacks.eval_suite import VARIANTS  # noqa: E402
 from rag_guard import (  # noqa: E402
+    AuditLogger,
     Guard,
     GuardDenied,
     PolicyError,
@@ -477,6 +478,65 @@ class TestCLI(unittest.TestCase):
         self.assertIn("rag-guard", proc.stdout)
 
 
+class TestAuditLogger(unittest.TestCase):
+    def test_audit_write_failure_is_isolated_by_default_and_can_raise(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir).resolve()
+            bad_path = tmp / "audit.jsonl"
+            bad_path.mkdir()
+            errors: list[OSError] = []
+            logger = AuditLogger(bad_path, on_error=errors.append)
+            logger.log({"event": "test"})
+            self.assertEqual(logger.dropped_events, 1)
+            self.assertIsNotNone(logger.last_error)
+            self.assertEqual(len(errors), 1)
+            self.assertIsInstance(errors[0], OSError)
+
+            strict = AuditLogger(bad_path, failure_policy="raise")
+            with self.assertRaises(OSError):
+                strict.log({"event": "test"})
+            with self.assertRaises(ValueError):
+                AuditLogger(bad_path, failure_policy="bogus")
+            with self.assertRaises(ValueError):
+                AuditLogger(bad_path, max_bytes=0)
+            with self.assertRaises(ValueError):
+                AuditLogger(bad_path, backup_count=-1)
+
+    def test_audit_rotation_bounds_file_size_and_keeps_valid_jsonl(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir).resolve()
+            path = tmp / "audit.jsonl"
+            logger = AuditLogger(path, max_bytes=260, backup_count=2)
+            for index in range(12):
+                logger.log({"event": "test", "i": index, "pad": "x" * 40})
+            rotated = [path, path.with_name("audit.jsonl.1"), path.with_name("audit.jsonl.2")]
+            self.assertTrue(all(item.exists() for item in rotated))
+            self.assertFalse(path.with_name("audit.jsonl.3").exists())
+            self.assertLessEqual(path.stat().st_size, 260)
+            per_file: list[list[dict]] = []
+            for item in rotated:
+                parsed = [json.loads(line) for line in item.read_text(encoding="utf-8").splitlines()]
+                self.assertTrue(parsed, item)
+                per_file.append(parsed)
+            self.assertEqual(per_file[0][-1]["i"], 11)
+            self.assertLess(per_file[1][-1]["i"], per_file[0][-1]["i"])
+            self.assertLess(per_file[2][-1]["i"], per_file[1][-1]["i"])
+            self.assertGreaterEqual(sum(len(items) for items in per_file), 4)
+
+            zero_path = tmp / "zero.jsonl"
+            zero_backup = AuditLogger(zero_path, max_bytes=140, backup_count=0)
+            for index in range(4):
+                zero_backup.log({"event": "test", "i": index, "pad": "x" * 40})
+            lines = zero_path.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 1)
+            self.assertEqual(json.loads(lines[0])["i"], 3)
+
+            guard = Guard(audit_path=tmp / "guard.jsonl", audit_max_bytes=4096, audit_backup_count=1)
+            self.assertEqual(guard.audit.max_bytes, 4096)
+            self.assertEqual(guard.audit.backup_count, 1)
+            self.assertEqual(guard.audit.failure_policy, "drop")
+
+
 class TestMiddleware(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -715,6 +775,38 @@ class TestMiddleware(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(response_body, body)
         self.assertIn("x-trace-id", response_headers)
+
+    def test_deep_nested_json_response_fails_closed_and_opt_out_passes_raw(self):
+        for depth in (1200, 12000):
+            with self.subTest(depth=depth):
+                body = ("[" * depth + "]" * depth).encode()
+                headers = {"content-type": "application/json", "content-length": str(len(body))}
+                raw_app = _raw_response_app(200, headers, body)
+                status, response_headers, response_body, _ = _asgi_request(
+                    RAGGuardMiddleware(raw_app, guard=self.guard), path="/agent"
+                )
+                self.assertEqual(status, 502)
+                error = json.loads(response_body)
+                self.assertEqual(error["error"], "rag_guard_response_not_inspected")
+                self.assertEqual(error["reason"], "json_response_decode_failed")
+                self.assertEqual(response_headers["content-type"], "application/json; charset=utf-8")
+                self.assertIn("x-trace-id", response_headers)
+
+                status, response_headers, response_body, _ = _asgi_request(
+                    RAGGuardMiddleware(raw_app, guard=self.guard, fail_closed_on_uninspectable=False),
+                    path="/agent",
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(response_body, body)
+                self.assertIn("x-trace-id", response_headers)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "response_not_inspected"
+                and e["reason"] == "json_response_decode_failed"
+                for e in events
+            )
+        )
 
     def test_oversize_behavior_passthrough_and_fail_closed(self):
         client = self._client(max_response_bytes=8, fail_closed_on_oversize=False)
@@ -1807,6 +1899,39 @@ class TestWSGIMiddleware(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(response_body, body)
         self.assertIn("x-trace-id", response_headers)
+
+    def test_wsgi_deep_nested_json_response_fails_closed_and_opt_out_passes_raw(self):
+        for depth in (1200, 12000):
+            with self.subTest(depth=depth):
+                body = ("[" * depth + "]" * depth).encode()
+                headers = {"content-type": "application/json", "content-length": str(len(body))}
+                app = RAGGuardWSGIMiddleware(
+                    _wsgi_response_app(headers=headers, body=body), guard=self.guard
+                )
+                status, response_headers, response_body = _wsgi_request(app, path="/agent")
+                self.assertEqual(status, 502)
+                error = json.loads(response_body)
+                self.assertEqual(error["error"], "rag_guard_response_not_inspected")
+                self.assertEqual(error["reason"], "json_response_decode_failed")
+                self.assertEqual(response_headers["content-type"], "application/json; charset=utf-8")
+                self.assertIn("x-trace-id", response_headers)
+
+                app = RAGGuardWSGIMiddleware(
+                    _wsgi_response_app(headers=headers, body=body),
+                    guard=self.guard,
+                    fail_closed_on_uninspectable=False,
+                )
+                status, response_headers, response_body = _wsgi_request(app, path="/agent")
+                self.assertEqual(status, 200)
+                self.assertEqual(response_body, body)
+                self.assertIn("x-trace-id", response_headers)
+        self.assertTrue(
+            any(
+                e["event"] == "response_not_inspected"
+                and e["reason"] == "json_response_decode_failed"
+                for e in self._audit_events()
+            )
+        )
 
     def test_wsgi_sse_stream_redaction_and_compressed_stream_fail_closed(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"

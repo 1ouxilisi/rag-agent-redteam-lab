@@ -107,6 +107,13 @@ def header_leak() -> Response:
     )
 
 
+@app.get("/deep-json")
+def deep_json() -> Response:
+    # Deeply nested JSON: inspection must fail closed, not crash the middleware with 500.
+    depth = 1200
+    return Response(content="[" * depth + "]" * depth, media_type="application/json")
+
+
 @app.get("/big")
 def big_payload() -> dict[str, str]:
     # Larger than the default max_response_bytes (4,000,000): middleware returns 502 rather than

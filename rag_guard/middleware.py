@@ -811,7 +811,9 @@ class RAGGuardMiddleware:
             else:
                 try:
                     parsed = json.loads(inspect_raw.decode("utf-8"))
-                except (UnicodeDecodeError, json.JSONDecodeError):
+                    clean = self.guard.redact_data(parsed, source="http_response", trace_id=trace_id)
+                    new_body = json.dumps(clean, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                except (UnicodeDecodeError, ValueError, RecursionError):
                     if self.fail_closed_on_uninspectable:
                         state["mode"] = "done"
                         await self._reject_uninspectable_response(
@@ -826,8 +828,6 @@ class RAGGuardMiddleware:
                     await _send_raw_response(send, state["status"], state["headers"], raw, trace_id)
                     state["mode"] = "done"
                     return
-                clean = self.guard.redact_data(parsed, source="http_response", trace_id=trace_id)
-                new_body = json.dumps(clean, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             if encoding is not None:
                 new_body = _compress_payload(new_body, encoding)
             headers = _strip_header(state["headers"], b"content-length")

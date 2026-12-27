@@ -56,6 +56,10 @@ class Guard:
         *,
         audit_path: str | Path | None = None,
         base_dir: str | Path | None = None,
+        audit_max_bytes: int | None = 10_000_000,
+        audit_backup_count: int = 3,
+        audit_failure_policy: str = "drop",
+        audit_on_error: Callable[[OSError], None] | None = None,
     ) -> None:
         if isinstance(policy, (str, Path)):
             policy = load_policy(policy)
@@ -63,7 +67,13 @@ class Guard:
             policy = default_policy(base_dir=base_dir)
         self.policy = policy
         self.base_dir = Path(base_dir).resolve() if base_dir is not None else self.policy.base_dir
-        self.audit = AuditLogger(audit_path)
+        self.audit = AuditLogger(
+            audit_path,
+            max_bytes=audit_max_bytes,
+            backup_count=audit_backup_count,
+            failure_policy=audit_failure_policy,
+            on_error=audit_on_error,
+        )
         self._redactor = (
             Redactor(label=self.policy.redaction_label, extra_patterns=self.policy.extra_dlp_patterns)
             if self.policy.dlp_enabled

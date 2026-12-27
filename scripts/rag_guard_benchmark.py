@@ -139,6 +139,16 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
         assert "[REDACTED]" in location, location
         return "response header secrets redacted while clean body preserved"
 
+    def deep_json_dlp() -> str:
+        status, headers, body = _request(port, "GET", "/deep-json")
+        assert status == 502, (status, body[:200])
+        payload = json.loads(body)
+        assert payload["error"] == "rag_guard_response_not_inspected", payload
+        assert payload["reason"] == "json_response_decode_failed", payload
+        assert headers.get("content-type", "").startswith("application/json"), headers
+        assert int(headers.get("content-length", "0")) == len(body), (headers, len(body))
+        return "deeply nested JSON response fails closed with 502 and audit-safe error body"
+
     def text_dlp() -> str:
         status, _, body = _request(port, "GET", "/answer.txt")
         text = body.decode("utf-8")
@@ -276,6 +286,7 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
     record("json_response_dlp", json_dlp)
     record("json_key_dlp", json_key_dlp)
     record("response_header_dlp", response_header_dlp)
+    record("deep_json_dlp", deep_json_dlp)
     record("text_response_dlp", text_dlp)
     record("sse_stream_dlp", sse_dlp)
     record("ndjson_stream_dlp", ndjson_dlp)

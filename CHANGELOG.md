@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.8（深层嵌套 JSON 响应 fail-closed 与审计韧性）
+
+- **修复深层嵌套 JSON 响应导致的 500**：ASGI/WSGI 响应 JSON 解析与脱敏此前只捕获 `UnicodeDecodeError`/`JSONDecodeError`，上游返回深层嵌套 JSON 时 `json.loads`、`Redactor` 递归或重新序列化会抛出未捕获的 `RecursionError`；1.0.8 将解析、脱敏、序列化作为一个受检步骤，统一捕获 `RecursionError`/`ValueError`/`UnicodeDecodeError`，默认返回 502 `rag_guard_response_not_inspected`（`reason=json_response_decode_failed`）并写 `response_not_inspected` 审计，`fail_closed_on_uninspectable=False` 时原样透传并加 `x-trace-id`。与入库侧递归异常处理对齐。
+- **审计日志韧性与轮转**：`AuditLogger` 新增 `max_bytes`（默认 10 MB）、`backup_count`（默认 3）、`failure_policy`（默认 `drop`，可选 `raise` 严格模式）与 `on_error` 回调；写失败不再把已阻断/已脱敏请求变成 500，而是累计 `dropped_events`/`last_error` 并可告警；支持按大小轮转（`.1`/`.2`/`.3`）、单次追加写整行、`backup_count=0` 截断模式，POSIX 用 `.lock` + `flock` 协调多 worker（Windows 退化为进程内线程锁）。`Guard` 新增 `audit_max_bytes` / `audit_backup_count` / `audit_failure_policy` / `audit_on_error` 参数并公开导出 `AuditLogger`；文档补充审计配置与多进程轮转注意。
+- **边界说明**：`docs/rag_guard.md` 明确中间件仅覆盖 HTTP，非 HTTP ASGI scope（WebSocket/lifespan）直接透传，WebSocket 消息需在消息层自行脱敏或另做防护。
+- **回归测试与真实双栈验证**：新增 4 条离线单测（ASGI/WSGI 深层嵌套 JSON 响应 fail-closed/fail-open 2 条，审计写失败隔离与轮转 2 条），`tests/test_rag_guard.py` 89→93 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 95 条 rag-guard 单测，全仓离线单测 189→193 条；FastAPI/Flask 示例新增 `/deep-json`，`scripts/rag_guard_benchmark.py` 每服务检查项 17→18（双栈合计 36/36）。完整双栈压测更新 `docs/rag_guard_benchmark.json`：ASGI 顺序 GET 1545.0 req/s（p95 0.789 ms）、顺序 ingest 1386.5 req/s、8 worker 并发 1751.0 req/s；WSGI 顺序 GET 899.6 req/s（p95 1.450 ms）、顺序 ingest 851.5 req/s、8 worker 并发 722.5 req/s；双栈 0 错误。全仓门禁 `scripts/check.py` 40/40 步通过（365.3s），全仓单测 193 条通过（77.712s）。版本升至 `1.0.8`，`docs/rag_guard.md`、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.7（ASGI 请求体读取异常 fail-closed）
 
 - **补齐 ASGI 读取异常防线**：`RAGGuardMiddleware` 读取入库请求体时此前未捕获 `receive()` 异常，传输中断/超时会直接抛给服务器，可能绕过入库扫描；1.0.7 改为捕获异常并写 `ingest_not_inspected` 审计（`reason=request_body_read_error`、`status=400`、`error=rag_guard_request_unreadable`），默认返回 `400 {"error":"rag_guard_request_unreadable"}` 且不进入下游；仅显式 `fail_closed_on_uninspectable_ingest=False` 才放行，并先重放已读到的部分分块再委托原 `receive()`。与 1.0.3 的 WSGI 读取异常语义对齐。
