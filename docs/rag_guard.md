@@ -18,10 +18,10 @@
 
 ```bash
 pip install -e .
-rag-guard --version          # rag-guard 1.0.6
+rag-guard --version          # rag-guard 1.0.7
 python -m rag_guard version  # 未安装时可用模块方式调用
 
-# 离线测试（89 条 rag-guard 单测）
+# 离线测试（91 条 rag-guard 单测）
 python -m unittest tests.test_rag_guard tests.test_rag_guard_wsgi_errors -v
 ```
 
@@ -207,7 +207,7 @@ app.wsgi_app = RAGGuardWSGIMiddleware(app.wsgi_app, guard=guard, ingest_paths=("
 # application = RAGGuardWSGIMiddleware(get_wsgi_application(), guard=guard)
 ```
 
-两个中间件共享同一套入库检查函数与配置参数（`ingest_paths`、`sanitize_responses`、`response_paths`、`max_response_bytes`、`fail_closed_on_oversize`、`fail_closed_on_uninspectable`、`max_request_bytes`、`scan_multipart`、`fail_closed_on_uninspectable_ingest`、`block_status`），WSGI 版本同步覆盖 JSON/文本/SSE/NDJSON 响应脱敏、压缩解码与超限 fail-closed。两者都只对 `POST/PUT/PATCH` 的 `ingest_paths` 做入库扫描；请求头 `x-trace-id` 仅接受 1–128 位 ASCII 字母、数字与 `._:-`，合法值沿用到响应与审计，非法值重新生成；`policy=` 可直接传策略 JSON 路径。WSGI 对缺失/畸形/负数 `CONTENT_LENGTH` 返回 400 `rag_guard_invalid_content_length`（防止负数触发无界读取），读取 `wsgi.input` 异常时默认 fail-closed 返回 400 `rag_guard_request_unreadable`（`reason=request_body_read_error`）并写 `ingest_not_inspected` 审计；文本响应重写时保留原 BOM 与 UTF-16/UTF-32 字节序，不再把无 charset 的 UTF-16 响应静默改写成 UTF-8。
+两个中间件共享同一套入库检查函数与配置参数（`ingest_paths`、`sanitize_responses`、`response_paths`、`max_response_bytes`、`fail_closed_on_oversize`、`fail_closed_on_uninspectable`、`max_request_bytes`、`scan_multipart`、`fail_closed_on_uninspectable_ingest`、`block_status`），WSGI 版本同步覆盖 JSON/文本/SSE/NDJSON 响应脱敏、压缩解码与超限 fail-closed。两者都只对 `POST/PUT/PATCH` 的 `ingest_paths` 做入库扫描；请求头 `x-trace-id` 仅接受 1–128 位 ASCII 字母、数字与 `._:-`，合法值沿用到响应与审计，非法值重新生成；`policy=` 可直接传策略 JSON 路径。WSGI 对缺失/畸形/负数 `CONTENT_LENGTH` 返回 400 `rag_guard_invalid_content_length`（防止负数触发无界读取）；ASGI 与 WSGI 读取请求体异常时（ASGI `receive()` 抛异常 / WSGI `wsgi.input.read()` 抛异常）均默认 fail-closed 返回 400 `rag_guard_request_unreadable`（`reason=request_body_read_error`）并写 `ingest_not_inspected` 审计，显式 `fail_closed_on_uninspectable_ingest=False` 才放行；文本响应重写时保留原 BOM 与 UTF-16/UTF-32 字节序，不再把无 charset 的 UTF-16 响应静默改写成 UTF-8。
 
 中间件行为：
 
@@ -215,7 +215,7 @@ app.wsgi_app = RAGGuardWSGIMiddleware(app.wsgi_app, guard=guard, ingest_paths=("
   - JSON（`application/json` 与 `+json`）：递归扫描**所有字符串值**，不再只认 `text` / `content` / `documents` 字段，避免通过改名 `body`、`page_content`、`chunk`、`passages` 等绕过；对象内 `doc_id` / `id` 作为文档标识，没有标识时用字段路径；
   - 纯文本（`text/*`）与 `application/x-www-form-urlencoded`：按 `Content-Type` 的 `charset` 严格解码（无 `charset` 时自动识别 UTF-8/UTF-16/UTF-32 BOM，默认严格 UTF-8），再按整篇/按字段扫描；未知字符集、不可解码字节返回 400，不再用 `errors="replace"` 静默放行；
   - `multipart/form-data`：解析所有 part，扫描表单字段与文本/JSON/XML 类型的文件，以及扩展名在 `scan.include_extensions` 内的文件（如 `.md`/`.txt`/`.html`），part 文本同样按 `charset` 严格解码；二进制且不在扩展名清单内、或文本 part 解码失败的上传默认 **fail-closed 返回 415**（`{"error":"rag_guard_uninspectable_attachment","attachments":[...]}`）并写 `ingest_not_inspected` 审计；`scan_multipart=False` 可显式整段跳过（默认开启）；
-  - 入库无法检查的请求默认 **fail-closed**：不支持/缺失的 `Content-Type` 返回 `415 {"error":"rag_guard_unsupported_content_type"}`（`reason=unsupported_content_type`）；畸形 JSON、畸形 multipart、无效字符集或不可解码文本返回 `400 {"error":"rag_guard_invalid_ingest_payload"}`（`reason=invalid_ingest_payload`）；WSGI 读取请求体异常返回 `400 {"error":"rag_guard_request_unreadable"}`（`reason=request_body_read_error`）；均写 `ingest_not_inspected` 审计。显式设置 `fail_closed_on_uninspectable_ingest=False` 时才原样透传并保留审计；
+  - 入库无法检查的请求默认 **fail-closed**：不支持/缺失的 `Content-Type` 返回 `415 {"error":"rag_guard_unsupported_content_type"}`（`reason=unsupported_content_type`）；畸形 JSON、畸形 multipart、无效字符集或不可解码文本返回 `400 {"error":"rag_guard_invalid_ingest_payload"}`（`reason=invalid_ingest_payload`）；ASGI/WSGI 读取请求体异常返回 `400 {"error":"rag_guard_request_unreadable"}`（`reason=request_body_read_error`）；均写 `ingest_not_inspected` 审计。显式设置 `fail_closed_on_uninspectable_ingest=False` 时才原样透传并保留审计；
   - 任一文档被阻断时直接返回 `422`（`{"error": "rag_guard_blocked", ...}`），请求不会进入下游应用，并写 `ingest_blocked` 审计事件；
   - 请求体超过 `max_request_bytes`（默认 10 MB，同时检查 `Content-Length` 与分块累计）直接返回 `413`（`{"error": "rag_guard_request_too_large", ...}`），不进入下游应用，并写 `ingest_request_too_large` 审计事件；
   - 请求声明 `Content-Encoding: gzip` / `x-gzip` / `deflate`（含 raw deflate）时先解压再扫描，解压后同样受 `max_request_bytes` 上限约束（压缩炸弹超限返回 413，`reason=decompressed_max_request_bytes_exceeded`）；损坏的压缩体返回 `400 {"error":"rag_guard_invalid_content_encoding"}`，不支持的编码（如 `br`、`zstd` 或多重编码）返回 `415 {"error":"rag_guard_unsupported_content_encoding"}`，均写 `ingest_encoding_rejected` 审计；
@@ -297,9 +297,9 @@ app.wsgi_app = RAGGuardWSGIMiddleware(app.wsgi_app, guard=guard, ingest_paths=("
 - **HTTP SSRF / DNS rebinding**：`Guard` 只做 URL 策略判定；`SafeToolkit.http_get` 才做 DNS 解析、非公网地址拒绝、连接地址固化与 TLS 校验，默认拒绝私网目标且不跟随重定向。若业务使用自定义 HTTP 客户端，应放在固定出口代理/受限网络命名空间，或同样固定解析结果；默认 `allowed_hosts` 为空即拒绝所有出站。DNS 解析超时仍受系统 resolver 配置影响。
 - **中间件覆盖面与压缩**：ASGI 与 WSGI 两个适配器都覆盖 JSON、`text/*`、urlencoded 与 multipart 入库扫描（二进制 part 仅在扩展名属于 `scan.include_extensions` 且能按文本解码时扫描，压缩包/二进制本体不解析），并对 gzip/x-gzip/deflate 请求体做有界解压后扫描、将解压后的明文重放给下游；响应脱敏覆盖 JSON、文本（`text/*`、XML、JavaScript 等）、SSE、NDJSON/JSONL，以及 gzip/x-gzip/deflate 压缩的 JSON/文本（解压-脱敏-重压缩）。`br`/`zstd` 等非标准库编码、损坏压缩体与压缩流式响应默认 fail-closed，只有显式关闭 `fail_closed_on_uninspectable` 才会透传并留审计；图片/二进制等非文本内容类型不做脱敏，仍原样透传。若使用外层压缩代理，请将本中间件放在压缩层内侧或关闭代理压缩，避免把已压缩响应交给本层判定；SSE/NDJSON 脱敏以单个 event/line 为单位，不跨 event 拼接载荷；超大 event 默认终止流（响应头已发送，无法改 502），若关闭 fail-closed 则后续流原样透传，请配合审计告警。multipart 解析与压缩解压均受 `max_request_bytes` / `max_response_bytes` 限制。
 - **二进制附件上传配置**：默认 `fail_closed_on_uninspectable_ingest=True`，multipart 中出现无法按文本扫描的附件会返回 415（`attachments` 列出文件名），并写 `ingest_not_inspected` 审计。真实业务如果允许图片/PDF/压缩包等二进制附件，按风险三选一：① 最严格：上传接口只接收可检格式，业务侧拒绝二进制附件；② 需要放行但保留审计：显式设置 `fail_closed_on_uninspectable_ingest=False`，无法检查的附件会原样交给下游并记录 `ingest_not_inspected`，其余文本/JSON 内容仍会被扫描和阻断；③ 把二进制上传接口与 RAG 文本入库接口拆开，仅对文本入库路径启用 `ingest_paths` 的严格拦截。文本型附件（`.md`/`.txt`/`.html`/`.json`/`.xml` 等）可加入 `scan.include_extensions` 后按文本严格解码扫描。
-- **版本与发布**：当前版本 `1.0.6`。发布工作流 `.github/workflows/release.yml` 支持两种触发：推送 `rag-guard-v*` 标签自动发布，或在 GitHub Actions 手动运行 `workflow_dispatch` 并填已有标签（默认 `rag-guard-v1.0.6`，用于补发已存在的版本）。流程：校验标签与 `pyproject.toml`/`__init__.py` 版本一致 → lint → 89 条 rag-guard 单测 → 真实 HTTP 冒烟 → 构建 wheel 与 sdist → 干净 venv 安装校验 → 生成 `SHA256SUMS` → 创建 GitHub Release（已存在则跳过）。工作流仅发布 GitHub Release，不上传 PyPI；`GITHUB_TOKEN` 仅在作业级别授予 `contents: write`（顶层默认 `contents: read`，不需要 `id-token: write`），`actions/checkout` 与 `actions/setup-python` 固定到完整 commit SHA，构建/测试依赖固定精确版本（`pip==26.3.1`、`build==1.6.1`、`ruff==0.17.8`、`flask==3.1.3`）。安装：从 GitHub Release 下载 wheel/sdist，例如 `pip install https://github.com/1ouxilisi/rag-agent-redteam-lab/releases/download/rag-guard-v1.0.6/rag_guard-1.0.6-py3-none-any.whl`，或使用源码 `pip install -e .`。
+- **版本与发布**：当前版本 `1.0.7`。发布工作流 `.github/workflows/release.yml` 支持两种触发：推送 `rag-guard-v*` 标签自动发布，或在 GitHub Actions 手动运行 `workflow_dispatch` 并填已有标签（默认 `rag-guard-v1.0.7`，用于补发已存在的版本）。流程：校验标签与 `pyproject.toml`/`__init__.py` 版本一致 → lint → 91 条 rag-guard 单测 → 真实 HTTP 冒烟 → 构建 wheel 与 sdist → 干净 venv 安装校验 → 生成 `SHA256SUMS` → 创建 GitHub Release（已存在则跳过）。工作流仅发布 GitHub Release，不上传 PyPI；`GITHUB_TOKEN` 仅在作业级别授予 `contents: write`（顶层默认 `contents: read`，不需要 `id-token: write`），`actions/checkout` 与 `actions/setup-python` 固定到完整 commit SHA，构建/测试依赖固定精确版本（`pip==26.3.1`、`build==1.6.1`、`ruff==0.17.8`、`flask==3.1.3`）。安装：从 GitHub Release 下载 wheel/sdist，例如 `pip install https://github.com/1ouxilisi/rag-agent-redteam-lab/releases/download/rag-guard-v1.0.7/rag_guard-1.0.7-py3-none-any.whl`，或使用源码 `pip install -e .`。
 - **DLP 基于正则与内置密钥形状**：JSON 对象键与字符串值都会递归脱敏（包括嵌套 dict/list/tuple）；JSON/文本/二进制响应头也会做 DLP 扫描，命中密钥的响应头值（如 `X-Debug-Token`、带凭据或 token 的 `Location`）会被脱敏并记 `dlp_redaction`（`source=http_response_header`），`content-length`/`content-encoding` 等协议头不改写；覆盖常见 `sk-`、AWS、GitHub、Slack、Google、JWT、Bearer、URL 凭据、PEM 私钥和敏感 query 参数；业务自有密钥格式用 `dlp.extra_patterns` 补充。它不能替代密钥轮换与最小权限。
-- **测试覆盖**：`tests/test_rag_guard.py` 的 87 条离线单测加 `tests/test_rag_guard_wsgi_errors.py` 的 2 条回归测试（共 89 条）覆盖 24 个注入变体全阻断、正常文档 0 误报、编码/零宽/隐藏容器、策略校验、路径穿越与符号链接逃逸、HTTP 白名单与 SSRF 约束、CLI 退出码与 SARIF、执行器脱敏与审计、ASGI/WSGI 入库阻断/响应脱敏/超限行为（含纯文本、urlencoded、multipart 上传、413 请求上限、SSE 跨 chunk 事件脱敏、SSE 超大 event fail-closed/fail-open、NDJSON 逐行脱敏、gzip/deflate 请求解压扫描、压缩炸弹 413、损坏/不支持/多重编码拒绝、压缩请求解密后下游解析验证、gzip/deflate JSON/文本响应解压-脱敏-重压缩、文本响应字符集失败 fail-closed 与 fail-open、损坏/解压超限/不支持编码/压缩流 fail-closed 与 fail-open、非受检类型压缩响应原样透传、JSON 任意字段全字符串扫描、JSON 对象键与嵌套值脱敏、ASGI/WSGI 文本与透传二进制响应的响应头脱敏、畸形 JSON/缺失或不支持 Content-Type/畸形 multipart 的 fail-closed 与 fail-open、响应畸形/截断 JSON fail-closed 502 与 fail-open 原样透传、字符集感知 UTF-16/GB18030 文本与 JSON 解码、不可解码文本/未知字符集拒绝、multipart 不可检附件 415 与 fail-open、WSGI 原始请求/响应/流式/超限/Flask 集成、ASGI/WSGI 文本 BOM 与 UTF-16 字节序保真、WSGI NDJSON 逐行流式与行预算、WSGI 仅扫描写方法、负数/畸形 Content-Length 拒绝、WSGI trace id 沿用与非法请求头过滤、policy 路径加载与构造参数校验）；`tests/test_rag_guard_wsgi_errors.py` 另含 2 条回归测试覆盖 WSGI 请求体读取异常 fail-closed 与显式 fail-open；以及 `SafeToolkit` 的符号链接替换拒绝、非 UTF-8/超限、私网地址与多地址解析拒绝、HTTP 响应限制/内容类型/JSON 解析/不跟随重定向/响应头过滤与脱敏；无符号链接权限的 Windows 环境自动跳过符号链接用例。真实 HTTP 验收与压测见第 7 节。
+- **测试覆盖**：`tests/test_rag_guard.py` 的 89 条离线单测（含 ASGI 请求体读取异常 fail-closed 与显式 fail-open 2 条）加 `tests/test_rag_guard_wsgi_errors.py` 的 2 条回归测试（共 91 条）覆盖 24 个注入变体全阻断、正常文档 0 误报、编码/零宽/隐藏容器、策略校验、路径穿越与符号链接逃逸、HTTP 白名单与 SSRF 约束、CLI 退出码与 SARIF、执行器脱敏与审计、ASGI/WSGI 入库阻断/响应脱敏/超限行为（含纯文本、urlencoded、multipart 上传、413 请求上限、SSE 跨 chunk 事件脱敏、SSE 超大 event fail-closed/fail-open、NDJSON 逐行脱敏、gzip/deflate 请求解压扫描、压缩炸弹 413、损坏/不支持/多重编码拒绝、压缩请求解密后下游解析验证、gzip/deflate JSON/文本响应解压-脱敏-重压缩、文本响应字符集失败 fail-closed 与 fail-open、损坏/解压超限/不支持编码/压缩流 fail-closed 与 fail-open、非受检类型压缩响应原样透传、JSON 任意字段全字符串扫描、JSON 对象键与嵌套值脱敏、ASGI/WSGI 文本与透传二进制响应的响应头脱敏、畸形 JSON/缺失或不支持 Content-Type/畸形 multipart 的 fail-closed 与 fail-open、响应畸形/截断 JSON fail-closed 502 与 fail-open 原样透传、字符集感知 UTF-16/GB18030 文本与 JSON 解码、不可解码文本/未知字符集拒绝、multipart 不可检附件 415 与 fail-open、WSGI 原始请求/响应/流式/超限/Flask 集成、ASGI/WSGI 文本 BOM 与 UTF-16 字节序保真、WSGI NDJSON 逐行流式与行预算、WSGI 仅扫描写方法、负数/畸形 Content-Length 拒绝、WSGI trace id 沿用与非法请求头过滤、policy 路径加载与构造参数校验）；`tests/test_rag_guard_wsgi_errors.py` 覆盖 WSGI 请求体读取异常 fail-closed 与显式 fail-open；以及 `SafeToolkit` 的符号链接替换拒绝、非 UTF-8/超限、私网地址与多地址解析拒绝、HTTP 响应限制/内容类型/JSON 解析/不跟随重定向/响应头过滤与脱敏；无符号链接权限的 Windows 环境自动跳过符号链接用例。真实 HTTP 验收与压测见第 7 节。
 
 ## 7. 真实服务验证与压测
 
@@ -315,18 +315,18 @@ python scripts/rag_guard_benchmark.py --output docs/rag_guard_benchmark.json
 
 | 项目 | 请求数 | 吞吐 | p50 | p95 | p99 | 错误 |
 |---|---:|---:|---:|---:|---:|---:|
-| 顺序 `GET /agent`（JSON DLP） | 500 | 1409.4 req/s | 0.642 ms | 1.097 ms | 1.539 ms | 0 |
-| 顺序 `POST /ingest`（干净 JSON 扫描） | 100 | 1148.6 req/s | 0.827 ms | 1.120 ms | 1.413 ms | 0 |
-| 并发 8 worker `GET /agent` | 800 | 1939.2 req/s | 3.862 ms | 5.763 ms | 9.595 ms | 0 |
+| 顺序 `GET /agent`（JSON DLP） | 500 | 1682.6 req/s | 0.575 ms | 0.742 ms | 0.800 ms | 0 |
+| 顺序 `POST /ingest`（干净 JSON 扫描） | 100 | 1356.8 req/s | 0.709 ms | 0.823 ms | 1.103 ms | 0 |
+| 并发 8 worker `GET /agent` | 800 | 1729.2 req/s | 4.312 ms | 6.924 ms | 9.006 ms | 0 |
 
-服务端进程内存：压测前 RSS 50,292 KB，压测后 RSS 50,420 KB，峰值 RSS 50,420 KB。
+服务端进程内存：压测前 RSS 50,308 KB，压测后 RSS 50,436 KB，峰值 RSS 50,436 KB。
 
 **WSGI / Flask + Werkzeug（`RAGGuardWSGIMiddleware`）**
 
 | 项目 | 请求数 | 吞吐 | p50 | p95 | p99 | 错误 |
 |---|---:|---:|---:|---:|---:|---:|
-| 顺序 `GET /agent`（JSON DLP） | 500 | 713.4 req/s | 1.357 ms | 1.844 ms | 2.315 ms | 0 |
-| 顺序 `POST /ingest`（干净 JSON 扫描） | 100 | 641.7 req/s | 1.479 ms | 1.845 ms | 2.366 ms | 0 |
-| 并发 8 worker `GET /agent` | 800 | 675.0 req/s | 11.838 ms | 15.998 ms | 19.372 ms | 0 |
+| 顺序 `GET /agent`（JSON DLP） | 500 | 966.7 req/s | 0.996 ms | 1.341 ms | 1.486 ms | 0 |
+| 顺序 `POST /ingest`（干净 JSON 扫描） | 100 | 842.4 req/s | 1.128 ms | 1.424 ms | 1.748 ms | 0 |
+| 并发 8 worker `GET /agent` | 800 | 648.1 req/s | 12.139 ms | 15.948 ms | 17.957 ms | 0 |
 
-服务端进程内存：压测前 RSS 33,716 KB，压测后 RSS 34,356 KB，峰值 RSS 34,356 KB；34/34 功能检查通过。延迟包含客户端请求耗时、中间件脱敏与服务端审计写盘。该真实 WSGI 验收发现并修复了 Werkzeug `LimitedStream` 下读取超过 `CONTENT_LENGTH` 会阻塞的问题（现按 `CONTENT_LENGTH` 精确读取，并有 `_StrictWSGIInput` 单测锁定）；1.0.2 还通过真实 Flask 服务验证了 NDJSON 逐行脱敏、trace id 传播与 GET `/ingest` 不误拦；1.0.3 补齐 WSGI 请求体读取异常 fail-closed，1.0.4 补齐响应侧 `application/json` 畸形/截断 JSON 的 fail-closed（502 `rag_guard_response_not_inspected`，`reason=json_response_decode_failed`），1.0.5 补齐 JSON 对象键脱敏，1.0.6 补齐响应头脱敏，ASGI 与 WSGI 实测各 17 项、合计 34/34。
+服务端进程内存：压测前 RSS 33,848 KB，压测后 RSS 34,352 KB，峰值 RSS 34,488 KB；34/34 功能检查通过。延迟包含客户端请求耗时、中间件脱敏与服务端审计写盘。该真实 WSGI 验收发现并修复了 Werkzeug `LimitedStream` 下读取超过 `CONTENT_LENGTH` 会阻塞的问题（现按 `CONTENT_LENGTH` 精确读取，并有 `_StrictWSGIInput` 单测锁定）；1.0.2 还通过真实 Flask 服务验证了 NDJSON 逐行脱敏、trace id 传播与 GET `/ingest` 不误拦；1.0.3 补齐 WSGI 请求体读取异常 fail-closed，1.0.4 补齐响应侧 `application/json` 畸形/截断 JSON 的 fail-closed（502 `rag_guard_response_not_inspected`，`reason=json_response_decode_failed`），1.0.5 补齐 JSON 对象键脱敏，1.0.6 补齐响应头脱敏，1.0.7 补齐 ASGI 请求体读取异常 fail-closed（与 WSGI 对齐），ASGI 与 WSGI 实测各 17 项、合计 34/34。

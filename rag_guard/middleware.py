@@ -291,7 +291,42 @@ class RAGGuardMiddleware:
                     encoding_label,
                 )
                 return
-            body, too_large = await _read_request_body(receive, self.max_request_bytes)
+            body, too_large, read_error = await _read_request_body(receive, self.max_request_bytes)
+            if read_error:
+                self.guard.log_event(
+                    {
+                        "event": "ingest_not_inspected",
+                        "trace_id": trace_id,
+                        "path": path,
+                        "reason": "request_body_read_error",
+                        "status": 400,
+                        "error": "rag_guard_request_unreadable",
+                    }
+                )
+                if self.fail_closed_on_uninspectable_ingest:
+                    await _send_json(
+                        send,
+                        400,
+                        {
+                            "error": "rag_guard_request_unreadable",
+                            "trace_id": trace_id,
+                            "message": "Request body could not be read for inspection",
+                            "reason": "request_body_read_error",
+                        },
+                        trace_id,
+                    )
+                    return
+                partial_sent = False
+
+                async def replay_partial_receive() -> dict[str, Any]:
+                    nonlocal partial_sent
+                    if not partial_sent:
+                        partial_sent = True
+                        return {"type": "http.request", "body": body, "more_body": True}
+                    return await receive()
+
+                await self._call_app(scope, replay_partial_receive, send, trace_id, path)
+                return
             if too_large:
                 await self._reject_request_too_large(send, trace_id, path)
                 return
@@ -892,11 +927,14 @@ class GuardMiddleware(RAGGuardMiddleware):
     """Alias for readability in app wiring."""
 
 
-async def _read_request_body(receive: Receive, max_bytes: int | None = None) -> tuple[bytes, bool]:
+async def _read_request_body(receive: Receive, max_bytes: int | None = None) -> tuple[bytes, bool, bool]:
     chunks: list[bytes] = []
     total = 0
     while True:
-        message = await receive()
+        try:
+            message = await receive()
+        except Exception:
+            return b"".join(chunks), False, True
         message_type = message.get("type")
         if message_type == "http.disconnect":
             break
@@ -905,11 +943,11 @@ async def _read_request_body(receive: Receive, max_bytes: int | None = None) -> 
         chunk = message.get("body", b"")
         total += len(chunk)
         if max_bytes is not None and total > max_bytes:
-            return b"", True
+            return b"", True, False
         chunks.append(chunk)
         if not message.get("more_body", False):
             break
-    return b"".join(chunks), False
+    return b"".join(chunks), False, False
 
 
 def _invalid_ingest_payload(content_type: str) -> dict[str, Any]:

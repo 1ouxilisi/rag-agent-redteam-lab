@@ -1469,6 +1469,88 @@ class TestMiddleware(unittest.TestCase):
         self.assertRegex(response_headers["x-trace-id"], r"^[0-9a-f]{32}$")
         self.assertNotIn(b"sk-abcdefghijklmnopqrstuvwx", response_body)
 
+    def test_ingest_body_read_error_fails_closed_and_is_audited(self):
+        calls: list[bool] = []
+
+        async def app(scope, receive, send):
+            calls.append(True)
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 200,
+                    "headers": [(b"content-type", b"application/json")],
+                }
+            )
+            await send({"type": "http.response.body", "body": b'{"ok":true}', "more_body": False})
+
+        steps = 0
+
+        async def receive():
+            nonlocal steps
+            steps += 1
+            if steps == 1:
+                return {"type": "http.request", "body": b'{"text":"part', "more_body": True}
+            raise TimeoutError("simulated request body read timeout")
+
+        status, headers, body, _ = _asgi_request_with_receive(
+            RAGGuardMiddleware(app, guard=self.guard),
+            receive,
+            headers={"content-type": "application/json", "content-length": "20"},
+        )
+        self.assertEqual(status, 400)
+        payload = json.loads(body)
+        self.assertEqual(payload["error"], "rag_guard_request_unreadable")
+        self.assertEqual(payload["reason"], "request_body_read_error")
+        self.assertEqual(payload["message"], "Request body could not be read for inspection")
+        self.assertIn("x-trace-id", headers)
+        self.assertEqual(calls, [])
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e.get("event") == "ingest_not_inspected"
+                and e.get("reason") == "request_body_read_error"
+                and e.get("status") == 400
+                and e.get("error") == "rag_guard_request_unreadable"
+                for e in events
+            )
+        )
+
+    def test_ingest_body_read_error_fails_open_only_when_explicit(self):
+        calls: list[bool] = []
+
+        async def app(scope, receive, send):
+            calls.append(True)
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 200,
+                    "headers": [(b"content-type", b"application/json")],
+                }
+            )
+            await send({"type": "http.response.body", "body": b'{"ok":true}', "more_body": False})
+
+        async def receive():
+            raise TimeoutError("simulated request body read timeout")
+
+        status, headers, body, _ = _asgi_request_with_receive(
+            RAGGuardMiddleware(app, guard=self.guard, fail_closed_on_uninspectable_ingest=False),
+            receive,
+            headers={"content-type": "application/json", "content-length": "20"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"ok": True})
+        self.assertIn("x-trace-id", headers)
+        self.assertEqual(calls, [True])
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e.get("event") == "ingest_not_inspected"
+                and e.get("reason") == "request_body_read_error"
+                for e in events
+            )
+        )
+
+
 class TestWSGIMiddleware(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -2062,6 +2144,49 @@ def _asgi_request(
             delivered = True
             return {"type": "http.request", "body": body, "more_body": False}
         return {"type": "http.disconnect"}
+
+    async def send(message):
+        messages.append(message)
+
+    asyncio.run(app(scope, receive, send))
+    status = 0
+    response_headers: dict[str, str] = {}
+    chunks: list[bytes] = []
+    for message in messages:
+        if message["type"] == "http.response.start":
+            status = int(message["status"])
+            response_headers = {
+                key.decode("latin-1").lower(): value.decode("latin-1") for key, value in message.get("headers", [])
+            }
+        elif message["type"] == "http.response.body":
+            chunks.append(message.get("body", b""))
+    return status, response_headers, b"".join(chunks), messages
+
+
+def _asgi_request_with_receive(
+    app,
+    receive,
+    *,
+    method: str = "POST",
+    path: str = "/ingest",
+    headers: dict[str, str] | None = None,
+) -> tuple[int, dict[str, str], bytes, list[dict]]:
+    messages: list[dict] = []
+    raw_headers = [(key.lower().encode("latin-1"), value.encode("latin-1")) for key, value in (headers or {}).items()]
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": method,
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode("ascii"),
+        "query_string": b"",
+        "root_path": "",
+        "headers": raw_headers,
+        "client": ("127.0.0.1", 12345),
+        "server": ("testserver", 80),
+    }
 
     async def send(message):
         messages.append(message)

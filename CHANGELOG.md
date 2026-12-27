@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.7（ASGI 请求体读取异常 fail-closed）
+
+- **补齐 ASGI 读取异常防线**：`RAGGuardMiddleware` 读取入库请求体时此前未捕获 `receive()` 异常，传输中断/超时会直接抛给服务器，可能绕过入库扫描；1.0.7 改为捕获异常并写 `ingest_not_inspected` 审计（`reason=request_body_read_error`、`status=400`、`error=rag_guard_request_unreadable`），默认返回 `400 {"error":"rag_guard_request_unreadable"}` 且不进入下游；仅显式 `fail_closed_on_uninspectable_ingest=False` 才放行，并先重放已读到的部分分块再委托原 `receive()`。与 1.0.3 的 WSGI 读取异常语义对齐。
+- **回归测试与真实双栈验证**：新增 2 条 ASGI 回归测试（已读部分分块后读取异常 fail-closed 400 + 审计；显式 fail-open 放行并保留审计），`tests/test_rag_guard.py` 87→89 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 91 条 rag-guard 单测，全仓离线单测 187→189 条。完整双栈压测更新 `docs/rag_guard_benchmark.json`：ASGI 顺序 GET 1682.6 req/s（p95 0.742 ms）、顺序 ingest 1356.8 req/s、8 worker 并发 1729.2 req/s；WSGI 顺序 GET 966.7 req/s（p95 1.341 ms）、顺序 ingest 842.4 req/s、8 worker 并发 648.1 req/s；双栈各 17 项功能检查合计 34/34、0 错误。全仓门禁 `scripts/check.py` 40/40 步通过（366.5s），全仓单测 189 条通过（78.768s）。版本升至 `1.0.7`，`docs/rag_guard.md`、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.6（响应头 DLP 脱敏）
 
 - **修复响应头 DLP 绕过**：ASGI 与 WSGI 中间件此前只对响应体做 DLP 脱敏，响应头值原样透传；上游若用 `X-Debug-Token: sk-...`、带凭据或 token 的 `Location` 等响应头携带密钥即可绕过检查。1.0.6 在 `sanitize_responses=True` 且路径匹配 `response_paths` 时，对 ASGI `http.response.start` 与 WSGI `start_response` 的全部非协议响应头值调用 `Guard.redact_text` 脱敏（`source=http_response_header`，写 `dlp_redaction` 审计），跳过 `content-length`/`content-encoding`/`transfer-encoding`/`connection` 以免破坏帧边界；JSON、文本、SSE/NDJSON 与透传二进制响应的响应头均纳入。
