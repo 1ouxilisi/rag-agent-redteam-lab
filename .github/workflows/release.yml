@@ -79,6 +79,7 @@ jobs:
           PY
           /tmp/rag-guard-release-venv/bin/rag-guard --help > /dev/null
       - name: Publish to PyPI (Trusted Publishing)
+        if: ${{ vars.PYPI_TRUSTED_PUBLISHING == 'true' }}
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/
