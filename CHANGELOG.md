@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.21（审计日志文件权限 0600）
+
+- **收紧审计日志文件权限**：`AuditLogger` 此前用 `Path.open("ab")` 创建文件，按进程 umask 通常生成 `0644`，同机其他用户可读脱敏后的工具参数与审计元数据。1.0.21 在 POSIX 上以 `os.open(..., 0o600)` 创建审计文件，每次写入前用 `fchmod(fd, 0o600)` 收紧已有宽权限文件，轮转备份继承 `0600`；Windows 保持原有行为。
+- **回归测试与全仓验证**：新增 1 条 POSIX 离线单测（预置 `0644` 文件写入后被收紧为 `0600`、轮转后当前文件与 `.1` 备份均为 `0600`、新建文件为 `0600`），`tests/test_rag_guard.py` 114→115 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 117 条 rag-guard 单测，全仓离线单测 214→215 条；全仓门禁 `scripts/check.py` 40/40 步通过（369.8s），全仓单测 215 条通过（79.869s），`scripts/selfcheck.py`、`ruff check .` 与 `scripts/quickstart_rag_guard.py` 通过。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.21，双栈 54/54、0 错误；ASGI 顺序 GET 1512.33 req/s、p95 0.733 ms，并发 1677.4 req/s；WSGI 顺序 GET 966.64 req/s、p95 1.29 ms，并发 650.19 req/s）。版本升至 `1.0.21`，`docs/rag_guard.md`、威胁模型、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.20（SafeToolkit HTTP 总时长硬截止）
 
 - **修复慢速滴流响应可无限续期**：`SafeToolkit.http_get` 此前把 `timeout` 作为每次 socket 操作的超时，服务端只要按小于 timeout 的间隔逐字节发送响应，单次请求就会远超总超时。1.0.20 以单调时钟计算请求总截止时间，连接/TLS/发送/响应头/响应体每次 I/O 使用剩余预算，并启动守护定时器在到期时主动关闭底层 socket；响应体改为 `read1` 分块读取，到期统一返回 `http_timeout`（仍写 `tool_execution_error` 审计）。

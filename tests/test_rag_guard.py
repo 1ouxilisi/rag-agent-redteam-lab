@@ -742,6 +742,26 @@ class TestAuditLogger(unittest.TestCase):
             with self.assertRaises(ValueError):
                 AuditLogger(bad_path, backup_count=-1)
 
+    def test_audit_files_are_owner_only_on_posix_even_if_preexisting_wider(self):
+        if os.name != "posix":
+            self.skipTest("POSIX file permissions only")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir).resolve()
+            path = tmp / "audit.jsonl"
+            path.write_text('{"event":"old"}\n', encoding="utf-8")
+            os.chmod(path, 0o644)
+            logger = AuditLogger(path, max_bytes=120, backup_count=1)
+            for index in range(6):
+                logger.log({"event": "test", "i": index, "pad": "x" * 30})
+            rotated = path.with_name("audit.jsonl.1")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertTrue(rotated.exists())
+            self.assertEqual(rotated.stat().st_mode & 0o777, 0o600)
+
+            fresh = tmp / "fresh.jsonl"
+            AuditLogger(fresh).log({"event": "test"})
+            self.assertEqual(fresh.stat().st_mode & 0o777, 0o600)
+
     def test_audit_serialization_failures_are_isolated_and_surrogates_escaped(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir).resolve()

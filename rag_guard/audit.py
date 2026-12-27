@@ -97,8 +97,20 @@ class AuditLogger:
                 current_size = 0
             if current_size > 0 and current_size + len(encoded) > self.max_bytes:
                 self._rotate_locked()
-        with self.path.open("ab") as handle:
-            handle.write(encoded)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+        if hasattr(os, "O_CLOEXEC"):
+            flags |= os.O_CLOEXEC
+        fd = os.open(self.path, flags, 0o600)
+        try:
+            # Tighten pre-existing or umask-widened audit files to owner-only on POSIX.
+            if hasattr(os, "fchmod"):
+                os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "ab") as handle:
+                fd = -1
+                handle.write(encoded)
+        finally:
+            if fd >= 0:
+                os.close(fd)
 
     def _rotate_locked(self) -> None:
         if self.path is None:
