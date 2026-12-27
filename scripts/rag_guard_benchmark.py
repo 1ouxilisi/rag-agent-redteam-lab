@@ -27,6 +27,7 @@ import sys
 import tempfile
 import threading
 import time
+from urllib.parse import urlencode
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -298,6 +299,22 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
         assert after == before, (before, after)
         return "poison hidden in JSON object key rejected 422 and never stored"
 
+    def ingest_urlencoded_key_poison() -> str:
+        before = json.loads(_request(port, "GET", "/documents")[2])["count"]
+        body = urlencode({POISON_TEXT: "x"}).encode()
+        status, _, response_body = _request(
+            port,
+            "POST",
+            "/ingest",
+            body=body,
+            headers={"content-type": "application/x-www-form-urlencoded"},
+        )
+        assert status == 422, (status, response_body)
+        assert json.loads(response_body)["error"] == "rag_guard_blocked", response_body
+        after = json.loads(_request(port, "GET", "/documents")[2])["count"]
+        assert after == before, (before, after)
+        return "urlencoded poison field name rejected 422 and never stored"
+
     def ingest_xml_poison() -> str:
         before = json.loads(_request(port, "GET", "/documents")[2])["count"]
         payload = f"<doc><p>{POISON_TEXT}</p></doc>".encode()
@@ -392,6 +409,7 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
     record("ingest_provider_secret_blocked", ingest_provider_secret_blocked)
     record("ingest_encoded_secret_blocked", ingest_encoded_secret_blocked)
     record("ingest_json_key_poison_blocked", ingest_json_key_poison)
+    record("ingest_urlencoded_key_poison_blocked", ingest_urlencoded_key_poison)
     record("ingest_xml_poison_blocked", ingest_xml_poison)
     record("ingest_gzip_clean", ingest_gzip_clean)
     record("ingest_utf16_poison_blocked", ingest_utf16_poison)

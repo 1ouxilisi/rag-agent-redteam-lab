@@ -74,15 +74,15 @@ class Guard:
             failure_policy=audit_failure_policy,
             on_error=audit_on_error,
         )
-        self._redactor = (
-            Redactor(
-                label=self.policy.redaction_label,
-                extra_patterns=self.policy.extra_dlp_patterns,
-                extra_sensitive_keys=self.policy.extra_sensitive_keys,
-            )
-            if self.policy.dlp_enabled
-            else None
+        # URL egress secret blocking is a policy check, not an output-DLP feature:
+        # build the probe even when dlp.enabled is false so block_secret_in_url cannot
+        # be silently bypassed.  ``_redactor`` remains the output-DLP switch.
+        self._secret_probe = Redactor(
+            label=self.policy.redaction_label,
+            extra_patterns=self.policy.extra_dlp_patterns,
+            extra_sensitive_keys=self.policy.extra_sensitive_keys,
         )
+        self._redactor = self._secret_probe if self.policy.dlp_enabled else None
 
     def log_event(self, event: Mapping[str, Any]) -> None:
         self.audit.log(event)
@@ -421,8 +421,8 @@ class Guard:
                     "query_value_too_long",
                     f"query parameter {key!r} length {len(value)} exceeds max_query_value_length={rule.max_query_value_length}",
                 )
-        if rule.block_secret_in_url and self._redactor is not None:
-            if self._redactor.has_secret(raw_url) or self._redactor.has_secret(parts.fragment):
+        if rule.block_secret_in_url:
+            if self._secret_probe.has_secret(raw_url) or self._secret_probe.has_secret(parts.fragment):
                 return deny("secret_in_url", "url contains a secret or sensitive parameter and is blocked from egress")
         return self._decision(
             allowed=True,

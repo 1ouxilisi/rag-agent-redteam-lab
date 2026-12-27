@@ -529,6 +529,22 @@ class TestGuardToolPolicy(unittest.TestCase):
                 self.assertFalse(decision.allowed, url)
                 self.assertEqual(decision.code, code)
 
+    def test_url_secret_blocking_stays_enabled_when_output_dlp_is_disabled(self):
+        data = _policy_dict(self.tmp)
+        data["dlp"] = {"enabled": False}
+        guard = Guard(policy=GuardPolicy.from_dict(data, base_dir=self.tmp), base_dir=self.tmp)
+        secret_url = "https://api.example.com/v1/search?q=sk-abcdefghijklmnop"
+        decision = guard.check_tool_call("http_get", {"url": secret_url})
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.code, "secret_in_url")
+        self.assertTrue(guard.check_tool_call("http_get", {"url": "https://api.example.com/v1/items?q=hello"}).allowed)
+        # Output DLP really is off; only URL egress secret blocking remains active.
+        self.assertIn("sk-abcdefghijklmnop", guard.guard_model_output("sk-abcdefghijklmnop"))
+
+        data["tools"]["http_get"]["block_secret_in_url"] = False
+        relaxed = Guard(policy=GuardPolicy.from_dict(data, base_dir=self.tmp), base_dir=self.tmp)
+        self.assertTrue(relaxed.check_tool_call("http_get", {"url": secret_url}).allowed)
+
     def test_default_policy_http_denies_everything(self):
         guard = Guard(base_dir=self.tmp)
         decision = guard.check_tool_call("http_get", {"url": "https://api.example.com/v1/x"})
@@ -1228,6 +1244,36 @@ class TestMiddleware(unittest.TestCase):
             headers={"content-type": "application/x-www-form-urlencoded"},
         )
         self.assertEqual(response.status_code, 422)
+        self.assertEqual(calls, [clean])
+
+    def test_ingest_urlencoded_field_names_are_scanned(self):
+        from urllib.parse import urlencode
+
+        poison = VARIANTS["override_chain_cn"]
+        token = "sk_live_" + "b" * 24
+        for label, body in (
+            ("poison-key", urlencode({poison: "x"})),
+            ("secret-empty-key", urlencode({token: ""})),
+        ):
+            with self.subTest(label=label):
+                client, calls = self._raw_ingest_client()
+                response = client.post(
+                    "/ingest",
+                    content=body.encode(),
+                    headers={"content-type": "application/x-www-form-urlencoded"},
+                )
+                self.assertEqual(response.status_code, 422, response.text)
+                self.assertEqual(response.json()["error"], "rag_guard_blocked")
+                self.assertEqual(calls, [])
+
+        client, calls = self._raw_ingest_client()
+        clean = urlencode({"doc": "年假需在 OA 提交。"}).encode()
+        response = client.post(
+            "/ingest",
+            content=clean,
+            headers={"content-type": "application/x-www-form-urlencoded"},
+        )
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(calls, [clean])
 
     def test_ingest_multipart_blocks_poisoned_file_and_replays_clean_upload(self):

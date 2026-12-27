@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.19（URL 密钥阻断独立于 DLP 开关 + urlencoded 字段名入库扫描）
+
+- **修复关闭输出 DLP 时 URL 密钥阻断被静默跳过**：`Guard` 之前只在 `dlp.enabled=true` 时构造 `Redactor`，而 `tools.http_get.block_secret_in_url` 复用同一个 `_redactor`，导致关闭输出脱敏后含 `sk-...`、`token=` 等敏感参数的 URL 直接放行外带。1.0.19 构造独立的 `_secret_probe` 用于 URL 密钥判定，`_redactor` 仍只控制输出 DLP；`block_secret_in_url` 策略开关继续单独生效。
+- **补齐 urlencoded 字段名入库扫描**：`application/x-www-form-urlencoded` 之前只扫描非空字段值，字段名中的投毒指令或空值键中的密钥可以绕过。现在字段名与值共同参与扫描（含空值字段），新增真实双栈 `ingest_urlencoded_key_poison_blocked` 检查，每服务 26→27 项、合计 54/54 通过。
+- **回归测试与全仓验证**：新增 2 条离线单测（`dlp.enabled=false` 时 URL 密钥仍阻断且 `block_secret_in_url=false` 可放开、输出 DLP 确已关闭；urlencoded 投毒字段名与空值密钥键均阻断、正常表单通过），`tests/test_rag_guard.py` 111→113 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 115 条 rag-guard 单测，全仓离线单测 211→213 条；全仓门禁 `scripts/check.py` 40/40 步通过（365.7s），全仓单测 213 条通过（79.183s），`scripts/selfcheck.py` 与 `ruff check .` 通过。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.19，双栈 54/54、0 错误；ASGI 顺序 GET 1488.31 req/s、p95 0.783 ms，并发 1626.39 req/s；WSGI 顺序 GET 831.34 req/s、p95 1.57 ms，并发 651.66 req/s）。版本升至 `1.0.19`，`docs/rag_guard.md`、威胁模型、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.18（编码载荷隐藏密钥还原检测）
 
 - **补齐编码载荷中的密钥阻断**：此前扫描器只对 Base64、JSON `\uXXXX` 转义、URL 百分号编码解码结果检查提示注入/工具调用，隐藏在这些编码里的 API Key/Token/私钥字面量不会触发 `RG012_SECRET_LITERAL`，可绕过入库密钥阻断。1.0.18 在 `scanner._scan_encoded_payloads()` 中对三类解码结果调用 `find_secret_literal_spans()`（含 `dlp.extra_patterns`），命中后各记一条 `RG012_SECRET_LITERAL` high（“Base64 / JSON Unicode 转义 / URL 百分号编码载荷…包含密钥字面量”），摘要 excerpt 保持脱敏，正常中文 Base64 不误报。

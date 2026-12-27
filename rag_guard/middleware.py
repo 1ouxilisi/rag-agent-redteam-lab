@@ -133,8 +133,11 @@ def inspect_ingest_request(
         except (ValueError, UnicodeDecodeError, LookupError):
             return None, _invalid_ingest_payload(content_type)
         for index, (key, value) in enumerate(pairs):
-            if value.strip():
-                docs.append((f"{path}#{key or index}", value))
+            if key or value.strip():
+                # Field names are attacker-controlled too: scan key and value together so
+                # poison or secrets hidden in the form key cannot bypass ingest inspection.
+                text = f"{key}\n{value}" if key else value
+                docs.append((f"{path}#{key or index}", text))
     elif media_type == "application/json" or media_type.endswith("+json"):
         text = _decode_text_bytes(body, charset)
         if text is None:
