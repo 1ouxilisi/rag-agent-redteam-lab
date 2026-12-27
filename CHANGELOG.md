@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.3（WSGI 请求体读取异常 fail-closed）
+
+- **WSGI 请求体读取异常 fail-closed**：`RAGGuardWSGIMiddleware` 读取 `wsgi.input` 抛出异常时记录 `ingest_not_inspected` 审计（`reason=request_body_read_error`、`status=400`、`error=rag_guard_request_unreadable`），默认返回 `400 {"error":"rag_guard_request_unreadable"}` 且不进入下游应用；仅显式设置 `fail_closed_on_uninspectable_ingest=False` 时才透传并保留审计。
+- **回归测试与发布**：新增 `tests/test_rag_guard_wsgi_errors.py` 2 条单测覆盖读取异常 fail-closed 与显式 fail-open，并接入发布工作流；`tests.test_rag_guard`（80 条）加该模块共 82 条 rag-guard 单测。版本升至 `1.0.3`，`docs/rag_guard.md` 与发布工作流默认示例标签同步更新。
+
 ## 2026-12-27 — rag-guard 发布链路（GitHub OIDC Trusted Publishing）
 
 - `.github/workflows/release.yml` 增加 `id-token: write` 与 `pypa/gh-action-pypi-publish@release/v1`，通过 GitHub OIDC 向 PyPI Trusted Publisher 认证，无需本地或仓库内长期 PyPI token；PyPI 上传步骤由仓库 Actions 变量 `PYPI_TRUSTED_PUBLISHING=true` 控制，默认跳过（未配置 PyPI 时仍会正常创建 GitHub Release）。新增 `workflow_dispatch` 按已有标签补发（默认 `rag-guard-v1.0.2`），发布前校验标签与 `pyproject.toml`/`__init__.py` 版本一致，GitHub Release 已存在时跳过创建。准备上架 PyPI 时在 PyPI 配置 Pending Trusted Publisher：Project `rag-guard`、Owner `1ouxilisi`、Repository `rag-agent-redteam-lab`、Workflow `release.yml`、Environment 留空，并设置仓库变量 `PYPI_TRUSTED_PUBLISHING=true`，之后在 Actions 手动运行一次即可上传 1.0.2，后续推送 `rag-guard-v*` 标签自动上传 PyPI 并创建 GitHub Release。`docs/rag_guard.md`、中英文 README 同步说明。
