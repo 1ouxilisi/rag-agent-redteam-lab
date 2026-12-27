@@ -67,6 +67,7 @@ class GuardPolicy:
     dlp_enabled: bool = True
     redaction_label: str = "[REDACTED]"
     extra_dlp_patterns: tuple[str, ...] = ()
+    extra_sensitive_keys: tuple[str, ...] = ()
     audit_log_allowed: bool = False
     base_dir: Path = field(default_factory=lambda: Path.cwd().resolve())
 
@@ -86,7 +87,7 @@ class GuardPolicy:
 
         scan = _parse_scan(data.get("scan", {}))
         tools = _parse_tools(data.get("tools", {}), base)
-        dlp, extra = _parse_dlp(data.get("dlp", {}))
+        dlp, extra, extra_keys = _parse_dlp(data.get("dlp", {}))
         audit = data.get("audit", {})
         if not isinstance(audit, Mapping):
             raise PolicyError("audit must be an object")
@@ -103,6 +104,7 @@ class GuardPolicy:
             dlp_enabled=dlp["enabled"],
             redaction_label=dlp["label"],
             extra_dlp_patterns=extra,
+            extra_sensitive_keys=extra_keys,
             audit_log_allowed=log_allowed,
             base_dir=base,
         )
@@ -151,6 +153,7 @@ class GuardPolicy:
                 "enabled": self.dlp_enabled,
                 "redaction_label": self.redaction_label,
                 "extra_patterns": list(self.extra_dlp_patterns),
+                "extra_sensitive_keys": list(self.extra_sensitive_keys),
             },
             "audit": {"log_allowed": self.audit_log_allowed},
         }
@@ -198,6 +201,7 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         "enabled": True,
         "redaction_label": "[REDACTED]",
         "extra_patterns": [],
+        "extra_sensitive_keys": [],
     },
     "audit": {"log_allowed": False},
 }
@@ -347,10 +351,10 @@ def _parse_tools(raw: Any, base_dir: Path) -> dict[str, ToolPolicy]:
     return tools
 
 
-def _parse_dlp(raw: Any) -> tuple[dict[str, Any], tuple[str, ...]]:
+def _parse_dlp(raw: Any) -> tuple[dict[str, Any], tuple[str, ...], tuple[str, ...]]:
     if not isinstance(raw, Mapping):
         raise PolicyError("dlp must be an object")
-    unknown = set(raw) - {"enabled", "redaction_label", "extra_patterns"}
+    unknown = set(raw) - {"enabled", "redaction_label", "extra_patterns", "extra_sensitive_keys"}
     if unknown:
         raise PolicyError(f"unknown dlp keys: {sorted(unknown)}")
     enabled = _require_bool(raw.get("enabled", True), "dlp.enabled")
@@ -365,7 +369,15 @@ def _parse_dlp(raw: Any) -> tuple[dict[str, Any], tuple[str, ...]]:
             re.compile(pattern)
         except re.error as exc:
             raise PolicyError(f"invalid dlp.extra_patterns regex {pattern!r}: {exc}") from exc
-    return {"enabled": enabled, "label": label}, tuple(extra_raw)
+    extra_keys_raw = raw.get("extra_sensitive_keys", [])
+    if not isinstance(extra_keys_raw, list) or any(
+        not isinstance(k, str) or not k.strip() for k in extra_keys_raw
+    ):
+        raise PolicyError("dlp.extra_sensitive_keys must be a list of non-empty key names")
+    for key_name in extra_keys_raw:
+        if not re.sub(r"[^a-z0-9]", "", key_name.lower()):
+            raise PolicyError(f"dlp.extra_sensitive_keys entry {key_name!r} has no letters or digits")
+    return {"enabled": enabled, "label": label}, tuple(extra_raw), tuple(extra_keys_raw)
 
 
 def default_policy(base_dir: str | Path | None = None) -> GuardPolicy:

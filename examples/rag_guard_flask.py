@@ -39,6 +39,21 @@ app = Flask(__name__)
 app.wsgi_app = RAGGuardWSGIMiddleware(app.wsgi_app, guard=guard, ingest_paths=("/ingest",))
 
 
+@app.get("/credential-fields")
+def credential_fields():
+    # Short credential values that match no secret shape: DLP must redact them by key name.
+    return jsonify(
+        {
+            "password": "hunter2",
+            "db_password": "p@ssw0rd",
+            "api_key": "short-key",
+            "token": "opaque-token",
+            "token_count": 42,
+            "tokens": 100,
+        }
+    )
+
+
 @app.get("/health")
 def health():
     return jsonify({"ok": True})

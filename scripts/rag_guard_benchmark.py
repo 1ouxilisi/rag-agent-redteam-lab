@@ -129,6 +129,16 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
         assert int(headers["content-length"]) == len(body), (headers.get("content-length"), len(body))
         return "JSON secret object key and nested value redacted"
 
+    def credential_key_dlp() -> str:
+        status, headers, body = _request(port, "GET", "/credential-fields")
+        assert status == 200, (status, body)
+        payload = json.loads(body.decode("utf-8"))
+        for key in ("password", "db_password", "api_key", "token"):
+            assert payload[key] == "[REDACTED]", (key, payload)
+        assert payload["token_count"] == 42 and payload["tokens"] == 100, payload
+        assert int(headers["content-length"]) == len(body), (headers.get("content-length"), len(body))
+        return "credential-named JSON fields redacted while count fields preserved"
+
     def response_header_dlp() -> str:
         status, headers, body = _request(port, "GET", "/header-leak")
         assert status == 200, (status, body)
@@ -319,6 +329,7 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
     record("health", health)
     record("json_response_dlp", json_dlp)
     record("json_key_dlp", json_key_dlp)
+    record("credential_key_dlp", credential_key_dlp)
     record("response_header_dlp", response_header_dlp)
     record("deep_json_dlp", deep_json_dlp)
     record("cjk_adjacent_dlp", cjk_adjacent_dlp)

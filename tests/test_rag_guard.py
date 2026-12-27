@@ -242,6 +242,79 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertEqual(clean["nested"]["Bearer [REDACTED]"], ["plain"])
 
 
+    def test_redactor_redacts_credential_named_keys_and_keeps_benign_fields(self):
+        redactor = Redactor()
+        payload = {
+            "password": "hunter2",
+            "db_password": "p@ssw0rd",
+            "api_key": "abc123",
+            "X-API-Key": "hdr-key",
+            "clientSecret": "s3cr3t",
+            "authorization": "opaque-auth",
+            "Set-Cookie": "sid=abc",
+            "token": "opaque-token",
+            "debug_token": "debug-opaque",
+            "refresh_token": "refresh-opaque",
+            "token_count": 42,
+            "tokens": 100,
+            "secretary": "Jane",
+            "public_key": "pub-key",
+            "password_hint": "生日",
+            "empty_password": "",
+            "nil_password": None,
+            "note": "ok",
+            "user": {"old_password": "hunter3", "nickname": "safe"},
+        }
+        clean, count = redactor.redact_obj(payload)
+        for key in (
+            "password",
+            "db_password",
+            "api_key",
+            "X-API-Key",
+            "clientSecret",
+            "authorization",
+            "Set-Cookie",
+            "token",
+            "debug_token",
+            "refresh_token",
+        ):
+            self.assertEqual(clean[key], "[REDACTED]", key)
+        self.assertEqual(clean["user"], {"old_password": "[REDACTED]", "nickname": "safe"})
+        self.assertEqual(clean["token_count"], 42)
+        self.assertEqual(clean["tokens"], 100)
+        self.assertEqual(clean["secretary"], "Jane")
+        self.assertEqual(clean["public_key"], "pub-key")
+        self.assertEqual(clean["password_hint"], "生日")
+        self.assertEqual(clean["empty_password"], "")
+        self.assertIsNone(clean["nil_password"])
+        self.assertEqual(clean["note"], "ok")
+        self.assertGreaterEqual(count, 11)
+        self.assertNotIn("hunter2", json.dumps(clean))
+        self.assertNotIn("abc123", json.dumps(clean))
+
+    def test_policy_extra_sensitive_keys_extend_redaction(self):
+        data = copy.deepcopy(DEFAULT_POLICY_DICT)
+        data["dlp"]["extra_sensitive_keys"] = ["license", "PIN-code"]
+        policy = GuardPolicy.from_dict(data)
+        self.assertEqual(policy.extra_sensitive_keys, ("license", "PIN-code"))
+        self.assertEqual(policy.to_dict()["dlp"]["extra_sensitive_keys"], ["license", "PIN-code"])
+        guard = Guard(policy=policy)
+        clean = guard.redact_data(
+            {"software_license": "L-123", "pin_code": "4321", "zip_code": "6789", "note": "ok"}
+        )
+        self.assertEqual(clean["software_license"], "[REDACTED]")
+        self.assertEqual(clean["pin_code"], "[REDACTED]")
+        self.assertEqual(clean["zip_code"], "6789")
+        self.assertEqual(clean["note"], "ok")
+        for bad in ([""], ["---"], "license", [123]):
+            bad_data = copy.deepcopy(DEFAULT_POLICY_DICT)
+            bad_data["dlp"]["extra_sensitive_keys"] = bad
+            with self.subTest(bad=bad):
+                with self.assertRaises(PolicyError):
+                    GuardPolicy.from_dict(bad_data)
+        with self.assertRaises(ValueError):
+            Redactor(extra_sensitive_keys=["!!"])
+
     def test_redact_obj_handles_reference_cycles_and_shared_references(self):
         redactor = Redactor()
         payload: dict = {"secret": "sk-abcdefghijklmnopqrstuvwx", "safe": "ok"}
@@ -257,7 +330,7 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertEqual(clean["safe"], "ok")
         self.assertEqual(clean["self"], "[REDACTED]")
         self.assertEqual(clean["list_cycle"], ["[REDACTED]"])
-        self.assertEqual(clean["shared"][0]["token"], "Bearer [REDACTED]")
+        self.assertEqual(clean["shared"][0]["token"], "[REDACTED]")
         self.assertEqual(clean["shared"][0], clean["shared"][1])
         self.assertNotIn("abcdefghijklmnopqrstuv", json.dumps(clean))
 

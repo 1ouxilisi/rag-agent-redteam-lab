@@ -41,10 +41,44 @@ _BUILTIN_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
-class Redactor:
-    """Redact common secret shapes while preserving surrounding structure."""
+# Normalized key suffixes treated as credential containers in structured objects. Keys are
+# lowercased and stripped of separators/camelCase boundaries, so api_key / apiKey / X-API-Key
+# and db_password / old-password all match; token_count / tokens / secretary / public_key do not.
+_SENSITIVE_KEY_SUFFIXES = frozenset(
+    {
+        "password",
+        "passwd",
+        "pwd",
+        "passcode",
+        "passphrase",
+        "secret",
+        "apikey",
+        "accesskey",
+        "accesskeyid",
+        "secretkey",
+        "privatekey",
+        "signingkey",
+        "token",
+        "authorization",
+        "cookie",
+        "sessionid",
+    }
+)
 
-    def __init__(self, label: str = "[REDACTED]", extra_patterns: Iterable[str] = ()) -> None:
+
+def _normalize_key_name(key: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", key.lower())
+
+
+class Redactor:
+    """Redact common secret shapes and credential-named fields while preserving structure."""
+
+    def __init__(
+        self,
+        label: str = "[REDACTED]",
+        extra_patterns: Iterable[str] = (),
+        extra_sensitive_keys: Iterable[str] = (),
+    ) -> None:
         if not isinstance(label, str) or not label:
             raise ValueError("redaction label must be a non-empty string")
         self.label = label
@@ -54,6 +88,23 @@ class Redactor:
                 self._extra.append(re.compile(pattern))
             except re.error as exc:
                 raise ValueError(f"invalid extra DLP pattern {pattern!r}: {exc}") from exc
+        suffixes = set(_SENSITIVE_KEY_SUFFIXES)
+        for key_name in extra_sensitive_keys:
+            if not isinstance(key_name, str) or not key_name.strip():
+                raise ValueError("extra_sensitive_keys entries must be non-empty strings")
+            normalized = _normalize_key_name(key_name)
+            if not normalized:
+                raise ValueError(f"extra_sensitive_keys entry {key_name!r} has no letters or digits")
+            suffixes.add(normalized)
+        self._sensitive_key_suffixes = frozenset(suffixes)
+
+    def _is_sensitive_key(self, key: Any) -> bool:
+        if not isinstance(key, str) or not key:
+            return False
+        normalized = _normalize_key_name(key)
+        return bool(normalized) and any(
+            normalized.endswith(suffix) for suffix in self._sensitive_key_suffixes
+        )
 
     def _apply(self, pattern: re.Pattern[str], text: str, replacement) -> tuple[str, int]:
         return pattern.subn(replacement, text)
@@ -120,9 +171,13 @@ class Redactor:
                     total = 0
                     for key, item in value.items():
                         clean_key, key_count = self._redact_obj(key, active)
-                        redacted, item_count = self._redact_obj(item, active)
-                        out[clean_key] = redacted
-                        total += key_count + item_count
+                        if self._is_sensitive_key(key) and item is not None and item != "":
+                            out[clean_key] = self.label
+                            total += key_count + 1
+                        else:
+                            redacted, item_count = self._redact_obj(item, active)
+                            out[clean_key] = redacted
+                            total += key_count + item_count
                     return out, total
                 if isinstance(value, list):
                     items = []

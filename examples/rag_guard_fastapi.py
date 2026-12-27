@@ -127,6 +127,19 @@ def big_payload() -> dict[str, str]:
     return {"text": "a" * 4_100_000}
 
 
+@app.get("/credential-fields")
+def credential_fields() -> dict[str, object]:
+    # Short credential values that match no secret shape: DLP must redact them by key name.
+    return {
+        "password": "hunter2",
+        "db_password": "p@ssw0rd",
+        "api_key": "short-key",
+        "token": "opaque-token",
+        "token_count": 42,
+        "tokens": 100,
+    }
+
+
 @app.get("/documents")
 def documents() -> dict[str, object]:
     return {"count": len(DOCUMENTS), "documents": DOCUMENTS}

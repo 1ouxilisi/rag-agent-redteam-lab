@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.13（结构化敏感字段名 DLP 脱敏）
+
+- **修复结构化对象中短口令 / API Key 不脱敏**：`Redactor.redact_obj` 此前只按值的已知密钥形状脱敏，模型或工具返回 `{"password":"hunter2","api_key":"abc123","client_secret":"s3cr3t"}` 这类短口令时原样泄漏且计数为 0。1.0.13 对 dict 字段名做归一化（小写并去除分隔符），字段名以 `password` / `passwd` / `pwd` / `passcode` / `passphrase` / `secret` / `apikey` / `accesskey` / `accesskeyid` / `secretkey` / `privatekey` / `signingkey` / `token` / `authorization` / `cookie` / `sessionid` 结尾时整值替换为脱敏标签并计入脱敏次数；兼容 `db_password`、`X-API-Key`、`clientSecret`、`debug_token`、`Set-Cookie` 等命名，不误删 `token_count`、`tokens`、`secretary`、`public_key`、空值与 `null`。
+- **新增 `dlp.extra_sensitive_keys` 策略扩展**：业务私有凭据字段名可加入该列表，按同一归一化后缀规则匹配；策略加载严格校验必须是非空字符串列表且每项含字母数字，`GuardPolicy.to_dict` / 默认策略同步输出该字段；`Guard` 将配置传入 `Redactor`，工具参数、工具结果、模型输出与 HTTP 响应脱敏共享同一规则。
+- **示例与真实双栈验收**：FastAPI / Flask 示例新增 `/credential-fields`（短口令、`api_key`、`token` 与 `token_count`/`tokens` 计数并存），`scripts/rag_guard_benchmark.py` 新增 `credential_key_dlp` 检查项，每服务检查 21→22 项、双栈合计 44/44 通过；`docs/rag_guard_benchmark.json`、`docs/rag_guard.md` 基准表、威胁模型、README 与两页 Pages 同步更新（ASGI 顺序 GET 1419.72 req/s、p95 0.853 ms；WSGI 顺序 GET 894.76 req/s、p95 1.436 ms；ASGI 与 WSGI 0 错误）。
+- **回归测试与全仓验证**：新增 2 条离线单测（敏感字段名整值脱敏且计数字段/非凭据字段保持、`extra_sensitive_keys` 策略扩展与非法值拒绝及 Guard 集成），`tests/test_rag_guard.py` 103→105 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 107 条 rag-guard 单测，全仓离线单测 203→205 条；全仓门禁 `scripts/check.py` 40/40 步通过（368.1s），全仓单测 205 条通过（78.494s）。版本升至 `1.0.13`。
+
 ## 2026-12-27 — rag-guard 1.0.12（WSGI 延迟 start_response 与 write() 顺序修复）
 
 - **修复延迟 `start_response` 生成器绕过响应脱敏**：部分 WSGI 应用按 PEP 3333 在返回的生成器首次迭代时才调用 `start_response`；此前中间件在 `app()` 返回后立刻读取捕获的头信息（为空），把响应误判为二进制透传，以空响应头和 `200 OK` 直接交给服务器，既不脱敏也丢失原始 `content-type` 等头。1.0.12 检测到 `captured` 尚无状态时返回延迟响应生成器，先迭代应用直到 `start_response` 被调用并预取首批响应块，再走统一的 JSON/文本/SSE/NDJSON 检查与脱敏；若应用违反 WSGI 在未调用 `start_response` 前就 yield 非空字节，则抛出 `RuntimeError` 并关闭底层迭代器。

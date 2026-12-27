@@ -75,7 +75,11 @@ class Guard:
             on_error=audit_on_error,
         )
         self._redactor = (
-            Redactor(label=self.policy.redaction_label, extra_patterns=self.policy.extra_dlp_patterns)
+            Redactor(
+                label=self.policy.redaction_label,
+                extra_patterns=self.policy.extra_dlp_patterns,
+                extra_sensitive_keys=self.policy.extra_sensitive_keys,
+            )
             if self.policy.dlp_enabled
             else None
         )

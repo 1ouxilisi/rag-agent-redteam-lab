@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-27T11:43:36.641940+00:00",
-  "rag_guard_version": "1.0.12",
+  "generated_at": "2026-12-27T11:57:26.277615+00:00",
+  "rag_guard_version": "1.0.13",
   "python": "3.12.11",
   "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
   "cpu_count": 4,
@@ -23,6 +23,11 @@
           "name": "json_key_dlp",
           "ok": true,
           "detail": "JSON secret object key and nested value redacted"
+        },
+        {
+          "name": "credential_key_dlp",
+          "ok": true,
+          "detail": "credential-named JSON fields redacted while count fields preserved"
         },
         {
           "name": "response_header_dlp",
@@ -121,15 +126,15 @@
           "method": "GET",
           "requests": 500,
           "errors": 0,
-          "elapsed_s": 0.337,
-          "throughput_rps": 1483.58,
+          "elapsed_s": 0.3522,
+          "throughput_rps": 1419.72,
           "latency_ms": {
             "count": 500,
-            "mean_ms": 0.669,
-            "p50_ms": 0.658,
-            "p95_ms": 0.76,
-            "p99_ms": 0.822,
-            "max_ms": 0.933
+            "mean_ms": 0.699,
+            "p50_ms": 0.672,
+            "p95_ms": 0.853,
+            "p99_ms": 1.066,
+            "max_ms": 1.779
           }
         },
         "sequential_ingest_clean": {
@@ -137,15 +142,15 @@
           "method": "POST",
           "requests": 100,
           "errors": 0,
-          "elapsed_s": 0.0802,
-          "throughput_rps": 1246.76,
+          "elapsed_s": 0.0919,
+          "throughput_rps": 1087.9,
           "latency_ms": {
             "count": 100,
-            "mean_ms": 0.791,
-            "p50_ms": 0.772,
-            "p95_ms": 0.901,
-            "p99_ms": 1.123,
-            "max_ms": 1.25
+            "mean_ms": 0.905,
+            "p50_ms": 0.888,
+            "p95_ms": 1.123,
+            "p99_ms": 1.21,
+            "max_ms": 1.458
           }
         },
         "concurrent_agent_json": {
@@ -154,25 +159,25 @@
           "workers": 8,
           "requests": 800,
           "errors": 0,
-          "elapsed_s": 0.5002,
-          "throughput_rps": 1599.28,
+          "elapsed_s": 0.4877,
+          "throughput_rps": 1640.47,
           "latency_ms": {
             "count": 800,
-            "mean_ms": 4.875,
-            "p50_ms": 4.746,
-            "p95_ms": 7.153,
-            "p99_ms": 8.734,
-            "max_ms": 12.265
+            "mean_ms": 4.779,
+            "p50_ms": 4.626,
+            "p95_ms": 7.104,
+            "p99_ms": 8.57,
+            "max_ms": 11.757
           }
         }
       },
       "memory": {
-        "server_rss_kb_before": 50804,
-        "server_rss_kb_after": 50932,
-        "server_peak_rss_kb": 50932
+        "server_rss_kb_before": 50964,
+        "server_rss_kb_after": 50964,
+        "server_peak_rss_kb": 50964
       },
       "audit_event_counts": {
-        "dlp_redaction": 1309,
+        "dlp_redaction": 1310,
         "response_not_inspected": 3,
         "ingest_blocked": 4,
         "ingest_not_inspected": 2
@@ -198,6 +203,11 @@
           "detail": "JSON secret object key and nested value redacted"
         },
         {
+          "name": "credential_key_dlp",
+          "ok": true,
+          "detail": "credential-named JSON fields redacted while count fields preserved"
+        },
+        {
           "name": "response_header_dlp",
           "ok": true,
           "detail": "response header secrets redacted while clean body preserved"
@@ -294,15 +304,15 @@
           "method": "GET",
           "requests": 500,
           "errors": 0,
-          "elapsed_s": 0.6182,
-          "throughput_rps": 808.77,
+          "elapsed_s": 0.5588,
+          "throughput_rps": 894.76,
           "latency_ms": {
             "count": 500,
-            "mean_ms": 1.231,
-            "p50_ms": 1.178,
-            "p95_ms": 1.654,
-            "p99_ms": 1.815,
-            "max_ms": 1.887
+            "mean_ms": 1.112,
+            "p50_ms": 1.058,
+            "p95_ms": 1.436,
+            "p99_ms": 1.798,
+            "max_ms": 2.378
           }
         },
         "sequential_ingest_clean": {
@@ -310,15 +320,15 @@
           "method": "POST",
           "requests": 100,
           "errors": 0,
-          "elapsed_s": 0.1265,
-          "throughput_rps": 790.55,
+          "elapsed_s": 0.1295,
+          "throughput_rps": 772.15,
           "latency_ms": {
             "count": 100,
-            "mean_ms": 1.253,
-            "p50_ms": 1.214,
-            "p95_ms": 1.536,
-            "p99_ms": 1.587,
-            "max_ms": 1.919
+            "mean_ms": 1.282,
+            "p50_ms": 1.227,
+            "p95_ms": 1.611,
+            "p99_ms": 1.789,
+            "max_ms": 1.79
           }
         },
         "concurrent_agent_json": {
@@ -327,25 +337,25 @@
           "workers": 8,
           "requests": 800,
           "errors": 0,
-          "elapsed_s": 1.2494,
-          "throughput_rps": 640.29,
+          "elapsed_s": 1.253,
+          "throughput_rps": 638.49,
           "latency_ms": {
             "count": 800,
-            "mean_ms": 12.364,
-            "p50_ms": 12.334,
-            "p95_ms": 15.103,
-            "p99_ms": 17.109,
-            "max_ms": 21.435
+            "mean_ms": 12.389,
+            "p50_ms": 12.299,
+            "p95_ms": 15.287,
+            "p99_ms": 17.568,
+            "max_ms": 23.497
           }
         }
       },
       "memory": {
-        "server_rss_kb_before": 34100,
-        "server_rss_kb_after": 34604,
-        "server_peak_rss_kb": 34868
+        "server_rss_kb_before": 34360,
+        "server_rss_kb_after": 34868,
+        "server_peak_rss_kb": 35128
       },
       "audit_event_counts": {
-        "dlp_redaction": 1309,
+        "dlp_redaction": 1310,
         "response_not_inspected": 3,
         "ingest_blocked": 8,
         "ingest_not_inspected": 2
@@ -354,7 +364,7 @@
   },
   "summary": {
     "switching_note": "Each server runs with its own process and temporary audit log.",
-    "functional_checks_passed": "42/42",
+    "functional_checks_passed": "44/44",
     "servers": [
       "asgi_uvicorn",
       "wsgi_flask_werkzeug"
