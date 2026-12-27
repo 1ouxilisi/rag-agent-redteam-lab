@@ -20,9 +20,11 @@ class AuditLogger:
     """Append structured events as JSON Lines.
 
     A ``None`` path makes the logger a no-op, which is useful for embedded usage and tests.
-    ``failure_policy="drop"`` keeps audit filesystem failures from turning a handled request
-    or denied tool call into a 500; dropped writes are counted and optionally reported through
-    ``on_error``. Use ``failure_policy="raise"`` for strict compliance deployments.
+    ``failure_policy="drop"`` keeps audit filesystem or serialization failures from turning a
+    handled request or denied tool call into a 500; dropped events are counted and optionally
+    reported through ``on_error``. Events containing lone surrogates are written with escaped
+    surrogate sequences instead of failing the write. Use ``failure_policy="raise"`` for strict
+    compliance deployments.
     """
 
     def __init__(
@@ -32,7 +34,7 @@ class AuditLogger:
         max_bytes: int | None = 10_000_000,
         backup_count: int = 3,
         failure_policy: str = "drop",
-        on_error: Callable[[OSError], None] | None = None,
+        on_error: Callable[[Exception], None] | None = None,
     ) -> None:
         if failure_policy not in {"drop", "raise"}:
             raise ValueError("failure_policy must be 'drop' or 'raise'")
@@ -60,20 +62,20 @@ class AuditLogger:
     def log(self, event: Mapping[str, Any]) -> None:
         if self.path is None:
             return
-        payload = dict(event)
-        payload.setdefault(
-            "ts",
-            datetime.now(timezone.utc)
-            .isoformat(timespec="milliseconds")
-            .replace("+00:00", "Z"),
-        )
-        line = json.dumps(payload, ensure_ascii=False, default=str, separators=(",", ":")) + "\n"
-        encoded = line.encode("utf-8")
         try:
+            payload = dict(event)
+            payload.setdefault(
+                "ts",
+                datetime.now(timezone.utc)
+                .isoformat(timespec="milliseconds")
+                .replace("+00:00", "Z"),
+            )
+            line = json.dumps(payload, ensure_ascii=False, default=str, separators=(",", ":")) + "\n"
+            encoded = line.encode("utf-8", errors="backslashreplace")
             with self._lock:
                 with self._cross_process_lock():
                     self._write_locked(encoded)
-        except OSError as exc:
+        except (OSError, TypeError, ValueError, RecursionError) as exc:
             if self.failure_policy == "raise":
                 raise
             with self._lock:

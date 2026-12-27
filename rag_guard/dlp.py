@@ -6,7 +6,11 @@ import re
 from typing import Any, Iterable
 
 # Ordered from most specific to most generic so composite secrets are removed first.
-# Each entry is (compiled_regex, replacement_kind).
+# Boundaries are ASCII identifier lookarounds rather than ``\b`` so a secret directly adjacent
+# to CJK text (e.g. "密钥sk-...泄露") is still matched; ``\b`` treats CJK letters as word
+# characters and silently missed that common Chinese-document shape.
+_LEFT = r"(?<![A-Za-z0-9_])"
+_RIGHT = r"(?![A-Za-z0-9_])"
 _BUILTIN_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
@@ -15,15 +19,15 @@ _BUILTIN_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
         ),
         "label",
     ),
-    (re.compile(r"\bsk-(?:proj-|ant-|live-)?[A-Za-z0-9][A-Za-z0-9_-]{5,}\b"), "label"),
-    (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), "label"),
-    (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b"), "label"),
-    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"), "label"),
-    (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"), "label"),
-    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "label"),
-    (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"), "label"),
-    (re.compile(r"\bAuthorization:\s*Basic\s+[A-Za-z0-9+/=]{8,}", re.IGNORECASE), "basic_auth"),
-    (re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{12,}", re.IGNORECASE), "bearer"),
+    (re.compile(rf"{_LEFT}sk-(?:proj-|ant-|live-)?[A-Za-z0-9][A-Za-z0-9_-]{{5,}}{_RIGHT}"), "label"),
+    (re.compile(rf"{_LEFT}(?:AKIA|ASIA)[0-9A-Z]{{16}}{_RIGHT}"), "label"),
+    (re.compile(rf"{_LEFT}(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{{20,}}{_RIGHT}"), "label"),
+    (re.compile(rf"{_LEFT}github_pat_[A-Za-z0-9_]{{20,}}{_RIGHT}"), "label"),
+    (re.compile(rf"{_LEFT}xox[abprs]-[A-Za-z0-9-]{{10,}}{_RIGHT}"), "label"),
+    (re.compile(rf"{_LEFT}AIza[0-9A-Za-z_-]{{35}}{_RIGHT}"), "label"),
+    (re.compile(rf"{_LEFT}eyJ[A-Za-z0-9_-]{{8,}}\.[A-Za-z0-9_-]{{8,}}\.[A-Za-z0-9_-]{{8,}}{_RIGHT}"), "label"),
+    (re.compile(rf"{_LEFT}Authorization:\s*Basic\s+[A-Za-z0-9+/=]{{8,}}", re.IGNORECASE), "basic_auth"),
+    (re.compile(rf"{_LEFT}Bearer\s+[A-Za-z0-9._~+/=-]{{12,}}", re.IGNORECASE), "bearer"),
     # URL userinfo: keep only the host that follows.
     (re.compile(r"(?<=://)[^/\s:@]+:[^/\s@]+@"), "url_userinfo"),
     # Sensitive query parameters in URLs.

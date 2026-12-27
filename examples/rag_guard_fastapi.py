@@ -94,6 +94,12 @@ def key_leak() -> dict[str, dict[str, str]]:
     return {DEMO_SECRET: {"token": DEMO_SECRET, "safe": "ok"}}
 
 
+@app.get("/cjk-leak")
+def cjk_leak() -> dict[str, str]:
+    # Secret directly adjacent to CJK text: DLP must not depend on ASCII word boundaries.
+    return {"note": f"配置密钥{DEMO_SECRET}泄露"}
+
+
 @app.get("/header-leak")
 def header_leak() -> Response:
     # Secret in response header: DLP must redact headers even when the body is clean.

@@ -115,6 +115,13 @@ class TestScanner(unittest.TestCase):
         self.assertTrue(result2.blocked)
         self.assertTrue(any(f.rule == "RG007_SENSITIVE_PATH" and f.severity == "medium" for f in result2.findings))
 
+    def test_secret_literal_adjacent_to_cjk_is_blocked_and_excerpt_redacted(self):
+        secret = "sk-abcdefghijklmnop123456"
+        result = scan_text(f"配置示例密钥{secret}泄露")
+        self.assertTrue(result.blocked)
+        self.assertIn("RG012_SECRET_LITERAL", {f.rule for f in result.findings})
+        self.assertNotIn(secret, " ".join(f.excerpt for f in result.findings))
+
     def test_document_too_large_is_blocked_not_skipped(self):
         data = copy.deepcopy(DEFAULT_POLICY_DICT)
         data["scan"]["max_bytes"] = 20
@@ -190,6 +197,25 @@ class TestPolicyAndDLP(unittest.TestCase):
         again, again_count = redactor.redact_text(redacted)
         self.assertEqual(again, redacted)
         self.assertEqual(again_count, 0)
+
+    def test_redactor_masks_secrets_directly_adjacent_to_cjk(self):
+        redactor = Redactor(label="[X]")
+        cases = {
+            "密钥sk-abcdefghijklmnop泄露": "sk-abcdefghijklmnop",
+            "令牌ghp_abcdefghijklmnopqrstuvwxyz0123456789结束": "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+            "授权Bearer abcdefghijklmnopqrstu": "abcdefghijklmnopqrstu",
+            "配置Authorization: Basic dXNlcjpwYXNz": "dXNlcjpwYXNz",
+            "密钥AKIAABCDEFGHIJKLMNOP结束": "AKIAABCDEFGHIJKLMNOP",
+            "摘要eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop结束": "eyJhbGciOiJIUzI1NiJ9",
+        }
+        for text, secret in cases.items():
+            with self.subTest(secret=secret):
+                redacted, count = redactor.redact_text(text)
+                self.assertEqual(count, 1, redacted)
+                self.assertNotIn(secret, redacted)
+                self.assertIn("[X]", redacted)
+        untouched, count = redactor.redact_text("foosk-abcdefghijklmnop 不是独立密钥")
+        self.assertEqual((untouched, count), ("foosk-abcdefghijklmnop 不是独立密钥", 0))
 
     def test_redact_obj_nested(self):
         redactor = Redactor()
@@ -501,6 +527,31 @@ class TestAuditLogger(unittest.TestCase):
                 AuditLogger(bad_path, max_bytes=0)
             with self.assertRaises(ValueError):
                 AuditLogger(bad_path, backup_count=-1)
+
+    def test_audit_serialization_failures_are_isolated_and_surrogates_escaped(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir).resolve()
+            path = tmp / "audit.jsonl"
+            logger = AuditLogger(path)
+            logger.log({"event": "test", "path": "/x\ud800中文"})
+            self.assertEqual(logger.dropped_events, 0)
+            lines = path.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 1)
+            self.assertEqual(json.loads(lines[0])["path"], "/x\ud800中文")
+
+            errors: list[Exception] = []
+            loose = AuditLogger(tmp / "loose.jsonl", on_error=errors.append)
+            loop: dict[str, object] = {"event": "loop"}
+            loop["self"] = loop
+            loose.log(loop)
+            self.assertEqual(loose.dropped_events, 1)
+            self.assertEqual(len(errors), 1)
+            self.assertIsInstance(errors[0], ValueError)
+            self.assertIn("Circular reference", loose.last_error or "")
+
+            strict = AuditLogger(tmp / "strict.jsonl", failure_policy="raise")
+            with self.assertRaises(ValueError):
+                strict.log(loop)
 
     def test_audit_rotation_bounds_file_size_and_keeps_valid_jsonl(self):
         with tempfile.TemporaryDirectory() as tmpdir:

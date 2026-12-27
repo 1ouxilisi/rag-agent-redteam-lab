@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.9（中文紧邻密钥 DLP 修复与审计序列化韧性）
+
+- **修复密钥紧邻中文字符时 DLP/扫描器漏报**：`Redactor` 与扫描器 `RG012_SECRET_LITERAL` 此前用 `\b` 作为密钥边界，而 Python 正则的 `\b` 把中文等 Unicode 字母当作单词字符，导致 `密钥sk-...泄露`、`令牌ghp_...结束`、`配置Authorization: Basic ...` 这类中文文档里最常见的写法完全匹配不到。1.0.9 将 `sk-` / AWS（`AKIA`/`ASIA`）/ GitHub（`ghp_` 等与 `github_pat_`）/ Slack / Google API Key / JWT / Basic / Bearer 的边界改为只针对 ASCII 标识符字符的 lookaround（`(?<![A-Za-z0-9_])` / `(?![A-Za-z0-9_])`），仍避免匹配 `foosk-...` 这类长标识符内部片段；扫描命中后的 `excerpt` 也因 `redact_text` 修复不再泄漏紧邻中文的密钥。
+- **审计序列化异常纳入容错**：`AuditLogger.log` 此前只在写入段捕获异常，含孤立代理字符的事件在 `encode("utf-8")` 抛 `UnicodeEncodeError`、循环引用事件在 `json.dumps` 抛 `ValueError` 会绕过 `failure_policy="drop"` 把请求打崩。1.0.9 把事件拷贝、JSON 序列化与编码移入同一 `try`，隔离 `(OSError, TypeError, ValueError, RecursionError)`：默认 `drop` 累加 `dropped_events` / `last_error` 并回调 `on_error(Exception)`，`raise` 严格模式继续抛出；含孤立代理字符的事件用 `backslashreplace` 转义写入而非整条丢失。
+- **回归测试、示例与真实双栈验证**：新增 3 条离线单测（中文紧邻密钥 DLP 全形状与长标识符反例；扫描器 `RG012_SECRET_LITERAL` 中文紧邻密钥阻断且 excerpt 不泄漏；审计代理字符转义、循环引用 drop/raise 行为），`tests/test_rag_guard.py` 93→96 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 98 条 rag-guard 单测，全仓离线单测 193→196 条；FastAPI/Flask 示例新增 `/cjk-leak`，`scripts/rag_guard_benchmark.py` 每服务检查项 18→19（双栈合计 38/38）。完整双栈压测更新 `docs/rag_guard_benchmark.json`：ASGI 顺序 GET 2156.4 req/s（p95 0.560 ms）、顺序 ingest 2159.0 req/s、8 worker 并发 2696.7 req/s；WSGI 顺序 GET 1247.2 req/s（p95 0.949 ms）、顺序 ingest 1165.4 req/s、8 worker 并发 1149.8 req/s；双栈 0 错误。全仓门禁 `scripts/check.py` 40/40 步通过（326.7s），全仓单测 196 条通过（72.495s）。版本升至 `1.0.9`，`docs/rag_guard.md`、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.8（深层嵌套 JSON 响应 fail-closed 与审计韧性）
 
 - **修复深层嵌套 JSON 响应导致的 500**：ASGI/WSGI 响应 JSON 解析与脱敏此前只捕获 `UnicodeDecodeError`/`JSONDecodeError`，上游返回深层嵌套 JSON 时 `json.loads`、`Redactor` 递归或重新序列化会抛出未捕获的 `RecursionError`；1.0.8 将解析、脱敏、序列化作为一个受检步骤，统一捕获 `RecursionError`/`ValueError`/`UnicodeDecodeError`，默认返回 502 `rag_guard_response_not_inspected`（`reason=json_response_decode_failed`）并写 `response_not_inspected` 审计，`fail_closed_on_uninspectable=False` 时原样透传并加 `x-trace-id`。与入库侧递归异常处理对齐。

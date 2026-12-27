@@ -149,6 +149,16 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
         assert int(headers.get("content-length", "0")) == len(body), (headers, len(body))
         return "deeply nested JSON response fails closed with 502 and audit-safe error body"
 
+    def cjk_adjacent_dlp() -> str:
+        status, headers, body = _request(port, "GET", "/cjk-leak")
+        text = body.decode("utf-8")
+        assert status == 200, (status, text)
+        assert DEMO_SECRET not in text, text
+        payload = json.loads(text)
+        assert payload.get("note") == "配置密钥[REDACTED]泄露", payload
+        assert int(headers["content-length"]) == len(body), (headers.get("content-length"), len(body))
+        return "secret directly adjacent to CJK text redacted"
+
     def text_dlp() -> str:
         status, _, body = _request(port, "GET", "/answer.txt")
         text = body.decode("utf-8")
@@ -287,6 +297,7 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
     record("json_key_dlp", json_key_dlp)
     record("response_header_dlp", response_header_dlp)
     record("deep_json_dlp", deep_json_dlp)
+    record("cjk_adjacent_dlp", cjk_adjacent_dlp)
     record("text_response_dlp", text_dlp)
     record("sse_stream_dlp", sse_dlp)
     record("ndjson_stream_dlp", ndjson_dlp)

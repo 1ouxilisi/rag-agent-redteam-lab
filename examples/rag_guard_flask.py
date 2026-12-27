@@ -88,6 +88,12 @@ def key_leak():
     return jsonify({DEMO_SECRET: {"token": DEMO_SECRET, "safe": "ok"}})
 
 
+@app.get("/cjk-leak")
+def cjk_leak():
+    # Secret directly adjacent to CJK text: DLP must not depend on ASCII word boundaries.
+    return jsonify({"note": f"配置密钥{DEMO_SECRET}泄露"})
+
+
 @app.get("/header-leak")
 def header_leak():
     # Secret in response header: DLP must redact headers even when the body is clean.
