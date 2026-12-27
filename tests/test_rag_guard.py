@@ -562,6 +562,15 @@ class TestGuardToolPolicy(unittest.TestCase):
         benign = "https://api.example.com/v1/search?q=%E5%B9%B4%E5%81%87"
         self.assertTrue(guard.check_tool_call("http_get", {"url": benign}).allowed)
 
+    def test_url_secret_blocking_inspects_percent_decoded_fragment(self):
+        guard = Guard(policy=GuardPolicy.from_dict(_policy_dict(self.tmp), base_dir=self.tmp), base_dir=self.tmp)
+        encoded_fragment_secret = "https://api.example.com/v1/items#token=sk-abc%64efghijklmnop"
+        decision = guard.check_tool_call("http_get", {"url": encoded_fragment_secret})
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.code, "secret_in_url")
+        benign = "https://api.example.com/v1/items#section-%E5%B9%B4%E5%81%87"
+        self.assertTrue(guard.check_tool_call("http_get", {"url": benign}).allowed)
+
     def test_default_policy_http_denies_everything(self):
         guard = Guard(base_dir=self.tmp)
         decision = guard.check_tool_call("http_get", {"url": "https://api.example.com/v1/x"})

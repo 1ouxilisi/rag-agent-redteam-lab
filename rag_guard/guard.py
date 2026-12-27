@@ -427,6 +427,7 @@ class Guard:
             if (
                 self._secret_probe.has_secret(raw_url)
                 or self._secret_probe.has_secret(parts.fragment)
+                or self._secret_probe.has_secret(unquote(parts.fragment))
                 or self._secret_probe.has_secret(decoded_path)
                 or any(
                     self._secret_probe.has_secret(key) or self._secret_probe.has_secret(value)

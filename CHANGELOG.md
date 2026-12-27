@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.26（URL fragment 百分号解码密钥检测）
+
+- **修复编码 fragment 绕过 URL 密钥阻断**：`block_secret_in_url` 之前只扫描原始 fragment，`#token=sk-abc%64efgh...` 在默认允许百分号编码 fragment 的策略下不会命中密钥形状。1.0.26 同时对 `unquote(parts.fragment)` 做密钥探测，命中返回 `secret_in_url`；正常中文百分号编码 fragment 放行。
+- **回归测试与全仓验证**：新增 1 条离线单测（编码 fragment 中的密钥被阻断、正常中文编码 fragment 放行），`tests/test_rag_guard.py` 119→120 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 122 条 rag-guard 单测，全仓离线单测 219→220 条；全仓门禁 `scripts/check.py` 40/40 步通过（363.5s），全仓单测 220 条通过（78.387s），`scripts/selfcheck.py`、`ruff check .` 与 `scripts/quickstart_rag_guard.py` 通过。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.26，双栈 56/56、0 错误；ASGI 顺序 GET 1423.12 req/s、p95 0.839 ms，并发 1592.87 req/s；WSGI 顺序 GET 820.18 req/s、p95 1.576 ms，并发 621.26 req/s）。版本升至 `1.0.26`，`docs/rag_guard.md`、威胁模型、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.25（URL 百分号解码路径/查询密钥检测）
 
 - **修复百分号编码绕过 URL 密钥阻断**：`Guard._check_http` 的 `block_secret_in_url` 之前只扫描原始 URL 与 fragment；当策略显式允许 `block_percent_encoded_path/query=false` 时，`%73k-...` 这类编码后的路径或 query 参数可绕过密钥形状匹配。1.0.25 同时检查 `unquote` 后的路径与 `parse_qsl` 解码后的 query 键和值，命中仍返回 `secret_in_url`；正常中文百分号编码查询不受影响。
