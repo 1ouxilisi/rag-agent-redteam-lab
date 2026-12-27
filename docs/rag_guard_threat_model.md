@@ -7,7 +7,7 @@
 | 边界 | 不可信输入 | 主要防线 |
 |---|---|---|
 | 知识入库 | 不可信文档、JSON/表单/multipart 上传、gzip/deflate 请求体 | `scan_text` 与 ASGI/WSGI 中间件扫描提示注入、隐藏承载、编码/零宽/HTML 注释/Markdown alt 与密钥字面量（`RG012` 与 DLP 共用内置字面量规则及 `dlp.extra_patterns`，并检查 Base64、JSON Unicode 转义、URL 百分号编码载荷还原后的密钥）等；urlencoded 字段名与值、multipart 字段名与上传文件名共同扫描；不支持或畸形入库默认 fail-closed，请求体超限返回 413 |
-| 工具调用 | 被投毒上下文诱发的 `read_file` / `list_dir` / `http_get` 等调用 | `SafeToolkit` 路径白名单与符号链接逃逸检查、HTTP scheme/host/path/query 白名单、默认拒绝私网地址与出站、URL 密钥阻断与审计/拒绝参数脱敏独立于输出 DLP 开关、HTTP 总时长硬截止防慢速滴流、未知工具默认拒绝、结果 DLP |
+| 工具调用 | 被投毒上下文诱发的 `read_file` / `list_dir` / `http_get` 等调用 | `SafeToolkit` 路径白名单与符号链接逃逸检查、HTTP scheme/host/path/query 白名单、默认拒绝私网地址与出站、URL 密钥阻断（含百分号解码后的路径与 query 键值）与审计/拒绝参数脱敏独立于输出 DLP 开关、HTTP 总时长硬截止防慢速滴流、未知工具默认拒绝、结果 DLP |
 | 响应输出 | 模型回答、工具结果、JSON/文本/SSE/NDJSON 响应、压缩响应、ASGI WebSocket 出站文本帧与 UTF-8 二进制帧 | 递归 JSON 脱敏、文本按字符集解码脱敏、SSE/NDJSON 逐 event/line 脱敏、响应头按敏感头名/密钥形状脱敏、WebSocket 出站文本与可 UTF-8 解码二进制帧逐帧脱敏；畸形 JSON、不可解码文本、超限响应默认 fail-closed 502，WebSocket 超限/脱敏异常默认 close `1009`/`1011`，并写审计 |
 | 审计 | 经过边界的决定与规则命中 | JSONL 审计记录 `trace_id`、事件、规则、状态码；参数/敏感值先脱敏，POSIX 上审计文件权限为 `0600` |
 

@@ -424,7 +424,15 @@ class Guard:
                     f"query parameter {key!r} length {len(value)} exceeds max_query_value_length={rule.max_query_value_length}",
                 )
         if rule.block_secret_in_url:
-            if self._secret_probe.has_secret(raw_url) or self._secret_probe.has_secret(parts.fragment):
+            if (
+                self._secret_probe.has_secret(raw_url)
+                or self._secret_probe.has_secret(parts.fragment)
+                or self._secret_probe.has_secret(decoded_path)
+                or any(
+                    self._secret_probe.has_secret(key) or self._secret_probe.has_secret(value)
+                    for key, value in pairs
+                )
+            ):
                 return deny("secret_in_url", "url contains a secret or sensitive parameter and is blocked from egress")
         return self._decision(
             allowed=True,

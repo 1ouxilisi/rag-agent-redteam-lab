@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.25（URL 百分号解码路径/查询密钥检测）
+
+- **修复百分号编码绕过 URL 密钥阻断**：`Guard._check_http` 的 `block_secret_in_url` 之前只扫描原始 URL 与 fragment；当策略显式允许 `block_percent_encoded_path/query=false` 时，`%73k-...` 这类编码后的路径或 query 参数可绕过密钥形状匹配。1.0.25 同时检查 `unquote` 后的路径与 `parse_qsl` 解码后的 query 键和值，命中仍返回 `secret_in_url`；正常中文百分号编码查询不受影响。
+- **回归测试与全仓验证**：新增 1 条离线单测（编码 query 密钥、编码路径密钥均 `secret_in_url`，正常中文编码查询放行），`tests/test_rag_guard.py` 118→119 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 121 条 rag-guard 单测，全仓离线单测 218→219 条；全仓门禁 `scripts/check.py` 40/40 步通过（366.1s），全仓单测 219 条通过（78.212s），`scripts/selfcheck.py`、`ruff check .` 与 `scripts/quickstart_rag_guard.py` 通过。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.25，双栈 56/56、0 错误；ASGI 顺序 GET 1517.22 req/s、p95 0.765 ms，并发 1596.92 req/s；WSGI 顺序 GET 829.08 req/s、p95 1.555 ms，并发 636.76 req/s）。版本升至 `1.0.25`，`docs/rag_guard.md`、威胁模型、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.24（关闭输出 DLP 时审计与拒绝参数仍强制脱敏）
 
 - **修复关闭输出 DLP 后审计落明文**：`Guard._decision` 之前用 `_redactor`（受 `dlp.enabled` 控制）脱敏审计参数，并把它同时用于拒绝决定的 `sanitized_args`；关闭输出 DLP 后，工具调用审计与拒绝返回值会包含原始密钥，与“审计日志只记录脱敏后的参数、不写原始密钥”的承诺不符。1.0.24 改为始终用独立 `_secret_probe` 脱敏审计参数与拒绝决定的 `sanitized_args`；允许调用传给执行器的参数仍按 `dlp.enabled` 原样传递，输出 DLP 开关语义不变。

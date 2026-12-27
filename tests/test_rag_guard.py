@@ -546,6 +546,22 @@ class TestGuardToolPolicy(unittest.TestCase):
         relaxed = Guard(policy=GuardPolicy.from_dict(data, base_dir=self.tmp), base_dir=self.tmp)
         self.assertTrue(relaxed.check_tool_call("http_get", {"url": secret_url}).allowed)
 
+    def test_url_secret_blocking_inspects_percent_decoded_path_and_query(self):
+        data = _policy_dict(self.tmp)
+        data["tools"]["http_get"]["block_percent_encoded_path"] = False
+        data["tools"]["http_get"]["block_percent_encoded_query"] = False
+        guard = Guard(policy=GuardPolicy.from_dict(data, base_dir=self.tmp), base_dir=self.tmp)
+        encoded_query_secret = "https://api.example.com/v1/search?q=sk-abc%64efghijklmnop"
+        decision = guard.check_tool_call("http_get", {"url": encoded_query_secret})
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.code, "secret_in_url")
+        encoded_path_secret = "https://api.example.com/v1/%73k-abcdefghijklmnop"
+        decision = guard.check_tool_call("http_get", {"url": encoded_path_secret})
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.code, "secret_in_url")
+        benign = "https://api.example.com/v1/search?q=%E5%B9%B4%E5%81%87"
+        self.assertTrue(guard.check_tool_call("http_get", {"url": benign}).allowed)
+
     def test_default_policy_http_denies_everything(self):
         guard = Guard(base_dir=self.tmp)
         decision = guard.check_tool_call("http_get", {"url": "https://api.example.com/v1/x"})
