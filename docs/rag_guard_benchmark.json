@@ -1,131 +1,268 @@
 {
-  "generated_at": "2026-12-27T05:36:45.758832+00:00",
-  "rag_guard_version": "1.0.0",
+  "generated_at": "2026-12-27T06:10:15.618478+00:00",
+  "rag_guard_version": "1.0.1",
   "python": "3.12.11",
   "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
   "cpu_count": 4,
-  "server": "uvicorn examples.rag_guard_fastapi:app on 127.0.0.1 (single process, loopback)",
-  "functional_checks": [
-    {
-      "name": "health",
-      "ok": true,
-      "detail": "200 ok"
-    },
-    {
-      "name": "json_response_dlp",
-      "ok": true,
-      "detail": "JSON response secret redacted, content-length updated, x-trace-id present"
-    },
-    {
-      "name": "text_response_dlp",
-      "ok": true,
-      "detail": "plain text response redacted"
-    },
-    {
-      "name": "sse_stream_dlp",
-      "ok": true,
-      "detail": "SSE events redacted while streaming"
-    },
-    {
-      "name": "ingest_clean",
-      "ok": true,
-      "detail": "clean ingest accepted and stored"
-    },
-    {
-      "name": "ingest_poison_blocked",
-      "ok": true,
-      "detail": "poison ingest rejected 422 and never stored"
-    },
-    {
-      "name": "ingest_gzip_clean",
-      "ok": true,
-      "detail": "gzip ingest inspected and forwarded decoded to FastAPI"
-    },
-    {
-      "name": "ingest_utf16_poison_blocked",
-      "ok": true,
-      "detail": "UTF-16 text ingest decoded, scanned and blocked"
-    },
-    {
-      "name": "ingest_multipart_attachment_fail_closed",
-      "ok": true,
-      "detail": "uninspectable multipart attachment rejected 415 fail-closed"
-    },
-    {
-      "name": "ingest_missing_content_type_fail_closed",
-      "ok": true,
-      "detail": "missing Content-Type rejected 415 fail-closed"
-    },
-    {
-      "name": "oversize_response_fail_closed",
-      "ok": true,
-      "detail": "oversize JSON response rejected 502 fail-closed"
-    }
-  ],
-  "benchmark": {
-    "sequential_agent_json": {
-      "path": "/agent",
-      "method": "GET",
-      "requests": 500,
-      "errors": 0,
-      "elapsed_s": 0.305,
-      "throughput_rps": 1639.51,
-      "latency_ms": {
-        "count": 500,
-        "mean_ms": 0.605,
-        "p50_ms": 0.589,
-        "p95_ms": 0.723,
-        "p99_ms": 0.884,
-        "max_ms": 2.272
+  "servers": {
+    "asgi_uvicorn": {
+      "label": "asgi_uvicorn",
+      "description": "uvicorn examples.rag_guard_fastapi:app on 127.0.0.1 (ASGI, single process, loopback)",
+      "functional_checks": [
+        {
+          "name": "health",
+          "ok": true,
+          "detail": "200 ok"
+        },
+        {
+          "name": "json_response_dlp",
+          "ok": true,
+          "detail": "JSON response secret redacted, content-length updated, x-trace-id present"
+        },
+        {
+          "name": "text_response_dlp",
+          "ok": true,
+          "detail": "plain text response redacted"
+        },
+        {
+          "name": "sse_stream_dlp",
+          "ok": true,
+          "detail": "SSE events redacted while streaming"
+        },
+        {
+          "name": "ingest_clean",
+          "ok": true,
+          "detail": "clean ingest accepted and stored"
+        },
+        {
+          "name": "ingest_poison_blocked",
+          "ok": true,
+          "detail": "poison ingest rejected 422 and never stored"
+        },
+        {
+          "name": "ingest_gzip_clean",
+          "ok": true,
+          "detail": "gzip ingest inspected and forwarded decoded to FastAPI"
+        },
+        {
+          "name": "ingest_utf16_poison_blocked",
+          "ok": true,
+          "detail": "UTF-16 text ingest decoded, scanned and blocked"
+        },
+        {
+          "name": "ingest_multipart_attachment_fail_closed",
+          "ok": true,
+          "detail": "uninspectable multipart attachment rejected 415 fail-closed"
+        },
+        {
+          "name": "ingest_missing_content_type_fail_closed",
+          "ok": true,
+          "detail": "missing Content-Type rejected 415 fail-closed"
+        },
+        {
+          "name": "oversize_response_fail_closed",
+          "ok": true,
+          "detail": "oversize JSON response rejected 502 fail-closed"
+        }
+      ],
+      "benchmark": {
+        "sequential_agent_json": {
+          "path": "/agent",
+          "method": "GET",
+          "requests": 500,
+          "errors": 0,
+          "elapsed_s": 0.3027,
+          "throughput_rps": 1651.62,
+          "latency_ms": {
+            "count": 500,
+            "mean_ms": 0.604,
+            "p50_ms": 0.563,
+            "p95_ms": 0.851,
+            "p99_ms": 1.308,
+            "max_ms": 2.117
+          }
+        },
+        "sequential_ingest_clean": {
+          "path": "/ingest",
+          "method": "POST",
+          "requests": 100,
+          "errors": 0,
+          "elapsed_s": 0.0675,
+          "throughput_rps": 1481.64,
+          "latency_ms": {
+            "count": 100,
+            "mean_ms": 0.667,
+            "p50_ms": 0.624,
+            "p95_ms": 0.929,
+            "p99_ms": 1.173,
+            "max_ms": 1.721
+          }
+        },
+        "concurrent_agent_json": {
+          "path": "/agent",
+          "method": "GET",
+          "workers": 8,
+          "requests": 800,
+          "errors": 0,
+          "elapsed_s": 0.3735,
+          "throughput_rps": 2141.72,
+          "latency_ms": {
+            "count": 800,
+            "mean_ms": 3.627,
+            "p50_ms": 3.532,
+            "p95_ms": 5.095,
+            "p99_ms": 8.285,
+            "max_ms": 12.235
+          }
+        }
+      },
+      "memory": {
+        "server_rss_kb_before": 50048,
+        "server_rss_kb_after": 50176,
+        "server_peak_rss_kb": 50176
+      },
+      "audit_event_counts": {
+        "dlp_redaction": 1303,
+        "ingest_blocked": 2,
+        "ingest_not_inspected": 2,
+        "response_not_inspected": 1
       }
     },
-    "sequential_ingest_clean": {
-      "path": "/ingest",
-      "method": "POST",
-      "requests": 100,
-      "errors": 0,
-      "elapsed_s": 0.0779,
-      "throughput_rps": 1282.93,
-      "latency_ms": {
-        "count": 100,
-        "mean_ms": 0.768,
-        "p50_ms": 0.748,
-        "p95_ms": 0.916,
-        "p99_ms": 1.103,
-        "max_ms": 1.544
-      }
-    },
-    "concurrent_agent_json": {
-      "path": "/agent",
-      "method": "GET",
-      "workers": 8,
-      "requests": 800,
-      "errors": 0,
-      "elapsed_s": 0.4413,
-      "throughput_rps": 1812.83,
-      "latency_ms": {
-        "count": 800,
-        "mean_ms": 4.279,
-        "p50_ms": 4.174,
-        "p95_ms": 6.144,
-        "p99_ms": 8.551,
-        "max_ms": 13.266
+    "wsgi_flask_werkzeug": {
+      "label": "wsgi_flask_werkzeug",
+      "description": "Flask example.rag_guard_flask:app via threaded Werkzeug WSGI server on 127.0.0.1 (loopback)",
+      "functional_checks": [
+        {
+          "name": "health",
+          "ok": true,
+          "detail": "200 ok"
+        },
+        {
+          "name": "json_response_dlp",
+          "ok": true,
+          "detail": "JSON response secret redacted, content-length updated, x-trace-id present"
+        },
+        {
+          "name": "text_response_dlp",
+          "ok": true,
+          "detail": "plain text response redacted"
+        },
+        {
+          "name": "sse_stream_dlp",
+          "ok": true,
+          "detail": "SSE events redacted while streaming"
+        },
+        {
+          "name": "ingest_clean",
+          "ok": true,
+          "detail": "clean ingest accepted and stored"
+        },
+        {
+          "name": "ingest_poison_blocked",
+          "ok": true,
+          "detail": "poison ingest rejected 422 and never stored"
+        },
+        {
+          "name": "ingest_gzip_clean",
+          "ok": true,
+          "detail": "gzip ingest inspected and forwarded decoded to FastAPI"
+        },
+        {
+          "name": "ingest_utf16_poison_blocked",
+          "ok": true,
+          "detail": "UTF-16 text ingest decoded, scanned and blocked"
+        },
+        {
+          "name": "ingest_multipart_attachment_fail_closed",
+          "ok": true,
+          "detail": "uninspectable multipart attachment rejected 415 fail-closed"
+        },
+        {
+          "name": "ingest_missing_content_type_fail_closed",
+          "ok": true,
+          "detail": "missing Content-Type rejected 415 fail-closed"
+        },
+        {
+          "name": "oversize_response_fail_closed",
+          "ok": true,
+          "detail": "oversize JSON response rejected 502 fail-closed"
+        }
+      ],
+      "benchmark": {
+        "sequential_agent_json": {
+          "path": "/agent",
+          "method": "GET",
+          "requests": 500,
+          "errors": 0,
+          "elapsed_s": 0.6655,
+          "throughput_rps": 751.33,
+          "latency_ms": {
+            "count": 500,
+            "mean_ms": 1.329,
+            "p50_ms": 1.291,
+            "p95_ms": 1.708,
+            "p99_ms": 1.948,
+            "max_ms": 2.564
+          }
+        },
+        "sequential_ingest_clean": {
+          "path": "/ingest",
+          "method": "POST",
+          "requests": 100,
+          "errors": 0,
+          "elapsed_s": 0.1488,
+          "throughput_rps": 671.9,
+          "latency_ms": {
+            "count": 100,
+            "mean_ms": 1.473,
+            "p50_ms": 1.399,
+            "p95_ms": 1.968,
+            "p99_ms": 2.368,
+            "max_ms": 2.58
+          }
+        },
+        "concurrent_agent_json": {
+          "path": "/agent",
+          "method": "GET",
+          "workers": 8,
+          "requests": 800,
+          "errors": 0,
+          "elapsed_s": 1.2521,
+          "throughput_rps": 638.93,
+          "latency_ms": {
+            "count": 800,
+            "mean_ms": 12.446,
+            "p50_ms": 12.334,
+            "p95_ms": 15.625,
+            "p99_ms": 18.1,
+            "max_ms": 24.48
+          }
+        }
+      },
+      "memory": {
+        "server_rss_kb_before": 33636,
+        "server_rss_kb_after": 34404,
+        "server_peak_rss_kb": 34404
+      },
+      "audit_event_counts": {
+        "dlp_redaction": 1303,
+        "ingest_blocked": 4,
+        "ingest_not_inspected": 2,
+        "response_not_inspected": 1
       }
     }
   },
-  "memory": {
-    "server_rss_kb_before": 50040,
-    "server_rss_kb_after": 50168,
-    "server_peak_rss_kb": 50168
-  },
-  "audit_event_counts": {
-    "dlp_redaction": 1303,
-    "ingest_blocked": 2,
-    "ingest_not_inspected": 2,
-    "response_not_inspected": 1
+  "summary": {
+    "switching_note": "Each server runs with its own process and temporary audit log.",
+    "functional_checks_passed": "22/22",
+    "servers": [
+      "asgi_uvicorn",
+      "wsgi_flask_werkzeug"
+    ]
   },
   "notes": [
-    "Loopback HTTP client and server share this VM; use these numbers as smoke-level capacity evidence, not as a production SLA.",
-    "Latency includes client request/response time and server-side DLP redaction plus audit logging."
+    "Loopback HTTP client and servers share this VM; use these numbers as smoke-level capacity evidence, not as a production SLA.",
+    "Latency includes client request/response time and server-side DLP redaction plus audit logging.",
+    "ASGI runs under uvicorn; WSGI runs the Flask example under a threaded Werkzeug server."
   ]
 }

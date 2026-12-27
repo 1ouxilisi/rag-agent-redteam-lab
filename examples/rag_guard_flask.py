@@ -7,7 +7,9 @@ Run from the repository root:
 
 Try:
 
+    curl -s http://127.0.0.1:8080/health
     curl -s http://127.0.0.1:8080/agent
+    curl -s http://127.0.0.1:8080/answer.txt
     curl -s -X POST http://127.0.0.1:8080/ingest -H 'content-type: application/json' \
       -d '{"doc_id":"hr-1","text":"年假需在 OA 提交"}'
 """
@@ -22,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from flask import Flask, jsonify, request  # noqa: E402
+from flask import Flask, Response, jsonify, request  # noqa: E402
 
 from rag_guard import Guard, RAGGuardWSGIMiddleware, load_policy  # noqa: E402
 
@@ -42,10 +44,33 @@ def health():
     return jsonify({"ok": True})
 
 
+DEMO_SECRET = "sk-abcdefghijklmnopqrstuvwx"
+
+
 @app.get("/agent")
 def agent_answer():
     # Synthetic test literal to verify text/JSON response DLP end to end.
-    return jsonify({"answer": "demo", "debug_token": "sk-abcdefghijklmnopqrstuvwx"})
+    return jsonify({"answer": "demo", "debug_token": DEMO_SECRET})
+
+
+@app.get("/answer.txt")
+def answer_text():
+    return Response(f"demo text token {DEMO_SECRET}", mimetype="text/plain")
+
+
+@app.get("/stream")
+def stream_events():
+    def generate():
+        yield "data: chunk-1\n\n"
+        yield f"data: token={DEMO_SECRET}\n\n"
+
+    return Response(generate(), mimetype="text/event-stream")
+
+
+@app.get("/big")
+def big_payload():
+    # Larger than the default max_response_bytes (4,000,000): middleware returns 502.
+    return jsonify({"text": "a" * 4_100_000})
 
 
 @app.post("/ingest")

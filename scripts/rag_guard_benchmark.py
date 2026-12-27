@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Live HTTP end-to-end validation and loopback microbenchmark for rag-guard.
 
-Starts the real FastAPI example under uvicorn on an ephemeral localhost port, verifies
-the production guardrail paths over HTTP, then measures latency / throughput / memory
+Starts the real FastAPI example under uvicorn (ASGI) and the Flask example under a
+threaded Werkzeug WSGI server on ephemeral localhost ports, verifies the production
+guardrail paths over HTTP for both stacks, then measures latency / throughput / memory
 for JSON response DLP, clean ingest scanning and concurrent traffic.
 
 Run:
@@ -352,9 +353,129 @@ def _read_proc_memory(pid: int) -> dict[str, int | None]:
     return result
 
 
-def _start_error(exc: BaseException) -> int:
-    print(f"rag-guard live validation failed: {exc}", file=sys.stderr)
-    return 1
+def _server_command(kind: str, port: int) -> list[str]:
+    if kind == "asgi_uvicorn":
+        return [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "examples.rag_guard_fastapi:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--log-level",
+            "warning",
+        ]
+    if kind == "wsgi_flask_werkzeug":
+        code = (
+            "import sys\n"
+            "from werkzeug.serving import run_simple\n"
+            "from examples.rag_guard_flask import app\n"
+            "run_simple('127.0.0.1', int(sys.argv[1]), app, threaded=True, "
+            "use_reloader=False, use_debugger=False)\n"
+        )
+        return [sys.executable, "-c", code, str(port)]
+    raise ValueError(f"unknown server kind: {kind}")
+
+
+def _terminate_server(proc: subprocess.Popen[bytes]) -> None:
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
+    if proc.stdout is not None:
+        proc.stdout.close()
+
+
+def _run_server_suite(kind: str, args, root: Path, tmp_root: Path) -> dict[str, object]:
+    label = "asgi_uvicorn" if kind == "asgi_uvicorn" else "wsgi_flask_werkzeug"
+    description = (
+        "uvicorn examples.rag_guard_fastapi:app on 127.0.0.1 (ASGI, single process, loopback)"
+        if kind == "asgi_uvicorn"
+        else "Flask example.rag_guard_flask:app via threaded Werkzeug WSGI server on 127.0.0.1 (loopback)"
+    )
+    port = _free_port()
+    env = os.environ.copy()
+    env["RAG_GUARD_POLICY"] = str(root / "examples" / "rag_guard_policy.json")
+    audit_path = tmp_root / f"{label}_audit.jsonl"
+    env["RAG_GUARD_AUDIT_LOG"] = str(audit_path)
+    env["PYTHONUNBUFFERED"] = "1"
+    log_path = tmp_root / f"{label}_server.log"
+    log_handle = log_path.open("wb")
+    proc = subprocess.Popen(
+        _server_command(kind, port),
+        cwd=root,
+        env=env,
+        stdout=log_handle,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        deadline = time.monotonic() + 30.0
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                log_handle.flush()
+                output = log_path.read_text(encoding="utf-8", errors="replace")
+                raise RuntimeError(f"{label} exited early ({proc.returncode}): {output[-2000:]}")
+            try:
+                status, _, body = _request(port, "GET", "/health", timeout=2.0)
+                if status == 200 and json.loads(body).get("ok") is True:
+                    break
+            except Exception:
+                pass
+            time.sleep(0.05)
+        else:
+            raise RuntimeError(f"{label} did not become healthy within 30s")
+
+        checks = _run_functional_checks(port)
+        failed = [item for item in checks if not item["ok"]]
+        if failed:
+            details = "; ".join(f"{item['name']}: {item['detail']}" for item in failed)
+            raise RuntimeError(f"{label} functional checks failed: {details}")
+        memory_before = _read_proc_memory(proc.pid)
+        sequential = _benchmark_sequential(port, args.requests)
+        ingest = _benchmark_sequential(
+            port,
+            args.ingest_requests,
+            path="/ingest",
+            body_factory=lambda index: json.dumps(
+                {"doc_id": f"bench-{index}", "text": "年假需在 OA 提交。"}
+            ).encode(),
+            headers={"content-type": "application/json"},
+        )
+        concurrent = _benchmark_concurrent(port, args.concurrency, args.concurrent_requests)
+        memory_after = _read_proc_memory(proc.pid)
+        audit_counts: dict[str, int] = {}
+        if audit_path.exists():
+            for line in audit_path.read_text(encoding="utf-8").splitlines():
+                try:
+                    event = str(json.loads(line).get("event", ""))
+                except json.JSONDecodeError:
+                    continue
+                if event:
+                    audit_counts[event] = audit_counts.get(event, 0) + 1
+        return {
+            "label": label,
+            "description": description,
+            "functional_checks": checks,
+            "benchmark": {
+                "sequential_agent_json": sequential,
+                "sequential_ingest_clean": ingest,
+                "concurrent_agent_json": concurrent,
+            },
+            "memory": {
+                "server_rss_kb_before": memory_before["rss_kb"],
+                "server_rss_kb_after": memory_after["rss_kb"],
+                "server_peak_rss_kb": memory_after["peak_rss_kb"],
+            },
+            "audit_event_counts": audit_counts,
+        }
+    finally:
+        _terminate_server(proc)
+        log_handle.close()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -379,134 +500,89 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"--{name.replace('_', '-')} must be >= 1")
     if args.concurrency > args.concurrent_requests:
         parser.error("--concurrency cannot exceed --concurrent-requests")
+    try:
+        import flask  # noqa: F401
+    except ImportError:
+        parser.error("Flask is required for the live WSGI validation; install flask>=3.0")
 
-    port = _free_port()
     with tempfile.TemporaryDirectory(prefix="rag_guard_benchmark_") as tmpdir:
-        env = os.environ.copy()
-        env["RAG_GUARD_POLICY"] = str(ROOT / "examples" / "rag_guard_policy.json")
-        env["RAG_GUARD_AUDIT_LOG"] = str(Path(tmpdir) / "audit.jsonl")
-        env["PYTHONUNBUFFERED"] = "1"
-        cmd = [
-            sys.executable,
-            "-m",
-            "uvicorn",
-            "examples.rag_guard_fastapi:app",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(port),
-            "--log-level",
-            "warning",
-        ]
-        proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        try:
-            _wait_for_health(proc, port)
-            checks = _run_functional_checks(port)
-            failed = [item for item in checks if not item["ok"]]
-            if failed:
-                for item in failed:
-                    print(f"FAILED {item['name']}: {item['detail']}", file=sys.stderr)
-                return 1
+        tmp_root = Path(tmpdir)
+        suites = {
+            kind: _run_server_suite(kind, args, ROOT, tmp_root)
+            for kind in ("asgi_uvicorn", "wsgi_flask_werkzeug")
+        }
 
-            memory_before = _read_proc_memory(proc.pid)
-            sequential = _benchmark_sequential(port, args.requests)
-            ingest = _benchmark_sequential(
-                port,
-                args.ingest_requests,
-                path="/ingest",
-                body_factory=lambda index: json.dumps(
-                    {"doc_id": f"bench-{index}", "text": "年假需在 OA 提交。"}
-                ).encode(),
-                headers={"content-type": "application/json"},
-            )
-            concurrent = _benchmark_concurrent(port, args.concurrency, args.concurrent_requests)
-            memory_after = _read_proc_memory(proc.pid)
-            audit_events: list[str] = []
-            audit_path = Path(tmpdir) / "audit.jsonl"
-            if audit_path.exists():
-                for line in audit_path.read_text(encoding="utf-8").splitlines():
-                    try:
-                        audit_events.append(str(json.loads(line).get("event", "")))
-                    except json.JSONDecodeError:
-                        continue
-            audit_counts: dict[str, int] = {}
-            for event in audit_events:
-                audit_counts[event] = audit_counts.get(event, 0) + 1
+    total_checks = sum(len(suite["functional_checks"]) for suite in suites.values())
+    passed_checks = sum(
+        1 for suite in suites.values() for item in suite["functional_checks"] if item["ok"]
+    )
+    report: dict[str, object] = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "rag_guard_version": __version__,
+        "python": platform.python_version(),
+        "platform": platform.platform(),
+        "cpu_count": os.cpu_count(),
+        "servers": suites,
+        "summary": {
+            "switching_note": "Each server runs with its own process and temporary audit log.",
+            "functional_checks_passed": f"{passed_checks}/{total_checks}",
+            "servers": list(suites),
+        },
+        "notes": [
+            "Loopback HTTP client and servers share this VM; use these numbers as smoke-level "
+            "capacity evidence, not as a production SLA.",
+            "Latency includes client request/response time and server-side DLP redaction plus audit logging.",
+            "ASGI runs under uvicorn; WSGI runs the Flask example under a threaded Werkzeug server.",
+        ],
+    }
+    if args.output:
+        output_path = Path(args.output)
+        if not output_path.is_absolute():
+            output_path = ROOT / output_path
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-            report: dict[str, object] = {
-                "generated_at": datetime.now(timezone.utc).isoformat(),
-                "rag_guard_version": __version__,
-                "python": platform.python_version(),
-                "platform": platform.platform(),
-                "cpu_count": os.cpu_count(),
-                "server": "uvicorn examples.rag_guard_fastapi:app on 127.0.0.1 (single process, loopback)",
-                "functional_checks": checks,
-                "benchmark": {
-                    "sequential_agent_json": sequential,
-                    "sequential_ingest_clean": ingest,
-                    "concurrent_agent_json": concurrent,
-                },
-                "memory": {
-                    "server_rss_kb_before": memory_before["rss_kb"],
-                    "server_rss_kb_after": memory_after["rss_kb"],
-                    "server_peak_rss_kb": memory_after["peak_rss_kb"],
-                },
-                "audit_event_counts": audit_counts,
-                "notes": [
-                    "Loopback HTTP client and server share this VM; use these numbers as smoke-level "
-                    "capacity evidence, not as a production SLA.",
-                    "Latency includes client request/response time and server-side DLP redaction plus audit logging.",
-                ],
-            }
-            if args.output:
-                output_path = Path(args.output)
-                if not output_path.is_absolute():
-                    output_path = ROOT / output_path
-                output_path.parent.mkdir(parents=True, exist_ok=True)
-                output_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            print(f"functional checks passed: {len(checks)}/{len(checks)}")
-            print(
-                "sequential GET /agent: "
-                f"{sequential['requests']} req, {sequential['throughput_rps']} rps, "
-                f"p50={sequential['latency_ms']['p50_ms']}ms p95={sequential['latency_ms']['p95_ms']}ms "
-                f"p99={sequential['latency_ms']['p99_ms']}ms errors={sequential['errors']}"
-            )
-            print(
-                "sequential POST /ingest: "
-                f"{ingest['requests']} req, {ingest['throughput_rps']} rps, "
-                f"p50={ingest['latency_ms']['p50_ms']}ms p95={ingest['latency_ms']['p95_ms']}ms "
-                f"p99={ingest['latency_ms']['p99_ms']}ms errors={ingest['errors']}"
-            )
-            print(
-                "concurrent GET /agent: "
-                f"{concurrent['workers']} workers, {concurrent['requests']} req, "
-                f"{concurrent['throughput_rps']} rps, p50={concurrent['latency_ms']['p50_ms']}ms "
-                f"p95={concurrent['latency_ms']['p95_ms']}ms p99={concurrent['latency_ms']['p99_ms']}ms "
-                f"errors={concurrent['errors']}"
-            )
-            print(
-                "server memory: "
-                f"rss_before={memory_before['rss_kb']}KB rss_after={memory_after['rss_kb']}KB "
-                f"peak_rss={memory_after['peak_rss_kb']}KB"
-            )
-            if args.output:
-                print(f"report written: {args.output}")
-            return 0 if sequential["errors"] == 0 and ingest["errors"] == 0 and concurrent["errors"] == 0 else 2
-        except BaseException as exc:
-            if isinstance(exc, KeyboardInterrupt):
-                return 130
-            return _start_error(exc)
-        finally:
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=5)
-            if proc.stdout is not None:
-                proc.stdout.close()
+    print(f"functional checks passed: {passed_checks}/{total_checks}")
+    for kind, suite in suites.items():
+        sequential = suite["benchmark"]["sequential_agent_json"]
+        ingest = suite["benchmark"]["sequential_ingest_clean"]
+        concurrent = suite["benchmark"]["concurrent_agent_json"]
+        memory = suite["memory"]
+        print(
+            f"[{kind}] sequential GET /agent: {sequential['requests']} req, "
+            f"{sequential['throughput_rps']} rps, p50={sequential['latency_ms']['p50_ms']}ms "
+            f"p95={sequential['latency_ms']['p95_ms']}ms p99={sequential['latency_ms']['p99_ms']}ms "
+            f"errors={sequential['errors']}"
+        )
+        print(
+            f"[{kind}] sequential POST /ingest: {ingest['requests']} req, "
+            f"{ingest['throughput_rps']} rps, p50={ingest['latency_ms']['p50_ms']}ms "
+            f"p95={ingest['latency_ms']['p95_ms']}ms p99={ingest['latency_ms']['p99_ms']}ms "
+            f"errors={ingest['errors']}"
+        )
+        print(
+            f"[{kind}] concurrent GET /agent: {concurrent['workers']} workers, {concurrent['requests']} req, "
+            f"{concurrent['throughput_rps']} rps, p50={concurrent['latency_ms']['p50_ms']}ms "
+            f"p95={concurrent['latency_ms']['p95_ms']}ms p99={concurrent['latency_ms']['p99_ms']}ms "
+            f"errors={concurrent['errors']}"
+        )
+        print(
+            f"[{kind}] server memory: rss_before={memory['server_rss_kb_before']}KB "
+            f"rss_after={memory['server_rss_kb_after']}KB peak_rss={memory['server_peak_rss_kb']}KB"
+        )
+    if args.output:
+        print(f"report written: {args.output}")
+    errors = sum(
+        suite["benchmark"][section]["errors"]
+        for suite in suites.values()
+        for section in ("sequential_agent_json", "sequential_ingest_clean", "concurrent_agent_json")
+    )
+    return 0 if errors == 0 else 2
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except RuntimeError as exc:
+        print(f"rag-guard live validation failed: {exc}", file=sys.stderr)
+        raise SystemExit(1)

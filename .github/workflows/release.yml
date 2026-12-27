@@ -20,7 +20,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install build ruff
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements.txt "flask>=3.0"
       - name: Validate rag-guard tests, lint and live HTTP smoke
         run: |
           python -m ruff check rag_guard tests/test_rag_guard.py scripts/rag_guard_benchmark.py examples/rag_guard_fastapi.py examples/rag_guard_flask.py
@@ -29,16 +29,23 @@ jobs:
       - name: Build wheel and sdist
         run: python -m build
       - name: Verify clean-wheel install
+        env:
+          TAG_NAME: ${{ github.ref_name }}
         run: |
           python -m venv /tmp/rag-guard-release-venv
           /tmp/rag-guard-release-venv/bin/python -m pip install --upgrade pip
           /tmp/rag-guard-release-venv/bin/pip install dist/*.whl
           /tmp/rag-guard-release-venv/bin/python - <<'PY'
-          import rag_guard
-          from rag_guard import Guard, RAGGuardMiddleware, RAGGuardWSGIMiddleware
+          import os
+          from importlib.resources import files
 
-          assert rag_guard.__version__ == "1.0.0", rag_guard.__version__
+          import rag_guard
+          from rag_guard import RAGGuardMiddleware, RAGGuardWSGIMiddleware
+
+          expected = os.environ["TAG_NAME"].removeprefix("rag-guard-v")
+          assert rag_guard.__version__ == expected, (rag_guard.__version__, expected)
           assert hasattr(rag_guard, "RAGGuardWSGIMiddleware")
+          assert files("rag_guard").joinpath("py.typed").is_file()
           print("installed:", rag_guard.__version__, RAGGuardMiddleware.__name__, RAGGuardWSGIMiddleware.__name__)
           PY
           /tmp/rag-guard-release-venv/bin/rag-guard --help > /dev/null

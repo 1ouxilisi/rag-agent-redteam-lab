@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.1（WSGI 真实 HTTP 验收修复与双栈压测）
+
+- **修复 WSGI 入库阻塞**：真实 Flask/Werkzeug 服务验收发现 `RAGGuardWSGIMiddleware` 读取请求体时试读 `max_request_bytes + 1` 会在 Werkzeug `LimitedStream` 上阻塞超时；现严格按 `CONTENT_LENGTH` 读取，并用 `_StrictWSGIInput` 测试辅助类模拟真实 WSGI 服务器锁定回归。
+- **WSGI 真实服务验收与双栈压测**：`scripts/rag_guard_benchmark.py` 同时启动真实 `uvicorn`（ASGI）与 Flask + Werkzeug threaded WSGI 服务，各跑 11 项 HTTP 功能检查（合计 22/22）与顺序/并发/内存压测，报告写入 `docs/rag_guard_benchmark.json`。ASGI：顺序 GET 1651.6 req/s（p95 0.851 ms）、顺序 ingest 1481.6 req/s、8 worker 并发 2141.7 req/s；WSGI：顺序 GET 751.3 req/s（p95 1.708 ms）、顺序 ingest 671.9 req/s、8 worker 并发 638.9 req/s；双栈 0 错误。
+- **打包与发布加固**：版本升至 `1.0.1`；新增 `rag_guard/py.typed` 并随 wheel/sdist 发布；发布工作流改为按标签自动校验包版本（`rag-guard-v*` 与 `__version__` 一致）并安装 Flask 以运行 WSGI 真实 HTTP 冒烟。`requirements-dev.txt` 补 `flask>=3.0`。全仓门禁 `scripts/check.py` 40/40 步通过（323.5s），全仓单测 170 条通过（65.801s），ASGI/WSGI 双栈真实 HTTP 功能检查 22/22。
 ## 2026-12-27 — rag-guard 1.0.0（补齐发布与真实服务短板）
 
 - **正式发行**：版本升级到 `1.0.0`；新增 `.github/workflows/release.yml`，推送 `rag-guard-v*` 标签触发 lint、72 条 rag-guard 单测、真实 HTTP 冒烟、构建 `wheel`/`sdist`、干净 venv 安装验证、生成 `SHA256SUMS` 并创建 GitHub Release。补齐 PyPI 元数据（license/authors/keywords/项目 URL）。

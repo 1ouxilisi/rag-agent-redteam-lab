@@ -157,7 +157,10 @@ class RAGGuardWSGIMiddleware:
         if stream is None:
             return None, environ
         try:
-            body = stream.read(self.max_request_bytes + 1)
+            # Respect CONTENT_LENGTH for real WSGI servers (Werkzeug/Django): reading past the
+            # declared body length can block waiting for bytes that never arrive.
+            read_size = declared_length if declared_length is not None else self.max_request_bytes + 1
+            body = stream.read(read_size)
         except Exception:
             return None, environ
         if len(body) > self.max_request_bytes:

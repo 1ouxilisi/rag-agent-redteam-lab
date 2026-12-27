@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rag-guard"
-version = "1.0.0"
+version = "1.0.1"
 description = "Production guardrails for RAG/Agent: ingest prompt-injection scanner, tool-call allowlist, DLP redaction, audit log, ASGI and WSGI middleware."
 readme = { file = "docs/rag_guard.md", content-type = "text/markdown" }
 requires-python = ">=3.11"
@@ -33,6 +33,9 @@ Issues = "https://github.com/1ouxilisi/rag-agent-redteam-lab/issues"
 
 [tool.setuptools]
 packages = ["rag_guard"]
+
+[tool.setuptools.package-data]
+rag_guard = ["py.typed"]
 
 [tool.ruff]
 line-length = 120

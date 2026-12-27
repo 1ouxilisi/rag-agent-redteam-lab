@@ -1722,6 +1722,23 @@ def _raw_response_app(status: int, headers: dict[str, str], body: bytes, *, chun
 
 
 
+class _StrictWSGIInput:
+    """Mimic real WSGI servers (e.g. Werkzeug LimitedStream) that block past CONTENT_LENGTH."""
+
+    def __init__(self, data: bytes) -> None:
+        self._stream = io.BytesIO(data)
+        self._remaining = len(data)
+
+    def read(self, size: int = -1) -> bytes:
+        if size is None or size < 0:
+            size = self._remaining
+        if size > self._remaining:
+            raise TimeoutError("WSGI app read past declared CONTENT_LENGTH")
+        chunk = self._stream.read(size)
+        self._remaining -= len(chunk)
+        return chunk
+
+
 def _wsgi_request(
     app,
     *,
@@ -1739,7 +1756,7 @@ def _wsgi_request(
         "SERVER_PROTOCOL": "HTTP/1.1",
         "wsgi.version": (1, 0),
         "wsgi.url_scheme": "http",
-        "wsgi.input": io.BytesIO(body),
+        "wsgi.input": _StrictWSGIInput(body),
         "wsgi.errors": io.StringIO(),
         "wsgi.multithread": False,
         "wsgi.multiprocess": False,
