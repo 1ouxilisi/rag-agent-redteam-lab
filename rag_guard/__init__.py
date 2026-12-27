@@ -12,7 +12,7 @@ Public surface:
 
 from __future__ import annotations
 
-__version__ = "1.0.2"
+__version__ = "1.0.3"
 
 from .dlp import Redactor, redact_text
 from .guard import Guard, GuardDecision, GuardDenied
