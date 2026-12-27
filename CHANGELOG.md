@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-27 — 发布工作流供应链加固
+
+- **固定构建与测试依赖**：发布工作流改为安装 `pip==26.3.1`、`build==1.6.1`、`ruff==0.17.8` 与 `flask==3.1.3` 精确版本，避免未固定版本的上游变更影响发布构建；干净环境 wheel 安装校验也固定 pip 版本。
+- **固定 GitHub Actions 版本与收紧权限**：`actions/checkout` 固定到 `v4.4.0` commit SHA（`11d5960a326750d5838078e36cf38b85af677262`），`actions/setup-python` 固定到 `v5.6.0` commit SHA（`a26af69be951a213d495a4c3e4e4022e16d87065`）；移除未启用的 PyPI Trusted Publishing 步骤与 `id-token: write`，顶层权限改为 `contents: read`，仅在发布作业授予 `contents: write`。同步更新 `docs/rag_guard.md` 与中英文 README 发布说明。
+
 ## 2026-12-27 — rag-guard 1.0.4（畸形 JSON 响应 fail-closed）
 
 - **修复响应侧 DLP 绕过**：ASGI 与 WSGI 中间件此前对 `Content-Type: application/json` 但 JSON 解析失败（截断、畸形或非法 UTF-8）的响应会原样透传，即使 `fail_closed_on_uninspectable=True`；1.0.4 两栈统一改为返回 502 `rag_guard_response_not_inspected`、`reason=json_response_decode_failed`、消息 `JSON response could not be parsed for DLP inspection`，不泄露原响应体，并写 `response_not_inspected` 审计。显式设置 `fail_closed_on_uninspectable=False` 时仍原样透传并补 `x-trace-id`。
