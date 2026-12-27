@@ -27,6 +27,7 @@ import re
 import uuid
 import zlib
 from collections import deque
+from pathlib import Path
 from typing import Any, Awaitable, Callable, Iterable
 from urllib.parse import parse_qsl
 
@@ -38,6 +39,7 @@ Receive = Callable[[], Awaitable[dict[str, Any]]]
 ASGIApp = Callable[[dict[str, Any], Receive, Send], Awaitable[None]]
 
 _SSE_DELIM_RE = re.compile(rb"\r\n\r\n|\n\n|\r\r")
+_TRACE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 _TEXT_DOCUMENT_TYPES = frozenset(
     {
         "application/json",
@@ -226,7 +228,7 @@ class RAGGuardMiddleware:
         app: ASGIApp,
         *,
         guard: Guard | None = None,
-        policy: GuardPolicy | None = None,
+        policy: GuardPolicy | str | Path | None = None,
         ingest_paths: Iterable[str] = ("/ingest",),
         sanitize_responses: bool = True,
         response_paths: Iterable[str] | None = None,
@@ -264,7 +266,7 @@ class RAGGuardMiddleware:
 
         path = scope.get("path", "")
         method = scope.get("method", "").upper()
-        trace_id = _header_value(scope, b"x-trace-id") or uuid.uuid4().hex
+        trace_id = normalize_trace_id(_header_value(scope, b"x-trace-id"))
 
         if method in {"POST", "PUT", "PATCH"} and _path_matches(path, self.ingest_paths):
             if _content_length_exceeds(scope, self.max_request_bytes):
@@ -731,8 +733,12 @@ class RAGGuardMiddleware:
                 _, response_charset, charset_error = _parse_request_content_type(
                     _header_first_value(state["headers"], b"content-type") or ""
                 )
-                text = None if charset_error else _decode_text_bytes(inspect_raw, response_charset)
-                if text is None:
+                decoded_text = (
+                    None
+                    if charset_error
+                    else _decode_text_payload(inspect_raw, response_charset)
+                )
+                if decoded_text is None:
                     if self.fail_closed_on_uninspectable:
                         state["mode"] = "done"
                         await self._reject_uninspectable_response(
@@ -747,10 +753,11 @@ class RAGGuardMiddleware:
                     await _send_raw_response(send, state["status"], state["headers"], raw, trace_id)
                     state["mode"] = "done"
                     return
+                text, response_encoding, response_prefix = decoded_text
                 clean_text = self.guard.redact_data(text, source="http_response", trace_id=trace_id)
                 if not isinstance(clean_text, str):
                     clean_text = str(clean_text)
-                new_body = clean_text.encode(response_charset or "utf-8")
+                new_body = _encode_text_payload(clean_text, response_encoding, response_prefix)
             else:
                 try:
                     parsed = json.loads(inspect_raw.decode("utf-8"))
@@ -915,25 +922,54 @@ def _parse_request_content_type(value: str | None) -> tuple[str, str | None, str
     return raw_media, charset, None
 
 
-def _decode_text_bytes(body: bytes, charset: str | None) -> str | None:
+def _decode_text_payload(
+    body: bytes, charset: str | None
+) -> tuple[str, str, bytes] | None:
+    """Decode text and return (text, codec, bom_prefix) so rewritten bodies keep byte semantics.
+
+    When no charset is declared, BOM-prefixed UTF-16/UTF-32/UTF-8 bodies are decoded with the
+    corresponding endian-specific codec and rewritten with the same BOM prefix. This avoids
+    silently turning a UTF-16 response into UTF-8 while leaving its Content-Type without a
+    charset parameter.
+    """
     if charset:
         try:
             codecs.lookup(charset)
         except LookupError:
             return None
-        encoding = charset
-    elif body.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
-        encoding = "utf-32"
-    elif body.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
-        encoding = "utf-16"
+        try:
+            return body.decode(charset, errors="strict"), charset, b""
+        except (UnicodeDecodeError, LookupError):
+            return None
+    if body.startswith(codecs.BOM_UTF32_LE):
+        encoding, prefix = "utf-32-le", codecs.BOM_UTF32_LE
+    elif body.startswith(codecs.BOM_UTF32_BE):
+        encoding, prefix = "utf-32-be", codecs.BOM_UTF32_BE
+    elif body.startswith(codecs.BOM_UTF16_LE):
+        encoding, prefix = "utf-16-le", codecs.BOM_UTF16_LE
+    elif body.startswith(codecs.BOM_UTF16_BE):
+        encoding, prefix = "utf-16-be", codecs.BOM_UTF16_BE
     elif body.startswith(codecs.BOM_UTF8):
-        encoding = "utf-8-sig"
+        encoding, prefix = "utf-8", codecs.BOM_UTF8
     else:
-        encoding = "utf-8-sig"
+        encoding, prefix = "utf-8", b""
     try:
-        return body.decode(encoding, errors="strict")
+        return body[len(prefix):].decode(encoding, errors="strict"), encoding, prefix
     except (UnicodeDecodeError, LookupError):
         return None
+
+
+def _encode_text_payload(text: str, encoding: str, prefix: bytes = b"") -> bytes:
+    try:
+        return prefix + text.encode(encoding)
+    except (UnicodeEncodeError, LookupError):
+        # Explicit charsets were validated at decode time; this only guards unusual codecs.
+        return prefix + text.encode("utf-8", errors="replace")
+
+
+def _decode_text_bytes(body: bytes, charset: str | None) -> str | None:
+    decoded = _decode_text_payload(body, charset)
+    return decoded[0] if decoded is not None else None
 
 
 def _extract_multipart_documents(
@@ -1012,6 +1048,15 @@ def _content_length_exceeds(scope: dict[str, Any], max_bytes: int) -> bool:
         return int(raw.strip()) > max_bytes
     except ValueError:
         return False
+
+
+def normalize_trace_id(value: str | None) -> str:
+    """Accept a bounded ASCII trace ID from a request header or generate a fresh one."""
+    if value is not None:
+        candidate = value.strip()
+        if _TRACE_ID_RE.fullmatch(candidate):
+            return candidate
+    return uuid.uuid4().hex
 
 
 def _header_value(scope: dict[str, Any], name: bytes) -> str | None:

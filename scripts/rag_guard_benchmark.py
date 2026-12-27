@@ -135,6 +135,36 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
         assert "chunk-1" in text and "[REDACTED]" in text, text
         return "SSE events redacted while streaming"
 
+    def ndjson_dlp() -> str:
+        status, headers, body = _request(port, "GET", "/ndjson")
+        text = body.decode("utf-8")
+        assert status == 200, status
+        assert headers.get("content-type", "").startswith("application/x-ndjson"), headers
+        assert DEMO_SECRET not in text, text
+        assert text.count("\n") == 2, text
+        assert "[REDACTED]" in text and "chunk" in text, text
+        return "NDJSON lines redacted per line while streaming"
+
+    def trace_id_propagation() -> str:
+        status, headers, _ = _request(
+            port, "GET", "/agent", headers={"x-trace-id": "live-trace-123"}
+        )
+        assert status == 200, status
+        assert headers.get("x-trace-id") == "live-trace-123", headers
+        return "incoming x-trace-id preserved on response"
+
+    def get_ingest_not_scanned() -> str:
+        status, _, body = _request(
+            port,
+            "GET",
+            "/ingest",
+            body=POISON_TEXT.encode(),
+            headers={"content-type": "text/plain; charset=utf-8"},
+        )
+        assert status == 405, (status, body)
+        assert b"rag_guard_blocked" not in body, body
+        return "GET /ingest passed through (405); ingest scanning limited to POST/PUT/PATCH"
+
     def ingest_clean() -> str:
         payload = json.dumps({"doc_id": "hr-1", "text": "年假需在 OA 提交。"}).encode()
         status, _, body = _request(
@@ -216,6 +246,9 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
     record("json_response_dlp", json_dlp)
     record("text_response_dlp", text_dlp)
     record("sse_stream_dlp", sse_dlp)
+    record("ndjson_stream_dlp", ndjson_dlp)
+    record("trace_id_propagation", trace_id_propagation)
+    record("get_ingest_not_scanned", get_ingest_not_scanned)
     record("ingest_clean", ingest_clean)
     record("ingest_poison_blocked", ingest_poison)
     record("ingest_gzip_clean", ingest_gzip_clean)

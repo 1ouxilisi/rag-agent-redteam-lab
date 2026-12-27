@@ -25,23 +25,26 @@ from __future__ import annotations
 
 import io
 import json
-import uuid
 from http import HTTPStatus
+from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from .guard import Guard
 from .middleware import (
     _SSE_DELIM_RE,
     _compress_payload,
-    _decode_text_bytes,
+    _decode_text_payload,
     _decompress_payload,
+    _encode_text_payload,
     _header_first_value,
     _parse_content_encoding,
     _parse_request_content_type,
     _path_matches,
     _response_kind,
     inspect_ingest_request,
+    normalize_trace_id,
 )
+from .policy import GuardPolicy
 
 WSGIEnviron = dict[str, Any]
 StartResponse = Callable[..., Any]
@@ -57,7 +60,7 @@ class RAGGuardWSGIMiddleware:
         app: WSGIApp,
         *,
         guard: Guard | None = None,
-        policy: str | None = None,
+        policy: GuardPolicy | str | Path | None = None,
         ingest_paths: Iterable[str] = ("/ingest",),
         sanitize_responses: bool = True,
         response_paths: Iterable[str] | None = None,
@@ -69,8 +72,14 @@ class RAGGuardWSGIMiddleware:
         fail_closed_on_uninspectable_ingest: bool = True,
         block_status: int = 422,
     ) -> None:
+        if max_response_bytes <= 0:
+            raise ValueError("max_response_bytes must be positive")
+        if max_request_bytes <= 0:
+            raise ValueError("max_request_bytes must be positive")
+        if not 400 <= block_status <= 599:
+            raise ValueError("block_status must be a 4xx/5xx status")
         self.app = app
-        self.guard = guard or Guard(policy=policy)
+        self.guard = guard if guard is not None else Guard(policy=policy)
         self.ingest_paths = tuple(ingest_paths)
         self.sanitize_responses = sanitize_responses
         self.response_paths = tuple(response_paths) if response_paths is not None else None
@@ -83,11 +92,12 @@ class RAGGuardWSGIMiddleware:
         self.block_status = block_status
 
     def __call__(self, environ: WSGIEnviron, start_response: StartResponse) -> Iterable[bytes]:
-        trace_id = uuid.uuid4().hex
+        trace_id = normalize_trace_id(str(environ.get("HTTP_X_TRACE_ID") or ""))
         path = str(environ.get("PATH_INFO", "/") or "/")
+        method = str(environ.get("REQUEST_METHOD", "GET") or "GET").upper()
         forward_environ = environ
 
-        if _path_matches(path, self.ingest_paths):
+        if method in {"POST", "PUT", "PATCH"} and _path_matches(path, self.ingest_paths):
             outcome, forward_environ = self._handle_ingest(environ, trace_id, path)
             if outcome is not None:
                 status, payload = outcome
@@ -128,11 +138,15 @@ class RAGGuardWSGIMiddleware:
     def _handle_ingest(
         self, environ: WSGIEnviron, trace_id: str, path: str
     ) -> tuple[tuple[int, dict[str, Any]] | None, WSGIEnviron]:
-        raw_length = environ.get("CONTENT_LENGTH") or ""
-        try:
-            declared_length = int(raw_length) if raw_length else None
-        except ValueError:
-            declared_length = None
+        raw_length = environ.get("CONTENT_LENGTH")
+        declared_length: int | None = None
+        if raw_length is not None and str(raw_length).strip() != "":
+            try:
+                declared_length = int(str(raw_length).strip())
+            except (TypeError, ValueError):
+                return self._invalid_content_length(environ, trace_id, path, str(raw_length))
+            if declared_length < 0:
+                return self._invalid_content_length(environ, trace_id, path, str(raw_length))
         if declared_length is not None and declared_length > self.max_request_bytes:
             self.guard.log_event(
                 {
@@ -315,6 +329,29 @@ class RAGGuardWSGIMiddleware:
             forward.pop("HTTP_CONTENT_ENCODING", None)
         return None, forward
 
+    def _invalid_content_length(
+        self, environ: WSGIEnviron, trace_id: str, path: str, raw_length: str
+    ) -> tuple[tuple[int, dict[str, Any]], WSGIEnviron]:
+        self.guard.log_event(
+            {
+                "event": "ingest_not_inspected",
+                "trace_id": trace_id,
+                "path": path,
+                "reason": "invalid_content_length",
+                "status": 400,
+                "error": "rag_guard_invalid_content_length",
+            }
+        )
+        return (
+            400,
+            {
+                "error": "rag_guard_invalid_content_length",
+                "trace_id": trace_id,
+                "message": "WSGI CONTENT_LENGTH is malformed or negative; request body was not inspected",
+                "reason": "invalid_content_length",
+            },
+        ), environ
+
     # --------------------------------------------------------------- responses
     def _call_passthrough(
         self, environ: WSGIEnviron, start_response: StartResponse, trace_id: str
@@ -490,8 +527,10 @@ class RAGGuardWSGIMiddleware:
             _, response_charset, charset_error = _parse_request_content_type(
                 _header_first_value(header_bytes, b"content-type") or ""
             )
-            text = None if charset_error else _decode_text_bytes(inspect_raw, response_charset)
-            if text is None:
+            decoded_text = (
+                None if charset_error else _decode_text_payload(inspect_raw, response_charset)
+            )
+            if decoded_text is None:
                 if self.fail_closed_on_uninspectable:
                     self._log_response_not_inspected(trace_id, path, "text_response_decode_failed", encoding_label)
                     return _json_response(
@@ -507,8 +546,10 @@ class RAGGuardWSGIMiddleware:
                     )
                 start_response(status_line, trace_headers, exc_info)
                 return [raw]
+            text, response_encoding, response_prefix = decoded_text
             clean = self.guard.redact_data(text, source="http_response", trace_id=trace_id)
-            new_body = (clean if isinstance(clean, str) else str(clean)).encode(response_charset or "utf-8")
+            clean_text = clean if isinstance(clean, str) else str(clean)
+            new_body = _encode_text_payload(clean_text, response_encoding, response_prefix)
         else:
             try:
                 parsed = json.loads(inspect_raw.decode("utf-8"))
@@ -574,7 +615,7 @@ class RAGGuardWSGIMiddleware:
                 for chunk in app_iter:
                     buffer.extend(chunk)
                     while True:
-                        if kind == "stream_ndjson":
+                        if kind == "ndjson":
                             index = buffer.find(b"\n")
                             if index < 0:
                                 break
@@ -588,7 +629,7 @@ class RAGGuardWSGIMiddleware:
                             del buffer[: match.end()]
                         if len(raw) > self.max_response_bytes:
                             reason = (
-                                "ndjson_line_too_large" if kind == "stream_ndjson" else "sse_event_too_large"
+                                "ndjson_line_too_large" if kind == "ndjson" else "sse_event_too_large"
                             )
                             self._log_response_not_inspected(trace_id, path, reason, "")
                             if self.fail_closed_on_oversize:
@@ -597,7 +638,7 @@ class RAGGuardWSGIMiddleware:
                         else:
                             yield self._redact_stream_bytes(raw, trace_id)
                     if len(buffer) > self.max_response_bytes:
-                        reason = "ndjson_line_too_large" if kind == "stream_ndjson" else "sse_event_too_large"
+                        reason = "ndjson_line_too_large" if kind == "ndjson" else "sse_event_too_large"
                         self._log_response_not_inspected(trace_id, path, reason, "")
                         if self.fail_closed_on_oversize:
                             return

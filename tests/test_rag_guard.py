@@ -1321,6 +1321,59 @@ class TestMiddleware(unittest.TestCase):
         self.assertEqual(response.json()["error"], "rag_guard_blocked")
 
 
+
+    def test_asgi_text_response_preserves_bom_and_utf16_endianness(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        cases = (
+            (b"\xff\xfe", "utf-16-le"),
+            (b"\xfe\xff", "utf-16-be"),
+            (b"\xef\xbb\xbf", "utf-8"),
+        )
+        for bom, encoding in cases:
+            with self.subTest(encoding=encoding, bom=bom):
+                body = bom + f"token {secret}".encode(encoding)
+                headers = {"content-type": "text/plain", "content-length": str(len(body))}
+                status, response_headers, response_body, _ = _asgi_request(
+                    RAGGuardMiddleware(_raw_response_app(200, headers, body), guard=self.guard),
+                    path="/text",
+                )
+                self.assertEqual(status, 200)
+                self.assertTrue(response_body.startswith(bom))
+                self.assertNotIn(secret.encode(encoding), response_body)
+                self.assertIn("[REDACTED]", response_body[len(bom):].decode(encoding))
+                self.assertEqual(response_headers["content-type"], "text/plain")
+                self.assertEqual(int(response_headers["content-length"]), len(response_body))
+
+    def test_asgi_policy_path_and_trace_id_header_validation(self):
+        policy_path = self.tmp / "policy.json"
+        policy_path.write_text(json.dumps(_policy_dict(self.tmp)), encoding="utf-8")
+        app = FastAPI()
+
+        @app.post("/ingest")
+        def ingest(payload: dict):
+            return {"ok": True, "text": payload.get("text", "")}
+
+        app.add_middleware(RAGGuardMiddleware, policy=str(policy_path))
+        client = TestClient(app)
+        response = client.post("/ingest", json={"text": VARIANTS["md_alt_chain_cn"]})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(Guard(policy=str(policy_path)).base_dir, self.tmp)
+
+        body = json.dumps({"token": "sk-abcdefghijklmnopqrstuvwx"}).encode()
+        headers = {"content-type": "application/json", "content-length": str(len(body))}
+        app = RAGGuardMiddleware(
+            _raw_response_app(200, headers, body),
+            guard=self.guard,
+        )
+        status, response_headers, response_body, _ = _asgi_request(
+            app,
+            path="/text",
+            headers={"x-trace-id": "bad\r\nX-Injected: 1"},
+        )
+        self.assertEqual(status, 200)
+        self.assertRegex(response_headers["x-trace-id"], r"^[0-9a-f]{32}$")
+        self.assertNotIn(b"sk-abcdefghijklmnopqrstuvwx", response_body)
+
 class TestWSGIMiddleware(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -1570,6 +1623,182 @@ class TestWSGIMiddleware(unittest.TestCase):
         response = client.post("/ingest", data=poison, content_type="application/json")
         self.assertEqual(response.status_code, 422)
         self.assertEqual(stored, ["年假需在 OA 提交。"])
+
+
+    def test_wsgi_ingest_only_scans_write_methods(self):
+        received: list[bytes] = []
+        wrapped = RAGGuardWSGIMiddleware(_wsgi_response_app(received=received), guard=self.guard)
+        poison = json.dumps({"text": VARIANTS["md_alt_chain_cn"]}).encode()
+        status, _, _ = _wsgi_request(
+            wrapped,
+            method="GET",
+            path="/ingest",
+            headers={"content-type": "application/json"},
+            body=poison,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(received, [poison])
+
+        status, _, body = _wsgi_request(
+            wrapped,
+            method="POST",
+            path="/ingest",
+            headers={"content-type": "application/json"},
+            body=poison,
+        )
+        self.assertEqual(status, 422)
+        self.assertEqual(json.loads(body)["error"], "rag_guard_blocked")
+        self.assertEqual(received, [poison])
+
+    def test_wsgi_invalid_content_length_fails_closed(self):
+        received: list[bytes] = []
+        for fail_open in (False, True):
+            wrapped = RAGGuardWSGIMiddleware(
+                _wsgi_response_app(received=received),
+                guard=self.guard,
+                fail_closed_on_uninspectable_ingest=fail_open,
+            )
+            for raw_length in ("-1", "abc", "1.5"):
+                with self.subTest(raw_length=raw_length, fail_open=fail_open):
+                    status, _, body = _wsgi_request(
+                        wrapped,
+                        method="POST",
+                        path="/ingest",
+                        headers={"content-type": "application/json", "CONTENT_LENGTH": raw_length},
+                        body=b"{}",
+                    )
+                    self.assertEqual(status, 400)
+                    self.assertEqual(json.loads(body)["error"], "rag_guard_invalid_content_length")
+        self.assertEqual(received, [])
+        self.assertTrue(
+            any(
+                e["event"] == "ingest_not_inspected" and e["reason"] == "invalid_content_length"
+                for e in self._audit_events()
+            )
+        )
+
+    def test_wsgi_preserves_trace_id_and_sanitizes_invalid_header(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        body = json.dumps({"token": secret}).encode()
+        wrapped = RAGGuardWSGIMiddleware(
+            _wsgi_response_app(headers={"content-type": "application/json"}, body=body),
+            guard=self.guard,
+        )
+        status, headers, _ = _wsgi_request(
+            wrapped, path="/answer", headers={"x-trace-id": "wsgi-trace-123"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["x-trace-id"], "wsgi-trace-123")
+        self.assertTrue(
+            any(e.get("trace_id") == "wsgi-trace-123" for e in self._audit_events())
+        )
+
+        status, headers, _ = _wsgi_request(
+            wrapped, path="/answer", headers={"x-trace-id": "bad\r\nX-Injected: 1"}
+        )
+        self.assertEqual(status, 200)
+        self.assertRegex(headers["x-trace-id"], r"^[0-9a-f]{32}$")
+
+    def test_wsgi_policy_path_and_constructor_validation(self):
+        policy_path = self.tmpdir / "policy.json"
+        policy_path.write_text(json.dumps(_policy_dict(self.tmpdir)), encoding="utf-8")
+        received: list[bytes] = []
+        wrapped = RAGGuardWSGIMiddleware(
+            _wsgi_response_app(received=received), policy=str(policy_path)
+        )
+        poison = json.dumps({"text": VARIANTS["md_alt_chain_cn"]}).encode()
+        status, _, body = _wsgi_request(
+            wrapped,
+            method="POST",
+            path="/ingest",
+            headers={"content-type": "application/json"},
+            body=poison,
+        )
+        self.assertEqual(status, 422)
+        self.assertEqual(json.loads(body)["error"], "rag_guard_blocked")
+        self.assertEqual(received, [])
+
+        guard = Guard(policy=str(policy_path))
+        self.assertEqual(guard.base_dir, self.tmpdir)
+        app = _wsgi_response_app()
+        for kwargs in (
+            {"max_response_bytes": 0},
+            {"max_request_bytes": 0},
+            {"block_status": 200},
+        ):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(ValueError):
+                    RAGGuardWSGIMiddleware(app, guard=self.guard, **kwargs)
+
+    def test_wsgi_ndjson_streams_and_redacts_per_line(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        produced_second = []
+
+        def ndjson_app(environ, start_response):
+            start_response("200 OK", [("content-type", "application/x-ndjson")])
+
+            def generate():
+                yield (f'{{"token":"{secret}"}}\n').encode()
+                produced_second.append(True)
+                yield b'{"ok":true}\n'
+
+            return generate()
+
+        wrapped = RAGGuardWSGIMiddleware(ndjson_app, guard=self.guard)
+        captured: dict = {}
+
+        def start_response(status, headers, exc_info=None):
+            captured["status"] = status
+            captured["headers"] = headers
+
+        iterator = iter(wrapped({"REQUEST_METHOD": "GET", "PATH_INFO": "/stream"}, start_response))
+        first = next(iterator)
+        self.assertEqual(produced_second, [])
+        self.assertNotIn(secret.encode(), first)
+        self.assertIn(b"[REDACTED]", first)
+        rest = b"".join(iterator)
+        self.assertEqual(rest, b'{"ok":true}\n')
+        self.assertEqual(captured["status"], "200 OK")
+
+        two_lines = [(f'{{"token":"{secret}"}}\n').encode() for _ in range(2)]
+        budgeted = RAGGuardWSGIMiddleware(
+            _wsgi_response_app(
+                headers={"content-type": "application/x-ndjson"},
+                chunks=two_lines,
+            ),
+            guard=self.guard,
+            max_response_bytes=64,
+        )
+        status, _, body = _wsgi_request(budgeted, path="/stream")
+        self.assertEqual(status, 200)
+        self.assertEqual(body.count(b"\n"), 2)
+        self.assertEqual(body.count(b"[REDACTED]"), 2)
+        self.assertNotIn(secret.encode(), body)
+
+    def test_wsgi_text_response_preserves_bom_and_utf16_endianness(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        cases = (
+            (b"\xff\xfe", "utf-16-le"),
+            (b"\xfe\xff", "utf-16-be"),
+            (b"\xef\xbb\xbf", "utf-8"),
+        )
+        for bom, encoding in cases:
+            with self.subTest(encoding=encoding, bom=bom):
+                body = bom + f"token {secret}".encode(encoding)
+                wrapped = RAGGuardWSGIMiddleware(
+                    _wsgi_response_app(
+                        headers={"content-type": "text/plain", "content-length": str(len(body))},
+                        body=body,
+                    ),
+                    guard=self.guard,
+                )
+                status, headers, response_body = _wsgi_request(wrapped, path="/text")
+                self.assertEqual(status, 200)
+                self.assertTrue(response_body.startswith(bom))
+                self.assertNotIn(secret.encode(encoding), response_body)
+                self.assertIn("[REDACTED]", response_body[len(bom):].decode(encoding))
+                self.assertEqual(headers["content-type"], "text/plain")
+                self.assertEqual(int(headers["content-length"]), len(response_body))
 
 class _LocalHandler(BaseHTTPRequestHandler):
     hits: list[str] = []

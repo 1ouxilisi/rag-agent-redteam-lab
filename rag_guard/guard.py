@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 
 from .audit import AuditLogger
 from .dlp import Redactor
-from .policy import GuardPolicy, ToolPolicy, default_policy
+from .policy import GuardPolicy, ToolPolicy, default_policy, load_policy
 from .scanner import ScanResult, scan_text
 
 
@@ -52,13 +52,17 @@ class Guard:
 
     def __init__(
         self,
-        policy: GuardPolicy | None = None,
+        policy: GuardPolicy | str | Path | None = None,
         *,
         audit_path: str | Path | None = None,
         base_dir: str | Path | None = None,
     ) -> None:
-        self.policy = policy if policy is not None else default_policy(base_dir=base_dir)
-        self.base_dir = Path(base_dir).resolve() if base_dir is not None else Path.cwd().resolve()
+        if isinstance(policy, (str, Path)):
+            policy = load_policy(policy)
+        elif policy is None:
+            policy = default_policy(base_dir=base_dir)
+        self.policy = policy
+        self.base_dir = Path(base_dir).resolve() if base_dir is not None else self.policy.base_dir
         self.audit = AuditLogger(audit_path)
         self._redactor = (
             Redactor(label=self.policy.redaction_label, extra_patterns=self.policy.extra_dlp_patterns)

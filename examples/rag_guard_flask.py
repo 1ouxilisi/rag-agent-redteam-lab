@@ -67,6 +67,15 @@ def stream_events():
     return Response(generate(), mimetype="text/event-stream")
 
 
+@app.get("/ndjson")
+def ndjson_events():
+    def generate():
+        yield '{"chunk":1}\n'
+        yield f'{{"token":"{DEMO_SECRET}"}}\n'
+
+    return Response(generate(), mimetype="application/x-ndjson")
+
+
 @app.get("/big")
 def big_payload():
     # Larger than the default max_response_bytes (4,000,000): middleware returns 502.

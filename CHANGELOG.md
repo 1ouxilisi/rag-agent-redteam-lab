@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.2（WSGI 协议对齐、trace id 净化与文本编码保真）
+
+- **WSGI 入库方法过滤**：`RAGGuardWSGIMiddleware` 只对 `POST/PUT/PATCH` 的 `ingest_paths` 做入库扫描，`GET /ingest` 正常透传，不再误拦；与 ASGI 适配器保持一致。
+- **WSGI `CONTENT_LENGTH` 严格校验**：非空 `CONTENT_LENGTH` 必须是合法非负整数，畸形或负值直接返回 400 `rag_guard_invalid_content_length` 并写 `ingest_not_inspected` 审计，防止负数被当作“读到 EOF”绕过 `max_request_bytes`。
+- **trace id 校验与传播**：新增 `normalize_trace_id()`，只接受 `[A-Za-z0-9._:-]{1,128}`，非法请求头值重新生成 32 位 hex；WSGI 现在沿用合法请求头 `x-trace-id` 并写回响应/审计，ASGI 同步过滤，避免换行等非法响应头值。
+- **WSGI NDJSON 修复**：`_stream_iterable` 按 `kind == "ndjson"` 逐行缓冲脱敏，修正此前被当作 SSE 事件分隔导致跨行累计触发 `max_response_bytes` 的问题。
+- **文本响应 BOM / 字节序保真**：ASGI 与 WSGI 新增 `_decode_text_payload()` / `_encode_text_payload()`；无 charset 的 `text/*` 响应若带 UTF-8 BOM、UTF-16 LE/BE 或 UTF-32 LE/BE BOM，解码脱敏后按原 codec 与 BOM 写回，不再静默改写为 UTF-8。
+- **策略路径与构造参数校验**：`Guard`、ASGI 与 WSGI 均接受 `policy` 为 `GuardPolicy`、策略 JSON 路径（`str`/`Path`）或 `None`，未传 `base_dir` 时默认以策略文件所在目录为相对路径基准；WSGI 补齐 `max_response_bytes`/`max_request_bytes` 正整数与 `block_status` 400–599 校验。
+- **回归测试与真实双栈验证**：新增 8 条离线单测（ASGI/WSGI BOM 与 UTF-16 保真、ASGI 策略路径与非法 trace id、WSGI GET 不扫描、负数/畸形 Content-Length、WSGI trace id 传播与非法头、WSGI 策略路径与参数校验、WSGI NDJSON 逐行流式与预算），`tests/test_rag_guard.py` 72→80 条、全仓离线单测 170→178 条；FastAPI 与 Flask 示例新增 `/ndjson`，`scripts/rag_guard_benchmark.py` 每服务检查项 11→14（合计 28/28）。完整双栈压测更新 `docs/rag_guard_benchmark.json`：ASGI 顺序 GET 1457.4 req/s（p95 1.077 ms）、顺序 ingest 1003.3 req/s、8 worker 并发 1863.5 req/s；WSGI 顺序 GET 731.2 req/s（p95 1.875 ms）、顺序 ingest 658.2 req/s、8 worker 并发 615.7 req/s；双栈 0 错误。全仓门禁 `scripts/check.py` 40/40 步通过（324.0s），全仓单测 178 条通过（65.362s），双栈真实 HTTP 功能检查 28/28。文档 `docs/rag_guard.md`、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.1（WSGI 真实 HTTP 验收修复与双栈压测）
 
 - **修复 WSGI 入库阻塞**：真实 Flask/Werkzeug 服务验收发现 `RAGGuardWSGIMiddleware` 读取请求体时试读 `max_request_bytes + 1` 会在 Werkzeug `LimitedStream` 上阻塞超时；现严格按 `CONTENT_LENGTH` 读取，并用 `_StrictWSGIInput` 测试辅助类模拟真实 WSGI 服务器锁定回归。
