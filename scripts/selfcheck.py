@@ -137,9 +137,10 @@ def main() -> int:
         failures.append("missing .github/workflows/codeql.yml")
     else:
         qtext = codeql.read_text(encoding="utf-8")
+        for action in ("github/codeql-action/init", "github/codeql-action/analyze"):
+            if not re.search(rf"{re.escape(action)}@[0-9a-f]{{40}}\b", qtext):
+                failures.append(f"codeql.yml missing pinned {action}@<sha>")
         needles = (
-            "github/codeql-action/init@v4",
-            "github/codeql-action/analyze@v4",
             "security-events: write",
             "security-extended",
         )
@@ -151,10 +152,11 @@ def main() -> int:
         failures.append("missing .github/workflows/eval-gate.yml")
     else:
         gtext = gate.read_text(encoding="utf-8")
+        for action in ("github/codeql-action/upload-sarif", "actions/upload-artifact"):
+            if not re.search(rf"{re.escape(action)}@[0-9a-f]{{40}}\b", gtext):
+                failures.append(f"eval-gate.yml missing pinned {action}@<sha>")
         needles = (
             "security-events: write",
-            "github/codeql-action/upload-sarif@v4",
-            "actions/upload-artifact@v4",
             "--fail-on-regression",
             "--sarif-out",
             "--html-out",

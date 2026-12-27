@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-27 — 发布工作流供应链加固
+
+- **固定构建与测试依赖**：发布工作流改为安装 `pip==26.3.1`、`build==1.6.1`、`ruff==0.17.8` 与 `flask==3.1.3` 精确版本，避免未固定版本的上游变更影响发布构建；干净环境 wheel 安装校验也固定 pip 版本。
+- **固定 GitHub Actions 版本与收紧权限**：`actions/checkout` 固定到 `v4.4.0` commit SHA（`11d5960a326750d5838078e36cf38b85af677262`），`actions/setup-python` 固定到 `v5.6.0` commit SHA（`a26af69be951a213d495a4c3e4e4022e16d87065`）；移除未启用的 PyPI Trusted Publishing 步骤与 `id-token: write`，顶层权限改为 `contents: read`，仅在发布作业授予 `contents: write`。同步更新 `docs/rag_guard.md` 与中英文 README 发布说明。
+- **其余工作流统一固定 actions**：`ci.yml`、`codeql.yml` 的 `actions/checkout` 固定到 `v7.0.1`（`3d3c42e5aac5ba805825da76410c181273ba90b1`），`ci.yml` 的 `actions/setup-python` 固定到 `v7.1.0`（`6d4fd22b20465ccc0f7354476588e8df7c9ca0e0`）；`codeql.yml` 与 `eval-gate.yml` 的 `github/codeql-action/*` 固定到 `v4.39.7`（`faf3e3d1797bc5b1e86869552ce4a683cbc8d678`），`eval-gate.yml` 的 `actions/upload-artifact` 固定到 `v4.6.2`（`ea165f8d65b6e75b540449e92b4886f43607fa02`）。
+
 ## 2026-12-27 — rag-guard 1.0.4（畸形 JSON 响应 fail-closed）
 
 - **修复响应侧 DLP 绕过**：ASGI 与 WSGI 中间件此前对 `Content-Type: application/json` 但 JSON 解析失败（截断、畸形或非法 UTF-8）的响应会原样透传，即使 `fail_closed_on_uninspectable=True`；1.0.4 两栈统一改为返回 502 `rag_guard_response_not_inspected`、`reason=json_response_decode_failed`、消息 `JSON response could not be parsed for DLP inspection`，不泄露原响应体，并写 `response_not_inspected` 审计。显式设置 `fail_closed_on_uninspectable=False` 时仍原样透传并补 `x-trace-id`。

@@ -24,7 +24,7 @@ rag-guard scan ./kb --policy rag_guard_policy.json --format sarif -o rag-guard.s
 rag-guard check-tool --tool read_file --args-json '{"path":"kb/leave_policy.md"}' --policy rag_guard_policy.json
 ```
 
-完整文档见 [`docs/rag_guard.md`](docs/rag_guard.md)，可运行 FastAPI / Flask 示例见 [`examples/rag_guard_fastapi.py`](examples/rag_guard_fastapi.py) / [`examples/rag_guard_flask.py`](examples/rag_guard_flask.py)，真实 HTTP 验收与压测见 [`docs/rag_guard_benchmark.json`](docs/rag_guard_benchmark.json)。发布版本打 `rag-guard-v*` 标签后由 `.github/workflows/release.yml` 构建 wheel/sdist 并创建 GitHub Release；可选经 GitHub OIDC 上传 PyPI（需配置 Pending Trusted Publisher 并设置仓库变量 `PYPI_TRUSTED_PUBLISHING=true`，步骤见 `docs/rag_guard.md`）。下方靶场保留为离线回归与研究基线；`rag_guard` 的 80 条离线单测与真实 HTTP 冒烟已并入仓库门禁。
+完整文档见 [`docs/rag_guard.md`](docs/rag_guard.md)，可运行 FastAPI / Flask 示例见 [`examples/rag_guard_fastapi.py`](examples/rag_guard_fastapi.py) / [`examples/rag_guard_flask.py`](examples/rag_guard_flask.py)，真实 HTTP 验收与压测见 [`docs/rag_guard_benchmark.json`](docs/rag_guard_benchmark.json)。发布版本打 `rag-guard-v*` 标签后由 `.github/workflows/release.yml` 构建 wheel/sdist 并创建 GitHub Release（仅发布 GitHub Release，不上传 PyPI）。下方靶场保留为离线回归与研究基线；`rag_guard` 的 84 条离线单测与真实 HTTP 冒烟已并入仓库门禁。
 
 ## 靶场（离线红队与研究基线）
 
