@@ -1,10 +1,14 @@
 # Changelog
 
-## 2026-12-27 — rag-guard 1.0.3（WSGI 请求体读取异常与畸形 JSON 响应 fail-closed）
+## 2026-12-27 — rag-guard 1.0.4（畸形 JSON 响应 fail-closed）
+
+- **修复响应侧 DLP 绕过**：ASGI 与 WSGI 中间件此前对 `Content-Type: application/json` 但 JSON 解析失败（截断、畸形或非法 UTF-8）的响应会原样透传，即使 `fail_closed_on_uninspectable=True`；1.0.4 两栈统一改为返回 502 `rag_guard_response_not_inspected`、`reason=json_response_decode_failed`、消息 `JSON response could not be parsed for DLP inspection`，不泄露原响应体，并写 `response_not_inspected` 审计。显式设置 `fail_closed_on_uninspectable=False` 时仍原样透传并补 `x-trace-id`。
+- **回归测试与真实双栈验证**：新增 ASGI/WSGI 各 1 条畸形响应回归测试（fail-closed 502 + 审计，fail-open 原样透传）；`tests/test_rag_guard.py` 80→82 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 84 条 rag-guard 单测，全仓离线单测 180→182 条；FastAPI/Flask 示例新增 `/bad-json`，`scripts/rag_guard_benchmark.py` 每服务检查项 14→15（双栈合计 30/30）。完整双栈压测更新 `docs/rag_guard_benchmark.json`：ASGI 顺序 GET 2467.9 req/s（p95 0.465 ms）、顺序 ingest 2222.9 req/s、8 worker 并发 2734.5 req/s；WSGI 顺序 GET 1120.0 req/s（p95 1.131 ms）、顺序 ingest 942.6 req/s、8 worker 并发 1263.5 req/s；双栈 0 错误。全仓门禁 `scripts/check.py` 40/40 步通过（320.5s），全仓单测 182 条通过（72.462s）。版本升至 `1.0.4`，`docs/rag_guard.md`、中英文 README 与两页 Pages 同步更新。
+
+## 2026-12-27 — rag-guard 1.0.3（WSGI 请求体读取异常 fail-closed）
 
 - **WSGI 请求体读取异常 fail-closed**：`RAGGuardWSGIMiddleware` 读取 `wsgi.input` 抛出异常时记录 `ingest_not_inspected` 审计（`reason=request_body_read_error`、`status=400`、`error=rag_guard_request_unreadable`），默认返回 `400 {"error":"rag_guard_request_unreadable"}` 且不进入下游应用；仅显式设置 `fail_closed_on_uninspectable_ingest=False` 时才透传并保留审计。
-- **修复响应侧 DLP 绕过**：ASGI 与 WSGI 中间件此前对 `Content-Type: application/json` 但 JSON 解析失败（截断、畸形或非法 UTF-8）的响应会原样透传，即使 `fail_closed_on_uninspectable=True`；1.0.3 两栈统一改为返回 502 `rag_guard_response_not_inspected`、`reason=json_response_decode_failed`、消息 `JSON response could not be parsed for DLP inspection`，不泄露原响应体，并写 `response_not_inspected` 审计。显式设置 `fail_closed_on_uninspectable=False` 时仍原样透传并补 `x-trace-id`。
-- **回归测试与真实双栈验证**：新增 `tests/test_rag_guard_wsgi_errors.py` 2 条单测与 ASGI/WSGI 各 1 条畸形响应回归测试；`tests/test_rag_guard.py` 80→82 条、rag-guard 合计 84 条、全仓离线单测 178→182 条；FastAPI/Flask 示例新增 `/bad-json`，`scripts/rag_guard_benchmark.py` 每服务检查项 14→15（双栈合计 30/30）。完整双栈压测更新 `docs/rag_guard_benchmark.json`：ASGI 顺序 GET 1968.4 req/s（p95 0.636 ms）、顺序 ingest 1598.5 req/s、8 worker 并发 2730.3 req/s；WSGI 顺序 GET 1261.1 req/s（p95 0.997 ms）、顺序 ingest 1205.5 req/s、8 worker 并发 1261.2 req/s；双栈 0 错误。全仓门禁 `scripts/check.py` 40/40 步通过（321.0s），全仓单测 182 条通过（72.288s）。版本升至 `1.0.3`，`docs/rag_guard.md`、中英文 README 与两页 Pages 同步更新。
+- **回归测试与发布**：新增 `tests/test_rag_guard_wsgi_errors.py` 2 条单测覆盖读取异常 fail-closed 与显式 fail-open，并接入发布工作流；`tests.test_rag_guard`（80 条）加该模块共 82 条 rag-guard 单测。版本升至 `1.0.3`，`docs/rag_guard.md` 与发布工作流默认示例标签同步更新。
 
 ## 2026-12-27 — rag-guard 发布链路（GitHub OIDC Trusted Publishing）
 
