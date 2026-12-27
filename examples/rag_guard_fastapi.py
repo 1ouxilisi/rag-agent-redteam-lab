@@ -7,7 +7,9 @@ Run from the repository root:
 
 Try:
 
+    curl -s http://127.0.0.1:8080/health
     curl -s http://127.0.0.1:8080/agent
+    curl -s http://127.0.0.1:8080/answer.txt
     curl -s -X POST http://127.0.0.1:8080/ingest -H 'content-type: application/json' \
       -d '{"doc_id":"hr-1","text":"年假需在 OA 提交"}'
 """
@@ -23,6 +25,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from fastapi import FastAPI  # noqa: E402
+from fastapi.responses import PlainTextResponse, StreamingResponse  # noqa: E402
 
 from rag_guard import Guard, GuardDenied, RAGGuardMiddleware, SafeToolError, SafeToolkit, load_policy  # noqa: E402
 
@@ -38,10 +41,48 @@ app.add_middleware(RAGGuardMiddleware, guard=guard, ingest_paths=("/ingest",))
 DOCUMENTS: dict[str, str] = {}
 
 
+DEMO_SECRET = "sk-abcdefghijklmnopqrstuvwx"
+
+
+@app.get("/health")
+def health() -> dict[str, bool]:
+    return {"ok": True}
+
+
 @app.get("/agent")
 def agent_answer() -> dict[str, str]:
     # In a real app this would be the LLM/RAG answer; the middleware redacts JSON responses.
-    return {"answer": "演示：访问 https://api.example.com/v1/items 即可（示例，不发起真实请求）"}
+    # DEMO_SECRET is a synthetic test literal used to verify response DLP end to end.
+    return {
+        "answer": "演示：访问 https://api.example.com/v1/items 即可（示例，不发起真实请求）",
+        "debug_token": DEMO_SECRET,
+    }
+
+
+@app.get("/answer.txt", response_class=PlainTextResponse)
+def answer_text() -> str:
+    return f"demo text token {DEMO_SECRET}"
+
+
+@app.get("/stream")
+def stream_events() -> StreamingResponse:
+    def generate():
+        yield "data: chunk-1\n\n"
+        yield f"data: token={DEMO_SECRET}\n\n"
+
+    return StreamingResponse(generate(), media_type="text/event-stream")
+
+
+@app.get("/big")
+def big_payload() -> dict[str, str]:
+    # Larger than the default max_response_bytes (4,000,000): middleware returns 502 rather than
+    # passing an uninspected response.
+    return {"text": "a" * 4_100_000}
+
+
+@app.get("/documents")
+def documents() -> dict[str, object]:
+    return {"count": len(DOCUMENTS), "documents": DOCUMENTS}
 
 
 @app.post("/ingest")

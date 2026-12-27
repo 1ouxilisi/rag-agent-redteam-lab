@@ -7,3 +7,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 repro-out/
+# Python packaging artifacts
+build/
+dist/
+*.egg-info/

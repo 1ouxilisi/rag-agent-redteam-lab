@@ -1,0 +1,57 @@
+name: release-rag-guard
+
+on:
+  push:
+    tags:
+      - "rag-guard-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install guard + build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install build ruff
+          python -m pip install -r requirements.txt
+      - name: Validate rag-guard tests, lint and live HTTP smoke
+        run: |
+          python -m ruff check rag_guard tests/test_rag_guard.py scripts/rag_guard_benchmark.py examples/rag_guard_fastapi.py examples/rag_guard_flask.py
+          python -m unittest tests.test_rag_guard -v
+          python scripts/rag_guard_benchmark.py --quick
+      - name: Build wheel and sdist
+        run: python -m build
+      - name: Verify clean-wheel install
+        run: |
+          python -m venv /tmp/rag-guard-release-venv
+          /tmp/rag-guard-release-venv/bin/python -m pip install --upgrade pip
+          /tmp/rag-guard-release-venv/bin/pip install dist/*.whl
+          /tmp/rag-guard-release-venv/bin/python - <<'PY'
+          import rag_guard
+          from rag_guard import Guard, RAGGuardMiddleware, RAGGuardWSGIMiddleware
+
+          assert rag_guard.__version__ == "1.0.0", rag_guard.__version__
+          assert hasattr(rag_guard, "RAGGuardWSGIMiddleware")
+          print("installed:", rag_guard.__version__, RAGGuardMiddleware.__name__, RAGGuardWSGIMiddleware.__name__)
+          PY
+          /tmp/rag-guard-release-venv/bin/rag-guard --help > /dev/null
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --title "rag-guard ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --verify-tag

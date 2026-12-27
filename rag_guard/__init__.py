@@ -4,14 +4,15 @@ Public surface:
 - scanner: ``scan_text`` / ``scan_file`` / ``scan_paths`` / ``results_to_sarif``
 - policy: ``GuardPolicy`` / ``load_policy`` / ``default_policy``
 - guard: ``Guard`` / ``GuardDecision`` / ``GuardDenied``
-- middleware: ``RAGGuardMiddleware`` / ``GuardMiddleware``
+- middleware: ``RAGGuardMiddleware`` / ``GuardMiddleware`` (ASGI)
+- wsgi: ``RAGGuardWSGIMiddleware`` / ``GuardWSGIMiddleware`` (Flask/Django WSGI)
 - tools: ``SafeToolkit`` / ``SafeToolError`` (hardened read_file/list_dir/http_get)
 - dlp: ``Redactor`` / ``redact_text``
 """
 
 from __future__ import annotations
 
-__version__ = "0.5.0"
+__version__ = "1.0.0"
 
 from .dlp import Redactor, redact_text
 from .guard import Guard, GuardDecision, GuardDenied
@@ -19,6 +20,7 @@ from .middleware import GuardMiddleware, RAGGuardMiddleware
 from .policy import GuardPolicy, PolicyError, default_policy, load_policy
 from .scanner import Finding, ScanResult, results_to_sarif, scan_file, scan_paths, scan_text
 from .tools import SafeToolError, SafeToolkit
+from .wsgi import GuardWSGIMiddleware, RAGGuardWSGIMiddleware
 
 __all__ = [
     "__version__",
@@ -27,9 +29,11 @@ __all__ = [
     "GuardDecision",
     "GuardDenied",
     "GuardMiddleware",
+    "GuardWSGIMiddleware",
     "GuardPolicy",
     "PolicyError",
     "RAGGuardMiddleware",
+    "RAGGuardWSGIMiddleware",
     "Redactor",
     "SafeToolError",
     "SafeToolkit",
