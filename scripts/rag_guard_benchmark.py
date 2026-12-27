@@ -158,6 +158,16 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
         assert json.loads(body) == {"ok": True}, body
         return "credential-named response headers redacted while normal headers preserved"
 
+    def provider_key_dlp() -> str:
+        status, headers, body = _request(port, "GET", "/provider-keys")
+        text = body.decode("utf-8")
+        assert status == 200, (status, body)
+        for prefix in ("sk_live_", "rk_live_", "whsec_", "hf_", "gsk_", "npm_", "pypi-", "SG.", "ya29.", "xapp-"):
+            assert prefix not in text, (prefix, text)
+        assert text.count("[REDACTED]") >= 10, text
+        assert int(headers["content-length"]) == len(body), (headers.get("content-length"), len(body))
+        return "provider-shaped API keys redacted in text response"
+
     def deep_json_dlp() -> str:
         status, headers, body = _request(port, "GET", "/deep-json")
         assert status == 502, (status, body[:200])
@@ -341,6 +351,7 @@ def _run_functional_checks(port: int) -> list[dict[str, object]]:
     record("credential_key_dlp", credential_key_dlp)
     record("response_header_dlp", response_header_dlp)
     record("sensitive_header_name_dlp", sensitive_header_name_dlp)
+    record("provider_key_dlp", provider_key_dlp)
     record("deep_json_dlp", deep_json_dlp)
     record("cjk_adjacent_dlp", cjk_adjacent_dlp)
     record("text_response_dlp", text_dlp)

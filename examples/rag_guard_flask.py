@@ -60,6 +60,20 @@ def health():
 
 
 DEMO_SECRET = "sk-abcdefghijklmnopqrstuvwx"
+DEMO_PROVIDER_TOKENS = " ".join(
+    (
+        "sk_live_" + "a" * 24,
+        "rk_live_" + "b" * 24,
+        "whsec_" + "c" * 24,
+        "hf_" + "d" * 24,
+        "gsk_" + "e" * 24,
+        "npm_" + "f" * 24,
+        "pypi-" + "g" * 24,
+        "SG." + "h" * 16 + "." + "i" * 16,
+        "ya29." + "j" * 24,
+        "xapp-1-A1234567890-1234567890-abcdef123456",
+    )
+)
 
 
 @app.get("/agent")
@@ -120,6 +134,11 @@ def header_leak():
             "location": f"https://user:pass@example.com/cb?token={DEMO_SECRET}",
         },
     )
+
+
+@app.get("/provider-keys")
+def provider_keys():
+    return Response(f"provider tokens: {DEMO_PROVIDER_TOKENS}", mimetype="text/plain")
 
 
 @app.get("/header-fields")

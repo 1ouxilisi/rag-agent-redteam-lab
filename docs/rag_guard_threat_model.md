@@ -34,7 +34,7 @@
 3. **不是模型安全平台**：不训练/评测模型本体，不做语义意图判别，不替代模型侧 system prompt 加固、输出审核模型或红队流程；它是应用/网关层的一道确定性防线。
 4. **非文本内容不脱敏**：图片、音视频、二进制及不在 `scan.include_extensions` 内的内容原样透传；压缩包/二进制本体不解析；不支持或损坏的编码默认 fail-closed，仅在显式配置时透传并留审计。
 5. **流式与 WebSocket 边界**：SSE/NDJSON 以单个 event/line 为单位脱敏，不跨 event 拼接载荷；WebSocket 仅保护 ASGI 服务端出站文本 `websocket.send` 帧，二进制帧、客户端入站消息与跨帧拆分的流式 token 不做 DLP（`sanitize_websocket=False` 可整体关闭）；超限文本帧默认 close `1009`，脱敏异常默认 close `1011`，超限 event/line 在响应头已发送时无法改成 502，默认终止后续流并写审计，需配合告警。
-6. **运维与策略风险**：`disabled_rules`、关闭 `fail_closed_*`、过宽的 host/path 白名单都会降低覆盖；策略文件需评审并随攻击面更新。审计日志内置按大小轮转（`audit_max_bytes` / `audit_backup_count`）与写失败隔离（`audit_failure_policy` / `on_error` 回调），但外部持久化、集中收集、权限保护与告警后端仍需部署方自行接入。敏感字段与响应头脱敏按归一化名称后缀匹配，非标准命名的凭据字段需配置 `dlp.extra_sensitive_keys`，短值或高误删场景（例如需要透传会话 `Set-Cookie` 的登录路由）应结合业务路径审查。
+6. **运维与策略风险**：`disabled_rules`、关闭 `fail_closed_*`、过宽的 host/path 白名单都会降低覆盖；策略文件需评审并随攻击面更新。审计日志内置按大小轮转（`audit_max_bytes` / `audit_backup_count`）与写失败隔离（`audit_failure_policy` / `on_error` 回调），但外部持久化、集中收集、权限保护与告警后端仍需部署方自行接入。敏感字段与响应头脱敏按归一化名称后缀匹配，非标准命名的凭据字段需配置 `dlp.extra_sensitive_keys`，短值或高误删场景（例如需要透传会话 `Set-Cookie` 的登录路由）应结合业务路径审查。内置密钥形状覆盖 OpenAI/Anthropic/AWS/GitHub/Slack（含 `xapp-`）/Google OAuth、Stripe（`sk_live_`/`rk_live_`/`whsec_`）、Hugging Face、Groq、npm、PyPI、SendGrid、JWT、Bearer、URL 凭据与 PEM 私钥，其余私有格式用 `dlp.extra_patterns` 扩展。
 7. **评测口径边界**：仓库红队评测基于离线本地 3B–14B 模型（样本量 n=30/10），真实 HTTP 压测是单机 loopback 微基准，不代表生产 SLA 或所有线上模型表现；统计结论仅对应已记录的实验设置。
 8. **供应链边界**：Python 运行时、应用依赖、策略文件与发布产物仍需持续打补丁和校验；`rag-guard` 自身零运行时依赖，但不能消除宿主环境的供应链风险。
 

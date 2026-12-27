@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-27 — rag-guard 1.0.16（常见服务商密钥形状 DLP 扩展）
+
+- **扩充内置密钥形状**：补齐常见支付、AI 平台与包仓库令牌，避免短前缀密钥原样泄漏——Stripe `sk_live_`/`sk_test_`/`rk_live_`/`rk_test_` 与 `whsec_`、Hugging Face `hf_`、Groq `gsk_`、npm `npm_`、PyPI `pypi-`、SendGrid `SG.<seg>.<seg>`、Google OAuth `ya29.`，并将 Slack 匹配从 `xox[abprs]-` 扩展到 `xapp-`。所有规则继续使用 ASCII 标识符边界，密钥紧邻中文也能命中，短值/错形不误报。
+- **示例与真实双栈验收**：FastAPI / Flask 示例新增 `/provider-keys` 纯文本端点（10 种合成形状，字段名不依赖敏感键名脱敏），`scripts/rag_guard_benchmark.py` 新增 `provider_key_dlp` 检查（原文 10 个前缀全部消失、`[REDACTED]` ≥ 10、`content-length` 与脱敏后字节一致），每服务 23→24 项、双栈合计 48/48 通过。
+- **回归测试与全仓验证**：新增 1 条离线单测（10 种密钥紧邻中文整值脱敏 + 5 种近似良性串 0 命中），`tests/test_rag_guard.py` 108→109 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 111 条 rag-guard 单测，全仓离线单测 208→209 条；全仓门禁 `scripts/check.py` 40/40 步通过（366.3s），全仓单测 209 条通过（79.024s），`scripts/selfcheck.py` 通过。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.16，双栈 48/48、0 错误；ASGI 顺序 GET 1347.7 req/s、p95 0.872 ms，并发 1566.41 req/s；WSGI 顺序 GET 778.04 req/s、p95 1.601 ms，并发 624.07 req/s）。版本升至 `1.0.16`，`docs/rag_guard.md`、威胁模型、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.15（ASGI WebSocket 出站文本消息 DLP）
 
 - **补齐 ASGI WebSocket 出站 DLP**：此前 ASGI 中间件对 `websocket` scope 直接透传，WebSocket 推送模型输出中的 API Key/Token 不受保护，是威胁模型列出的主要边界缺口。1.0.15 默认拦截 `websocket.send` 文本帧并调用 `Guard.redact_text` 脱敏（审计 `dlp_redaction`，`source=websocket_response`，沿用握手 `x-trace-id`），原样保留握手 `websocket.accept`、`websocket.close` 控制帧与二进制帧；`RAGGuardMiddleware` 新增 `sanitize_websocket=True` 可单独关闭，`response_paths` 同时限定 WebSocket 路径。

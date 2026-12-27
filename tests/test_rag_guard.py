@@ -292,6 +292,32 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertNotIn("hunter2", json.dumps(clean))
         self.assertNotIn("abc123", json.dumps(clean))
 
+    def test_redactor_covers_ai_payment_and_package_tokens(self):
+        tokens = [
+            "sk_live_" + "a" * 24,
+            "rk_live_" + "b" * 24,
+            "whsec_" + "c" * 24,
+            "hf_" + "d" * 24,
+            "gsk_" + "e" * 24,
+            "npm_" + "f" * 24,
+            "pypi-" + "g" * 24,
+            "SG." + "h" * 16 + "." + "i" * 16,
+            "ya29." + "j" * 24,
+            "xapp-1-A1234567890-1234567890-abcdef123456",
+        ]
+        redactor = Redactor()
+        for token in tokens:
+            with self.subTest(token=token[:12]):
+                clean, count = redactor.redact_text(f"配置密钥{token}结束")
+                self.assertEqual(count, 1)
+                self.assertNotIn(token, clean)
+                self.assertEqual(clean, "配置密钥[REDACTED]结束")
+        for benign in ("sk_live_short", "hf_short", "xapp-short", "SG.onlyone", "npm_123"):
+            with self.subTest(benign=benign):
+                clean, count = redactor.redact_text(benign)
+                self.assertEqual(count, 0)
+                self.assertEqual(clean, benign)
+
     def test_policy_extra_sensitive_keys_extend_redaction(self):
         data = copy.deepcopy(DEFAULT_POLICY_DICT)
         data["dlp"]["extra_sensitive_keys"] = ["license", "PIN-code"]
