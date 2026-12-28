@@ -52,6 +52,7 @@ _SAFE_RESPONSE_HEADERS = frozenset(
 )
 _CHARSET_RE = re.compile(r"charset\s*=\s*\"?([A-Za-z0-9._:-]+)\"?", re.IGNORECASE)
 _JSON_TYPES = frozenset({"application/json", "application/problem+json", "application/ld+json"})
+_YAML_TYPES = frozenset({"application/yaml", "application/x-yaml", "text/yaml", "text/x-yaml"})
 _TEXT_TYPES = frozenset(
     {
         "application/javascript",
@@ -61,6 +62,12 @@ _TEXT_TYPES = frozenset(
         "application/x-www-form-urlencoded",
     }
 )
+_YAML_EXTENSIONS = frozenset({".yaml", ".yml"})
+
+
+def _is_yaml_content_type(content_type: str) -> bool:
+    media_type = content_type.split(";", 1)[0].strip().lower()
+    return media_type in _YAML_TYPES or media_type.endswith("+yaml")
 _SHARED_ADDRESS_SPACE = ipaddress.ip_network("100.64.0.0/10")
 _DNS_MAX_INFLIGHT = 8
 _DNS_SLOTS = threading.BoundedSemaphore(_DNS_MAX_INFLIGHT)
@@ -113,6 +120,7 @@ class SafeToolkit:
         """Policy-check ``tool``, run the built-in handler, and DLP-redact its result."""
         decision = self.guard.enforce_tool_call(tool, args, trace_id=trace_id)
         rule = self.guard.policy.tools[tool]
+        yaml_like = False
         try:
             if rule.kind == "path":
                 path = decision.sanitized_args.get("path")
@@ -120,6 +128,7 @@ class SafeToolkit:
                     raise SafeToolError("invalid_policy", "path argument was not normalized by Guard")
                 if rule.path_mode == "file":
                     result: Any = self._read_file(rule, Path(path))
+                    yaml_like = Path(path).suffix.lower() in _YAML_EXTENSIONS
                 elif rule.path_mode == "dir":
                     result = self._list_dir(rule, Path(path))
                 else:
@@ -129,6 +138,9 @@ class SafeToolkit:
                 if not isinstance(url, str):
                     raise SafeToolError("invalid_policy", "url argument was not normalized by Guard")
                 result = self._http_get(rule, url)
+                yaml_like = isinstance(result, dict) and _is_yaml_content_type(
+                    str(result.get("content_type", ""))
+                )
             else:
                 raise SafeToolError("unsupported_tool_kind", f"SafeToolkit cannot execute policy kind {rule.kind!r}")
         except SafeToolError as exc:
@@ -142,6 +154,16 @@ class SafeToolkit:
                 }
             )
             raise
+        if yaml_like:
+            if isinstance(result, str):
+                result = self.guard.redact_yaml_like_fields(
+                    result, source="tool_result", trace_id=decision.trace_id, tool=tool
+                )
+            elif isinstance(result, dict) and isinstance(result.get("text"), str):
+                result = dict(result)
+                result["text"] = self.guard.redact_yaml_like_fields(
+                    result["text"], source="tool_result", trace_id=decision.trace_id, tool=tool
+                )
         return self.guard.sanitize_tool_result(result, tool=tool, trace_id=decision.trace_id)
 
     # ------------------------------------------------------------------ path helpers
@@ -401,8 +423,10 @@ class SafeToolkit:
             not content_type
             or content_type.startswith("text/")
             or content_type in _JSON_TYPES
+            or content_type in _YAML_TYPES
             or content_type in _TEXT_TYPES
             or content_type.endswith("+json")
+            or content_type.endswith("+yaml")
             or content_type.endswith("+xml")
         )
         if not textual:

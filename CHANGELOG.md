@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.44（SafeToolkit YAML 文件与 HTTP 响应凭据脱敏）
+
+- **补齐 SafeToolkit 工具通道的 YAML 缺口**：1.0.43 只在 HTTP 响应中间件覆盖 YAML 块映射，`SafeToolkit.read_file` 读取 `.yaml`/`.yml` 配置文件与 `SafeToolkit.http_get` 获取 YAML 响应时仍只走 JSON/XML 片段回退，`password: hunter2` 等短凭据会漏出；同时 `_http_get` 的文本类型检查拒绝 `application/yaml` / `application/x-yaml`（`unsupported_content_type`）。1.0.44 在 `SafeToolkit` 增加 YAML 识别：`read_file` 对 `.yaml`/`.yml` 后缀结果调用 `Guard.redact_yaml_like_fields`；`http_get` 接受 `application/yaml`、`application/x-yaml`、`text/yaml`、`text/x-yaml` 与 `+yaml` 文本响应，并对结果 `text` 字段执行同一 YAML 块映射脱敏；命中审计记 `dlp_redaction`（`source=tool_result`、带 `tool`），非 YAML 结果与既有 JSON/XML/文本路径不变。
+- **保持边界与幂等**：YAML 脱敏先做文本密钥形状/URL 凭据脱敏，再按块映射键名替换标量值，保留缩进、引号、列表 `- ` 前缀与行尾注释，跳过空值/`null`/`~`/已脱敏标签并保持幂等；流式映射 `{password: x}`、跨行引号标量与敏感键下嵌套容器仍不在该回退范围内，普通自由文本 `password: hunter2` 边界不变。
+- **测试与验证**：新增 2 条离线回归（`SafeToolkit.read_file` 读取 `.yaml` 文件脱敏 + 审计；`SafeToolkit.http_get` `application/x-yaml` 响应接受与 `text` 脱敏 + 审计）；`tests/test_rag_guard.py` 162 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 164 条 rag-guard 单测，全仓离线单测 262 条；`scripts/rag_guard_fuzz.py` 575/575（报告同步 1.0.44）、`scripts/rag_guard_benchmark.py` 双栈 56/56（ASGI 顺序 GET 1176.33 req/s、p95 1.006 ms；WSGI 顺序 GET 754.58 req/s、p95 1.799 ms；0 错误）、`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（371.6s；262 条离线单测 82.188s 通过）。版本升至 `1.0.44`，中英文 README、`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.43（YAML 块映射响应凭据字段脱敏）
 
 - **补齐 YAML 响应凭据字段缺口**：此前 `application/yaml` / `application/x-yaml` 响应不在响应检查范围内直接透传，`text/yaml` 仅按普通文本做密钥形状/JSON/XML 片段回退，`password: hunter2`、`api_key: "short"` 这类 YAML 块映射短凭据会原样漏出。1.0.43 新增 `Redactor.redact_yaml_like_fields` 与 `Guard.redact_yaml_like_fields`，把 `application/yaml`、`application/x-yaml`、`text/yaml`、`text/x-yaml` 与 `+yaml` 响应纳入 ASGI/WSGI 缓冲检查（含字符集解码、gzip/x-gzip/deflate 解压-脱敏-重压缩与 fail-closed 语义）：按行解析块映射，对凭据命名键（含单双引号键与 `\uXXXX` 转义键、`dlp.extra_sensitive_keys`）将同一行标量值替换为 `[REDACTED]`，支持普通标量、单双引号标量、列表 `- ` 前缀、行尾注释及 `|`/`>` 字面量块标量逐行脱敏；保留键名、引号、缩进、换行样式与注释，跳过空值/`null`/`~`/已脱敏标签并保持幂等；普通 `text/plain` / `guard_model_output` 中的 `password: hunter2` 仍不触发（保持既有自由文本边界），流式映射 `{password: x}`、跨行引号标量与敏感键下嵌套容器不在该回退范围内。

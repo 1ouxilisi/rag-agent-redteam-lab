@@ -4093,6 +4093,12 @@ class _LocalHandler(BaseHTTPRequestHandler):
             self._send(200, "application/json; charset=utf-8", body, extra=("Set-Cookie", "session=internal-secret"))
         elif self.path.startswith("/v1/text"):
             self._send(200, "text/plain; charset=utf-8", "hello rag-guard".encode())
+        elif self.path.startswith("/v1/yaml"):
+            self._send(
+                200,
+                "application/x-yaml; charset=utf-8",
+                b"service:\n  password: hunter2\n  api_key: short\n  public: ok\n",
+            )
         elif self.path.startswith("/v1/bad-json"):
             self._send(200, "application/json", b"{not-json")
         elif self.path.startswith("/v1/large"):
@@ -4495,6 +4501,27 @@ class TestSafeToolkit(unittest.TestCase):
             )
         )
 
+    def test_read_file_redacts_yaml_credential_fields(self):
+        (self.kb / "config.yaml").write_text(
+            "service:\n  user: alice\n  password: hunter2\n  api_key: \"short\"\n  public: ok\n",
+            encoding="utf-8",
+        )
+        clean = SafeToolkit(self._guard()).read_file("kb/config.yaml", trace_id="t-read-yaml")
+        self.assertEqual(
+            clean,
+            "service:\n  user: alice\n  password: [REDACTED]\n  api_key: \"[REDACTED]\"\n  public: ok\n",
+        )
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e.get("source") == "tool_result"
+                and e.get("tool") == "read_file"
+                and e.get("trace_id") == "t-read-yaml"
+                for e in events
+            )
+        )
+
     def test_traversal_and_symlink_escape_are_denied_before_execution(self):
         link = self.kb / "escape.md"
         try:
@@ -4564,6 +4591,28 @@ class TestSafeToolkit(unittest.TestCase):
         text = toolkit.http_get(f"http://127.0.0.1:{port}/v1/text")
         self.assertEqual(text["text"], "hello rag-guard")
         self.assertNotIn("set-cookie", text["headers"])
+
+    def test_http_get_yaml_response_accepts_and_redacts_credential_fields(self):
+        _, port = self._http_server()
+        toolkit = SafeToolkit(self._guard(self._local_http_data()), timeout=5.0)
+        result = toolkit.http_get(f"http://127.0.0.1:{port}/v1/yaml", trace_id="t-http-yaml")
+        self.assertEqual(result["status"], 200)
+        self.assertEqual(result["content_type"], "application/x-yaml")
+        self.assertEqual(
+            result["text"],
+            "service:\n  password: [REDACTED]\n  api_key: [REDACTED]\n  public: ok\n",
+        )
+        self.assertNotIn("hunter2", json.dumps(result))
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e.get("source") == "tool_result"
+                and e.get("tool") == "http_get"
+                and e.get("trace_id") == "t-http-yaml"
+                for e in events
+            )
+        )
 
     def test_http_private_address_is_denied_unless_policy_allows(self):
         _, port = self._http_server()
