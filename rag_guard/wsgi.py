@@ -32,6 +32,7 @@ from typing import Any, Callable, Iterable
 from .guard import Guard
 from .middleware import (
     _SSE_DELIM_RE,
+    _stream_accept_event,
     _compress_payload,
     _decode_text_payload,
     _decompress_payload,
@@ -692,6 +693,7 @@ class RAGGuardWSGIMiddleware:
     ) -> Iterable[bytes]:
         def generate() -> Iterable[bytes]:
             buffer = bytearray()
+            tails: dict[tuple[str, ...], str] = {}
             try:
                 for chunk in app_iter:
                     buffer.extend(chunk)
@@ -715,18 +717,32 @@ class RAGGuardWSGIMiddleware:
                             self._log_response_not_inspected(trace_id, path, reason, "")
                             if self.fail_closed_on_oversize:
                                 return
+                            tails.clear()
                             yield raw
                         else:
-                            yield self._redact_stream_bytes(raw, trace_id)
+                            clean_raw = self._redact_stream_bytes(raw, trace_id)
+                            if not _stream_accept_event(self.guard, clean_raw, kind, tails):
+                                self._log_response_not_inspected(
+                                    trace_id, path, "split_secret_across_events", ""
+                                )
+                                return
+                            yield clean_raw
                     if len(buffer) > self.max_response_bytes:
                         reason = "ndjson_line_too_large" if kind == "ndjson" else "sse_event_too_large"
                         self._log_response_not_inspected(trace_id, path, reason, "")
                         if self.fail_closed_on_oversize:
                             return
+                        tails.clear()
                         yield bytes(buffer)
                         buffer.clear()
                 if buffer:
-                    yield self._redact_stream_bytes(bytes(buffer), trace_id)
+                    clean_raw = self._redact_stream_bytes(bytes(buffer), trace_id)
+                    if not _stream_accept_event(self.guard, clean_raw, kind, tails):
+                        self._log_response_not_inspected(
+                            trace_id, path, "split_secret_across_events", ""
+                        )
+                        return
+                    yield clean_raw
                     buffer.clear()
             finally:
                 _close_iterable(app_iter)

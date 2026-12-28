@@ -1874,6 +1874,44 @@ class TestMiddleware(unittest.TestCase):
         self.assertNotIn("sk-abcdefghijklmnopqrstuvwx", response.text)
         self.assertEqual(response.text, '{"token":"[REDACTED]"}\n{"ok":true}')
 
+    def test_sse_and_ndjson_split_secret_across_events_fail_closed(self):
+        app = FastAPI()
+
+        @app.get("/sse")
+        def sse():
+            async def events():
+                yield b'data: {"delta":"sk-abc"}\n\n'
+                yield b'data: {"delta":"defghijklmnopqrstuvwx"}\n\n'
+                yield b'data: {"delta":"after"}\n\n'
+
+            return StreamingResponse(events(), media_type="text/event-stream")
+
+        @app.get("/ndjson")
+        def ndjson():
+            async def lines():
+                yield b'{"delta":"sk-abc"}\n'
+                yield b'{"delta":"defghijklmnopqrstuvwx"}\n'
+                yield b'{"delta":"after"}\n'
+
+            return StreamingResponse(lines(), media_type="application/x-ndjson")
+
+        app.add_middleware(RAGGuardMiddleware, guard=self.guard)
+        client = TestClient(app)
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        sse_response = client.get("/sse")
+        self.assertEqual(sse_response.status_code, 200)
+        self.assertEqual(sse_response.text, 'data: {"delta":"sk-abc"}\n\n')
+        self.assertNotIn(secret, sse_response.text)
+        ndjson_response = client.get("/ndjson")
+        self.assertEqual(ndjson_response.status_code, 200)
+        self.assertEqual(ndjson_response.text, '{"delta":"sk-abc"}\n')
+        self.assertNotIn(secret, ndjson_response.text)
+        split_events = [
+            e for e in self._audit_events()
+            if e["event"] == "response_not_inspected" and e["reason"] == "split_secret_across_events"
+        ]
+        self.assertGreaterEqual(len(split_events), 2)
+
     def _audit_events(self) -> list[dict]:
         if not self.audit.exists():
             return []
@@ -2784,6 +2822,47 @@ class TestWSGIMiddleware(unittest.TestCase):
         )
         self.assertEqual(status, 502)
         self.assertEqual(json.loads(body)["reason"], "compressed_stream_not_inspected")
+
+    def test_wsgi_sse_and_ndjson_split_secret_across_events_fail_closed(self):
+        sse_chunks = [
+            b'data: {"delta":"sk-abc"}\n\n',
+            b'data: {"delta":"defghijklmnopqrstuvwx"}\n\n',
+            b'data: {"delta":"after"}\n\n',
+        ]
+        status, _, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(
+                    headers={"content-type": "text/event-stream"},
+                    chunks=sse_chunks,
+                ),
+                guard=self.guard,
+            ),
+            path="/stream",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, sse_chunks[0])
+        ndjson_chunks = [
+            b'{"delta":"sk-abc"}\n',
+            b'{"delta":"defghijklmnopqrstuvwx"}\n',
+            b'{"delta":"after"}\n',
+        ]
+        status, _, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(
+                    headers={"content-type": "application/x-ndjson"},
+                    chunks=ndjson_chunks,
+                ),
+                guard=self.guard,
+            ),
+            path="/stream",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, ndjson_chunks[0])
+        split_events = [
+            e for e in self._audit_events()
+            if e["event"] == "response_not_inspected" and e["reason"] == "split_secret_across_events"
+        ]
+        self.assertGreaterEqual(len(split_events), 2)
 
     def test_wsgi_flask_integration_if_installed(self):
         try:

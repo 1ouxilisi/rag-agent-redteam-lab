@@ -52,6 +52,62 @@ _TEXT_DOCUMENT_TYPES = frozenset(
 )
 _NDJSON_TYPES = frozenset({"application/x-ndjson", "application/ndjson", "application/jsonl", "application/x-jsonlines"})
 _WS_SPLIT_SECRET_WINDOW = 4096
+_STREAM_SPLIT_SECRET_WINDOW = 4096
+_STREAM_TEXT_PATH = ("\x00text",)
+
+
+def _stream_event_values(raw: bytes, kind: str) -> list[tuple[tuple[str, ...], str]]:
+    """Extract per-path string values from an SSE event or NDJSON line for cross-event checks."""
+    text = raw.decode("utf-8", errors="replace")
+    if kind == "sse":
+        data_lines: list[str] = []
+        for line in text.splitlines():
+            if line.startswith("data:"):
+                value = line[5:]
+                if value.startswith(" "):
+                    value = value[1:]
+                data_lines.append(value)
+        if not data_lines:
+            return []
+        payload = "\n".join(data_lines)
+    else:
+        payload = text.rstrip("\r\n")
+    if not payload.strip():
+        return []
+    try:
+        parsed = json.loads(payload)
+    except (ValueError, RecursionError):
+        return [(_STREAM_TEXT_PATH, payload)]
+    values: list[tuple[tuple[str, ...], str]] = []
+    stack: list[tuple[tuple[str, ...], Any]] = [((), parsed)]
+    while stack:
+        path, node = stack.pop()
+        if isinstance(node, str):
+            if node:
+                values.append((path, node))
+        elif isinstance(node, dict):
+            for key, item in reversed(list(node.items())):
+                stack.append((path + ("k", str(key)), item))
+        elif isinstance(node, list):
+            for index in range(len(node) - 1, -1, -1):
+                stack.append((path + ("i", str(index)), node[index]))
+    return values
+
+
+def _stream_accept_event(
+    guard: Any, raw: bytes, kind: str, tails: dict[tuple[str, ...], str]
+) -> bool:
+    """Reject an event whose string payload completes a secret split across earlier events."""
+    values = _stream_event_values(raw, kind)
+    for path, value in values:
+        previous = tails.get(path)
+        if previous and guard.has_secret_across_boundary(
+            previous, value[:_STREAM_SPLIT_SECRET_WINDOW]
+        ):
+            return False
+    for path, value in values:
+        tails[path] = (tails.get(path, "") + value)[-_STREAM_SPLIT_SECRET_WINDOW:]
+    return True
 _TEXT_RESPONSE_TYPES = frozenset(
     {
         "application/xml",
@@ -697,6 +753,7 @@ class RAGGuardMiddleware:
             "kind": "json",
             "oversize": False,
             "stream_buffer": bytearray(),
+            "stream_tails": {},
             "encoding": None,
             "encoding_label": "",
         }
@@ -781,6 +838,7 @@ class RAGGuardMiddleware:
                 start_headers = _set_header(start_headers, b"x-trace-id", trace_id.encode("ascii", "replace"))
                 state["mode"] = "stream_sse" if kind == "sse" else "stream_ndjson"
                 state["stream_buffer"] = bytearray()
+                state["stream_tails"] = {}
                 await send({**message, "headers": start_headers})
                 return
 
@@ -986,9 +1044,25 @@ class RAGGuardMiddleware:
         final = not message.get("more_body", False)
         chunk = message.get("body", b"")
         buffer: bytearray = state["stream_buffer"]
+        kind = "sse" if mode == "stream_sse" else "ndjson"
+        tails: dict[tuple[str, ...], str] = state["stream_tails"]
         if chunk:
             buffer.extend(chunk)
         outputs: list[bytes] = []
+
+        async def abort_split_secret() -> None:
+            self.guard.log_event(
+                {
+                    "event": "response_not_inspected",
+                    "trace_id": trace_id,
+                    "path": path,
+                    "reason": "split_secret_across_events",
+                }
+            )
+            for out in outputs:
+                await send({"type": "http.response.body", "body": out, "more_body": True})
+            state["mode"] = "done"
+            await send({"type": "http.response.body", "body": b"", "more_body": False})
 
         async def finish_oversize(raw_oversize: bytes, next_chunks: bytes) -> None:
             reason = "ndjson_line_too_large" if mode == "stream_ndjson" else "sse_event_too_large"
@@ -1008,6 +1082,7 @@ class RAGGuardMiddleware:
                 state["mode"] = "done"
                 await send({"type": "http.response.body", "body": b"", "more_body": False})
                 return
+            tails.clear()
             remainder = raw_oversize + next_chunks
             if remainder:
                 await send({"type": "http.response.body", "body": remainder, "more_body": not final})
@@ -1031,13 +1106,21 @@ class RAGGuardMiddleware:
             if len(raw) > self.max_response_bytes:
                 await finish_oversize(raw, bytes(buffer))
                 return
-            outputs.append(self._redact_stream_bytes(raw, trace_id))
+            clean_raw = self._redact_stream_bytes(raw, trace_id)
+            if not _stream_accept_event(self.guard, clean_raw, kind, tails):
+                await abort_split_secret()
+                return
+            outputs.append(clean_raw)
 
         if len(buffer) > self.max_response_bytes:
             await finish_oversize(bytes(buffer), b"")
             return
         if final and buffer:
-            outputs.append(self._redact_stream_bytes(bytes(buffer), trace_id))
+            clean_raw = self._redact_stream_bytes(bytes(buffer), trace_id)
+            if not _stream_accept_event(self.guard, clean_raw, kind, tails):
+                await abort_split_secret()
+                return
+            outputs.append(clean_raw)
             buffer.clear()
         if outputs:
             for index, out in enumerate(outputs):

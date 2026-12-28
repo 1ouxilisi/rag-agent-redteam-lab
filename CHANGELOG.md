@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.31（SSE/NDJSON 跨 event/line 拆分密钥终止）
+
+- **补齐 SSE/NDJSON 跨事件拆分密钥**：此前流式响应只按单个 SSE event/NDJSON 行脱敏，上游把密钥拆到相邻 event/line 的流式增量字段（如 `choices[0].delta.content`、`delta.text`）即可绕过。1.0.31 在 ASGI 与 WSGI 流式路径中解析 event/line 的 JSON 字符串值（非 JSON 数据按整段文本），按字段路径保留最近 4096 字符已发内容，下一 event/line 在同路径续接出跨边界密钥时记录 `response_not_inspected`（`reason=split_secret_across_events`）并终止后续流；触发 event/line 及之后不转发，响应头与前序 event/line 已发出不可撤回，文档已写明跨字段拼接与超长拆分不覆盖。
+- **回归测试与全仓验证**：新增 ASGI 与 WSGI 各 1 条流式测试，覆盖 SSE JSON delta 与 NDJSON 跨事件拆分密钥、首条合法事件保留、后续触发事件及之后被丢弃与审计断言；`tests/test_rag_guard.py` 125 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 127 条 rag-guard 单测，全仓离线单测 225 条；`scripts/selfcheck.py`、`ruff check .`、`scripts/quickstart_rag_guard.py` 与真实双栈基准 56/56 通过；全仓门禁 `scripts/check.py` 40/40 步通过（329.2s），全仓离线单测 225 条通过（73.084s）。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.31；ASGI 顺序 GET 1952.38 req/s、p95 0.587 ms；WSGI 顺序 GET 913.06 req/s、p95 1.421 ms；56/56、0 错误）。版本升至 `1.0.31`，`docs/rag_guard.md`、威胁模型、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.30（WebSocket 跨帧拆分密钥 fail-closed）
 
 - **补齐 WebSocket 跨帧拆分密钥检测**：此前 ASGI WebSocket 只逐帧脱敏，攻击者或上游把 API key 拆成两帧（每帧单独都不匹配密钥规则）即可绕过。1.0.30 在中间件内保留最近 4096 字符已发送文本（文本帧与可 UTF-8 解码的二进制帧共用窗口），下一帧到达时用 `Redactor.find_secret_spans` / `Guard.has_secret_across_boundary` 检查是否有密钥匹配跨越帧边界；命中时写 `websocket_message_not_inspected`（`reason=split_secret_across_frames`）并发送 close `1008`，不转发触发帧及后续消息。不透明非 UTF-8 二进制帧清空跨帧窗口；已发出的前缀片段无法撤回，文档已明确残留风险与高敏感流缓冲建议。
