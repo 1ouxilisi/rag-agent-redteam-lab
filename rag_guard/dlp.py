@@ -330,6 +330,14 @@ _JSON_FRAGMENT_FIELD_RE = re.compile(
 )
 
 
+_XML_FRAGMENT_ELEMENT_RE = re.compile(
+    r"(?P<prefix><(?P<tag>[A-Za-z_][A-Za-z0-9_.:-]*)(?:\s[^<>]*?)?>)"
+    r"(?:(?P<cdata_open><!\[CDATA\[)(?P<cdata_value>.*?)(?P<cdata_close>\]\]>)|(?P<value>[^<>]*))"
+    r"(?P<close></(?P=tag)\s*>)",
+    re.DOTALL,
+)
+
+
 def _decode_json_fragment_key(raw_key: str) -> str:
     if "\\" not in raw_key:
         return raw_key
@@ -435,10 +443,53 @@ class Redactor:
         clean = _JSON_FRAGMENT_FIELD_RE.sub(replace, clean)
         return clean, extra
 
+    def redact_xml_like_fields(self, text: str) -> tuple[str, int]:
+        """Conservatively redact scalar text of credential-named XML-like elements.
+
+        Matches balanced ``<tag ...>value</tag>`` elements (including namespace prefixes,
+        attributes and CDATA sections) whose local element name is credential-like after
+        the same suffix normalization as JSON/form fields. Only the element's text is
+        replaced; tags, attributes and unrelated elements are preserved. Self-closing tags
+        and credential values stored in attributes are intentionally out of scope.
+        """
+        if not isinstance(text, str) or not text or "<" not in text:
+            return text, 0
+        clean = text
+        extra = 0
+
+        def replace(match: re.Match[str]) -> str:
+            nonlocal extra
+            tag = match.group("tag")
+            local = tag.rsplit(":", 1)[-1]
+            if not self.is_sensitive_key(local):
+                return match.group(0)
+            cdata_open = match.group("cdata_open")
+            if cdata_open is not None:
+                inner = match.group("cdata_value") or ""
+                if not inner.strip() or inner.strip() == self.label:
+                    return match.group(0)
+                replacement = f"{cdata_open}{self.label}{match.group('cdata_close')}"
+            else:
+                inner = match.group("value") or ""
+                if not inner.strip() or inner.strip() == self.label:
+                    return match.group(0)
+                replacement = self.label
+            extra += 1
+            return match.group("prefix") + replacement + match.group("close")
+
+        clean = _XML_FRAGMENT_ELEMENT_RE.sub(replace, clean)
+        return clean, extra
+
+    def redact_markup_like_fields(self, text: str) -> tuple[str, int]:
+        """Apply both JSON-like and XML-like conservative credential-field fallbacks."""
+        clean, json_count = self.redact_json_like_fields(text)
+        clean, xml_count = self.redact_xml_like_fields(clean)
+        return clean, json_count + xml_count
+
     def redact_json_fragment(self, text: str) -> tuple[str, int]:
-        """Redact text secrets plus JSON-like credential fields in malformed JSON fragments."""
+        """Redact text secrets plus JSON/XML-like credential fields in fragments."""
         clean, count = self.redact_text(text)
-        clean, extra = self.redact_json_like_fields(clean)
+        clean, extra = self.redact_markup_like_fields(clean)
         return clean, count + extra
 
     def redact_form_urlencoded(self, text: str) -> tuple[str, int]:

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.41（XML 风格凭据元素文本脱敏）
+
+- **补齐 XML/HTML 风格敏感元素字段缺口**：此前片段回退只处理 JSON 风格引号键值对，`application/xml`/`+xml` 文本响应、`guard_model_output`、工具结果与结构化字符串里的 `<password>hunter2</password>`、`<ns:api_key>short</ns:api_key>` 等短凭据不会被字段名规则脱敏。1.0.41 新增 `Redactor.redact_xml_like_fields` 与 `Redactor.redact_markup_like_fields`，并接入 `Redactor.redact_json_fragment` 与 `Guard.redact_json_fragment`：对成对闭合且局部标签名经归一化后缀匹配为凭据字段的 XML 风格元素，把标量文本整值替换为 `[REDACTED]`（`<password>hunter2</password>` → `<password>[REDACTED]</password>`）；支持命名空间前缀（`<ns:api_key>`）、属性（`<secret id="x">`）与 CDATA（`<token><![CDATA[abc]]></token>`），保留标签/属性/非敏感元素，跳过空值、空白与已脱敏标签并保持幂等；自闭合标签与属性内凭据不在该回退范围内。
+- **覆盖范围与复用**：由于接入既有片段回退，ASGI/WSGI 的 XML/`+xml`/文本响应、`guard_model_output`、`Guard.sanitize_tool_result` / `Guard.execute` / `SafeToolkit`、HTTP JSON 嵌套字符串、SSE/NDJSON/WebSocket 非 JSON 文本路径均同时获得 XML 元素保守脱敏；审计合并为 `dlp_redaction`（保留对应 `source` / `tool`），普通自由文本 `password: hunter2` 与无关标签保持不变。
+- **测试与验证**：新增 4 条离线回归（`guard_model_output` XML 元素敏感字段 + 命名空间/属性/CDATA/幂等/空值与自闭合边界 + 审计；`Guard.execute` 工具结果 XML 元素脱敏；ASGI XML 响应脱敏；WSGI XML 响应脱敏）；`tests/test_rag_guard.py` 154 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 156 条 rag-guard 单测，全仓离线单测 254 条；`scripts/rag_guard_fuzz.py` 575/575（报告同步 1.0.41）、`scripts/rag_guard_benchmark.py` 双栈 56/56（ASGI 顺序 GET 1867.87 req/s、p95 0.604 ms；WSGI 顺序 GET 1166.39 req/s、p95 1.013 ms；0 错误）、`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（324.0s；254 条离线单测 74.306s 通过）。版本升至 `1.0.41`，中英文 README、`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.40（工具结果与结构化输出嵌套字符串的内嵌 JSON 凭据字段脱敏）
 
 - **补齐工具结果与结构化 JSON 字符串值的内嵌凭据字段缺口**：1.0.38 只让 `guard_model_output` 与 `text/*` 响应走 `redact_json_fragment`，但 `Guard.sanitize_tool_result` / `Guard.execute` / `SafeToolkit` 返回的对象与字符串（如 `read_file` 文件内容、`http_get` 的 `text` 字段）、HTTP JSON 响应与 SSE/NDJSON/WebSocket JSON payload 的嵌套字符串值（如 `{"content":"{\"password\":\"hunter2\"}"}`、流式 `delta` 中的序列化 JSON）仍只对字符串做密钥形状脱敏，短口令会原样漏出。1.0.40 为 `Redactor.redact_obj` / `Guard.redact_data` 增加 `embedded_json` 显式开关：开启后递归处理 dict/list/tuple 时对所有字符串值追加 `redact_json_fragment` 的保守 JSON 风格引号键值凭据字段脱敏；`Guard.sanitize_tool_result`、ASGI/WSGI 的 JSON 响应以及 `_clean_json_payload`（SSE/NDJSON/WebSocket 可解析 JSON 路径）默认开启；普通自由文本 `password: hunter2` 不误删，幂等且审计合并为一次 `dlp_redaction`。

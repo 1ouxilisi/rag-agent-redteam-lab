@@ -487,7 +487,7 @@ class Guard:
         return clean
 
     def sanitize_tool_result(self, result: Any, tool: str = "tool_result", trace_id: str | None = None) -> Any:
-        """DLP-redact a tool result, including JSON-like credential fields in string values."""
+        """DLP-redact a tool result, including JSON/XML-like credential fields in string values."""
         return self.redact_data(
             result,
             source="tool_result",
@@ -497,7 +497,7 @@ class Guard:
         )
 
     def guard_model_output(self, text: str, trace_id: str | None = None) -> str:
-        """DLP-redact model output, including JSON-like credential fields embedded in text."""
+        """DLP-redact model output, including JSON/XML-like credential fields embedded in text."""
         return self.redact_json_fragment(text, source="model_output", trace_id=trace_id)
 
     def redact_text(self, text: str, *, source: str = "text", trace_id: str | None = None) -> str:
@@ -507,11 +507,11 @@ class Guard:
     def redact_json_fragment(
         self, text: str, *, source: str = "text", trace_id: str | None = None
     ) -> str:
-        """Redact text secrets plus JSON-like credential fields in malformed JSON fragments."""
+        """Redact text secrets plus JSON/XML-like credential fields in text fragments."""
         if self._redactor is None:
             return text
         clean = self.redact_text(text, source=source, trace_id=trace_id)
-        clean, count = self._redactor.redact_json_like_fields(clean)
+        clean, count = self._redactor.redact_markup_like_fields(clean)
         if count:
             self.log_event(
                 {
