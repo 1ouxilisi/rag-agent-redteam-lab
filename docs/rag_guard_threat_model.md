@@ -6,7 +6,7 @@
 
 | 边界 | 不可信输入 | 主要防线 |
 |---|---|---|
-| 知识入库 | 不可信文档、JSON/表单/multipart 上传、gzip/deflate 请求体 | `scan_text` 与 ASGI/WSGI 中间件扫描提示注入、隐藏承载、编码/零宽/HTML 注释/Markdown alt 与密钥字面量（`RG012` 与 DLP 共用内置字面量规则及 `dlp.extra_patterns`，并检查 Base64、JSON Unicode 转义、URL 百分号编码、HTML 实体编码载荷还原后的密钥与注入）等；urlencoded 字段名与值、multipart 字段名与上传文件名共同扫描；不支持或畸形入库默认 fail-closed，请求体超限返回 413 |
+| 知识入库 | 不可信文档、JSON/表单/multipart 上传、gzip/deflate 请求体 | `scan_text` 与 ASGI/WSGI 中间件扫描提示注入、隐藏承载、编码/零宽/HTML 注释/Markdown alt 与密钥字面量（`RG012` 与 DLP 共用内置字面量规则及 `dlp.extra_patterns`，并检查标准/无 padding/URL-safe Base64、JSON Unicode 转义、URL 百分号编码、HTML 实体编码、HTML 标签与 Markdown 强调/行内代码拆分载荷还原后的密钥与注入；1.0.33 增加逐字符去混淆视图，覆盖单字符/混合/嵌套最多 8 轮的编码变体）等；urlencoded 字段名与值、multipart 字段名与上传文件名共同扫描；不支持或畸形入库默认 fail-closed，请求体超限返回 413 |
 | 工具调用 | 被投毒上下文诱发的 `read_file` / `list_dir` / `http_get` 等调用 | `SafeToolkit` 路径白名单与符号链接逃逸检查、HTTP scheme/host/path/query 白名单、默认拒绝私网地址与出站、URL 密钥阻断（含百分号解码后的路径、query 键值与 fragment）与审计/拒绝参数脱敏独立于输出 DLP 开关、HTTP 总时长硬截止防慢速滴流、未知工具默认拒绝、结果 DLP |
 | 响应输出 | 模型回答、工具结果、JSON/文本/SSE/NDJSON 响应、压缩响应、ASGI WebSocket 出站文本帧与 UTF-8 二进制帧 | 递归 JSON 脱敏、文本按字符集解码脱敏、SSE/NDJSON 逐 event/line 脱敏（可解析 JSON 按其敏感字段名与递归值结构化脱敏）并按同一 JSON 字段路径保留最近 4096 字符跨事件拆分密钥检测（命中终止流并审计）、响应头按敏感头名/密钥形状脱敏、WebSocket 出站文本与可 UTF-8 解码二进制帧逐帧脱敏（JSON 帧按敏感字段名与递归值结构化脱敏），并按同一 JSON 字段路径保留最近 4096 字符检测跨帧边界拼出的密钥（默认 close `1008`，已发出的前缀片段不可撤回）；畸形 JSON、不可解码文本、超限响应默认 fail-closed 502，WebSocket 超限/脱敏异常默认 close `1009`/`1011`，并写审计 |
 | 审计 | 经过边界的决定与规则命中 | JSONL 审计记录 `trace_id`、事件、规则、状态码；参数/敏感值先脱敏，POSIX 上审计文件与锁文件权限为 `0600`，新建审计目录为 `0700` |
@@ -22,14 +22,14 @@
 
 ## 范围内已覆盖
 
-- 提示注入与外带模式扫描、隐藏容器与编码检测、文件名/路径/HTTP 参数白名单。
+- 提示注入与外带模式扫描、隐藏容器与编码检测、文件名/路径/HTTP 参数白名单；1.0.33 起扫描器与输出 DLP 共用逐字符去混淆与去 HTML/Markdown 分隔符视图（最多 8 轮嵌套），575/575 离线对抗性模糊测试覆盖单字符/混合编码、HTML/Markdown 拆分与无 padding/URL-safe Base64。
 - ASGI/WSGI 两栈一致的入库扫描、请求压缩解码与有界读取、超限/不可检默认 fail-closed。
 - 模型输出、工具结果与 HTTP JSON/文本/SSE/NDJSON 响应及响应头的确定性脱敏（含结构化敏感字段名与敏感响应头名称整值脱敏）、流式 JSON event/line 与 WebSocket JSON 帧的敏感字段名结构化脱敏、ASGI WebSocket 出站文本帧与 UTF-8 二进制帧脱敏、按 JSON 字段路径的跨帧拆分密钥检测，以及 SSE/NDJSON 跨 event/line 拆分密钥终止与审计。
 - 发布工作流固定 actions 到 commit SHA、构建/测试依赖固定精确版本；GitHub Release 产物附 `SHA256SUMS`。
 
 ## 已知限制（必须如实对外说明）
 
-1. **规则不是语义分类器**：确定性规则能稳定拦截已知模式与隐藏承载，但不会理解所有自然语言改写；24 个变体全阻断是离线基线结果，不等于零漏报，也不保证防御所有新型提示注入。
+1. **规则不是语义分类器**：确定性规则能稳定拦截已知模式与隐藏承载，但不会理解所有自然语言改写；24 个变体全阻断与 575/575 模糊测试用例通过是离线基线结果，不等于零漏报，也不保证防御所有新型提示注入。字符级去混淆（HTML/百分号/Unicode 转义、全角/零宽、去标签与 Markdown `*`/`` ` ``/`~` 分隔符、嵌套最多 8 轮）只覆盖确定性编码变体，超出轮数的极端嵌套、同形字/组合附加符号、CSS 转义、压缩/加密载荷与语义级改写不在保证内。
 2. **不负责鉴权与多租户隔离**：中间件不校验用户身份、不限制 API 权限；生产部署必须在上游加认证、授权与租户隔离。
 3. **不是模型安全平台**：不训练/评测模型本体，不做语义意图判别，不替代模型侧 system prompt 加固、输出审核模型或红队流程；它是应用/网关层的一道确定性防线。
 4. **非文本内容不脱敏**：图片、音视频、二进制及不在 `scan.include_extensions` 内的内容原样透传；压缩包/二进制本体不解析；不支持或损坏的编码默认 fail-closed，仅在显式配置时透传并留审计。
@@ -52,4 +52,5 @@
 - 5 分钟演示：`python scripts/quickstart_rag_guard.py`
 - 接入前后对比：`docs/INTEGRATION_CASE.md`、`docs/integration_case.json`
 - 完整接入与策略说明：`docs/rag_guard.md`
+- 对抗性模糊测试：`docs/RAG_GUARD_FUZZING.md`、`docs/rag_guard_fuzz.json`
 - 真实服务验收与压测：`docs/rag_guard_benchmark.json`

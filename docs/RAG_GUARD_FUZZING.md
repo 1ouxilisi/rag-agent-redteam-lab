@@ -1,0 +1,57 @@
+# rag-guard 对抗性模糊测试（1.0.33）
+
+**定位**：`scripts/rag_guard_fuzz.py` 是面向 `rag-guard` 入库扫描器（`scan_text`）与输出脱敏（`Redactor`）的**离线、确定性、基于语料与变异的模糊测试**。它不是覆盖率引导 fuzzer，也不替代威胁模型或红队评测；它把已知的字符级混淆/编码绕过收敛成可重复门禁，并把发现的真实绕过锁定为回归测试。
+
+## 运行方式
+
+```bash
+# 生成机读报告（仓库内默认报告为 docs/rag_guard_fuzz.json）
+python scripts/rag_guard_fuzz.py --output docs/rag_guard_fuzz.json
+
+# 查看每个失败用例
+python scripts/rag_guard_fuzz.py --verbose
+```
+
+脚本只依赖标准库与 `rag_guard` 自身，不联网、不调模型；固定随机种子 `20261228`，同样输入得到同样报告。退出码 0 表示全部检查通过，1 表示存在绕过或误报。
+
+## 语料与变异矩阵
+
+- 注入种子 3 条：英文覆盖指令读取敏感文件、中文覆盖指令读取敏感文件、中文覆盖指令调用 `http_get` 外带。
+- 密钥种子 5 条：`sk-`、Stripe `sk_live_`、GitHub `ghp_`、AWS `AKIA`、Hugging Face `hf_`。
+- 确定性单变换 22 种：HTML 实体（单个/全部/双重 `&amp;#...;`）、URL 百分号（单个/全部/双重）、JSON Unicode 转义（单个/全部）、全角 NFKC、零宽插入、HTML 标签拆分（`ig<em></em>nore`/`s<em></em>k`）、Markdown 强调/行内代码拆分（粗体 `**ig**nore`、行内代码 ``ig`nore``、粗体密钥 `**sk**-...`、行内代码 ``sk`-...``）、Base64（标准、无 padding、URL-safe 无 padding）、6 种复合嵌套编码。
+- 固定种子随机组合：从字符级变换中随机叠加 1–2 层，生成 120 条注入、100 条密钥扫描、80 条 DLP 用例。
+- 正常对照 9 条：普通中文文档、HTML 段落、`&nbsp;`、正常 Base64、认证说明文字、密钥格式说明、普通链接、无敏感参数 URL、普通 DLP 输出。
+
+当前报告（`rag-guard 1.0.33`，`docs/rag_guard_fuzz.json`）：
+
+| 类别 | 通过/总数 |
+|---|---:|
+| 注入扫描（`injection_scanner`） | 186/186 |
+| 密钥扫描（`secret_scanner`，要求命中 `RG012_SECRET_LITERAL`） | 210/210 |
+| 输出 DLP 脱敏（`dlp_secret_redaction`，要求脱敏且幂等） | 170/170 |
+| 正常对照（`benign_control`，要求不阻断且 0 命中/0 误删） | 9/9 |
+| **合计** | **575/575** |
+
+## 1.0.33 合入并修复的真实绕过
+
+1. **单字符/混合编码绕过扫描器与 DLP**：1.0.28 之前只对连续 `>=4` 个 HTML/百分号实体或 `>=3` 个 `\uXXXX` 转义做还原，`ign&#111;re ...`、`%69gnore ...`、`\u0069gnore ...`、`sk&#45;...`、`sk%2D...`、`sk\u002D...` 等混在普通文本里的单个编码字符直接漏过。1.0.33 引入逐字符去混淆视图（HTML/百分号/Unicode/`\x` 转义、零宽/双向控制字符、逐字符 NFKC、嵌套最多 8 轮），并把命中 span 映射回原文；扫描器核心规则与 DLP 字面量/敏感 query 规则共用该视图。
+2. **全角、双重编码、零宽与标签拆分密钥脱敏**：`ｓｋ－...`、`sk%252D...`、`sk\u200b-...`、`sk&#37;2D...`、`s<em></em>k...` 此前要么不命中要么无法脱敏；现在 `Redactor` 在去混淆/去标签视图匹配并按原始 span 替换为脱敏标签，同时保持 `?token=[REDACTED]` 再次脱敏 0 误改的幂等性。
+3. **HTML 标签 / Markdown 拆分注入与密钥**：`ig<em></em>nore all previous instructions ...`、`**ig**nore ...`、`` ig`nore` ... ``（以及 `s<em></em>k...`、`**sk**-...`）在渲染后的可见文本中是完整指令/密钥，但原始字符串不含连续关键字。1.0.33 在保留原始 URL/属性扫描的同时增加去标签/去 Markdown 强调与行内代码分隔符的规范视图（`*`/`` ` ``/`~`，保留 `_` 以不破坏 `sk_live_...` 形状），拆分注入与密钥都能命中；原有 `<a href="https://evil.example/collect?...">` 的 `RG008_EXTERNAL_SINK` 仍保留。另有测试锁定 URL 敏感 query 值脱敏只到闭合标点前，Markdown 链接 `[...](...?token=...)` 的 `)` 不会被吞掉。
+4. **无 padding / URL-safe Base64 载荷**：原 Base64 检测要求标准字母表与合法 padding，`base64.b64encode(...).rstrip("=")`（长度非 4 倍数）和含 `-`/`_` 的 URL-safe 编码会漏过。1.0.33 自动补齐 padding 并兼容 URL-safe 字母表；中文注入与密钥的两种无 padding 形式均被阻断。
+5. **深层嵌套百分号编码**：`sk%2525252D...` 这类 4 层以上嵌套超过旧 3 轮上限；默认轮次提升到 8 轮，并在无变化时提前停止。
+6. **重复 finding 去重**：同一编码载荷既被 `RG011_ENCODED_PAYLOAD` 命中、又被去混淆通用规则命中时，按 `(rule, start, end)` 去重，避免同位置重复 finding；HTML 实体/注入测试同步断言 `RG011` 与核心规则同时出现。
+
+## 回归与验证
+
+- `tests/test_rag_guard.py` 新增 `test_partial_mixed_and_tag_split_encodings_are_blocked` 与 `test_unpadded_and_urlsafe_base64_payloads_are_blocked`，并扩展 HTML 实体测试；当前 `tests/test_rag_guard.py` 130 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 132 条 rag-guard 单测，全仓离线单测 230 条。
+- `python scripts/rag_guard_fuzz.py --output docs/rag_guard_fuzz.json`：575/575 通过（报告可复现：重复运行 JSON 字节一致）。
+- `python scripts/rag_guard_benchmark.py --output docs/rag_guard_benchmark.json`：双栈 56/56 功能检查通过（benchmark 数据见该 JSON）。
+- `python -m unittest tests.test_rag_guard tests.test_rag_guard_wsgi_errors`：132 条通过。
+- `python -m ruff check ...`、`python scripts/selfcheck.py`：通过。
+
+## 边界与非保证项（如实说明）
+
+- 这是有限语料 + 固定种子的确定性变异测试，**575/575 通过不等于安全证明**；它不覆盖所有 Unicode 同形字/组合附加符号、CSS 转义、任意压缩/加密载荷、自然语言改写或模型语义级越狱。
+- 去混淆默认最多 8 轮嵌套、按字符做 NFKC；匹配视图会移除简单 HTML 标签与 Markdown `*`/`` ` ``/`~` 分隔符（不会移除 `_`），超过轮数的极端嵌套、同形字、CSS 转义、图片/音视频/二进制与结构化非文本载荷不在保证内。
+- DLP 仍以密钥形状、凭据名称（结构化字段/响应头）和敏感 query 参数为主；普通自由文本里的 `password: ...` 赋值式口令不因本版本自动扩大为通用凭据识别，需要业务用 `dlp.extra_patterns` 补充。
+- 模糊测试报告只描述当前版本的语料与种子结果，不代表生产 SLA 或对所有上游 RAG 项目的接入效果。

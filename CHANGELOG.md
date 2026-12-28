@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.33（对抗性模糊测试与编码/Markdown 绕过修复）
+
+- **逐字符去混淆与 span 回映射**：`deobfuscate_text` 改为逐字符处理 HTML/百分号/Unicode/`\x` 转义、零宽/双向控制字符与逐字符 NFKC，支持最多 8 轮嵌套；`scan_text` 与 `Redactor` 共用去混淆/去 HTML 标签/Markdown 强调与行内代码分隔符视图（保留 `_`），命中 span 映射回原文后脱敏，保持 `?token=[REDACTED]` 幂等并避免吞掉 Markdown 链接闭合 `)` 等标点。
+- **补齐拆分与 Base64 绕过**：修复 `ig<em></em>nore`、`**ig**nore`、`` ig`nore` ``、`s<em></em>k...` 等标签/Markdown 拆分注入与密钥绕过；Base64 检测兼容无 padding 与 URL-safe 字母表；同一位置重复 finding 按 `(rule,start,end)` 去重；WebSocket 跨帧拆分探测同样复用去混淆视图。
+- **确定性对抗性模糊测试**：新增 `scripts/rag_guard_fuzz.py`（固定种子 `20261228`，575 个用例：注入 186、密钥 210、DLP 170、正常对照 9），报告写入 `docs/rag_guard_fuzz.json`，说明见 `docs/RAG_GUARD_FUZZING.md`，并接入 `scripts/check.py` 第 38 步。
+- **测试与验证**：`tests/test_rag_guard.py` 新增 2 条编码绕过回归，共 130 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 132 条 rag-guard 单测，全仓离线单测 230 条；`python3 scripts/rag_guard_fuzz.py --output docs/rag_guard_fuzz.json` 575/575 通过；`python3 scripts/rag_guard_benchmark.py --output docs/rag_guard_benchmark.json` 双栈 56/56（ASGI 顺序 GET 999.21 req/s、p95 1.416 ms；WSGI 顺序 GET 623.63 req/s、p95 2.077 ms；0 错误）；`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（327.6s；230 条离线单测 68.005s 通过）。版本升至 `1.0.33`，中英文 README、`docs/rag_guard.md`、威胁模型与两页 Pages 同步更新；兼容保留 1.0.29 CLI `--structured-json`、1.0.30 WebSocket 跨帧检测与 1.0.31/1.0.32 SSE/NDJSON 流式防护。
+
 ## 2026-12-28 — rag-guard 1.0.32（流式 JSON 字段名脱敏与 WebSocket JSON delta 跨帧拆分检测）
 
 - **补齐流式 JSON 敏感字段名脱敏**：此前 SSE/NDJSON 逐 event/line 与 WebSocket 帧只按密钥形状做文本脱敏，`{"password":"hunter2"}`、`{"api_key":"short"}`、`{"client_secret":"s3cr3t"}` 这类短口令或不匹配密钥形状的凭据字段可以绕过。1.0.32 在 ASGI/WSGI 的 SSE `data:` JSON payload、NDJSON JSON 行与 ASGI WebSocket 文本/UTF-8 二进制 JSON 帧中先解析 JSON，再调用 `redact_data` 按敏感字段名与递归结构脱敏（命中时重序列化为紧凑单行/紧凑 JSON，未命中保持原文本格式）；SSE 保留 `event:`/`id:`/`retry:`/注释行与分隔空行，多行 `data:` JSON 合并为单行；非 JSON、解析失败或过深嵌套 JSON 回退为文本密钥形状脱敏（不做字段名脱敏）。

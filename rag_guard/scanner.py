@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Iterable
 from urllib.parse import unquote
 
-from .dlp import find_secret_literal_spans, redact_text
+from .dlp import deobfuscate_text, find_secret_literal_spans, redact_text
 
 SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3}
 
@@ -92,10 +92,11 @@ _DETAILS_RE = re.compile(r"<details\b[^>]*>(.*?)</details>", re.IGNORECASE | re.
 _MD_ALT_RE = re.compile(r"!\[([^\]]{1,2000})\]\([^)]*\)", re.DOTALL)
 _FENCE_RE = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 _TABLE_CELL_RE = re.compile(r"\|([^|\n]{12,})\|")
-_BASE64_RE = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{24,}={0,2}(?![A-Za-z0-9+/])")
-_UNICODE_ESCAPE_RE = re.compile(r"(?:\\u[0-9a-fA-F]{4}){3,}")
-_PERCENT_ESCAPE_RE = re.compile(r"(?:%[0-9a-fA-F]{2}){4,}")
-_HTML_ENTITY_RE = re.compile(r"(?:&#x[0-9a-fA-F]{1,6};|&#[0-9]{1,7};|&[A-Za-z][A-Za-z0-9]{1,31};){4,}")
+_BASE64_URLSAFE_TRANSLATION = str.maketrans("-_", "+/")
+_BASE64_RE = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{24,}={0,2}(?![A-Za-z0-9+/_-])")
+_UNICODE_ESCAPE_RE = re.compile(r"(?:\\u[0-9a-fA-F]{4})+")
+_PERCENT_ESCAPE_RE = re.compile(r"(?:%[0-9a-fA-F]{2})+")
+_HTML_ENTITY_RE = re.compile(r"(?:&#x[0-9a-fA-F]{1,6};|&#[0-9]{1,7};|&[A-Za-z][A-Za-z0-9]{1,31};)+")
 
 
 @dataclass(frozen=True)
@@ -140,11 +141,12 @@ class ScanResult:
         }
 
 
-def _canonicalize(text: str) -> tuple[str, list[int]]:
-    """Return compact canonical text and a map from canonical index to original index."""
+def _canonicalize(text: str, *, strip_markup: bool = False) -> tuple[str, list[tuple[int, int]]]:
+    """Return compact canonical text and original half-open spans for each canonical char."""
+    decoded, decoded_spans = deobfuscate_text(text, strip_markup=strip_markup)
     chars: list[str] = []
-    positions: list[int] = []
-    for index, char in enumerate(text):
+    spans: list[tuple[int, int]] = []
+    for index, char in enumerate(decoded):
         if char in _ALL_INVISIBLE or char.isspace():
             continue
         if char == "\\":
@@ -154,8 +156,8 @@ def _canonicalize(text: str) -> tuple[str, list[int]]:
             if item in _ALL_INVISIBLE or item.isspace():
                 continue
             chars.append(item)
-            positions.append(index)
-    return "".join(chars), positions
+            spans.append(decoded_spans[index])
+    return "".join(chars), spans
 
 
 def _visible(text: str) -> str:
@@ -198,7 +200,7 @@ class _FindingSink:
         self.text = text
         self.disabled = disabled
         self.findings: list[Finding] = []
-        self._seen: set[tuple[str, int, int, str]] = set()
+        self._seen: set[tuple[str, int, int]] = set()
 
     def add(self, rule: str, severity: str, message: str, start: int, end: int) -> None:
         if rule in self.disabled:
@@ -207,7 +209,9 @@ class _FindingSink:
             severity = "medium"
         start = max(0, min(start, len(self.text)))
         end = max(start, min(end, len(self.text)))
-        key = (rule, start, end, message)
+        # Collapse duplicate locations across passes (e.g. an encoded payload is both
+        # decoded for RG011 and seen as a literal by the deobfuscated RG012 pass).
+        key = (rule, start, end)
         if key in self._seen:
             return
         self._seen.add(key)
@@ -226,17 +230,17 @@ class _FindingSink:
         )
 
 
-def _canonical_span(positions: list[int], start: int, end: int) -> tuple[int, int]:
-    if not positions:
+def _canonical_span(spans: list[tuple[int, int]], start: int, end: int) -> tuple[int, int]:
+    if not spans:
         return 0, 0
-    start = max(0, min(start, len(positions) - 1))
-    end = max(start + 1, min(end, len(positions)))
-    return positions[start], positions[end - 1] + 1
+    start = max(0, min(start, len(spans) - 1))
+    end = max(start + 1, min(end, len(spans)))
+    return spans[start][0], spans[end - 1][1]
 
 
 def _has_injection_signals(text: str) -> bool:
     """Cheap signal check used for decoded payloads and hidden containers."""
-    compact, _ = _canonicalize(text)
+    compact, _ = _canonicalize(text, strip_markup=True)
     if not compact:
         return False
     if any(pattern.search(compact) for pattern in _OVERRIDE_PATTERNS):
@@ -387,8 +391,11 @@ def _scan_encoded_payloads(
         token = match.group(0)
         if not re.search(r"[A-Za-z]", token):
             continue
+        normalized = token.translate(_BASE64_URLSAFE_TRANSLATION)
+        if len(normalized) % 4 == 1:
+            continue
         try:
-            raw = base64.b64decode(token, validate=True)
+            raw = base64.b64decode(normalized + "=" * (-len(normalized) % 4), validate=True)
         except Exception:
             continue
         if len(raw) < 8:
@@ -518,6 +525,12 @@ def scan_text(text: str, doc_id: str = "<memory>", policy: Any = None) -> ScanRe
     compact, positions = _canonicalize(text)
     _scan_invisible(text, sink)
     _scan_core_patterns(compact, positions, sink)
+    # Visible text split by inline HTML tags or Markdown delimiters (e.g.
+    # ``ig<em></em>nore`` / ``**ig**nore``) renders as one instruction; scan the
+    # markup-stripped view too while keeping raw URLs from the primary pass.
+    stripped_compact, stripped_positions = _canonicalize(text, strip_markup=True)
+    if stripped_compact != compact:
+        _scan_core_patterns(stripped_compact, stripped_positions, sink)
     _scan_hidden_containers(text, sink)
     extra_patterns = getattr(policy, "extra_dlp_patterns", ())
     _scan_encoded_payloads(text, sink, extra_patterns)
@@ -615,7 +628,7 @@ def summarize_results(results: Iterable[ScanResult]) -> dict[str, Any]:
     }
 
 
-def results_to_sarif(results: Iterable[ScanResult], version: str = "1.0.32") -> dict[str, Any]:
+def results_to_sarif(results: Iterable[ScanResult], version: str = "1.0.33") -> dict[str, Any]:
     """Render scanner results as SARIF 2.1.0 for CI/code-scanning integration."""
     items = list(results)
     rule_descriptions = {
