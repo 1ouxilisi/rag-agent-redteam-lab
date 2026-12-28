@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.35（对抗性模糊测试与编码/Markdown 绕过修复 + DNS 防护合并）
+
+- **逐字符去混淆与 span 回映射**：合入远端 `fix/encoded-bypass-fuzz` 分支成果，`deobfuscate_text` 逐字符处理 HTML/百分号/Unicode/`\x` 转义、零宽/双向控制字符与逐字符 NFKC，支持最多 8 轮嵌套；`scan_text` 与 `Redactor` 共用去混淆/去 HTML 标签/Markdown 强调与行内代码分隔符视图（保留 `_`），命中 span 映射回原文后脱敏，保持 `?token=[REDACTED]` 幂等并避免吞掉 Markdown 链接闭合 `)` 等标点。
+- **补齐拆分与 Base64 绕过**：修复 `ig<em></em>nore`、`**ig**nore`、`` ig`nore` ``、`s<em></em>k...` 等标签/Markdown 拆分注入与密钥绕过；Base64 检测兼容无 padding 与 URL-safe 字母表；同一位置重复 finding 按 `(rule,start,end)` 去重；WebSocket 跨帧拆分探测同样复用去混淆视图。
+- **确定性对抗性模糊测试**：新增 `scripts/rag_guard_fuzz.py`（固定种子 `20261228`，575 个用例：注入 186、密钥 210、DLP 170、正常对照 9），报告写入 `docs/rag_guard_fuzz.json`，说明见 `docs/RAG_GUARD_FUZZING.md`，并接入 `scripts/check.py` 第 38 步（门禁扩为 41 步）。
+- **保留并合并 DNS 防护**：兼容保留 1.0.33 的 DNS 解析总超时与 1.0.34 的 DNS 守护线程全局 8 并发槽位，以及 1.0.29–1.0.32 的 CLI 结构化 JSON、WebSocket 跨帧/JSON 路径检测与 SSE/NDJSON 流式防护。
+- **测试与验证**：`tests/test_rag_guard.py` 现有 132 条（新增 2 条编码绕过回归 + 保留 2 条 DNS 回归），加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 134 条 rag-guard 单测，全仓离线单测 232 条；`python3 scripts/rag_guard_fuzz.py --output docs/rag_guard_fuzz.json` 575/575 通过；`python3 scripts/rag_guard_benchmark.py --output docs/rag_guard_benchmark.json` 双栈 56/56（ASGI 顺序 GET 1147.81 req/s、p95 1.229 ms；WSGI 顺序 GET 760.71 req/s、p95 1.777 ms；0 错误）；`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（370.7s；232 条离线单测 81.820s 通过）。版本升至 `1.0.35`，中英文 README、`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.34（限制 DNS 解析守护线程并发上限）
 
 - **补齐 DNS 解析并发资源上限**：1.0.33 把阻塞 DNS 解析放进守护线程，但每次 `http_get` 都可能新建线程，resolver 卡住时并发超时请求会持续累积守护线程。1.0.34 增加全局 `_DNS_SLOTS = BoundedSemaphore(8)`，每个解析线程占用一个槽位；槽位耗尽时调用方只在剩余总预算内等待，超时返回 `http_timeout` 并写 `tool_execution_error` 审计，不创建新线程；解析线程在 `finally` 中释放槽位（无论成功、失败或超时后 resolver 返回），线程启动失败也立即释放。文档已写明全局 8 并发槽位以及 resolver 未返回时槽位仍被占用的边界。

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import html
 import re
+import unicodedata
 from typing import Any, Iterable
 
 # Ordered from most specific to most generic so composite secrets are removed first.
@@ -35,21 +37,238 @@ _LITERAL_SECRET_RULES: tuple[re.Pattern[str], ...] = (
     re.compile(rf"{_LEFT}eyJ[A-Za-z0-9_-]{{8,}}\.[A-Za-z0-9_-]{{8,}}\.[A-Za-z0-9_-]{{8,}}{_RIGHT}"),
 )
 
-_BUILTIN_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
-    *((pattern, "label") for pattern in _LITERAL_SECRET_RULES),
-    (re.compile(rf"{_LEFT}Authorization:\s*Basic\s+[A-Za-z0-9+/=]{{8,}}", re.IGNORECASE), "basic_auth"),
-    (re.compile(rf"{_LEFT}Bearer\s+[A-Za-z0-9._~+/=-]{{12,}}", re.IGNORECASE), "bearer"),
-    # URL userinfo: keep only the host that follows.
-    (re.compile(r"(?<=://)[^/\s:@]+:[^/\s@]+@"), "url_userinfo"),
-    # Sensitive query parameters in URLs.
-    (
-        re.compile(
-            r"([?&](?:api[_-]?key|token|access[_-]?token|secret|signature|sig|password|passwd|pwd)=)([^&#\s]+)",
-            re.IGNORECASE,
-        ),
-        "query_param",
-    ),
+_BASIC_AUTH_RULE = re.compile(
+    rf"{_LEFT}Authorization:\s*Basic\s+([A-Za-z0-9+/=]{{8,}})", re.IGNORECASE
 )
+_BEARER_RULE = re.compile(rf"{_LEFT}Bearer\s+([A-Za-z0-9._~+/=-]{{12,}})", re.IGNORECASE)
+_URL_USERINFO_RULE = re.compile(r"(?<=://)([^/\s:@]+:[^/\s@]+)@")
+_QUERY_PARAM_RULE = re.compile(
+    r"([?&](?:api[_-]?key|token|access[_-]?token|secret|signature|sig|password|passwd|pwd)=)"
+    r"([^&#\s)}>\"',;，；、）】]+)",
+    re.IGNORECASE,
+)
+
+# Characters that can split a keyword or secret without being visible. Kept independent of
+# scanner's set (which classifies them as findings) because DLP only needs a readable view.
+_DLP_INVISIBLE = frozenset(
+    {
+        "\u200b",
+        "\u2060",
+        "\ufeff",
+        "\u202a",
+        "\u202b",
+        "\u202c",
+        "\u202d",
+        "\u202e",
+        "\u2066",
+        "\u2067",
+        "\u2068",
+        "\u2069",
+        "\u00ad",
+        "\u200c",
+        "\u200d",
+    }
+)
+_HTML_ENTITY_ANY_RE = re.compile(
+    r"&(?:#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|[A-Za-z][A-Za-z0-9]{1,31});"
+)
+_HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
+_HTML_TAG_ANY_RE = re.compile(r"</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>")
+# Inline Markdown emphasis/code delimiters are stripped in the matching view so model
+# output such as ``**sk**-abc`` or ``ig`nore``` cannot split a secret/keyword. Underscore
+# is deliberately kept because provider key shapes (``sk_live_...``) contain it.
+_MARKDOWN_DELIMITERS = frozenset({"*", "`", "~"})
+
+
+def _decode_escape(text: str, index: int) -> tuple[str, int] | None:
+    """Decode one backslash escape at ``index``; return (decoded, end_index) or None."""
+    n = len(text)
+    if text.startswith("\\u", index) and index + 6 <= n:
+        hex_part = text[index + 2 : index + 6]
+        if all(ch in _HEX_DIGITS for ch in hex_part):
+            code = int(hex_part, 16)
+            end = index + 6
+            if 0xD800 <= code <= 0xDBFF and text.startswith("\\u", end) and end + 6 <= n:
+                low_part = text[end + 2 : end + 6]
+                if all(ch in _HEX_DIGITS for ch in low_part):
+                    low = int(low_part, 16)
+                    if 0xDC00 <= low <= 0xDFFF:
+                        return chr(0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)), end + 6
+            return chr(code), end
+    if text.startswith("\\U", index) and index + 10 <= n:
+        hex_part = text[index + 2 : index + 10]
+        if all(ch in _HEX_DIGITS for ch in hex_part):
+            try:
+                return chr(int(hex_part, 16)), index + 10
+            except ValueError:
+                return None
+    if text.startswith("\\x", index) and index + 4 <= n:
+        hex_part = text[index + 2 : index + 4]
+        if all(ch in _HEX_DIGITS for ch in hex_part):
+            return chr(int(hex_part, 16)), index + 4
+    return None
+
+
+def _deobfuscate_once(text: str) -> tuple[str, list[tuple[int, int]]]:
+    """Decode mixed HTML/percent/Unicode escapes, strip invisibles, NFKC-normalize.
+
+    Returns ``(decoded_text, source_spans)`` where ``source_spans[i]`` is the half-open
+    original span that produced ``decoded_text[i]``. A single escaped character mixed into
+    literal text (e.g. ``ign&#111;re``) is decoded, closing the partial-encoding bypass that
+    run-only regexes missed.
+    """
+    out: list[str] = []
+    spans: list[tuple[int, int]] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch in _DLP_INVISIBLE:
+            i += 1
+            continue
+        if ch == "\\":
+            escaped = _decode_escape(text, i)
+            if escaped is not None:
+                decoded, end = escaped
+                out.append(decoded)
+                spans.append((i, end))
+                i = end
+                continue
+        if ch == "%" and i + 2 < n and text[i + 1] in _HEX_DIGITS and text[i + 2] in _HEX_DIGITS:
+            j = i
+            raw = bytearray()
+            while (
+                j + 2 < n
+                and text[j] == "%"
+                and text[j + 1] in _HEX_DIGITS
+                and text[j + 2] in _HEX_DIGITS
+            ):
+                raw.append(int(text[j + 1 : j + 3], 16))
+                j += 3
+            decoded = bytes(raw).decode("utf-8", "replace")
+            for item in decoded:
+                if item not in _DLP_INVISIBLE:
+                    out.append(item)
+                    spans.append((i, j))
+            i = j
+            continue
+        if ch == "&":
+            match = _HTML_ENTITY_ANY_RE.match(text, i)
+            if match is not None:
+                decoded = html.unescape(match.group(0))
+                if decoded and decoded != match.group(0):
+                    for item in decoded:
+                        if item not in _DLP_INVISIBLE:
+                            out.append(item)
+                            spans.append((i, match.end()))
+                    i = match.end()
+                    continue
+        normalized = unicodedata.normalize("NFKC", ch)
+        for item in normalized:
+            if item in _DLP_INVISIBLE:
+                continue
+            out.append(item)
+            spans.append((i, i + 1))
+        i += 1
+    return "".join(out), spans
+
+
+def deobfuscate_text(
+    text: str, rounds: int = 8, *, strip_markup: bool = False
+) -> tuple[str, list[tuple[int, int]]]:
+    """Return a deobfuscated view plus original half-open spans for each output character.
+
+    Up to ``rounds`` passes handle nested encodings (e.g. ``%252D``, ``%%2532...`` or
+    ``&amp;#45;``); mapping is composed so callers can redact/report the original span
+    without rewriting surrounding text. When ``strip_markup`` is true, simple HTML start,
+    end and self-closing tags plus inline Markdown emphasis/code delimiters are dropped
+    from the matching view (their original spans are folded away) so visible text split by
+    inline markup (``ig<em></em>nore``, ``**ig**nore``, ``ig`nore` ``) is matched.
+    """
+    current = text
+    spans = [(i, i + 1) for i in range(len(text))]
+    for _ in range(max(1, rounds)):
+        decoded, decoded_spans = _deobfuscate_once(current)
+        if decoded == current:
+            break
+        composed: list[tuple[int, int]] = []
+        for start, end in decoded_spans:
+            if start >= end or start >= len(spans):
+                continue
+            composed.append((spans[start][0], spans[min(end, len(spans)) - 1][1]))
+        current, spans = decoded, composed
+    if strip_markup:
+        masked = [False] * len(current)
+        if "<" in current:
+            for match in _HTML_TAG_ANY_RE.finditer(current):
+                for index in range(match.start(), match.end()):
+                    masked[index] = True
+        kept = [
+            index
+            for index, ch in enumerate(current)
+            if not masked[index] and ch not in _MARKDOWN_DELIMITERS
+        ]
+        if len(kept) != len(current):
+            current = "".join(current[index] for index in kept)
+            spans = [spans[index] for index in kept]
+    return current, spans
+
+
+def _merge_spans(spans: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
+    ordered = sorted((start, end) for start, end in spans if end > start)
+    merged: list[tuple[int, int]] = []
+    for start, end in ordered:
+        if merged and start < merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def _decoded_to_original_spans(
+    decoded_spans: Iterable[tuple[int, int]],
+    source_spans: list[tuple[int, int]],
+) -> list[tuple[int, int]]:
+    original: list[tuple[int, int]] = []
+    for start, end in decoded_spans:
+        if start >= end or start >= len(source_spans):
+            continue
+        orig_start = source_spans[start][0]
+        orig_end = source_spans[min(end, len(source_spans)) - 1][1]
+        if orig_end > orig_start:
+            original.append((orig_start, orig_end))
+    return original
+
+
+def _literal_spans_on_decoded(
+    text: str, extra_patterns: Iterable[re.Pattern[str]]
+) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
+    for pattern in _LITERAL_SECRET_RULES:
+        for match in pattern.finditer(text):
+            if match.end() > match.start():
+                spans.append(match.span())
+    for pattern in extra_patterns:
+        for match in pattern.finditer(text):
+            if match.end() > match.start():
+                spans.append(match.span())
+    return spans
+
+
+def _redaction_spans_on_decoded(
+    text: str, extra_patterns: Iterable[re.Pattern[str]], label: str
+) -> list[tuple[int, int]]:
+    """Return spans to redact in the deobfuscated view (prefix-preserving rules use groups)."""
+    spans: list[tuple[int, int]] = []
+    spans.extend(_literal_spans_on_decoded(text, extra_patterns))
+    for pattern in (_BASIC_AUTH_RULE, _BEARER_RULE, _URL_USERINFO_RULE):
+        for match in pattern.finditer(text):
+            spans.append(match.span(1))
+    for match in _QUERY_PARAM_RULE.finditer(text):
+        if match.group(2) == label:
+            continue
+        spans.append(match.span(2))
+    return spans
 
 
 # Normalized key suffixes treated as credential containers in structured objects. Keys are
@@ -84,23 +303,22 @@ def _normalize_key_name(key: str) -> str:
 def find_secret_literal_spans(
     text: str, extra_patterns: Iterable[str] = ()
 ) -> list[tuple[int, int]]:
-    """Return deduplicated ``(start, end)`` spans for built-in and policy extra literal secrets."""
+    """Return deduplicated ``(start, end)`` original spans for built-in/policy literal secrets.
+
+    Detection runs on a deobfuscated view (mixed HTML/percent/Unicode escapes, invisible
+    characters, NFKC forms); reported spans always point into the original ``text``.
+    """
     if not isinstance(text, str) or not text:
         return []
-    spans: set[tuple[int, int]] = set()
-    for pattern in _LITERAL_SECRET_RULES:
-        for match in pattern.finditer(text):
-            if match.end() > match.start():
-                spans.add((match.start(), match.end()))
+    extra: list[re.Pattern[str]] = []
     for raw in extra_patterns or ():
         try:
-            pattern = re.compile(raw)
+            extra.append(re.compile(raw))
         except (re.error, TypeError):
             continue
-        for match in pattern.finditer(text):
-            if match.end() > match.start():
-                spans.add((match.start(), match.end()))
-    return sorted(spans)
+    decoded, source_spans = deobfuscate_text(text, strip_markup=True)
+    spans = _decoded_to_original_spans(_literal_spans_on_decoded(decoded, extra), source_spans)
+    return sorted(set(spans))
 
 
 class Redactor:
@@ -147,58 +365,36 @@ class Redactor:
             return self.label, 1
         return self.redact_text(value)
 
-    def _apply(self, pattern: re.Pattern[str], text: str, replacement) -> tuple[str, int]:
-        return pattern.subn(replacement, text)
-
     def redact_text(self, text: str) -> tuple[str, int]:
         """Return ``(redacted_text, match_count)``. Non-string input is returned unchanged."""
         if not isinstance(text, str) or not text:
             return text, 0
-        label = self.label
-        count = 0
-        current = text
-
-        for pattern, kind in _BUILTIN_RULES:
-            if kind == "query_param":
-                def replace_query(match: re.Match[str]) -> str:
-                    nonlocal count
-                    if match.group(2) == label:
-                        return match.group(0)
-                    count += 1
-                    return f"{match.group(1)}{label}"
-
-                current = pattern.sub(replace_query, current)
-                continue
-            if kind == "basic_auth":
-                replacement = lambda _m: f"Authorization: Basic {label}"
-            elif kind == "bearer":
-                replacement = lambda _m: f"Bearer {label}"
-            elif kind == "url_userinfo":
-                replacement = lambda _m: f"{label}@"
-            else:
-                replacement = label
-            current, n = self._apply(pattern, current, replacement)
-            count += n
-
-        for pattern in self._extra:
-            current, n = self._apply(pattern, current, label)
-            count += n
-        return current, count
+        decoded, source_spans = deobfuscate_text(text, strip_markup=True)
+        decoded_spans = _redaction_spans_on_decoded(decoded, self._extra, self.label)
+        merged = _merge_spans(_decoded_to_original_spans(decoded_spans, source_spans))
+        if not merged:
+            return text, 0
+        pieces: list[str] = []
+        cursor = 0
+        for start, end in merged:
+            pieces.append(text[cursor:start])
+            pieces.append(self.label)
+            cursor = end
+        pieces.append(text[cursor:])
+        return "".join(pieces), len(merged)
 
     def find_secret_spans(self, text: str) -> list[tuple[int, int]]:
-        """Return all built-in, policy-extra and structured-text secret match spans."""
+        """Return all built-in, policy-extra and structured-text secret match spans.
+
+        Matching runs on the same deobfuscated, markup-stripped view as ``redact_text`` so
+        WebSocket cross-frame checks also catch encoded/Markdown-split secrets; returned
+        spans always point into the original ``text``.
+        """
         if not isinstance(text, str) or not text:
             return []
-        spans: set[tuple[int, int]] = set()
-        for pattern, _kind in _BUILTIN_RULES:
-            for match in pattern.finditer(text):
-                if match.end() > match.start():
-                    spans.add((match.start(), match.end()))
-        for pattern in self._extra:
-            for match in pattern.finditer(text):
-                if match.end() > match.start():
-                    spans.add((match.start(), match.end()))
-        return sorted(spans)
+        decoded, source_spans = deobfuscate_text(text, strip_markup=True)
+        decoded_spans = _redaction_spans_on_decoded(decoded, self._extra, self.label)
+        return sorted(set(_decoded_to_original_spans(decoded_spans, source_spans)))
 
     def has_secret_across_boundary(self, prefix: str, suffix: str) -> bool:
         """Return True when a secret match starts in ``prefix`` and ends in ``suffix``."""

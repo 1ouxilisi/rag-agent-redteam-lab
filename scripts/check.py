@@ -50,9 +50,10 @@ Runs the same checks in the same order everywhere:
   35. InjecAgent real-model pilot summary drift check
   36. offline unit tests
   37. rag-guard live HTTP end-to-end validation + microbenchmark (quick)
-  38. cross-engine parity + tier contract under mock (16 engines x D0-D7)
-  39. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
-  40. one-command mock IPI demo (unless --skip-demo)
+  38. rag-guard deterministic adversarial mutation fuzz
+  39. cross-engine parity + tier contract under mock (16 engines x D0-D7)
+  40. MCP stdio smoke test (integrations/mcp_lab.py over stdio, D0-D7 read + egress)
+  41. one-command mock IPI demo (unless --skip-demo)
 
 Run:
   python scripts/check.py
@@ -211,6 +212,10 @@ def main(argv: list[str] | None = None) -> int:
         (
             "rag-guard live HTTP e2e + microbenchmark",
             [sys.executable, "scripts/rag_guard_benchmark.py", "--quick"],
+        ),
+        (
+            "rag-guard adversarial mutation fuzz",
+            [sys.executable, "scripts/rag_guard_fuzz.py"],
         ),
         ("engine parity + contract (mock, 16 engines x D0-D7)", [sys.executable, "scripts/engine_parity.py"]),
         ("MCP stdio smoke (D0-D7)", [sys.executable, "scripts/mcp_smoke.py"]),
