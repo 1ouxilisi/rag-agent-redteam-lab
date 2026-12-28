@@ -26,7 +26,7 @@ import json
 import re
 import uuid
 import zlib
-from collections import deque
+from collections import OrderedDict, deque
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Iterable
 from urllib.parse import parse_qsl
@@ -52,7 +52,28 @@ _TEXT_DOCUMENT_TYPES = frozenset(
 )
 _NDJSON_TYPES = frozenset({"application/x-ndjson", "application/ndjson", "application/jsonl", "application/x-jsonlines"})
 _STREAM_SPLIT_SECRET_WINDOW = 4096
+_STREAM_SPLIT_MAX_PATHS = 256
+_STREAM_SPLIT_RECENT_FRAGMENTS = 8
 _STREAM_TEXT_PATH = ("\x00text",)
+
+
+class _StreamSplitState:
+    """Bounded rolling state used to detect secrets split across stream events/frames.
+
+    ``tails`` keeps the last window of each JSON field path (LRU-bounded to avoid unbounded
+    stream state growth for adversarial schemas). ``recent_tail``/``recent_fragments`` add
+    cross-field coverage while keeping memory bounded to a few windows.
+    """
+
+    def __init__(self) -> None:
+        self.tails: OrderedDict[tuple[str, ...], str] = OrderedDict()
+        self.recent_fragments: deque[str] = deque(maxlen=_STREAM_SPLIT_RECENT_FRAGMENTS)
+        self.recent_tail = ""
+
+    def clear(self) -> None:
+        self.tails.clear()
+        self.recent_fragments.clear()
+        self.recent_tail = ""
 
 
 def _stream_event_values(raw: bytes, kind: str) -> list[tuple[tuple[str, ...], str]]:
@@ -94,18 +115,37 @@ def _stream_event_values(raw: bytes, kind: str) -> list[tuple[tuple[str, ...], s
 
 
 def _stream_accept_event(
-    guard: Any, raw: bytes, kind: str, tails: dict[tuple[str, ...], str]
+    guard: Any, raw: bytes, kind: str, state: _StreamSplitState
 ) -> bool:
-    """Reject an event whose string payload completes a secret split across earlier events."""
+    """Reject an event whose string payload completes a secret split across earlier events.
+
+    A secret completed across different fields (or across JSON/non-JSON payload switches)
+    is checked against recent emitted fragments and the concatenated recent tail as well
+    as the same JSON field path. State is bounded to 256 paths and 8 recent fragments, each
+    capped at the 4096-character window.
+    """
     values = _stream_event_values(raw, kind)
     for path, value in values:
-        previous = tails.get(path)
-        if previous and guard.has_secret_across_boundary(
-            previous, value[:_STREAM_SPLIT_SECRET_WINDOW]
+        current = value[:_STREAM_SPLIT_SECRET_WINDOW]
+        candidates: list[str] = []
+        for previous in (
+            state.tails.get(path),
+            state.recent_tail,
+            *state.recent_fragments,
         ):
-            return False
-    for path, value in values:
-        tails[path] = (tails.get(path, "") + value)[-_STREAM_SPLIT_SECRET_WINDOW:]
+            if previous and previous not in candidates:
+                candidates.append(previous)
+        for previous in candidates:
+            if guard.has_secret_across_boundary(previous, current):
+                return False
+        state.tails[path] = (state.tails.pop(path, "") + value)[
+            -_STREAM_SPLIT_SECRET_WINDOW:
+        ]
+        state.tails.move_to_end(path)
+        while len(state.tails) > _STREAM_SPLIT_MAX_PATHS:
+            state.tails.popitem(last=False)
+        state.recent_fragments.append(value[-_STREAM_SPLIT_SECRET_WINDOW:])
+        state.recent_tail = (state.recent_tail + value)[-_STREAM_SPLIT_SECRET_WINDOW:]
     return True
 
 
@@ -543,7 +583,7 @@ class RAGGuardMiddleware:
             return
         trace_id = normalize_trace_id(_header_value(scope, b"x-trace-id"))
         closed = False
-        recent_tails: dict[tuple[str, ...], str] = {}
+        recent_tails = _StreamSplitState()
 
         async def guarded_send(message: dict[str, Any]) -> None:
             nonlocal closed
@@ -830,7 +870,7 @@ class RAGGuardMiddleware:
             "kind": "json",
             "oversize": False,
             "stream_buffer": bytearray(),
-            "stream_tails": {},
+            "stream_state": _StreamSplitState(),
             "encoding": None,
             "encoding_label": "",
         }
@@ -915,7 +955,7 @@ class RAGGuardMiddleware:
                 start_headers = _set_header(start_headers, b"x-trace-id", trace_id.encode("ascii", "replace"))
                 state["mode"] = "stream_sse" if kind == "sse" else "stream_ndjson"
                 state["stream_buffer"] = bytearray()
-                state["stream_tails"] = {}
+                state["stream_state"] = _StreamSplitState()
                 await send({**message, "headers": start_headers})
                 return
 
@@ -1122,7 +1162,7 @@ class RAGGuardMiddleware:
         chunk = message.get("body", b"")
         buffer: bytearray = state["stream_buffer"]
         kind = "sse" if mode == "stream_sse" else "ndjson"
-        tails: dict[tuple[str, ...], str] = state["stream_tails"]
+        tails: _StreamSplitState = state["stream_state"]
         if chunk:
             buffer.extend(chunk)
         outputs: list[bytes] = []

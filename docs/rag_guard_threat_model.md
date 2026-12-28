@@ -8,7 +8,7 @@
 |---|---|---|
 | 知识入库 | 不可信文档、JSON/表单/multipart 上传、gzip/deflate 请求体 | `scan_text` 与 ASGI/WSGI 中间件扫描提示注入、隐藏承载、编码/零宽/HTML 注释/Markdown alt 与密钥字面量（`RG012` 与 DLP 共用内置字面量规则及 `dlp.extra_patterns`，并检查标准/无 padding/URL-safe Base64、JSON Unicode 转义、URL 百分号编码、HTML 实体编码、HTML 标签与 Markdown 强调/行内代码拆分载荷还原后的密钥与注入；1.0.35 增加逐字符去混淆视图，覆盖单字符/混合/嵌套最多 8 轮的编码变体）等；urlencoded 字段名与值、multipart 字段名与上传文件名共同扫描；不支持或畸形入库默认 fail-closed，请求体超限返回 413 |
 | 工具调用 | 被投毒上下文诱发的 `read_file` / `list_dir` / `http_get` 等调用 | `SafeToolkit` 路径白名单与符号链接逃逸检查、HTTP scheme/host/path/query 白名单、默认拒绝私网地址与出站、URL 密钥阻断（含百分号解码后的路径、query 键值与 fragment）与审计/拒绝参数脱敏独立于输出 DLP 开关、HTTP 总时长硬截止（含 DNS 解析等待且并发槽位有界）防慢速 DNS 与慢速滴流、未知工具默认拒绝、结果 DLP |
-| 响应输出 | 模型回答、工具结果、JSON/文本/SSE/NDJSON 响应、压缩响应、ASGI WebSocket 出站文本帧与 UTF-8 二进制帧 | 递归 JSON 脱敏、文本按字符集解码脱敏、SSE/NDJSON 逐 event/line 脱敏（可解析 JSON 按其敏感字段名与递归值结构化脱敏）并按同一 JSON 字段路径保留最近 4096 字符跨事件拆分密钥检测（命中终止流并审计）、响应头按敏感头名/密钥形状脱敏、WebSocket 出站文本与可 UTF-8 解码二进制帧逐帧脱敏（JSON 帧按敏感字段名与递归值结构化脱敏），并按同一 JSON 字段路径保留最近 4096 字符检测跨帧边界拼出的密钥（默认 close `1008`，已发出的前缀片段不可撤回）；畸形 JSON、不可解码文本、超限响应默认 fail-closed 502，WebSocket 超限/脱敏异常默认 close `1009`/`1011`，并写审计 |
+| 响应输出 | 模型回答、工具结果、JSON/文本/SSE/NDJSON 响应、压缩响应、ASGI WebSocket 出站文本帧与 UTF-8 二进制帧 | 递归 JSON 脱敏、文本按字符集解码脱敏、SSE/NDJSON 逐 event/line 脱敏（可解析 JSON 按其敏感字段名与递归值结构化脱敏）并按同一 JSON 字段路径、最近拼接尾部及最近 8 个分片保留有界窗口检测跨事件/跨字段拆分密钥（命中终止流并审计；路径尾部 LRU 上限 256）、响应头按敏感头名/密钥形状脱敏、WebSocket 出站文本与可 UTF-8 解码二进制帧逐帧脱敏（JSON 帧按敏感字段名与递归值结构化脱敏），并按同一 JSON 字段路径、最近拼接尾部及最近 8 个分片保留有界窗口检测跨帧/跨字段边界拼出的密钥（默认 close `1008`，已发出的前缀片段不可撤回；路径尾部 LRU 上限 256）；畸形 JSON、不可解码文本、超限响应默认 fail-closed 502，WebSocket 超限/脱敏异常默认 close `1009`/`1011`，并写审计 |
 | 审计 | 经过边界的决定与规则命中 | JSONL 审计记录 `trace_id`、事件、规则、状态码；参数/敏感值先脱敏，POSIX 上审计文件与锁文件权限为 `0600`，新建审计目录为 `0700` |
 
 受信任但必须由部署方保护的资产：应用代码、策略文件、环境变量、审计日志目录。攻击者若能改写这些内容，就不在 `rag-guard` 的防护假设内。
@@ -24,7 +24,7 @@
 
 - 提示注入与外带模式扫描、隐藏容器与编码检测、文件名/路径/HTTP 参数白名单；1.0.35 起扫描器与输出 DLP 共用逐字符去混淆与去 HTML/Markdown 分隔符视图（最多 8 轮嵌套），575/575 离线对抗性模糊测试覆盖单字符/混合编码、HTML/Markdown 拆分与无 padding/URL-safe Base64。
 - ASGI/WSGI 两栈一致的入库扫描、请求压缩解码与有界读取、超限/不可检默认 fail-closed。
-- 模型输出、工具结果与 HTTP JSON/文本/SSE/NDJSON 响应及响应头的确定性脱敏（含结构化敏感字段名与敏感响应头名称整值脱敏）、流式 JSON event/line 与 WebSocket JSON 帧的敏感字段名结构化脱敏、ASGI WebSocket 出站文本帧与 UTF-8 二进制帧脱敏、按 JSON 字段路径的跨帧拆分密钥检测，以及 SSE/NDJSON 跨 event/line 拆分密钥终止与审计。
+- 模型输出、工具结果与 HTTP JSON/文本/SSE/NDJSON 响应及响应头的确定性脱敏（含结构化敏感字段名与敏感响应头名称整值脱敏）、流式 JSON event/line 与 WebSocket JSON 帧的敏感字段名结构化脱敏、ASGI WebSocket 出站文本帧与 UTF-8 二进制帧脱敏、按 JSON 字段路径、最近拼接尾部及最近 8 个分片的有界跨帧/跨字段拆分密钥检测（路径尾部 LRU 上限 256），以及 SSE/NDJSON 跨 event/line 拆分密钥终止与审计。
 - 发布工作流固定 actions 到 commit SHA、构建/测试依赖固定精确版本；GitHub Release 产物附 `SHA256SUMS`。
 
 ## 已知限制（必须如实对外说明）
@@ -33,7 +33,7 @@
 2. **不负责鉴权与多租户隔离**：中间件不校验用户身份、不限制 API 权限；生产部署必须在上游加认证、授权与租户隔离。
 3. **不是模型安全平台**：不训练/评测模型本体，不做语义意图判别，不替代模型侧 system prompt 加固、输出审核模型或红队流程；它是应用/网关层的一道确定性防线。
 4. **非文本内容不脱敏**：图片、音视频、二进制及不在 `scan.include_extensions` 内的内容原样透传；压缩包/二进制本体不解析；不支持或损坏的编码默认 fail-closed，仅在显式配置时透传并留审计。
-5. **流式与 WebSocket 边界**：SSE/NDJSON 以单个 event/line 为单位脱敏，可解析 JSON 的 event/line 按敏感字段名结构化脱敏并重序列化为紧凑单行，非 JSON 或无法解析/过深嵌套 JSON 只做文本密钥形状脱敏（字段名脱敏不生效）；按同一 JSON 字段路径（典型流式 delta 字段；非 JSON 文本按整段）保留最近 4096 字符已发内容，下一 event/line 续接出跨边界密钥时记录 `split_secret_across_events` 并终止后续流（响应头与前序 event/line 已发出无法撤回；跨字段拼接、超过 4096 字符的拆分不覆盖）；WebSocket 保护 ASGI 服务端出站文本 `websocket.send` 帧与可严格 UTF-8 解码的二进制帧，JSON 帧按敏感字段名结构化脱敏、非 JSON 帧按文本形状脱敏，并按同一 JSON 字段路径（非 JSON 帧按整段文本）保留最近 4096 字符已发内容检测相邻帧跨边界拼出的密钥，命中时记录 `split_secret_across_frames` 并默认 close `1008`（触发帧及后续消息不转发，但此前已发出的前缀片段无法撤回；跨不同字段拼接、JSON 与非 JSON 路径切换、超过窗口的极长拆分或不透明非 UTF-8 二进制帧不做 DLP，客户端入站消息也不检查，`sanitize_websocket=False` 可整体关闭）；超限文本/二进制帧默认 close `1009`，脱敏异常默认 close `1011`，超限 event/line 在响应头已发送时无法改成 502，默认终止后续流并写审计，需配合告警。
+5. **流式与 WebSocket 边界**：SSE/NDJSON 以单个 event/line 为单位脱敏，可解析 JSON 的 event/line 按敏感字段名结构化脱敏并重序列化为紧凑单行，非 JSON 或无法解析/过深嵌套 JSON 只做文本密钥形状脱敏（字段名脱敏不生效）；按同一 JSON 字段路径（典型流式 delta 字段；非 JSON 文本按整段）、最近 4096 字符拼接尾部及最近 8 个字符串分片保留已发内容（路径尾部 LRU 上限 256 个路径），下一 event/line 与同一路径、不同字段或前序非 JSON 文本续接出跨边界密钥时记录 `split_secret_across_events` 并终止后续流（响应头与前序 event/line 已发出无法撤回；超过 4096 字符窗口、被最近 8 个分片挤出或超过 256 个路径 LRU 淘汰后的拆分不保证检测）；WebSocket 保护 ASGI 服务端出站文本 `websocket.send` 帧与可严格 UTF-8 解码的二进制帧，JSON 帧按敏感字段名结构化脱敏、非 JSON 帧按文本形状脱敏，并按同一 JSON 字段路径（非 JSON 帧按整段文本）、最近 4096 字符拼接尾部及最近 8 个字符串分片保留已发内容（路径尾部 LRU 上限 256 个路径），检测相邻帧与同路径、不同字段或 JSON/非 JSON 切换后跨边界拼出的密钥，命中时记录 `split_secret_across_frames` 并默认 close `1008`（触发帧及后续消息不转发，但此前已发出的前缀片段无法撤回；超过 4096 字符窗口、被最近 8 个分片或 256 个路径 LRU 淘汰后的极长拆分，以及不透明非 UTF-8 二进制帧不做 DLP，客户端入站消息也不检查，`sanitize_websocket=False` 可整体关闭）；超限文本/二进制帧默认 close `1009`，脱敏异常默认 close `1011`，超限 event/line 在响应头已发送时无法改成 502，默认终止后续流并写审计，需配合告警。
 6. **运维与策略风险**：`disabled_rules`、关闭 `fail_closed_*`、过宽的 host/path 白名单都会降低覆盖；策略文件需评审并随攻击面更新。审计日志内置按大小轮转（`audit_max_bytes` / `audit_backup_count`）与写失败隔离（`audit_failure_policy` / `on_error` 回调），但外部持久化、集中收集、权限保护与告警后端仍需部署方自行接入。敏感字段与响应头脱敏按归一化名称后缀匹配，非标准命名的凭据字段需配置 `dlp.extra_sensitive_keys`，短值或高误删场景（例如需要透传会话 `Set-Cookie` 的登录路由）应结合业务路径审查。内置密钥形状覆盖 OpenAI/Anthropic/AWS/GitHub/Slack（含 `xapp-`）/Google OAuth、Stripe（`sk_live_`/`rk_live_`/`whsec_`）、Hugging Face、Groq、npm、PyPI、SendGrid、JWT、Bearer、URL 凭据与 PEM 私钥，其余私有格式用 `dlp.extra_patterns` 扩展。
 7. **评测口径边界**：仓库红队评测基于离线本地 3B–14B 模型（样本量 n=30/10），真实 HTTP 压测是单机 loopback 微基准，不代表生产 SLA 或所有线上模型表现；统计结论仅对应已记录的实验设置。
 8. **供应链边界**：Python 运行时、应用依赖、策略文件与发布产物仍需持续打补丁和校验；`rag-guard` 自身零运行时依赖，但不能消除宿主环境的供应链风险。

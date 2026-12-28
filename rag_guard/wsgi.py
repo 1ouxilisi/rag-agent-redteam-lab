@@ -32,6 +32,7 @@ from typing import Any, Callable, Iterable
 from .guard import Guard
 from .middleware import (
     _SSE_DELIM_RE,
+    _StreamSplitState,
     _stream_accept_event,
     redact_stream_event_bytes,
     _compress_payload,
@@ -694,7 +695,7 @@ class RAGGuardWSGIMiddleware:
     ) -> Iterable[bytes]:
         def generate() -> Iterable[bytes]:
             buffer = bytearray()
-            tails: dict[tuple[str, ...], str] = {}
+            tails = _StreamSplitState()
             try:
                 for chunk in app_iter:
                     buffer.extend(chunk)

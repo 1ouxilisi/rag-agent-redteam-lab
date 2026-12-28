@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.36（跨字段/格式切换拆分密钥检测与有界流式状态）
+
+- **补齐流式跨字段与 JSON/非 JSON 切换拆分绕过**：`_stream_accept_event` 此前只比较同一 JSON 字段路径的上一段尾部，攻击者把 `sk-` 前缀与剩余字符分别放进不同 JSON 字段（如 `{"a":"sk-abc"}` → `{"b":"def..."}`），或在 JSON 字段与纯文本 payload 间切换即可绕过。1.0.36 在保留同路径 4096 字符尾部检查的同时，对每个新分片额外检查最近 4096 字符的拼接尾部与最近 8 个已发字符串分片，命中跨边界密钥立即终止 SSE/NDJSON 流（`reason=split_secret_across_events`）或关闭 WebSocket（`reason=split_secret_across_frames`，close `1008`），同样覆盖同一事件内多个字段、JSON 帧与 UTF-8 二进制/文本帧切换及跨帧多段拼接。
+- **限制流式/跨帧状态占用（顺带修复无界状态增长）**：新增 `_StreamSplitState`，字段路径尾部使用 `OrderedDict` LRU 限制最近 256 个路径，每个路径最多 4096 字符；另保留 4096 字符拼接尾部与最多 8 个 4096 字符分片，全部状态有界并在不透明二进制帧/超限 fail-open 时清空。超过 4096 字符窗口、被最近 8 个分片挤出或超过 256 个路径 LRU 淘汰后的拆分不保证检测，已如实写入文档。
+- **测试与验证**：新增 4 条离线回归（ASGI SSE 跨字段与 NDJSON JSON/纯文本切换拆分终止、WebSocket 跨字段与二进制/文本格式切换 close `1008`、WSGI SSE/NDJSON 跨字段与格式切换拆分终止、拆分状态 256 路径/8 分片有界与多段跨字段拼接命中）；`tests/test_rag_guard.py` 136 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 138 条 rag-guard 单测，全仓离线单测 236 条；`scripts/rag_guard_fuzz.py` 575/575（输出同步 1.0.36）、`scripts/rag_guard_benchmark.py` 双栈 56/56（ASGI 顺序 GET 1188.32 req/s、p95 0.983 ms；WSGI 顺序 GET 761.11 req/s、p95 1.697 ms；0 错误）、`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（373.1s；236 条离线单测 81.017s 通过）。版本升至 `1.0.36`，中英文 README、`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.35（对抗性模糊测试与编码/Markdown 绕过修复 + DNS 防护合并）
 
 - **逐字符去混淆与 span 回映射**：合入远端 `fix/encoded-bypass-fuzz` 分支成果，`deobfuscate_text` 逐字符处理 HTML/百分号/Unicode/`\x` 转义、零宽/双向控制字符与逐字符 NFKC，支持最多 8 轮嵌套；`scan_text` 与 `Redactor` 共用去混淆/去 HTML 标签/Markdown 强调与行内代码分隔符视图（保留 `_`），命中 span 映射回原文后脱敏，保持 `?token=[REDACTED]` 幂等并避免吞掉 Markdown 链接闭合 `)` 等标点。

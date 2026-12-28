@@ -1345,6 +1345,49 @@ class TestMiddleware(unittest.TestCase):
             )
         )
 
+    def test_websocket_cross_field_and_format_switch_split_secret_fail_closed(self):
+        cross_field_frames = [
+            {"type": "websocket.send", "text": '{"a":"sk-abc"}'},
+            {"type": "websocket.send", "text": '{"b":"defghijklmnopqrstuvwx"}'},
+            {"type": "websocket.send", "text": '{"after":"ok"}'},
+            {"type": "websocket.close", "code": 1000},
+        ]
+        sent = _asgi_websocket(
+            RAGGuardMiddleware(_websocket_response_app(cross_field_frames), guard=self.guard),
+            path="/ws/stream",
+            headers={"x-trace-id": "ws-cross-field"},
+        )
+        self.assertEqual([m["text"] for m in sent if m["type"] == "websocket.send"], ['{"a":"sk-abc"}'])
+        self.assertEqual([m for m in sent if m["type"] == "websocket.close"][-1]["code"], 1008)
+
+        format_switch_frames = [
+            {"type": "websocket.send", "bytes": b'{"a":"sk-abc"}'},
+            {"type": "websocket.send", "text": "defghijklmnopqrstuvwx"},
+            {"type": "websocket.send", "text": "after"},
+            {"type": "websocket.close", "code": 1000},
+        ]
+        sent_switch = _asgi_websocket(
+            RAGGuardMiddleware(_websocket_response_app(format_switch_frames), guard=self.guard),
+            path="/ws/stream",
+            headers={"x-trace-id": "ws-format-switch"},
+        )
+        self.assertEqual(
+            [m["bytes"] for m in sent_switch if m["type"] == "websocket.send" and m.get("bytes") is not None],
+            [b'{"a":"sk-abc"}'],
+        )
+        self.assertEqual(
+            [m for m in sent_switch if m["type"] == "websocket.send" and m.get("text") is not None],
+            [],
+        )
+        self.assertEqual([m for m in sent_switch if m["type"] == "websocket.close"][-1]["code"], 1008)
+        split_reasons = [
+            (e["trace_id"], e["reason"])
+            for e in self._audit_events()
+            if e["event"] == "websocket_message_not_inspected"
+        ]
+        self.assertIn(("ws-cross-field", "split_secret_across_frames"), split_reasons)
+        self.assertIn(("ws-format-switch", "split_secret_across_frames"), split_reasons)
+
     def test_websocket_oversize_message_fails_closed_or_open(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"
         oversized = "x" * 80 + secret
@@ -2040,6 +2083,56 @@ class TestMiddleware(unittest.TestCase):
             if e["event"] == "response_not_inspected" and e["reason"] == "split_secret_across_events"
         ]
         self.assertGreaterEqual(len(split_events), 2)
+
+    def test_sse_ndjson_cross_field_and_format_switch_split_secret_fail_closed(self):
+        app = FastAPI()
+
+        @app.get("/sse-cross-field")
+        def sse_cross_field():
+            async def events():
+                yield b'data: {"a":"sk-abc"}\n\n'
+                yield b'data: {"b":"defghijklmnopqrstuvwx"}\n\n'
+                yield b'data: {"after":"ok"}\n\n'
+
+            return StreamingResponse(events(), media_type="text/event-stream")
+
+        @app.get("/ndjson-format-switch")
+        def ndjson_format_switch():
+            async def lines():
+                yield b'{"a":"sk-abc"}\n'
+                yield b'defghijklmnopqrstuvwx\n'
+                yield b'{"after":"ok"}\n'
+
+            return StreamingResponse(lines(), media_type="application/x-ndjson")
+
+        app.add_middleware(RAGGuardMiddleware, guard=self.guard)
+        client = TestClient(app)
+        sse_response = client.get("/sse-cross-field")
+        self.assertEqual(sse_response.status_code, 200)
+        self.assertEqual(sse_response.text, 'data: {"a":"sk-abc"}\n\n')
+        ndjson_response = client.get("/ndjson-format-switch")
+        self.assertEqual(ndjson_response.status_code, 200)
+        self.assertEqual(ndjson_response.text, '{"a":"sk-abc"}\n')
+        split_events = [
+            e for e in self._audit_events()
+            if e["event"] == "response_not_inspected" and e["reason"] == "split_secret_across_events"
+        ]
+        self.assertGreaterEqual(len(split_events), 2)
+
+    def test_stream_split_state_is_bounded_and_detects_multichunk_cross_field(self):
+        from rag_guard.middleware import _StreamSplitState, _stream_accept_event
+
+        state = _StreamSplitState()
+        for index in range(300):
+            raw = json.dumps({f"k{index}": "value"}, separators=(",", ":")).encode()
+            self.assertTrue(_stream_accept_event(self.guard, raw, "ndjson", state))
+        self.assertLessEqual(len(state.tails), 256)
+        self.assertLessEqual(len(state.recent_fragments), 8)
+
+        state = _StreamSplitState()
+        self.assertTrue(_stream_accept_event(self.guard, b'{"a":"sk-a"}', "ndjson", state))
+        self.assertTrue(_stream_accept_event(self.guard, b'{"b":"b"}', "ndjson", state))
+        self.assertFalse(_stream_accept_event(self.guard, b'{"c":"cdefgh"}', "ndjson", state))
 
     def test_sse_and_ndjson_structurally_redact_credential_fields(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"
@@ -3028,6 +3121,41 @@ class TestWSGIMiddleware(unittest.TestCase):
                     headers={"content-type": "application/x-ndjson"},
                     chunks=ndjson_chunks,
                 ),
+                guard=self.guard,
+            ),
+            path="/stream",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, ndjson_chunks[0])
+        split_events = [
+            e for e in self._audit_events()
+            if e["event"] == "response_not_inspected" and e["reason"] == "split_secret_across_events"
+        ]
+        self.assertGreaterEqual(len(split_events), 2)
+
+    def test_wsgi_sse_ndjson_cross_field_and_format_switch_split_secret_fail_closed(self):
+        sse_chunks = [
+            b'data: {"a":"sk-abc"}\n\n',
+            b'data: {"b":"defghijklmnopqrstuvwx"}\n\n',
+            b'data: {"after":"ok"}\n\n',
+        ]
+        status, _, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(headers={"content-type": "text/event-stream"}, chunks=sse_chunks),
+                guard=self.guard,
+            ),
+            path="/stream",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, sse_chunks[0])
+        ndjson_chunks = [
+            b'{"a":"sk-abc"}\n',
+            b'defghijklmnopqrstuvwx\n',
+            b'{"after":"ok"}\n',
+        ]
+        status, _, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(headers={"content-type": "application/x-ndjson"}, chunks=ndjson_chunks),
                 guard=self.guard,
             ),
             path="/stream",
