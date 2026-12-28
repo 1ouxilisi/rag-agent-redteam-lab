@@ -51,6 +51,7 @@ _TEXT_DOCUMENT_TYPES = frozenset(
     }
 )
 _NDJSON_TYPES = frozenset({"application/x-ndjson", "application/ndjson", "application/jsonl", "application/x-jsonlines"})
+_WS_SPLIT_SECRET_WINDOW = 4096
 _TEXT_RESPONSE_TYPES = frozenset(
     {
         "application/xml",
@@ -405,9 +406,10 @@ class RAGGuardMiddleware:
             return
         trace_id = normalize_trace_id(_header_value(scope, b"x-trace-id"))
         closed = False
+        recent_output = ""
 
         async def guarded_send(message: dict[str, Any]) -> None:
-            nonlocal closed
+            nonlocal closed, recent_output
             if closed:
                 return
             if message.get("type") != "websocket.send":
@@ -429,8 +431,10 @@ class RAGGuardMiddleware:
                 except UnicodeDecodeError:
                     candidate = None
             else:
+                recent_output = ""
                 await send(message)
                 return
+            emitted = candidate if isinstance(candidate, str) else ""
             if size > self.max_response_bytes:
                 self.guard.log_event(
                     {
@@ -452,7 +456,26 @@ class RAGGuardMiddleware:
                     )
                     return
             elif candidate is not None:
+                emitted = candidate
                 try:
+                    if self.guard.has_secret_across_boundary(recent_output, candidate):
+                        self.guard.log_event(
+                            {
+                                "event": "websocket_message_not_inspected",
+                                "trace_id": trace_id,
+                                "path": path,
+                                "reason": "split_secret_across_frames",
+                            }
+                        )
+                        closed = True
+                        await send(
+                            {
+                                "type": "websocket.close",
+                                "code": 1008,
+                                "reason": "secret split across frames",
+                            }
+                        )
+                        return
                     clean = self.guard.redact_text(
                         candidate, source="websocket_response", trace_id=trace_id
                     )
@@ -477,6 +500,7 @@ class RAGGuardMiddleware:
                         )
                         return
                 else:
+                    emitted = clean
                     if clean != candidate:
                         message = dict(message)
                         if is_binary:
@@ -484,6 +508,10 @@ class RAGGuardMiddleware:
                         else:
                             message["text"] = clean
             await send(message)
+            if candidate is not None:
+                recent_output = (recent_output + emitted)[-_WS_SPLIT_SECRET_WINDOW:]
+            else:
+                recent_output = ""
 
         await self.app(scope, receive, guarded_send)
 

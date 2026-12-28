@@ -185,6 +185,29 @@ class Redactor:
             count += n
         return current, count
 
+    def find_secret_spans(self, text: str) -> list[tuple[int, int]]:
+        """Return all built-in, policy-extra and structured-text secret match spans."""
+        if not isinstance(text, str) or not text:
+            return []
+        spans: set[tuple[int, int]] = set()
+        for pattern, _kind in _BUILTIN_RULES:
+            for match in pattern.finditer(text):
+                if match.end() > match.start():
+                    spans.add((match.start(), match.end()))
+        for pattern in self._extra:
+            for match in pattern.finditer(text):
+                if match.end() > match.start():
+                    spans.add((match.start(), match.end()))
+        return sorted(spans)
+
+    def has_secret_across_boundary(self, prefix: str, suffix: str) -> bool:
+        """Return True when a secret match starts in ``prefix`` and ends in ``suffix``."""
+        if not isinstance(prefix, str) or not isinstance(suffix, str) or not prefix or not suffix:
+            return False
+        boundary = len(prefix)
+        combined = prefix + suffix
+        return any(start < boundary < end for start, end in self.find_secret_spans(combined))
+
     def has_secret(self, text: str) -> bool:
         return self.redact_text(text)[1] > 0
 

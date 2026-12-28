@@ -489,6 +489,12 @@ class Guard:
         clean = self.redact_data(text, source=source, trace_id=trace_id)
         return clean if isinstance(clean, str) else str(clean)
 
+    def has_secret_across_boundary(self, prefix: str, suffix: str) -> bool:
+        """Detect a secret token split across two adjacent output chunks (DLP must be enabled)."""
+        if self._redactor is None:
+            return False
+        return self._redactor.has_secret_across_boundary(prefix, suffix)
+
     def redact_field(self, name: str, value: str, *, source: str = "field", trace_id: str | None = None) -> str:
         """Redact a named scalar field: credential-named fields are replaced whole, others scanned."""
         if self._redactor is None:

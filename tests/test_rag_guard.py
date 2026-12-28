@@ -1172,6 +1172,50 @@ class TestMiddleware(unittest.TestCase):
         self.assertEqual([m for m in oversized if m["type"] == "websocket.send"], [])
         self.assertEqual([m for m in oversized if m["type"] == "websocket.close"][-1]["code"], 1009)
 
+    def test_websocket_split_secret_across_frames_fails_closed(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        self.assertTrue(self.guard.has_secret_across_boundary(secret[:6], secret[6:]))
+        self.assertFalse(self.guard.has_secret_across_boundary("hello ", "world"))
+        outgoing = [
+            {"type": "websocket.send", "text": f"answer {secret[:6]}"},
+            {"type": "websocket.send", "text": secret[6:]},
+            {"type": "websocket.send", "text": "after block"},
+            {"type": "websocket.close", "code": 1000},
+        ]
+        sent = _asgi_websocket(
+            RAGGuardMiddleware(_websocket_response_app(outgoing), guard=self.guard),
+            path="/ws/stream",
+            headers={"x-trace-id": "ws-split-text"},
+        )
+        texts = [m["text"] for m in sent if m["type"] == "websocket.send" and m.get("text") is not None]
+        self.assertEqual(texts, [f"answer {secret[:6]}"])
+        self.assertNotIn(secret, "".join(texts))
+        closes = [m for m in sent if m["type"] == "websocket.close"]
+        self.assertEqual(len(closes), 1)
+        self.assertEqual(closes[0]["code"], 1008)
+        self.assertTrue(
+            any(
+                e["event"] == "websocket_message_not_inspected"
+                and e["reason"] == "split_secret_across_frames"
+                and e["trace_id"] == "ws-split-text"
+                for e in self._audit_events()
+            )
+        )
+        binary_then_text = [
+            {"type": "websocket.send", "bytes": secret[:6].encode()},
+            {"type": "websocket.send", "text": secret[6:]},
+            {"type": "websocket.close", "code": 1000},
+        ]
+        sent_binary = _asgi_websocket(
+            RAGGuardMiddleware(_websocket_response_app(binary_then_text), guard=self.guard),
+            path="/ws/stream",
+        )
+        self.assertEqual(
+            [m["bytes"] for m in sent_binary if m["type"] == "websocket.send" and m.get("bytes") is not None],
+            [secret[:6].encode()],
+        )
+        self.assertEqual([m for m in sent_binary if m["type"] == "websocket.close"][-1]["code"], 1008)
+
     def test_websocket_oversize_message_fails_closed_or_open(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"
         oversized = "x" * 80 + secret
