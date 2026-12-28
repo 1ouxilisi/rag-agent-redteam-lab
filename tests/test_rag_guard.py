@@ -3758,6 +3758,42 @@ class TestSafeToolkit(unittest.TestCase):
             )
         )
 
+    def test_http_dns_worker_slots_are_bounded_and_released(self):
+        slots = threading.BoundedSemaphore(1)
+        with mock.patch("rag_guard.tools._DNS_SLOTS", slots):
+            self.assertTrue(slots.acquire(blocking=False))
+            try:
+                toolkit = SafeToolkit(self._guard(self._local_http_data()), timeout=0.3)
+                started = time.monotonic()
+                with mock.patch(
+                    "rag_guard.tools.socket.getaddrinfo",
+                    side_effect=AssertionError("must not start resolver while slots exhausted"),
+                ):
+                    with self.assertRaises(SafeToolError) as ctx:
+                        toolkit.http_get("http://api.example.com/v1/items", trace_id="t-dns-busy")
+                    elapsed = time.monotonic() - started
+                self.assertEqual(ctx.exception.code, "http_timeout")
+                self.assertLess(elapsed, 2.0)
+            finally:
+                slots.release()
+            events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+            self.assertTrue(
+                any(
+                    e.get("event") == "tool_execution_error"
+                    and e.get("trace_id") == "t-dns-busy"
+                    and e.get("code") == "http_timeout"
+                    for e in events
+                )
+            )
+            with mock.patch("rag_guard.tools.socket.getaddrinfo", return_value=[]):
+                with self.assertRaises(SafeToolError) as failed:
+                    SafeToolkit(self._guard(self._local_http_data()), timeout=1.0).http_get(
+                        "http://api.example.com/v1/items", trace_id="t-dns-empty"
+                    )
+            self.assertEqual(failed.exception.code, "dns_resolution_failed")
+            self.assertTrue(slots.acquire(blocking=False))
+            slots.release()
+
     def test_http_limits_content_types_json_and_redirects_without_following(self):
         _, port = self._http_server()
         toolkit = SafeToolkit(self._guard(self._local_http_data(max_response_bytes=32)), timeout=5.0)

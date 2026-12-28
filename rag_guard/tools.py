@@ -8,8 +8,8 @@ two gaps that a policy-only check cannot close by itself:
   then read from the already-open file descriptor, so replacing a checked file or parent
   directory with a symlink after the Guard decision cannot escape the root.
 * **DNS rebinding / SSRF on HTTP**: ``http_get`` resolves the host once under the same
-  total timeout budget (blocking resolver calls run in a daemon thread and time out as
-  ``http_timeout``), rejects non-global addresses unless the policy explicitly sets
+  total timeout budget (blocking resolver calls run in a bounded daemon worker pool and
+  time out as ``http_timeout``), rejects non-global addresses unless the policy explicitly sets
   ``allow_private_ips``, connects to the validated socket address directly, keeps TLS
   SNI/certificate verification for the original hostname, never follows redirects, bounds
   response size, and only returns textual/JSON responses with a small allowlist of
@@ -62,6 +62,8 @@ _TEXT_TYPES = frozenset(
     }
 )
 _SHARED_ADDRESS_SPACE = ipaddress.ip_network("100.64.0.0/10")
+_DNS_MAX_INFLIGHT = 8
+_DNS_SLOTS = threading.BoundedSemaphore(_DNS_MAX_INFLIGHT)
 
 
 class SafeToolError(RuntimeError):
@@ -424,9 +426,16 @@ class SafeToolkit:
         return payload
 
     def _getaddrinfo_with_deadline(self, host: str, port: int, deadline: float | None) -> list[Any]:
-        """Run blocking getaddrinfo in a daemon thread and bound the wait by deadline."""
+        """Run blocking getaddrinfo in a bounded daemon worker and wait within deadline."""
+        slots = _DNS_SLOTS
         wait_for = self.timeout if deadline is None else max(0.0, deadline - time.monotonic())
         if wait_for <= 0:
+            raise SafeToolError("http_timeout", f"request timed out after {self.timeout:g}s")
+        if not slots.acquire(timeout=wait_for):
+            raise SafeToolError("http_timeout", f"request timed out after {self.timeout:g}s")
+        remaining_wait = self.timeout if deadline is None else deadline - time.monotonic()
+        if remaining_wait <= 0:
+            slots.release()
             raise SafeToolError("http_timeout", f"request timed out after {self.timeout:g}s")
         done = threading.Event()
         outcome: list[list[Any]] = []
@@ -435,14 +444,21 @@ class SafeToolkit:
         def resolve() -> None:
             try:
                 outcome.append(socket.getaddrinfo(host, port, type=socket.SOCK_STREAM))
-            except BaseException as exc:  # pragma: no cover - surfaced below
+            except BaseException as exc:  # surfaced in the waiting caller
                 failure.append(exc)
             finally:
+                slots.release()
                 done.set()
 
         worker = threading.Thread(target=resolve, name="rag-guard-dns", daemon=True)
-        worker.start()
-        if not done.wait(wait_for):
+        try:
+            worker.start()
+        except RuntimeError as exc:
+            slots.release()
+            raise SafeToolError(
+                "dns_resolution_failed", f"cannot start DNS resolver thread: {exc}"
+            ) from exc
+        if not done.wait(remaining_wait):
             raise SafeToolError("http_timeout", f"request timed out after {self.timeout:g}s")
         if failure:
             exc = failure[0]

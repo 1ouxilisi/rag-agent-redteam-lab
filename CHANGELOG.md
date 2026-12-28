@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.34（限制 DNS 解析守护线程并发上限）
+
+- **补齐 DNS 解析并发资源上限**：1.0.33 把阻塞 DNS 解析放进守护线程，但每次 `http_get` 都可能新建线程，resolver 卡住时并发超时请求会持续累积守护线程。1.0.34 增加全局 `_DNS_SLOTS = BoundedSemaphore(8)`，每个解析线程占用一个槽位；槽位耗尽时调用方只在剩余总预算内等待，超时返回 `http_timeout` 并写 `tool_execution_error` 审计，不创建新线程；解析线程在 `finally` 中释放槽位（无论成功、失败或超时后 resolver 返回），线程启动失败也立即释放。文档已写明全局 8 并发槽位以及 resolver 未返回时槽位仍被占用的边界。
+- **回归测试与全仓验证**：新增 1 条离线单测（替换 `_DNS_SLOTS` 为容量 1 的信号量并占满，断言 `http_get` 2s 内返回 `http_timeout` 且不调用 `socket.getaddrinfo`、记录审计；空解析结果失败后槽位仍被释放）；`tests/test_rag_guard.py` 130 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 132 条 rag-guard 单测，全仓离线单测 230 条；`scripts/selfcheck.py`、`ruff check .`、`scripts/quickstart_rag_guard.py` 与真实双栈基准 56/56 通过；全仓门禁 `scripts/check.py` 40/40 步通过（329.1s），全仓离线单测 230 条通过（67.398s）。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.34；ASGI 顺序 GET 1129.08 req/s、p95 1.329 ms；WSGI 顺序 GET 687.21 req/s、p95 1.884 ms；56/56、0 错误）。版本升至 `1.0.34`，`docs/rag_guard.md`、威胁模型、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.33（SafeToolkit DNS 解析纳入 HTTP 总超时）
 
 - **补齐 DNS 解析超时绕过**：此前 `SafeToolkit.http_get` 的 `timeout` 只覆盖 socket I/O（1.0.20 增加了总截止时间），但阻塞的 `socket.getaddrinfo` 在 deadline 计算前同步执行，DNS 解析器卡住时请求可无限等待。1.0.33 将 DNS 解析放入守护线程并按剩余总预算等待，解析等待耗尽返回 `http_timeout` 并写 `tool_execution_error` 审计；解析成功后连接、TLS、发送、响应头与响应体共享同一 deadline，DNS 耗时扣减后续 I/O 预算。底层系统 resolver 调用无法被强制取消，超时后守护线程可能持续到 resolver 返回，文档已写明该限制。
