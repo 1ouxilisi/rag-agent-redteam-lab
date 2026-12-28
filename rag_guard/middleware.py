@@ -51,7 +51,6 @@ _TEXT_DOCUMENT_TYPES = frozenset(
     }
 )
 _NDJSON_TYPES = frozenset({"application/x-ndjson", "application/ndjson", "application/jsonl", "application/x-jsonlines"})
-_WS_SPLIT_SECRET_WINDOW = 4096
 _STREAM_SPLIT_SECRET_WINDOW = 4096
 _STREAM_TEXT_PATH = ("\x00text",)
 
@@ -108,6 +107,88 @@ def _stream_accept_event(
     for path, value in values:
         tails[path] = (tails.get(path, "") + value)[-_STREAM_SPLIT_SECRET_WINDOW:]
     return True
+
+
+def _clean_json_payload(guard: Any, payload: str, *, source: str, trace_id: str) -> str | None:
+    """Redact a JSON payload structurally; return None when it is not valid/inspectable JSON."""
+    try:
+        parsed = json.loads(payload)
+    except (ValueError, RecursionError):
+        return None
+    try:
+        clean = guard.redact_data(parsed, source=source, trace_id=trace_id)
+    except RecursionError:
+        return None
+    if clean == parsed and type(clean) is type(parsed):
+        return payload
+    return json.dumps(clean, ensure_ascii=False, separators=(",", ":"))
+
+
+def _redact_structured_text(
+    guard: Any, text: str, *, source: str, trace_id: str
+) -> str:
+    """Apply JSON credential-field DLP when text is JSON, else text-secret DLP."""
+    clean_json = _clean_json_payload(guard, text, source=source, trace_id=trace_id)
+    if clean_json is not None:
+        return clean_json
+    clean = guard.redact_text(text, source=source, trace_id=trace_id)
+    return clean if isinstance(clean, str) else str(clean)
+
+
+def _redact_sse_event_bytes(guard: Any, raw: bytes, trace_id: str) -> bytes:
+    text = raw.decode("utf-8", errors="replace")
+    lines = text.splitlines(keepends=True)
+    data_indices: list[int] = []
+    payload_parts: list[str] = []
+    for index, line in enumerate(lines):
+        content = line.rstrip("\r\n")
+        if content.startswith("data:"):
+            value = content[5:]
+            if value.startswith(" "):
+                value = value[1:]
+            payload_parts.append(value)
+            data_indices.append(index)
+    if not data_indices:
+        clean = guard.redact_text(text, source="http_response", trace_id=trace_id)
+        return (clean if isinstance(clean, str) else str(clean)).encode("utf-8")
+    clean_payload = _clean_json_payload(
+        guard, "\n".join(payload_parts), source="http_response", trace_id=trace_id
+    )
+    if clean_payload is None:
+        clean = guard.redact_text(text, source="http_response", trace_id=trace_id)
+        return (clean if isinstance(clean, str) else str(clean)).encode("utf-8")
+    if clean_payload == "\n".join(payload_parts):
+        return raw
+    data_set = set(data_indices)
+    first_line = lines[data_indices[0]]
+    ending = first_line[len(first_line.rstrip("\r\n")):]
+    new_lines: list[str] = []
+    inserted = False
+    for index, line in enumerate(lines):
+        if index in data_set:
+            if not inserted:
+                new_lines.append(f"data: {clean_payload}{ending}")
+                inserted = True
+            continue
+        new_lines.append(line)
+    return "".join(new_lines).encode("utf-8")
+
+
+def _redact_ndjson_line_bytes(guard: Any, raw: bytes, trace_id: str) -> bytes:
+    text = raw.decode("utf-8", errors="replace")
+    stripped = text.rstrip("\r\n")
+    ending = text[len(stripped):]
+    clean = _redact_structured_text(guard, stripped, source="http_response", trace_id=trace_id)
+    return (clean + ending).encode("utf-8")
+
+
+def redact_stream_event_bytes(guard: Any, raw: bytes, kind: str, trace_id: str) -> bytes:
+    """Redact a complete SSE event or NDJSON line, including JSON credential field names."""
+    if kind == "sse":
+        return _redact_sse_event_bytes(guard, raw, trace_id)
+    return _redact_ndjson_line_bytes(guard, raw, trace_id)
+
+
 _TEXT_RESPONSE_TYPES = frozenset(
     {
         "application/xml",
@@ -462,10 +543,10 @@ class RAGGuardMiddleware:
             return
         trace_id = normalize_trace_id(_header_value(scope, b"x-trace-id"))
         closed = False
-        recent_output = ""
+        recent_tails: dict[tuple[str, ...], str] = {}
 
         async def guarded_send(message: dict[str, Any]) -> None:
-            nonlocal closed, recent_output
+            nonlocal closed
             if closed:
                 return
             if message.get("type") != "websocket.send":
@@ -487,10 +568,9 @@ class RAGGuardMiddleware:
                 except UnicodeDecodeError:
                     candidate = None
             else:
-                recent_output = ""
+                recent_tails.clear()
                 await send(message)
                 return
-            emitted = candidate if isinstance(candidate, str) else ""
             if size > self.max_response_bytes:
                 self.guard.log_event(
                     {
@@ -511,10 +591,15 @@ class RAGGuardMiddleware:
                         }
                     )
                     return
+                recent_tails.clear()
             elif candidate is not None:
-                emitted = candidate
                 try:
-                    if self.guard.has_secret_across_boundary(recent_output, candidate):
+                    clean = _redact_structured_text(
+                        self.guard, candidate, source="websocket_response", trace_id=trace_id
+                    )
+                    if not _stream_accept_event(
+                        self.guard, clean.encode("utf-8"), "ndjson", recent_tails
+                    ):
                         self.guard.log_event(
                             {
                                 "event": "websocket_message_not_inspected",
@@ -532,9 +617,6 @@ class RAGGuardMiddleware:
                             }
                         )
                         return
-                    clean = self.guard.redact_text(
-                        candidate, source="websocket_response", trace_id=trace_id
-                    )
                 except Exception as exc:
                     self.guard.log_event(
                         {
@@ -556,7 +638,6 @@ class RAGGuardMiddleware:
                         )
                         return
                 else:
-                    emitted = clean
                     if clean != candidate:
                         message = dict(message)
                         if is_binary:
@@ -564,10 +645,6 @@ class RAGGuardMiddleware:
                         else:
                             message["text"] = clean
             await send(message)
-            if candidate is not None:
-                recent_output = (recent_output + emitted)[-_WS_SPLIT_SECRET_WINDOW:]
-            else:
-                recent_output = ""
 
         await self.app(scope, receive, guarded_send)
 
@@ -1106,7 +1183,7 @@ class RAGGuardMiddleware:
             if len(raw) > self.max_response_bytes:
                 await finish_oversize(raw, bytes(buffer))
                 return
-            clean_raw = self._redact_stream_bytes(raw, trace_id)
+            clean_raw = self._redact_stream_bytes(raw, trace_id, kind)
             if not _stream_accept_event(self.guard, clean_raw, kind, tails):
                 await abort_split_secret()
                 return
@@ -1116,7 +1193,7 @@ class RAGGuardMiddleware:
             await finish_oversize(bytes(buffer), b"")
             return
         if final and buffer:
-            clean_raw = self._redact_stream_bytes(bytes(buffer), trace_id)
+            clean_raw = self._redact_stream_bytes(bytes(buffer), trace_id, kind)
             if not _stream_accept_event(self.guard, clean_raw, kind, tails):
                 await abort_split_secret()
                 return
@@ -1131,12 +1208,8 @@ class RAGGuardMiddleware:
         if final:
             state["mode"] = "done"
 
-    def _redact_stream_bytes(self, raw: bytes, trace_id: str) -> bytes:
-        text = raw.decode("utf-8", errors="replace")
-        clean = self.guard.redact_data(text, source="http_response", trace_id=trace_id)
-        if not isinstance(clean, str):
-            clean = str(clean)
-        return clean.encode("utf-8")
+    def _redact_stream_bytes(self, raw: bytes, trace_id: str, kind: str = "sse") -> bytes:
+        return redact_stream_event_bytes(self.guard, raw, kind, trace_id)
 
 
 class GuardMiddleware(RAGGuardMiddleware):

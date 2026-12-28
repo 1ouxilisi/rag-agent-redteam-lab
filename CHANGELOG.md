@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.32（流式 JSON 字段名脱敏与 WebSocket JSON delta 跨帧拆分检测）
+
+- **补齐流式 JSON 敏感字段名脱敏**：此前 SSE/NDJSON 逐 event/line 与 WebSocket 帧只按密钥形状做文本脱敏，`{"password":"hunter2"}`、`{"api_key":"short"}`、`{"client_secret":"s3cr3t"}` 这类短口令或不匹配密钥形状的凭据字段可以绕过。1.0.32 在 ASGI/WSGI 的 SSE `data:` JSON payload、NDJSON JSON 行与 ASGI WebSocket 文本/UTF-8 二进制 JSON 帧中先解析 JSON，再调用 `redact_data` 按敏感字段名与递归结构脱敏（命中时重序列化为紧凑单行/紧凑 JSON，未命中保持原文本格式）；SSE 保留 `event:`/`id:`/`retry:`/注释行与分隔空行，多行 `data:` JSON 合并为单行；非 JSON、解析失败或过深嵌套 JSON 回退为文本密钥形状脱敏（不做字段名脱敏）。
+- **WebSocket 跨帧拆分检测升级为按 JSON 字段路径**：1.0.30 按原始帧文本尾部检测，JSON delta 帧 `{"delta":"sk-abc"}` 接 `{"delta":"defghijklmnopqrstuvwx"}` 会被 `"}` / `{"` 结构隔断而漏检。1.0.32 在结构化脱敏后按 `_stream_event_values` 提取各 JSON 字段路径的字符串值，复用 `_stream_accept_event(..., "ndjson", recent_tails)` 为每个路径保留最近 4096 字符，同路径跨帧续接出密钥时记录 `websocket_message_not_inspected`（`reason=split_secret_across_frames`）并发送 close `1008`，不转发触发帧及后续消息；非 JSON 帧仍按整段文本路径检测；不透明非 UTF-8 二进制帧与超限 fail-open 帧清空路径窗口，避免跨未检内容拼接。跨不同字段、JSON 与非 JSON 路径切换、超过 4096 字符的拆分不覆盖，文档已写明边界。
+- **回归测试与全仓验证**：新增 3 条离线单测（ASGI 与 WSGI 各 1 条 SSE/NDJSON 结构化敏感字段名脱敏，覆盖嵌套对象、多行 `data:` JSON、非 JSON 回退；1 条 WebSocket JSON 字段名脱敏与 JSON delta 跨帧拆分检测）；`tests/test_rag_guard.py` 128 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 130 条 rag-guard 单测，全仓离线单测 228 条；`scripts/selfcheck.py`、`ruff check .`、`scripts/quickstart_rag_guard.py` 与真实双栈基准 56/56 通过；全仓门禁 `scripts/check.py` 40/40 步通过（371.3s），全仓离线单测 228 条通过（79.844s）。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.32；ASGI 顺序 GET 1360.05 req/s、p95 1.05 ms；WSGI 顺序 GET 884.48 req/s、p95 1.467 ms；56/56、0 错误）。版本升至 `1.0.32`，`docs/rag_guard.md`、威胁模型、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.31（SSE/NDJSON 跨 event/line 拆分密钥终止）
 
 - **补齐 SSE/NDJSON 跨事件拆分密钥**：此前流式响应只按单个 SSE event/NDJSON 行脱敏，上游把密钥拆到相邻 event/line 的流式增量字段（如 `choices[0].delta.content`、`delta.text`）即可绕过。1.0.31 在 ASGI 与 WSGI 流式路径中解析 event/line 的 JSON 字符串值（非 JSON 数据按整段文本），按字段路径保留最近 4096 字符已发内容，下一 event/line 在同路径续接出跨边界密钥时记录 `response_not_inspected`（`reason=split_secret_across_events`）并终止后续流；触发 event/line 及之后不转发，响应头与前序 event/line 已发出不可撤回，文档已写明跨字段拼接与超长拆分不覆盖。

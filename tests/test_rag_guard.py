@@ -1216,6 +1216,61 @@ class TestMiddleware(unittest.TestCase):
         )
         self.assertEqual([m for m in sent_binary if m["type"] == "websocket.close"][-1]["code"], 1008)
 
+    def test_websocket_structured_json_redaction_and_json_delta_split_detection(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        outgoing = [
+            {"type": "websocket.send", "text": '{"password":"hunter2","user":"alice"}'},
+            {"type": "websocket.send", "bytes": b'{"api_key":"short"}'},
+            {"type": "websocket.send", "text": '{"data":{"client_secret":"s3cr3t"},"ok":true}'},
+            {"type": "websocket.send", "text": '{"token":"' + secret + '"}'},
+            {"type": "websocket.close", "code": 1000},
+        ]
+        sent = _asgi_websocket(
+            RAGGuardMiddleware(_websocket_response_app(outgoing), guard=self.guard),
+            path="/ws/stream",
+            headers={"x-trace-id": "ws-structured"},
+        )
+        texts = [m["text"] for m in sent if m["type"] == "websocket.send" and m.get("text") is not None]
+        self.assertEqual(
+            texts,
+            [
+                '{"password":"[REDACTED]","user":"alice"}',
+                '{"data":{"client_secret":"[REDACTED]"},"ok":true}',
+                '{"token":"[REDACTED]"}',
+            ],
+        )
+        binary = [m["bytes"] for m in sent if m["type"] == "websocket.send" and m.get("bytes") is not None]
+        self.assertEqual(binary, [b'{"api_key":"[REDACTED]"}'])
+        self.assertEqual([m for m in sent if m["type"] == "websocket.close"][-1]["code"], 1000)
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "websocket_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 4)
+
+        json_delta_frames = [
+            {"type": "websocket.send", "text": '{"delta":"sk-abc"}'},
+            {"type": "websocket.send", "text": '{"delta":"defghijklmnopqrstuvwx"}'},
+            {"type": "websocket.send", "text": '{"delta":"after"}'},
+            {"type": "websocket.close", "code": 1000},
+        ]
+        sent_json = _asgi_websocket(
+            RAGGuardMiddleware(_websocket_response_app(json_delta_frames), guard=self.guard),
+            path="/ws/stream",
+            headers={"x-trace-id": "ws-json-split"},
+        )
+        json_texts = [m["text"] for m in sent_json if m["type"] == "websocket.send"]
+        self.assertEqual(json_texts, ['{"delta":"sk-abc"}'])
+        self.assertEqual([m for m in sent_json if m["type"] == "websocket.close"][-1]["code"], 1008)
+        self.assertTrue(
+            any(
+                e["event"] == "websocket_message_not_inspected"
+                and e["reason"] == "split_secret_across_frames"
+                and e["trace_id"] == "ws-json-split"
+                for e in self._audit_events()
+            )
+        )
+
     def test_websocket_oversize_message_fails_closed_or_open(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"
         oversized = "x" * 80 + secret
@@ -1911,6 +1966,53 @@ class TestMiddleware(unittest.TestCase):
             if e["event"] == "response_not_inspected" and e["reason"] == "split_secret_across_events"
         ]
         self.assertGreaterEqual(len(split_events), 2)
+
+    def test_sse_and_ndjson_structurally_redact_credential_fields(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        app = FastAPI()
+
+        @app.get("/sse")
+        def sse():
+            async def events():
+                yield b'event: message\ndata: {"password":"hunter2","answer":"ok"}\n\n'
+                yield b"data: {\n"
+                yield b'data:   "client_secret": "s3cr3t"\n'
+                yield b"data: }\n\n"
+                yield f"data: plain {secret}\n\n".encode()
+
+            return StreamingResponse(events(), media_type="text/event-stream")
+
+        @app.get("/ndjson")
+        def ndjson():
+            async def lines():
+                yield b'{"api_key":"short","note":"ok"}\n'
+                yield b'{"items":[{"password":"abc"}]}\n'
+                yield f"plain {secret}\n".encode()
+
+            return StreamingResponse(lines(), media_type="application/x-ndjson")
+
+        app.add_middleware(RAGGuardMiddleware, guard=self.guard)
+        client = TestClient(app)
+        sse_response = client.get("/sse")
+        self.assertEqual(sse_response.status_code, 200)
+        self.assertEqual(
+            sse_response.text,
+            'event: message\ndata: {"password":"[REDACTED]","answer":"ok"}\n\n'
+            'data: {"client_secret":"[REDACTED]"}\n\n'
+            "data: plain [REDACTED]\n\n",
+        )
+        ndjson_response = client.get("/ndjson")
+        self.assertEqual(ndjson_response.status_code, 200)
+        self.assertEqual(
+            ndjson_response.text,
+            '{"api_key":"[REDACTED]","note":"ok"}\n'
+            '{"items":[{"password":"[REDACTED]"}]}\n'
+            "plain [REDACTED]\n",
+        )
+        dlp_events = [e for e in self._audit_events() if e["event"] == "dlp_redaction"]
+        self.assertGreaterEqual(
+            len([e for e in dlp_events if e.get("source") == "http_response"]), 5
+        )
 
     def _audit_events(self) -> list[dict]:
         if not self.audit.exists():
@@ -2863,6 +2965,32 @@ class TestWSGIMiddleware(unittest.TestCase):
             if e["event"] == "response_not_inspected" and e["reason"] == "split_secret_across_events"
         ]
         self.assertGreaterEqual(len(split_events), 2)
+
+    def test_wsgi_sse_and_ndjson_structurally_redact_credential_fields(self):
+        status, _, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(
+                    headers={"content-type": "text/event-stream"},
+                    chunks=[b'data: {"password":"hunter2","answer":"ok"}\n\n'],
+                ),
+                guard=self.guard,
+            ),
+            path="/stream",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, b'data: {"password":"[REDACTED]","answer":"ok"}\n\n')
+        status, _, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(
+                    headers={"content-type": "application/x-ndjson"},
+                    chunks=[b'{"api_key":"short","note":"ok"}\n', b'{"ok":true}'],
+                ),
+                guard=self.guard,
+            ),
+            path="/stream",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, b'{"api_key":"[REDACTED]","note":"ok"}\n{"ok":true}')
 
     def test_wsgi_flask_integration_if_installed(self):
         try:

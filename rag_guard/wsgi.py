@@ -33,6 +33,7 @@ from .guard import Guard
 from .middleware import (
     _SSE_DELIM_RE,
     _stream_accept_event,
+    redact_stream_event_bytes,
     _compress_payload,
     _decode_text_payload,
     _decompress_payload,
@@ -720,7 +721,7 @@ class RAGGuardWSGIMiddleware:
                             tails.clear()
                             yield raw
                         else:
-                            clean_raw = self._redact_stream_bytes(raw, trace_id)
+                            clean_raw = self._redact_stream_bytes(raw, trace_id, kind)
                             if not _stream_accept_event(self.guard, clean_raw, kind, tails):
                                 self._log_response_not_inspected(
                                     trace_id, path, "split_secret_across_events", ""
@@ -736,7 +737,7 @@ class RAGGuardWSGIMiddleware:
                         yield bytes(buffer)
                         buffer.clear()
                 if buffer:
-                    clean_raw = self._redact_stream_bytes(bytes(buffer), trace_id)
+                    clean_raw = self._redact_stream_bytes(bytes(buffer), trace_id, kind)
                     if not _stream_accept_event(self.guard, clean_raw, kind, tails):
                         self._log_response_not_inspected(
                             trace_id, path, "split_secret_across_events", ""
@@ -749,10 +750,8 @@ class RAGGuardWSGIMiddleware:
 
         return generate()
 
-    def _redact_stream_bytes(self, raw: bytes, trace_id: str) -> bytes:
-        text = raw.decode("utf-8", errors="replace")
-        clean = self.guard.redact_data(text, source="http_response", trace_id=trace_id)
-        return (clean if isinstance(clean, str) else str(clean)).encode("utf-8")
+    def _redact_stream_bytes(self, raw: bytes, trace_id: str, kind: str = "sse") -> bytes:
+        return redact_stream_event_bytes(self.guard, raw, kind, trace_id)
 
     def _log_response_not_inspected(
         self, trace_id: str, path: str, reason: str, content_encoding: str
