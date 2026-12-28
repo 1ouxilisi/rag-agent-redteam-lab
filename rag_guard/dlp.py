@@ -330,11 +330,24 @@ _JSON_FRAGMENT_FIELD_RE = re.compile(
 )
 
 
+_XML_ATTRIBUTE_PATTERN = (
+    r"(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s\"'=<>`]+))?)*"
+)
 _XML_FRAGMENT_ELEMENT_RE = re.compile(
-    r"(?P<prefix><(?P<tag>[A-Za-z_][A-Za-z0-9_.:-]*)(?:\s[^<>]*?)?>)"
+    r"(?P<prefix><(?P<tag>[A-Za-z_][A-Za-z0-9_.:-]*)" + _XML_ATTRIBUTE_PATTERN + r"\s*>)"
     r"(?:(?P<cdata_open><!\[CDATA\[)(?P<cdata_value>.*?)(?P<cdata_close>\]\]>)|(?P<value>[^<>]*))"
     r"(?P<close></(?P=tag)\s*>)",
     re.DOTALL,
+)
+_XML_START_TAG_RE = re.compile(
+    r"<(?P<tag>[A-Za-z_][A-Za-z0-9_.:-]*)(?P<attrs>"
+    + _XML_ATTRIBUTE_PATTERN
+    + r")\s*/?>",
+    re.DOTALL,
+)
+_XML_ATTRIBUTE_RE = re.compile(
+    r"(?P<name>[A-Za-z_:][A-Za-z0-9_.:-]*)"
+    r"(?:(?P<eq>\s*=\s*)(?:\"(?P<dq>[^\"]*)\"|'(?P<sq>[^']*)'|(?P<unquoted>[^\s\"'=<>`]+)))?"
 )
 
 
@@ -478,7 +491,93 @@ class Redactor:
             return match.group("prefix") + replacement + match.group("close")
 
         clean = _XML_FRAGMENT_ELEMENT_RE.sub(replace, clean)
-        return clean, extra
+        clean, attr_extra = self.redact_xml_like_attributes(clean)
+        return clean, extra + attr_extra
+
+    def redact_xml_like_attributes(self, text: str) -> tuple[str, int]:
+        """Conservatively redact credential-named XML/HTML attribute values.
+
+        Covers attributes whose own local name is credential-like (``token="..."``,
+        ``data-api-key="..."``), ``value``/``content`` attributes on an element whose
+        ``name``/``id``/``key`` attribute is credential-like (``<input name="password"
+        value="...">``, ``<input type="password" value="...">``), and ``value``/``content``
+        attributes on a credential-named element. Quotes, whitespace and other attributes
+        are preserved; empty values and already-redacted labels are skipped.
+        """
+        if not isinstance(text, str) or not text or "<" not in text or "=" not in text:
+            return text, 0
+        total = 0
+
+        def replace_tag(tag_match: re.Match[str]) -> str:
+            nonlocal total
+            attrs_raw = tag_match.group("attrs")
+            if "=" not in attrs_raw:
+                return tag_match.group(0)
+            tag_local = tag_match.group("tag").rsplit(":", 1)[-1]
+            tag_sensitive = self.is_sensitive_key(tag_local)
+            attr_matches = list(_XML_ATTRIBUTE_RE.finditer(attrs_raw))
+            if not attr_matches:
+                return tag_match.group(0)
+            parsed: list[tuple[re.Match[str], str, str, str]] = []
+            indicator_sensitive = False
+            for attr_match in attr_matches:
+                attr_name = attr_match.group("name")
+                attr_local = attr_name.rsplit(":", 1)[-1]
+                if attr_match.group("eq") is None:
+                    value = ""
+                elif attr_match.group("dq") is not None:
+                    value = attr_match.group("dq")
+                elif attr_match.group("sq") is not None:
+                    value = attr_match.group("sq")
+                else:
+                    value = attr_match.group("unquoted")
+                parsed.append((attr_match, attr_name, attr_local, value))
+                if attr_match.group("eq") is None:
+                    continue
+                lowered = attr_local.lower()
+                decoded_value = html.unescape(value)
+                if lowered in {"name", "id", "key"} and self.is_sensitive_key(decoded_value):
+                    indicator_sensitive = True
+                elif lowered == "type" and decoded_value.strip().lower() == "password":
+                    indicator_sensitive = True
+            if not indicator_sensitive and not tag_sensitive and not any(
+                self.is_sensitive_key(attr_local) for _, _, attr_local, _ in parsed
+            ):
+                return tag_match.group(0)
+            out = attrs_raw
+            changed = False
+            for attr_match, _, attr_local, value in reversed(parsed):
+                lowered = attr_local.lower()
+                should_redact = (
+                    self.is_sensitive_key(attr_local)
+                    or (indicator_sensitive and lowered in {"value", "content"})
+                    or (tag_sensitive and lowered in {"value", "content", "data", "text"})
+                )
+                if attr_match.group("eq") is None:
+                    continue
+                if not should_redact or not value.strip() or value.strip() == self.label:
+                    continue
+                attr_text = attr_match.group(0)
+                if attr_match.group("dq") is not None:
+                    field = "dq"
+                elif attr_match.group("sq") is not None:
+                    field = "sq"
+                else:
+                    field = "unquoted"
+                start = attr_match.start(field) - attr_match.start()
+                end = attr_match.end(field) - attr_match.start()
+                new_attr_text = attr_text[:start] + self.label + attr_text[end:]
+                rel_start = attr_match.start()
+                rel_end = attr_match.end()
+                out = out[:rel_start] + new_attr_text + out[rel_end:]
+                changed = True
+                total += 1
+            if not changed:
+                return tag_match.group(0)
+            return tag_match.group(0)[: tag_match.start("attrs") - tag_match.start()] + out + tag_match.group(0)[tag_match.end("attrs") - tag_match.start() :]
+
+        clean = _XML_START_TAG_RE.sub(replace_tag, text)
+        return clean, total
 
     def redact_markup_like_fields(self, text: str) -> tuple[str, int]:
         """Apply both JSON-like and XML-like conservative credential-field fallbacks."""

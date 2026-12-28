@@ -858,7 +858,7 @@ class TestGuardToolPolicy(unittest.TestCase):
         )
         self.assertEqual(
             self.guard.guard_model_output('<password value="hunter2"/>'),
-            '<password value="hunter2"/>',
+            '<password value="[REDACTED]"/>',
         )
         events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
         self.assertTrue(
@@ -866,6 +866,37 @@ class TestGuardToolPolicy(unittest.TestCase):
                 e["event"] == "dlp_redaction"
                 and e["source"] == "model_output"
                 and e.get("trace_id") == "t-xml"
+                for e in events
+            )
+        )
+
+    def test_xml_like_credential_attributes_are_redacted_in_model_output(self):
+        source = (
+            '<form><input type="password" name="password" value="hunter2">'
+            '<input type="password" value="short">'
+            '<input name="username" value="alice">'
+            '<meta name="csrf-token" content="csrfvalue">'
+            '<auth token="s3cr3t" data-api-key=\'k\'/>'
+            '<password note="a>b">hidden</password>'
+            '<div title="password">ok</div></form>'
+        )
+        expected = (
+            '<form><input type="password" name="password" value="[REDACTED]">'
+            '<input type="password" value="[REDACTED]">'
+            '<input name="username" value="alice">'
+            '<meta name="csrf-token" content="[REDACTED]">'
+            '<auth token="[REDACTED]" data-api-key=\'[REDACTED]\'/>'
+            '<password note="a>b">[REDACTED]</password>'
+            '<div title="password">ok</div></form>'
+        )
+        self.assertEqual(self.guard.guard_model_output(source, trace_id="t-xml-attr"), expected)
+        self.assertEqual(self.guard.guard_model_output(expected), expected)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "model_output"
+                and e.get("trace_id") == "t-xml-attr"
                 for e in events
             )
         )
@@ -2341,6 +2372,35 @@ class TestMiddleware(unittest.TestCase):
         ]
         self.assertGreaterEqual(len(dlp_events), 1)
 
+    def test_html_form_response_redacts_credential_attribute_values(self):
+        app = FastAPI()
+
+        @app.get("/html")
+        def html():
+            return Response(
+                content=(
+                    '<form><input type="password" name="password" value="hunter2">'
+                    '<input type="hidden" name="csrf_token" value="short">'
+                    '<input name="username" value="alice"></form>'
+                ),
+                media_type="text/html",
+            )
+
+        app.add_middleware(RAGGuardMiddleware, guard=self.guard)
+        response = TestClient(app).get("/html")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.text,
+            '<form><input type="password" name="password" value="[REDACTED]">'
+            '<input type="hidden" name="csrf_token" value="[REDACTED]">'
+            '<input name="username" value="alice"></form>',
+        )
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "http_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 1)
+
     def test_json_and_sse_structured_responses_redact_embedded_json_credential_fields(self):
         app = FastAPI()
 
@@ -3542,6 +3602,32 @@ class TestWSGIMiddleware(unittest.TestCase):
             body,
             b"<account><user>alice</user><password>[REDACTED]</password>"
             b"<ns:api_key>[REDACTED]</ns:api_key><div>ok</div></account>",
+        )
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "http_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 1)
+
+    def test_wsgi_xml_response_redacts_credential_attribute_values(self):
+        status, _, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(
+                    headers={"content-type": "application/xml"},
+                    body=(
+                        b'<auth token="short" data-api-key=\'k\'>'
+                        b'<input name="password" value="hunter2"/></auth>'
+                    ),
+                ),
+                guard=self.guard,
+            ),
+            path="/xml",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            body,
+            b'<auth token="[REDACTED]" data-api-key=\'[REDACTED]\'>'
+            b'<input name="password" value="[REDACTED]"/></auth>',
         )
         dlp_events = [
             e for e in self._audit_events()
