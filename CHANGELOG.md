@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.28（审计锁文件 0600 与新建审计目录 0700）
+
+- **补齐审计辅助文件权限**：1.0.21 已把审计主文件收紧为 `0600`，但 `.lock` 锁文件仍按 umask 创建（常见 `0644`），同机其他用户可打开锁文件并长期持有 `flock`，在多进程部署下阻塞或丢弃审计写入；自动新建的审计目录也沿用默认 `0755`。1.0.28 统一通过 `_open_owner_only` 以 `0600` 打开审计文件与 `.lock` 锁文件并 `fchmod` 收紧已有宽权限文件；新建审计目录使用 `0700`，已存在目录不强制改权限。
+- **回归测试与全仓验证**：扩展现有 POSIX 权限单测（断言 `.lock` 为 `0600`、新建私有审计目录为 `0700`、文件仍为 `0600`），`tests/test_rag_guard.py` 保持 121 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 123 条 rag-guard 单测，全仓离线单测 221 条；全仓门禁 `scripts/check.py` 40/40 步通过（334.1s），全仓离线单测 221 条通过（75.041s），`scripts/selfcheck.py`、`ruff check .` 与 `scripts/quickstart_rag_guard.py` 通过。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.28，双栈 56/56、0 错误；ASGI 顺序 GET 1883.9 req/s、p95 0.605 ms，并发 2255.67 req/s；WSGI 顺序 GET 1173.16 req/s、p95 1.175 ms，并发 976.11 req/s）。版本升至 `1.0.28`，`docs/rag_guard.md`、威胁模型与中英文 README 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.27（HTML 实体编码注入/密钥还原检测）
 
 - **补齐 HTML 实体编码载荷绕过**：扫描器原有编码载荷还原只覆盖 Base64、JSON `\uXXXX` 转义与 URL 百分号编码，文档把提示注入或密钥写成 `&#x...;` / `&#...;` / `&name;` 连续片段可以绕过 `RG011_ENCODED_PAYLOAD` 与 `RG012_SECRET_LITERAL`。1.0.27 新增 HTML 实体连续片段识别，使用 `html.unescape` 还原后复用注入信号与共享密钥字面量检测（含 `dlp.extra_patterns`），命中分别记 `RG011_ENCODED_PAYLOAD` / `RG012_SECRET_LITERAL` high，摘要不泄露原始密钥；普通 `&nbsp;` 等实体不误报。

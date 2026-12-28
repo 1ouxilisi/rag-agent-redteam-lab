@@ -833,10 +833,16 @@ class TestAuditLogger(unittest.TestCase):
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             self.assertTrue(rotated.exists())
             self.assertEqual(rotated.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(path.with_name("audit.jsonl.lock").stat().st_mode & 0o777, 0o600)
 
             fresh = tmp / "fresh.jsonl"
             AuditLogger(fresh).log({"event": "test"})
             self.assertEqual(fresh.stat().st_mode & 0o777, 0o600)
+
+            private = tmp / "private" / "audit.jsonl"
+            AuditLogger(private).log({"event": "test"})
+            self.assertEqual(private.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(private.parent.stat().st_mode & 0o777, 0o700)
 
     def test_audit_serialization_failures_are_isolated_and_surrogates_escaped(self):
         with tempfile.TemporaryDirectory() as tmpdir:

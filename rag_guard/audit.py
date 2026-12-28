@@ -16,6 +16,20 @@ except ImportError:  # pragma: no cover - Windows
     fcntl = None  # type: ignore[assignment]
 
 
+def _open_owner_only(path: Path, flags: int, mode: str):
+    """Open a POSIX owner-only file (0600), tightening pre-existing permissions."""
+    if hasattr(os, "O_CLOEXEC"):
+        flags |= os.O_CLOEXEC
+    fd = os.open(path, flags, 0o600)
+    try:
+        if hasattr(os, "fchmod"):
+            os.fchmod(fd, 0o600)
+        return os.fdopen(fd, mode)
+    except Exception:
+        os.close(fd)
+        raise
+
+
 class AuditLogger:
     """Append structured events as JSON Lines.
 
@@ -53,7 +67,11 @@ class AuditLogger:
         self.dropped_events = 0
         self.last_error: str | None = None
         if self.path is not None:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
+            parent_existed = self.path.parent.exists()
+            self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if not parent_existed and hasattr(os, "chmod"):
+                with contextlib.suppress(OSError):
+                    os.chmod(self.path.parent, 0o700)
 
     @property
     def enabled(self) -> bool:
@@ -97,20 +115,8 @@ class AuditLogger:
                 current_size = 0
             if current_size > 0 and current_size + len(encoded) > self.max_bytes:
                 self._rotate_locked()
-        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
-        if hasattr(os, "O_CLOEXEC"):
-            flags |= os.O_CLOEXEC
-        fd = os.open(self.path, flags, 0o600)
-        try:
-            # Tighten pre-existing or umask-widened audit files to owner-only on POSIX.
-            if hasattr(os, "fchmod"):
-                os.fchmod(fd, 0o600)
-            with os.fdopen(fd, "ab") as handle:
-                fd = -1
-                handle.write(encoded)
-        finally:
-            if fd >= 0:
-                os.close(fd)
+        with _open_owner_only(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, "ab") as handle:
+            handle.write(encoded)
 
     def _rotate_locked(self) -> None:
         if self.path is None:
@@ -130,7 +136,9 @@ class AuditLogger:
         handle = None
         if fcntl is not None and self.path is not None:
             try:
-                handle = self.path.with_name(f"{self.path.name}.lock").open("a+b")
+                handle = _open_owner_only(
+                    self.path.with_name(f"{self.path.name}.lock"), os.O_RDWR | os.O_CREAT, "a+b"
+                )
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
             except OSError:
                 if handle is not None:
