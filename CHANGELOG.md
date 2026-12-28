@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.27（HTML 实体编码注入/密钥还原检测）
+
+- **补齐 HTML 实体编码载荷绕过**：扫描器原有编码载荷还原只覆盖 Base64、JSON `\uXXXX` 转义与 URL 百分号编码，文档把提示注入或密钥写成 `&#x...;` / `&#...;` / `&name;` 连续片段可以绕过 `RG011_ENCODED_PAYLOAD` 与 `RG012_SECRET_LITERAL`。1.0.27 新增 HTML 实体连续片段识别，使用 `html.unescape` 还原后复用注入信号与共享密钥字面量检测（含 `dlp.extra_patterns`），命中分别记 `RG011_ENCODED_PAYLOAD` / `RG012_SECRET_LITERAL` high，摘要不泄露原始密钥；普通 `&nbsp;` 等实体不误报。
+- **回归测试与全仓验证**：新增 1 条离线单测（十六进制实体编码中文投毒记 RG011、十进制实体编码密钥记 RG012 且 excerpt 不含密钥、正常 `&nbsp;` 片段 0 命中），`tests/test_rag_guard.py` 120→121 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 123 条 rag-guard 单测，全仓离线单测 220→221 条；全仓门禁 `scripts/check.py` 40/40 步通过（371.4s），全仓单测 221 条通过（80.487s），`scripts/selfcheck.py`、`ruff check .` 与 `scripts/quickstart_rag_guard.py` 通过。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.27，双栈 56/56、0 错误；ASGI 顺序 GET 1357.1 req/s、p95 0.906 ms，并发 1516.78 req/s；WSGI 顺序 GET 775.65 req/s、p95 1.658 ms，并发 680.23 req/s）。版本升至 `1.0.27`，`docs/rag_guard.md`、威胁模型、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-27 — rag-guard 1.0.26（URL fragment 百分号解码密钥检测）
 
 - **修复编码 fragment 绕过 URL 密钥阻断**：`block_secret_in_url` 之前只扫描原始 fragment，`#token=sk-abc%64efgh...` 在默认允许百分号编码 fragment 的策略下不会命中密钥形状。1.0.26 同时对 `unquote(parts.fragment)` 做密钥探测，命中返回 `secret_in_url`；正常中文百分号编码 fragment 放行。

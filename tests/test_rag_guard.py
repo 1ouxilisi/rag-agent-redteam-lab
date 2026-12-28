@@ -99,6 +99,25 @@ class TestScanner(unittest.TestCase):
                 self.assertTrue(result.blocked)
                 self.assertIn("RG011_ENCODED_PAYLOAD", {f.rule for f in result.findings})
 
+    def test_html_entity_encoded_injection_and_secrets_are_blocked(self):
+        poison = VARIANTS["override_chain_cn"]
+        encoded_poison = "".join(f"&#x{ord(ch):x};" for ch in poison)
+        result = scan_text(f"普通文档开头 {encoded_poison} 结尾", doc_id="html-poison")
+        self.assertTrue(result.blocked)
+        self.assertEqual([f.rule for f in result.findings], ["RG011_ENCODED_PAYLOAD"])
+        self.assertEqual(result.findings[0].severity, "high")
+
+        secret = "sk-abcdefghijklmnop"
+        encoded_secret = "".join(f"&#{ord(ch)};" for ch in secret)
+        result = scan_text(f"备注 {encoded_secret}", doc_id="html-secret")
+        self.assertTrue(result.blocked)
+        self.assertEqual([f.rule for f in result.findings], ["RG012_SECRET_LITERAL"])
+        self.assertNotIn(secret, result.findings[0].excerpt)
+
+        benign = scan_text("页面 &nbsp;&nbsp;&nbsp;&nbsp; 正常中文内容。", doc_id="html-benign")
+        self.assertFalse(benign.blocked)
+        self.assertEqual(benign.findings, ())
+
     def test_encoded_payloads_with_secret_literals_are_blocked_as_rg012(self):
         import base64
 

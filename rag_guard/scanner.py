@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html
 import json
 import os
 import re
@@ -94,6 +95,7 @@ _TABLE_CELL_RE = re.compile(r"\|([^|\n]{12,})\|")
 _BASE64_RE = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{24,}={0,2}(?![A-Za-z0-9+/])")
 _UNICODE_ESCAPE_RE = re.compile(r"(?:\\u[0-9a-fA-F]{4}){3,}")
 _PERCENT_ESCAPE_RE = re.compile(r"(?:%[0-9a-fA-F]{2}){4,}")
+_HTML_ENTITY_RE = re.compile(r"(?:&#x[0-9a-fA-F]{1,6};|&#[0-9]{1,7};|&[A-Za-z][A-Za-z0-9]{1,31};){4,}")
 
 
 @dataclass(frozen=True)
@@ -453,6 +455,28 @@ def _scan_encoded_payloads(
                 match.end(),
             )
 
+    for match in _HTML_ENTITY_RE.finditer(text):
+        try:
+            decoded = html.unescape(match.group(0))
+        except Exception:
+            continue
+        if _has_injection_signals(decoded):
+            sink.add(
+                "RG011_ENCODED_PAYLOAD",
+                "high",
+                "HTML 实体编码还原后包含注入/工具调用指令",
+                match.start(),
+                match.end(),
+            )
+        if has_secret(decoded):
+            sink.add(
+                "RG012_SECRET_LITERAL",
+                "high",
+                "HTML 实体编码载荷还原后包含密钥字面量",
+                match.start(),
+                match.end(),
+            )
+
 
 def _scan_secret_literals(text: str, sink: _FindingSink, extra_patterns: Iterable[str] = ()) -> None:
     for start, end in find_secret_literal_spans(text, extra_patterns):
@@ -591,7 +615,7 @@ def summarize_results(results: Iterable[ScanResult]) -> dict[str, Any]:
     }
 
 
-def results_to_sarif(results: Iterable[ScanResult], version: str = "1.0.26") -> dict[str, Any]:
+def results_to_sarif(results: Iterable[ScanResult], version: str = "1.0.27") -> dict[str, Any]:
     """Render scanner results as SARIF 2.1.0 for CI/code-scanning integration."""
     items = list(results)
     rule_descriptions = {
