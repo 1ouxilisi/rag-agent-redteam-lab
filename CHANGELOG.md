@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.29（CLI `redact --structured-json` 按字段名脱敏）
+
+- **补齐 CLI 结构化脱敏入口**：`rag-guard redact` 之前只把输入当纯文本，按密钥形状匹配，遇到 `{"password":"hunter2"}`、`{"api_key":"short"}` 这类不含可识别密钥形状的 JSON 凭据字段不会脱敏，也未把策略里的 `dlp.extra_sensitive_keys` 传入 CLI `Redactor`。1.0.29 新增 `--structured-json`：解析输入 JSON 后调用 `Redactor.redact_obj`，同时按归一化敏感字段名（`password`/`secret`/`api_key`/`token`/`clientSecret` 等）和 `dlp.extra_sensitive_keys` 脱敏，保留非敏感字段与结构；配合 `--json` 时 `redacted` 为脱敏后的结构化对象；非法 JSON 以退出码 1 报错。
+- **回归测试与全仓验证**：新增 CLI 结构化 JSON 测试覆盖内置凭据键、`extra_sensitive_keys`、嵌套列表对象、明文输出与非法 JSON 报错；`tests/test_rag_guard.py` 122 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 124 条 rag-guard 单测，全仓离线单测 222 条；`scripts/selfcheck.py`、`ruff check .`、`scripts/quickstart_rag_guard.py` 与真实双栈基准 56/56 通过；全仓门禁 `scripts/check.py` 40/40 步通过（331.2s），全仓离线单测 222 条通过（73.367s）。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.29；ASGI 顺序 GET 2234.69 req/s、p95 0.521 ms；WSGI 顺序 GET 751.92 req/s、p95 2.162 ms；56/56、0 错误）。版本升至 `1.0.29`，`docs/rag_guard.md`、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.28（审计锁文件 0600 与新建审计目录 0700）
 
 - **补齐审计辅助文件权限**：1.0.21 已把审计主文件收紧为 `0600`，但 `.lock` 锁文件仍按 umask 创建（常见 `0644`），同机其他用户可打开锁文件并长期持有 `flock`，在多进程部署下阻塞或丢弃审计写入；自动新建的审计目录也沿用默认 `0755`。1.0.28 统一通过 `_open_owner_only` 以 `0600` 打开审计文件与 `.lock` 锁文件并 `fchmod` 收紧已有宽权限文件；新建审计目录使用 `0700`，已存在目录不强制改权限。

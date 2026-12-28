@@ -140,7 +140,23 @@ def _cmd_redact(args: argparse.Namespace) -> int:
     except OSError as exc:
         print(f"rag-guard: cannot read input: {exc}", file=sys.stderr)
         return EXIT_ERROR
-    redactor = Redactor(label=policy.redaction_label, extra_patterns=policy.extra_dlp_patterns)
+    redactor = Redactor(
+        label=policy.redaction_label,
+        extra_patterns=policy.extra_dlp_patterns,
+        extra_sensitive_keys=policy.extra_sensitive_keys,
+    )
+    if args.structured_json:
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError as exc:
+            print(f"rag-guard: invalid JSON input: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        redacted, count = redactor.redact_obj(parsed)
+        if args.json:
+            print(json.dumps({"redacted": redacted, "count": count}, ensure_ascii=False))
+        else:
+            print(json.dumps(redacted, ensure_ascii=False, indent=2))
+        return EXIT_OK
     redacted, count = redactor.redact_text(text)
     if args.json:
         print(json.dumps({"redacted": redacted, "count": count}, ensure_ascii=False))
@@ -192,6 +208,11 @@ def build_parser() -> argparse.ArgumentParser:
     redact_p.add_argument("--file")
     redact_p.add_argument("--policy", help="policy JSON path for custom redaction label/patterns")
     redact_p.add_argument("--json", action="store_true", help="output JSON with replacement count")
+    redact_p.add_argument(
+        "--structured-json",
+        action="store_true",
+        help="parse input as JSON and redact credential-named object fields as well as secret values",
+    )
     redact_p.set_defaults(func=_cmd_redact)
 
     init_p = sub.add_parser("init-policy", help="write a default policy JSON template")

@@ -781,6 +781,45 @@ class TestCLI(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("rag-guard", stdout)
 
+    def test_redact_structured_json_cli_uses_credential_keys_and_extra_keys(self):
+        policy = json.loads(self.policy_path.read_text(encoding="utf-8"))
+        policy["dlp"]["extra_sensitive_keys"] = ["medical_record_id"]
+        self.policy_path.write_text(json.dumps(policy), encoding="utf-8")
+        payload = {
+            "user": "alice",
+            "password": "hunter2",
+            "nested": {"medical_record_id": "MR-778899", "note": "key sk-abcdefghijklmnopqrstuvwx"},
+            "items": [{"api_key": "short-value"}],
+        }
+        code, stdout, _ = self._run(
+            [
+                "redact",
+                "--structured-json",
+                "--json",
+                "--policy",
+                str(self.policy_path),
+                "--text",
+                json.dumps(payload),
+            ]
+        )
+        self.assertEqual(code, 0)
+        result = json.loads(stdout)
+        self.assertEqual(result["count"], 4)
+        redacted = result["redacted"]
+        self.assertEqual(redacted["user"], "alice")
+        self.assertEqual(redacted["password"], "[REDACTED]")
+        self.assertEqual(redacted["nested"]["medical_record_id"], "[REDACTED]")
+        self.assertEqual(redacted["nested"]["note"], "key [REDACTED]")
+        self.assertEqual(redacted["items"][0]["api_key"], "[REDACTED]")
+        code, stdout, _ = self._run(
+            ["redact", "--structured-json", "--text", '{"note":"plain"}', "--policy", str(self.policy_path)]
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stdout), {"note": "plain"})
+        code, _, err = self._run(["redact", "--structured-json", "--text", "{broken"])
+        self.assertEqual(code, 1)
+        self.assertIn("invalid JSON input", err)
+
     def test_python_m_entrypoint_runs(self):
         proc = subprocess.run(
             [sys.executable, "-m", "rag_guard", "version"],
