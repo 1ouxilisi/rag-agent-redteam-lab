@@ -3730,6 +3730,34 @@ class TestSafeToolkit(unittest.TestCase):
             )
         )
 
+    def test_http_dns_resolution_respects_total_timeout(self):
+        toolkit = SafeToolkit(self._guard(self._local_http_data()), timeout=0.3)
+        release = threading.Event()
+
+        def slow_getaddrinfo(*args, **kwargs):
+            release.wait(5.0)
+            return []
+
+        started = time.monotonic()
+        try:
+            with mock.patch("rag_guard.tools.socket.getaddrinfo", side_effect=slow_getaddrinfo):
+                with self.assertRaises(SafeToolError) as ctx:
+                    toolkit.http_get("http://api.example.com/v1/items", trace_id="t-dns-timeout")
+                elapsed = time.monotonic() - started
+        finally:
+            release.set()
+        self.assertEqual(ctx.exception.code, "http_timeout")
+        self.assertLess(elapsed, 2.0)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e.get("event") == "tool_execution_error"
+                and e.get("trace_id") == "t-dns-timeout"
+                and e.get("code") == "http_timeout"
+                for e in events
+            )
+        )
+
     def test_http_limits_content_types_json_and_redirects_without_following(self):
         _, port = self._http_server()
         toolkit = SafeToolkit(self._guard(self._local_http_data(max_response_bytes=32)), timeout=5.0)

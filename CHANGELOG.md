@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.33（SafeToolkit DNS 解析纳入 HTTP 总超时）
+
+- **补齐 DNS 解析超时绕过**：此前 `SafeToolkit.http_get` 的 `timeout` 只覆盖 socket I/O（1.0.20 增加了总截止时间），但阻塞的 `socket.getaddrinfo` 在 deadline 计算前同步执行，DNS 解析器卡住时请求可无限等待。1.0.33 将 DNS 解析放入守护线程并按剩余总预算等待，解析等待耗尽返回 `http_timeout` 并写 `tool_execution_error` 审计；解析成功后连接、TLS、发送、响应头与响应体共享同一 deadline，DNS 耗时扣减后续 I/O 预算。底层系统 resolver 调用无法被强制取消，超时后守护线程可能持续到 resolver 返回，文档已写明该限制。
+- **回归测试与全仓验证**：新增 1 条离线单测（mock `socket.getaddrinfo` 阻塞 5s、`timeout=0.3` 时 2s 内返回 `http_timeout` 并记录审计）；`tests/test_rag_guard.py` 129 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 131 条 rag-guard 单测，全仓离线单测 229 条；`scripts/selfcheck.py`、`ruff check .`、`scripts/quickstart_rag_guard.py` 与真实双栈基准 56/56 通过；全仓门禁 `scripts/check.py` 40/40 步通过（366.8s），全仓离线单测 229 条通过（80.072s）。
+- **基准与文档同步**：重跑 `docs/rag_guard_benchmark.json`（1.0.33；ASGI 顺序 GET 1386.73 req/s、p95 0.856 ms；WSGI 顺序 GET 861.62 req/s、p95 1.484 ms；56/56、0 错误）。版本升至 `1.0.33`，`docs/rag_guard.md`、中英文 README 与两页 Pages 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.32（流式 JSON 字段名脱敏与 WebSocket JSON delta 跨帧拆分检测）
 
 - **补齐流式 JSON 敏感字段名脱敏**：此前 SSE/NDJSON 逐 event/line 与 WebSocket 帧只按密钥形状做文本脱敏，`{"password":"hunter2"}`、`{"api_key":"short"}`、`{"client_secret":"s3cr3t"}` 这类短口令或不匹配密钥形状的凭据字段可以绕过。1.0.32 在 ASGI/WSGI 的 SSE `data:` JSON payload、NDJSON JSON 行与 ASGI WebSocket 文本/UTF-8 二进制 JSON 帧中先解析 JSON，再调用 `redact_data` 按敏感字段名与递归结构脱敏（命中时重序列化为紧凑单行/紧凑 JSON，未命中保持原文本格式）；SSE 保留 `event:`/`id:`/`retry:`/注释行与分隔空行，多行 `data:` JSON 合并为单行；非 JSON、解析失败或过深嵌套 JSON 回退为文本密钥形状脱敏（不做字段名脱敏）。

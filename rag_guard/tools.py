@@ -7,11 +7,13 @@ two gaps that a policy-only check cannot close by itself:
   walk every path component with ``openat``-style ``dir_fd`` + ``O_NOFOLLOW`` (POSIX),
   then read from the already-open file descriptor, so replacing a checked file or parent
   directory with a symlink after the Guard decision cannot escape the root.
-* **DNS rebinding / SSRF on HTTP**: ``http_get`` resolves the host once, rejects
-  non-global addresses unless the policy explicitly sets ``allow_private_ips``, connects
-  to the validated socket address directly, keeps TLS SNI/certificate verification for the
-  original hostname, never follows redirects, bounds response size, and only returns
-  textual/JSON responses with a small allowlist of response headers.
+* **DNS rebinding / SSRF on HTTP**: ``http_get`` resolves the host once under the same
+  total timeout budget (blocking resolver calls run in a daemon thread and time out as
+  ``http_timeout``), rejects non-global addresses unless the policy explicitly sets
+  ``allow_private_ips``, connects to the validated socket address directly, keeps TLS
+  SNI/certificate verification for the original hostname, never follows redirects, bounds
+  response size, and only returns textual/JSON responses with a small allowlist of
+  response headers.
 """
 
 from __future__ import annotations
@@ -277,8 +279,9 @@ class SafeToolkit:
         if scheme not in {"http", "https"} or not host:
             raise SafeToolError("invalid_url", "SafeToolkit only supports http/https URLs with a host")
         port = parts.port if parts.port is not None else (443 if scheme == "https" else 80)
-        # ``timeout`` is a total request deadline (DNS wait excluded), not a per-recv
-        # timeout: a slow-drip server cannot keep a request alive forever.
+        # ``timeout`` is a total request deadline including DNS resolution, not a per-recv
+        # timeout: neither a slow resolver nor a slow-drip server can keep a request alive
+        # past the budget.
         deadline = time.monotonic() + self.timeout
 
         def remaining() -> float:
@@ -287,7 +290,9 @@ class SafeToolkit:
                 raise socket.timeout(f"request timed out after {self.timeout:g}s")
             return left
 
-        family, socktype, proto, sockaddr = self._resolve_validated(rule, host, port)
+        family, socktype, proto, sockaddr = self._resolve_validated(
+            rule, host, port, deadline=deadline
+        )
         target = parts.path or "/"
         if parts.query:
             target = f"{target}?{parts.query}"
@@ -418,11 +423,40 @@ class SafeToolkit:
             payload["text"] = text
         return payload
 
-    def _resolve_validated(self, rule: ToolPolicy, host: str, port: int) -> tuple[int, int, int, tuple]:
-        try:
-            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        except socket.gaierror as exc:
-            raise SafeToolError("dns_resolution_failed", f"cannot resolve host {host!r}: {exc}") from exc
+    def _getaddrinfo_with_deadline(self, host: str, port: int, deadline: float | None) -> list[Any]:
+        """Run blocking getaddrinfo in a daemon thread and bound the wait by deadline."""
+        wait_for = self.timeout if deadline is None else max(0.0, deadline - time.monotonic())
+        if wait_for <= 0:
+            raise SafeToolError("http_timeout", f"request timed out after {self.timeout:g}s")
+        done = threading.Event()
+        outcome: list[list[Any]] = []
+        failure: list[BaseException] = []
+
+        def resolve() -> None:
+            try:
+                outcome.append(socket.getaddrinfo(host, port, type=socket.SOCK_STREAM))
+            except BaseException as exc:  # pragma: no cover - surfaced below
+                failure.append(exc)
+            finally:
+                done.set()
+
+        worker = threading.Thread(target=resolve, name="rag-guard-dns", daemon=True)
+        worker.start()
+        if not done.wait(wait_for):
+            raise SafeToolError("http_timeout", f"request timed out after {self.timeout:g}s")
+        if failure:
+            exc = failure[0]
+            if isinstance(exc, socket.gaierror):
+                raise SafeToolError("dns_resolution_failed", f"cannot resolve host {host!r}: {exc}") from exc
+            if isinstance(exc, Exception):
+                raise SafeToolError("dns_resolution_failed", f"cannot resolve host {host!r}: {exc}") from exc
+            raise exc
+        return outcome[0] if outcome else []
+
+    def _resolve_validated(
+        self, rule: ToolPolicy, host: str, port: int, *, deadline: float | None = None
+    ) -> tuple[int, int, int, tuple]:
+        infos = self._getaddrinfo_with_deadline(host, port, deadline)
         candidates: list[tuple[int, int, int, tuple]] = []
         for family, socktype, proto, _canonname, sockaddr in infos:
             if family not in (socket.AF_INET, socket.AF_INET6):
