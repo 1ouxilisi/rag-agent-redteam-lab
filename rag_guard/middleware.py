@@ -247,6 +247,14 @@ _YAML_RESPONSE_TYPES = frozenset(
         "text/x-yaml",
     }
 )
+_CSV_RESPONSE_TYPES = frozenset(
+    {
+        "application/csv",
+        "text/csv",
+        "application/tab-separated-values",
+        "text/tab-separated-values",
+    }
+)
 
 
 def inspect_ingest_request(
@@ -952,7 +960,7 @@ class RAGGuardMiddleware:
                             }
                         )
                     return
-                if kind in {"json", "text", "form", "yaml"}:
+                if kind in {"json", "text", "form", "yaml", "csv"}:
                     state["status"] = status
                     state["headers"] = headers
                     state["mode"] = "buffer"
@@ -1097,7 +1105,7 @@ class RAGGuardMiddleware:
                     return
                 inspect_raw = decoded
             kind = state.get("kind", "json")
-            if kind in {"text", "form", "yaml"}:
+            if kind in {"text", "form", "yaml", "csv"}:
                 _, response_charset, charset_error = _parse_request_content_type(
                     _header_first_value(state["headers"], b"content-type") or ""
                 )
@@ -1129,6 +1137,13 @@ class RAGGuardMiddleware:
                 elif kind == "yaml":
                     clean_text = self.guard.redact_yaml_like_fields(
                         text, source="http_response", trace_id=trace_id
+                    )
+                elif kind == "csv":
+                    clean_text = self.guard.redact_csv_like_fields(
+                        text,
+                        delimiter=_response_csv_delimiter(state["headers"]),
+                        source="http_response",
+                        trace_id=trace_id,
                     )
                 else:
                     clean_text = self.guard.redact_json_fragment(
@@ -1649,10 +1664,22 @@ def _response_kind(headers: list[tuple[bytes, bytes]]) -> str | None:
                 return "form"
             if media_type in _YAML_RESPONSE_TYPES or media_type.endswith("+yaml"):
                 return "yaml"
+            if media_type in _CSV_RESPONSE_TYPES or media_type.endswith("+csv"):
+                return "csv"
             if media_type.startswith("text/") or media_type in _TEXT_RESPONSE_TYPES or media_type.endswith("+xml"):
                 return "text"
             return None
     return None
+
+
+def _response_csv_delimiter(headers: list[tuple[bytes, bytes]]) -> str:
+    for key, value in headers:
+        if key.lower() == b"content-type":
+            media_type = value.decode("latin-1").split(";", 1)[0].strip().lower()
+            if media_type in {"application/tab-separated-values", "text/tab-separated-values"}:
+                return "\t"
+            return ","
+    return ","
 
 
 def _is_json_response(headers: list[tuple[bytes, bytes]]) -> bool:

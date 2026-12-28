@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import csv
 import html
+import io
 import json
 import re
 import unicodedata
@@ -714,6 +716,69 @@ class Redactor:
         clean, count = self.redact_text(text)
         clean, extra = self.redact_markup_like_fields(clean)
         return clean, count + extra
+
+    def redact_csv_like_fields(self, text: str, *, delimiter: str = ",") -> tuple[str, int]:
+        """Conservatively redact credential-named CSV/TSV columns by header name.
+
+        The first non-empty row is treated as the header. Columns whose header name is
+        credential-like (after the same suffix normalization as JSON/form fields) have
+        non-empty values in all following rows replaced with the redaction label; other
+        cells, quoted fields, empty values and already-redacted labels are preserved.
+        Rows are re-serialized with the same delimiter and newline style only when at
+        least one cell changes. Malformed CSV is left for text-shape DLP.
+        """
+        if not isinstance(delimiter, str) or len(delimiter) != 1 or delimiter in {'"', "\r", "\n"}:
+            raise ValueError("CSV delimiter must be a single character other than quote/newline")
+        if not isinstance(text, str) or not text or delimiter not in text:
+            return text, 0
+        try:
+            rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
+        except csv.Error:
+            return text, 0
+        if len(rows) < 2:
+            return text, 0
+        header_index = next(
+            (i for i, row in enumerate(rows) if any(cell.strip() for cell in row)), None
+        )
+        if header_index is None:
+            return text, 0
+        sensitive_cols = [
+            idx
+            for idx, cell in enumerate(rows[header_index])
+            if self.is_sensitive_key(cell.strip())
+        ]
+        if not sensitive_cols:
+            return text, 0
+        count = 0
+        out_rows: list[list[str]] = []
+        for row_index, row in enumerate(rows):
+            if row_index <= header_index:
+                out_rows.append(row)
+                continue
+            new_row = list(row)
+            for idx in sensitive_cols:
+                if idx >= len(new_row):
+                    continue
+                value = new_row[idx]
+                if value.strip() and value.strip() != self.label:
+                    new_row[idx] = self.label
+                    count += 1
+            out_rows.append(new_row)
+        if not count:
+            return text, 0
+        if "\r\n" in text:
+            newline = "\r\n"
+        elif "\r" in text and "\n" not in text:
+            newline = "\r"
+        else:
+            newline = "\n"
+        buffer = io.StringIO(newline="")
+        writer = csv.writer(buffer, delimiter=delimiter, lineterminator=newline)
+        writer.writerows(out_rows)
+        clean = buffer.getvalue()
+        if not text.endswith(("\n", "\r")) and clean.endswith(newline):
+            clean = clean[: -len(newline)]
+        return clean, count
 
     def redact_form_urlencoded(self, text: str) -> tuple[str, int]:
         """Redact URL-encoded forms, including credential-named field values.

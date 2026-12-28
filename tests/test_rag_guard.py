@@ -976,6 +976,33 @@ class TestGuardToolPolicy(unittest.TestCase):
         )
 
 
+    def test_csv_like_credential_columns_are_redacted(self):
+        source = (
+            "user,password,\"api_key\",note\r\n"
+            "alice,hunter2,short,ok\r\n"
+            "bob,,sk-abcdefghijklmnopqrstuvwx,keep\r\n"
+            "carol,[REDACTED],[REDACTED],y"
+        )
+        expected = (
+            "user,password,api_key,note\r\n"
+            "alice,[REDACTED],[REDACTED],ok\r\n"
+            "bob,,[REDACTED],keep\r\n"
+            "carol,[REDACTED],[REDACTED],y"
+        )
+        clean = self.guard.redact_csv_like_fields(source, trace_id="t-csv")
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_csv_like_fields(clean), clean)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "csv"
+                and e.get("trace_id") == "t-csv"
+                for e in events
+            )
+        )
+
+
 class TestCLI(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -2481,6 +2508,29 @@ class TestMiddleware(unittest.TestCase):
         ]
         self.assertGreaterEqual(len(dlp_events), 1)
 
+    def test_csv_response_redacts_credential_columns(self):
+        app = FastAPI()
+
+        @app.get("/csv")
+        def csv_response():
+            return Response(
+                content="user,password,api_key,note\nalice,hunter2,short,ok\nbob,,,x\n",
+                media_type="text/csv",
+            )
+
+        app.add_middleware(RAGGuardMiddleware, guard=self.guard)
+        response = TestClient(app).get("/csv")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.text,
+            "user,password,api_key,note\nalice,[REDACTED],[REDACTED],ok\nbob,,,x\n",
+        )
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "http_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 1)
+
     def test_json_and_sse_structured_responses_redact_embedded_json_credential_fields(self):
         app = FastAPI()
 
@@ -3742,6 +3792,26 @@ class TestWSGIMiddleware(unittest.TestCase):
         ]
         self.assertGreaterEqual(len(dlp_events), 1)
 
+    def test_wsgi_tsv_response_redacts_credential_columns(self):
+        status, headers, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(
+                    headers={"content-type": "text/tab-separated-values; charset=utf-8"},
+                    body=b"user\tapi_key\tnote\r\nalice\tshort\tok\r\n",
+                ),
+                guard=self.guard,
+            ),
+            path="/tsv",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["content-type"], "text/tab-separated-values; charset=utf-8")
+        self.assertEqual(body, b"user\tapi_key\tnote\r\nalice\t[REDACTED]\tok\r\n")
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "http_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 1)
+
     def test_wsgi_json_response_redacts_embedded_json_credential_fields(self):
         status, headers, body = _wsgi_request(
             RAGGuardWSGIMiddleware(
@@ -4098,6 +4168,12 @@ class _LocalHandler(BaseHTTPRequestHandler):
                 200,
                 "application/x-yaml; charset=utf-8",
                 b"service:\n  password: hunter2\n  api_key: short\n  public: ok\n",
+            )
+        elif self.path.startswith("/v1/csv"):
+            self._send(
+                200,
+                "text/csv; charset=utf-8",
+                b"user,password,note\nalice,hunter2,ok\n",
             )
         elif self.path.startswith("/v1/bad-json"):
             self._send(200, "application/json", b"{not-json")
@@ -4522,6 +4598,24 @@ class TestSafeToolkit(unittest.TestCase):
             )
         )
 
+    def test_read_file_redacts_csv_credential_columns(self):
+        (self.kb / "config.csv").write_text(
+            'user,password,note\n"alice","hunter2",ok\n',
+            encoding="utf-8",
+        )
+        clean = SafeToolkit(self._guard()).read_file("kb/config.csv", trace_id="t-read-csv")
+        self.assertEqual(clean, "user,password,note\nalice,[REDACTED],ok\n")
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e.get("source") == "tool_result"
+                and e.get("tool") == "read_file"
+                and e.get("trace_id") == "t-read-csv"
+                for e in events
+            )
+        )
+
     def test_traversal_and_symlink_escape_are_denied_before_execution(self):
         link = self.kb / "escape.md"
         try:
@@ -4610,6 +4704,25 @@ class TestSafeToolkit(unittest.TestCase):
                 and e.get("source") == "tool_result"
                 and e.get("tool") == "http_get"
                 and e.get("trace_id") == "t-http-yaml"
+                for e in events
+            )
+        )
+
+    def test_http_get_csv_response_redacts_credential_columns(self):
+        _, port = self._http_server()
+        toolkit = SafeToolkit(self._guard(self._local_http_data()), timeout=5.0)
+        result = toolkit.http_get(f"http://127.0.0.1:{port}/v1/csv", trace_id="t-http-csv")
+        self.assertEqual(result["status"], 200)
+        self.assertEqual(result["content_type"], "text/csv")
+        self.assertEqual(result["text"], "user,password,note\nalice,[REDACTED],ok\n")
+        self.assertNotIn("hunter2", json.dumps(result))
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e.get("source") == "tool_result"
+                and e.get("tool") == "http_get"
+                and e.get("trace_id") == "t-http-csv"
                 for e in events
             )
         )

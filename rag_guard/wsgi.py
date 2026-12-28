@@ -43,6 +43,7 @@ from .middleware import (
     _parse_content_encoding,
     _parse_request_content_type,
     _path_matches,
+    _response_csv_delimiter,
     _response_kind,
     inspect_ingest_request,
     normalize_trace_id,
@@ -502,7 +503,7 @@ class RAGGuardWSGIMiddleware:
             start_response(status_line, _append_trace_header(raw_headers, trace_id), captured.get("exc_info"))
             return _prepend_iterable([], app_iter)
 
-        if kind in {"json", "text", "form", "yaml"}:
+        if kind in {"json", "text", "form", "yaml", "csv"}:
             return self._buffered_response(
                 status_line,
                 raw_headers,
@@ -595,7 +596,7 @@ class RAGGuardWSGIMiddleware:
                 return [raw]
             inspect_raw = decoded
 
-        if kind in {"text", "form", "yaml"}:
+        if kind in {"text", "form", "yaml", "csv"}:
             _, response_charset, charset_error = _parse_request_content_type(
                 _header_first_value(header_bytes, b"content-type") or ""
             )
@@ -626,6 +627,13 @@ class RAGGuardWSGIMiddleware:
             elif kind == "yaml":
                 clean = self.guard.redact_yaml_like_fields(
                     text, source="http_response", trace_id=trace_id
+                )
+            elif kind == "csv":
+                clean = self.guard.redact_csv_like_fields(
+                    text,
+                    delimiter=_response_csv_delimiter(header_bytes),
+                    source="http_response",
+                    trace_id=trace_id,
                 )
             else:
                 clean = self.guard.redact_json_fragment(text, source="http_response", trace_id=trace_id)

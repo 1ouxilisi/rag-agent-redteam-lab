@@ -566,6 +566,32 @@ class Guard:
             )
         return clean if isinstance(clean, str) else str(clean)
 
+    def redact_csv_like_fields(
+        self,
+        text: str,
+        *,
+        delimiter: str = ",",
+        source: str = "csv",
+        trace_id: str | None = None,
+        tool: str | None = None,
+    ) -> str:
+        """Redact text secrets plus credential columns in CSV/TSV content."""
+        if self._redactor is None:
+            return text
+        clean = self.redact_text(text, source=source, trace_id=trace_id)
+        clean, count = self._redactor.redact_csv_like_fields(clean, delimiter=delimiter)
+        if count:
+            event: dict[str, Any] = {
+                "event": "dlp_redaction",
+                "trace_id": trace_id or uuid.uuid4().hex,
+                "source": source,
+                "count": count,
+            }
+            if tool:
+                event["tool"] = tool
+            self.log_event(event)
+        return clean if isinstance(clean, str) else str(clean)
+
     def has_secret_across_boundary(self, prefix: str, suffix: str) -> bool:
         """Detect a secret token split across two adjacent output chunks (DLP must be enabled)."""
         if self._redactor is None:

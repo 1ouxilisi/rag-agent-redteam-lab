@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.45（CSV/TSV 凭据列响应与 SafeToolkit 脱敏）
+
+- **补齐 CSV/TSV 凭据列缺口**：此前 `text/csv` 响应只按普通文本做密钥形状/JSON/XML 片段回退，`application/csv` 与 `+csv` 不在响应检查范围内，`SafeToolkit.read_file` 读取 `.csv`/`.tsv` 文件、`http_get` 获取 CSV/TSV 响应时也未识别表头凭据列，`password,hunter2` 这类短凭据会原样漏出。1.0.45 新增 `Redactor.redact_csv_like_fields` / `Guard.redact_csv_like_fields`：按首个非空表头行识别凭据列名（复用 `is_sensitive_key` 归一化后缀匹配，`dlp.extra_sensitive_keys` 生效），将后续数据行对应非空单元格整值替换为 `[REDACTED]`，支持引号字段、空值跳过、幂等与命中后按原分隔符/换行风格重序列化；非敏感列与未命中文件保持原样。
+- **覆盖范围与复用**：ASGI/WSGI 将 `text/csv`、`application/csv`、`+csv`、`text/tab-separated-values` 与 `application/tab-separated-values` 响应纳入缓冲检查（`text/tab-separated-values` 使用 Tab 分隔），命中审计 `dlp_redaction`（`source=http_response`）；`SafeToolkit` 对 `.csv`/`.tsv` 文件读取与 HTTP CSV/TSV 响应结果文本启用同一脱敏（审计 `source=tool_result`、带 `tool`）；`_http_get` 接受上述 CSV/TSV 内容类型。畸形 CSV 与无表头内容不做列名脱敏，仍走既有文本密钥形状/JSON/XML 片段回退；流式 CSV 与跨行引号字段重序列化不在保证内。
+- **测试与验证**：新增 5 条离线回归（`Guard.redact_csv_like_fields` 直测含引号字段/CRLF/幂等/审计；ASGI `text/csv` 响应；WSGI `text/tab-separated-values` 响应；`SafeToolkit.read_file` `.csv` 文件；`SafeToolkit.http_get` `text/csv` 响应）；`tests/test_rag_guard.py` 167 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 169 条 rag-guard 单测，全仓离线单测 267 条；`scripts/rag_guard_fuzz.py` 575/575（报告同步 1.0.45）、`scripts/rag_guard_benchmark.py` 双栈 56/56（ASGI 顺序 GET 1255.51 req/s、p95 1.000 ms；WSGI 顺序 GET 825.64 req/s、p95 1.589 ms；0 错误）、`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（371.3s；267 条离线单测 82.139s 通过）。版本升至 `1.0.45`，中英文 README、`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.44（SafeToolkit YAML 文件与 HTTP 响应凭据脱敏）
 
 - **补齐 SafeToolkit 工具通道的 YAML 缺口**：1.0.43 只在 HTTP 响应中间件覆盖 YAML 块映射，`SafeToolkit.read_file` 读取 `.yaml`/`.yml` 配置文件与 `SafeToolkit.http_get` 获取 YAML 响应时仍只走 JSON/XML 片段回退，`password: hunter2` 等短凭据会漏出；同时 `_http_get` 的文本类型检查拒绝 `application/yaml` / `application/x-yaml`（`unsupported_content_type`）。1.0.44 在 `SafeToolkit` 增加 YAML 识别：`read_file` 对 `.yaml`/`.yml` 后缀结果调用 `Guard.redact_yaml_like_fields`；`http_get` 接受 `application/yaml`、`application/x-yaml`、`text/yaml`、`text/x-yaml` 与 `+yaml` 文本响应，并对结果 `text` 字段执行同一 YAML 块映射脱敏；命中审计记 `dlp_redaction`（`source=tool_result`、带 `tool`），非 YAML 结果与既有 JSON/XML/文本路径不变。

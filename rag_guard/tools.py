@@ -63,11 +63,28 @@ _TEXT_TYPES = frozenset(
     }
 )
 _YAML_EXTENSIONS = frozenset({".yaml", ".yml"})
+_CSV_TYPES = frozenset(
+    {
+        "application/csv",
+        "text/csv",
+        "application/tab-separated-values",
+        "text/tab-separated-values",
+    }
+)
 
 
 def _is_yaml_content_type(content_type: str) -> bool:
     media_type = content_type.split(";", 1)[0].strip().lower()
     return media_type in _YAML_TYPES or media_type.endswith("+yaml")
+
+
+def _csv_delimiter(content_type: str) -> str | None:
+    media_type = content_type.split(";", 1)[0].strip().lower()
+    if media_type in {"application/tab-separated-values", "text/tab-separated-values"}:
+        return "\t"
+    if media_type in _CSV_TYPES or media_type.endswith("+csv"):
+        return ","
+    return None
 _SHARED_ADDRESS_SPACE = ipaddress.ip_network("100.64.0.0/10")
 _DNS_MAX_INFLIGHT = 8
 _DNS_SLOTS = threading.BoundedSemaphore(_DNS_MAX_INFLIGHT)
@@ -121,6 +138,7 @@ class SafeToolkit:
         decision = self.guard.enforce_tool_call(tool, args, trace_id=trace_id)
         rule = self.guard.policy.tools[tool]
         yaml_like = False
+        csv_delimiter: str | None = None
         try:
             if rule.kind == "path":
                 path = decision.sanitized_args.get("path")
@@ -128,7 +146,12 @@ class SafeToolkit:
                     raise SafeToolError("invalid_policy", "path argument was not normalized by Guard")
                 if rule.path_mode == "file":
                     result: Any = self._read_file(rule, Path(path))
-                    yaml_like = Path(path).suffix.lower() in _YAML_EXTENSIONS
+                    suffix = Path(path).suffix.lower()
+                    yaml_like = suffix in _YAML_EXTENSIONS
+                    if suffix == ".tsv":
+                        csv_delimiter = "\t"
+                    elif suffix == ".csv":
+                        csv_delimiter = ","
                 elif rule.path_mode == "dir":
                     result = self._list_dir(rule, Path(path))
                 else:
@@ -138,9 +161,9 @@ class SafeToolkit:
                 if not isinstance(url, str):
                     raise SafeToolError("invalid_policy", "url argument was not normalized by Guard")
                 result = self._http_get(rule, url)
-                yaml_like = isinstance(result, dict) and _is_yaml_content_type(
-                    str(result.get("content_type", ""))
-                )
+                content_type = str(result.get("content_type", "")) if isinstance(result, dict) else ""
+                yaml_like = isinstance(result, dict) and _is_yaml_content_type(content_type)
+                csv_delimiter = _csv_delimiter(content_type) if isinstance(result, dict) else None
             else:
                 raise SafeToolError("unsupported_tool_kind", f"SafeToolkit cannot execute policy kind {rule.kind!r}")
         except SafeToolError as exc:
@@ -163,6 +186,24 @@ class SafeToolkit:
                 result = dict(result)
                 result["text"] = self.guard.redact_yaml_like_fields(
                     result["text"], source="tool_result", trace_id=decision.trace_id, tool=tool
+                )
+        elif csv_delimiter is not None:
+            if isinstance(result, str):
+                result = self.guard.redact_csv_like_fields(
+                    result,
+                    delimiter=csv_delimiter,
+                    source="tool_result",
+                    trace_id=decision.trace_id,
+                    tool=tool,
+                )
+            elif isinstance(result, dict) and isinstance(result.get("text"), str):
+                result = dict(result)
+                result["text"] = self.guard.redact_csv_like_fields(
+                    result["text"],
+                    delimiter=csv_delimiter,
+                    source="tool_result",
+                    trace_id=decision.trace_id,
+                    tool=tool,
                 )
         return self.guard.sanitize_tool_result(result, tool=tool, trace_id=decision.trace_id)
 
@@ -424,9 +465,11 @@ class SafeToolkit:
             or content_type.startswith("text/")
             or content_type in _JSON_TYPES
             or content_type in _YAML_TYPES
+            or content_type in _CSV_TYPES
             or content_type in _TEXT_TYPES
             or content_type.endswith("+json")
             or content_type.endswith("+yaml")
+            or content_type.endswith("+csv")
             or content_type.endswith("+xml")
         )
         if not textual:
