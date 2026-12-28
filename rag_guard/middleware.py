@@ -156,7 +156,9 @@ def _clean_json_payload(guard: Any, payload: str, *, source: str, trace_id: str)
     except (ValueError, RecursionError):
         return None
     try:
-        clean = guard.redact_data(parsed, source=source, trace_id=trace_id)
+        clean = guard.redact_data(
+            parsed, source=source, trace_id=trace_id, embedded_json=True
+        )
     except RecursionError:
         return None
     if clean == parsed and type(clean) is type(parsed):
@@ -1126,7 +1128,12 @@ class RAGGuardMiddleware:
             else:
                 try:
                     parsed = json.loads(inspect_raw.decode("utf-8"))
-                    clean = self.guard.redact_data(parsed, source="http_response", trace_id=trace_id)
+                    clean = self.guard.redact_data(
+                        parsed,
+                        source="http_response",
+                        trace_id=trace_id,
+                        embedded_json=True,
+                    )
                     new_body = json.dumps(clean, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
                 except (UnicodeDecodeError, ValueError, RecursionError):
                     if self.fail_closed_on_uninspectable:

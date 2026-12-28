@@ -502,18 +502,24 @@ class Redactor:
     def has_secret(self, text: str) -> bool:
         return self.redact_text(text)[1] > 0
 
-    def redact_obj(self, value: Any) -> tuple[Any, int]:
+    def redact_obj(self, value: Any, *, embedded_json: bool = False) -> tuple[Any, int]:
         """Recursively redact strings in dict keys/values and list/tuple items.
+
+        When ``embedded_json`` is true, string values also get conservative redaction of
+        quoted JSON-like credential fields (including serialized JSON returned by tools,
+        nested JSON API fields and streamed model-output deltas).
 
         Reference cycles are replaced with the redaction label instead of recursing until
         ``RecursionError``; shared acyclic references are still traversed normally. Deep but
         acyclic structures keep their existing behaviour (callers such as the HTTP middleware
         treat ``RecursionError`` as an uninspectable response and fail closed).
         """
-        return self._redact_obj(value, set())
+        return self._redact_obj(value, set(), embedded_json)
 
-    def _redact_obj(self, value: Any, active: set[int]) -> tuple[Any, int]:
+    def _redact_obj(self, value: Any, active: set[int], embedded_json: bool = False) -> tuple[Any, int]:
         if isinstance(value, str):
+            if embedded_json:
+                return self.redact_json_fragment(value)
             return self.redact_text(value)
         if isinstance(value, (dict, list, tuple)):
             ident = id(value)
@@ -525,12 +531,12 @@ class Redactor:
                     out: dict[Any, Any] = {}
                     total = 0
                     for key, item in value.items():
-                        clean_key, key_count = self._redact_obj(key, active)
+                        clean_key, key_count = self._redact_obj(key, active, embedded_json)
                         if self.is_sensitive_key(key) and item is not None and item != "":
                             out[clean_key] = self.label
                             total += key_count + 1
                         else:
-                            redacted, item_count = self._redact_obj(item, active)
+                            redacted, item_count = self._redact_obj(item, active, embedded_json)
                             out[clean_key] = redacted
                             total += key_count + item_count
                     return out, total
@@ -538,14 +544,14 @@ class Redactor:
                     items = []
                     total = 0
                     for item in value:
-                        redacted, n = self._redact_obj(item, active)
+                        redacted, n = self._redact_obj(item, active, embedded_json)
                         items.append(redacted)
                         total += n
                     return items, total
                 items = []
                 total = 0
                 for item in value:
-                    redacted, n = self._redact_obj(item, active)
+                    redacted, n = self._redact_obj(item, active, embedded_json)
                     items.append(redacted)
                     total += n
                 return tuple(items), total

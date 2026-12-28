@@ -462,10 +462,18 @@ class Guard:
         result = handler(**decision.sanitized_args)
         return self.sanitize_tool_result(result, tool=tool, trace_id=decision.trace_id)
 
-    def redact_data(self, value: Any, *, source: str = "data", tool: str | None = None, trace_id: str | None = None) -> Any:
+    def redact_data(
+        self,
+        value: Any,
+        *,
+        source: str = "data",
+        tool: str | None = None,
+        trace_id: str | None = None,
+        embedded_json: bool = False,
+    ) -> Any:
         if self._redactor is None:
             return value
-        clean, count = self._redactor.redact_obj(value)
+        clean, count = self._redactor.redact_obj(value, embedded_json=embedded_json)
         if count:
             event: dict[str, Any] = {
                 "event": "dlp_redaction",
@@ -479,7 +487,14 @@ class Guard:
         return clean
 
     def sanitize_tool_result(self, result: Any, tool: str = "tool_result", trace_id: str | None = None) -> Any:
-        return self.redact_data(result, source="tool_result", tool=tool, trace_id=trace_id)
+        """DLP-redact a tool result, including JSON-like credential fields in string values."""
+        return self.redact_data(
+            result,
+            source="tool_result",
+            tool=tool,
+            trace_id=trace_id,
+            embedded_json=True,
+        )
 
     def guard_model_output(self, text: str, trace_id: str | None = None) -> str:
         """DLP-redact model output, including JSON-like credential fields embedded in text."""

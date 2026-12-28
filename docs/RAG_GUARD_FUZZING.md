@@ -22,7 +22,7 @@ python scripts/rag_guard_fuzz.py --verbose
 - 固定种子随机组合：从字符级变换中随机叠加 1–2 层，生成 120 条注入、100 条密钥扫描、80 条 DLP 用例。
 - 正常对照 9 条：普通中文文档、HTML 段落、`&nbsp;`、正常 Base64、认证说明文字、密钥格式说明、普通链接、无敏感参数 URL、普通 DLP 输出。
 
-当前报告（`rag-guard 1.0.39`，`docs/rag_guard_fuzz.json`；1.0.39 重新生成核对版本号，模糊测试集合保持 1.0.35 的 575 条）：
+当前报告（`rag-guard 1.0.40`，`docs/rag_guard_fuzz.json`；1.0.40 重新生成核对版本号，模糊测试集合保持 1.0.35 的 575 条）：
 
 | 类别 | 通过/总数 |
 |---|---:|
@@ -43,10 +43,10 @@ python scripts/rag_guard_fuzz.py --verbose
 
 ## 回归与验证
 
-- `tests/test_rag_guard.py` 新增 `test_partial_mixed_and_tag_split_encodings_are_blocked` 与 `test_unpadded_and_urlsafe_base64_payloads_are_blocked`，并扩展 HTML 实体测试；当前 `tests/test_rag_guard.py` 146 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 148 条 rag-guard 单测，全仓离线单测 246 条。
+- `tests/test_rag_guard.py` 新增 `test_partial_mixed_and_tag_split_encodings_are_blocked` 与 `test_unpadded_and_urlsafe_base64_payloads_are_blocked`，并扩展 HTML 实体测试；当前 `tests/test_rag_guard.py` 150 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 152 条 rag-guard 单测，全仓离线单测 250 条。
 - `python scripts/rag_guard_fuzz.py --output docs/rag_guard_fuzz.json`：575/575 通过（报告可复现：重复运行 JSON 字节一致）。
 - `python scripts/rag_guard_benchmark.py --output docs/rag_guard_benchmark.json`：双栈 56/56 功能检查通过（benchmark 数据见该 JSON）。
-- `python -m unittest tests.test_rag_guard tests.test_rag_guard_wsgi_errors`：148 条通过。
+- `python -m unittest tests.test_rag_guard tests.test_rag_guard_wsgi_errors`：152 条通过。
 - `python -m ruff check ...`、`python scripts/selfcheck.py`：通过。
 
 ## 边界与非保证项（如实说明）

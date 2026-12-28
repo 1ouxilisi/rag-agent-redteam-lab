@@ -630,7 +630,12 @@ class RAGGuardWSGIMiddleware:
         else:
             try:
                 parsed = json.loads(inspect_raw.decode("utf-8"))
-                clean_data = self.guard.redact_data(parsed, source="http_response", trace_id=trace_id)
+                clean_data = self.guard.redact_data(
+                    parsed,
+                    source="http_response",
+                    trace_id=trace_id,
+                    embedded_json=True,
+                )
                 new_body = json.dumps(clean_data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             except (UnicodeDecodeError, ValueError, RecursionError):
                 if self.fail_closed_on_uninspectable:

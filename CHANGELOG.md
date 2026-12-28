@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.40（工具结果与结构化输出嵌套字符串的内嵌 JSON 凭据字段脱敏）
+
+- **补齐工具结果与结构化 JSON 字符串值的内嵌凭据字段缺口**：1.0.38 只让 `guard_model_output` 与 `text/*` 响应走 `redact_json_fragment`，但 `Guard.sanitize_tool_result` / `Guard.execute` / `SafeToolkit` 返回的对象与字符串（如 `read_file` 文件内容、`http_get` 的 `text` 字段）、HTTP JSON 响应与 SSE/NDJSON/WebSocket JSON payload 的嵌套字符串值（如 `{"content":"{\"password\":\"hunter2\"}"}`、流式 `delta` 中的序列化 JSON）仍只对字符串做密钥形状脱敏，短口令会原样漏出。1.0.40 为 `Redactor.redact_obj` / `Guard.redact_data` 增加 `embedded_json` 显式开关：开启后递归处理 dict/list/tuple 时对所有字符串值追加 `redact_json_fragment` 的保守 JSON 风格引号键值凭据字段脱敏；`Guard.sanitize_tool_result`、ASGI/WSGI 的 JSON 响应以及 `_clean_json_payload`（SSE/NDJSON/WebSocket 可解析 JSON 路径）默认开启；普通自由文本 `password: hunter2` 不误删，幂等且审计合并为一次 `dlp_redaction`。
+- **保持既有 API 边界**：`Guard.redact_text` 与未显式开启 `embedded_json` 的 `Guard.redact_data` 行为不变（仍只做密钥形状/URL 凭据脱敏），`Guard.redact_json_fragment` / `Guard.redact_form_urlencoded` 不变；工具结果/结构化输出命中时审计 `source=tool_result`（带 `tool`）或 `source=http_response` / `websocket_response`。
+- **测试与验证**：新增 4 条离线回归（`Guard.execute` 嵌套字符串/列表内嵌畸形 JSON 凭据字段脱敏 + 普通自由文本保留 + `redact_text` 边界与审计；`SafeToolkit.read_file` 读取内嵌 JSON 凭据字段文件；ASGI JSON 响应与 SSE `delta` 嵌套字符串内嵌 JSON 凭据字段脱敏；WSGI JSON 响应嵌套字符串脱敏）；`tests/test_rag_guard.py` 150 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 152 条 rag-guard 单测，全仓离线单测 250 条；`scripts/rag_guard_fuzz.py` 575/575（报告同步 1.0.40）、`scripts/rag_guard_benchmark.py` 双栈 56/56（ASGI 顺序 GET 1227.54 req/s、p95 0.979 ms；WSGI 顺序 GET 757.19 req/s、p95 1.724 ms；0 错误）、`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（370.7s；250 条离线单测 80.110s 通过）。版本升至 `1.0.40`，中英文 README、`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.39（`application/x-www-form-urlencoded` 表单响应 DLP）
 
 - **补齐 urlencoded 表单响应脱敏缺口**：此前 `application/x-www-form-urlencoded` 响应不在 JSON/文本响应检查范围内，会原样透传，`password=hunter2`、`access_token=...` 等凭据字段（短口令或不匹配密钥形状）可绕过输出 DLP。1.0.39 将 `application/x-www-form-urlencoded` 纳入 ASGI/WSGI 响应缓冲路径，并新增 `Redactor.redact_form_urlencoded` / `Guard.redact_form_urlencoded`：按顶层 `&` 键值对解析，凭据命名字段（归一化后缀匹配，含 `%70assword` 等编码键名与 `dlp.extra_sensitive_keys`）整值替换为 URL 编码的 `[REDACTED]`；非敏感字段值仍按密钥形状脱敏；保留字段顺序、重复键、空值、无等号片段及无 `=` 的原始值；跳过空值与已脱敏标签并保持幂等。

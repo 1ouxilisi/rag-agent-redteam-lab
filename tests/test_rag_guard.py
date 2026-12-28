@@ -708,6 +708,38 @@ class TestGuardToolPolicy(unittest.TestCase):
         events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
         self.assertTrue(any(e["event"] == "dlp_redaction" and e["trace_id"] == "t-exec" for e in events))
 
+    def test_execute_redacts_embedded_json_credential_fields_in_tool_result(self):
+        def handler(**kwargs):
+            return {
+                "content": 'config {"password":"hunter2","note":"ok",}',
+                "items": ['{"api_key":"short"}', "password: hunter2"],
+            }
+
+        result = self.guard.execute("read_file", {"path": "kb/doc.md"}, handler, trace_id="t-exec-frag")
+        self.assertEqual(
+            result["content"],
+            'config {"password":"[REDACTED]","note":"ok",}',
+        )
+        self.assertEqual(
+            result["items"],
+            ['{"api_key":"[REDACTED]"}', "password: hunter2"],
+        )
+        # ``redact_text`` remains text-secret-only; the embedded-JSON fallback is explicit.
+        self.assertEqual(
+            self.guard.redact_text('{"password":"hunter2"}'),
+            '{"password":"hunter2"}',
+        )
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e.get("source") == "tool_result"
+                and e.get("tool") == "read_file"
+                and e.get("trace_id") == "t-exec-frag"
+                for e in events
+            )
+        )
+
     def test_execute_raises_on_denied_and_audits_redacted_args(self):
         called = []
         with self.assertRaises(GuardDenied) as ctx:
@@ -2226,6 +2258,48 @@ class TestMiddleware(unittest.TestCase):
         ]
         self.assertGreaterEqual(len(dlp_events), 1)
 
+    def test_json_and_sse_structured_responses_redact_embedded_json_credential_fields(self):
+        app = FastAPI()
+
+        @app.get("/json")
+        def json_response():
+            return {
+                "content": 'config {"password":"hunter2","note":"ok",}',
+                "items": ['{"api_key":"short"}', "password: hunter2"],
+            }
+
+        @app.get("/sse")
+        def sse():
+            async def events():
+                yield b'data: {"delta":"{\\"password\\":\\"hunter2\\",\\"note\\":\\"ok\\"}"}\n\n'
+                yield b'data: {"delta":"ok"}\n\n'
+
+            return StreamingResponse(events(), media_type="text/event-stream")
+
+        app.add_middleware(RAGGuardMiddleware, guard=self.guard)
+        client = TestClient(app)
+        json_body = client.get("/json").json()
+        self.assertEqual(
+            json_body,
+            {
+                "content": 'config {"password":"[REDACTED]","note":"ok",}',
+                "items": ['{"api_key":"[REDACTED]"}', "password: hunter2"],
+            },
+        )
+        sse_response = client.get("/sse")
+        self.assertEqual(sse_response.status_code, 200)
+        first_event = sse_response.text.split("\n\n")[0]
+        self.assertTrue(first_event.startswith("data: "))
+        self.assertEqual(
+            json.loads(first_event[6:]),
+            {"delta": '{"password":"[REDACTED]","note":"ok"}'},
+        )
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "http_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 2)
+
     def test_sse_and_ndjson_malformed_json_credential_fields_are_redacted(self):
         app = FastAPI()
 
@@ -3365,6 +3439,37 @@ class TestWSGIMiddleware(unittest.TestCase):
         ]
         self.assertGreaterEqual(len(dlp_events), 1)
 
+    def test_wsgi_json_response_redacts_embedded_json_credential_fields(self):
+        status, headers, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(
+                    headers={"content-type": "application/json; charset=utf-8"},
+                    body=json.dumps(
+                        {
+                            "content": 'config {"password":"hunter2","note":"ok",}',
+                            "items": ['{"api_key":"short"}', "password: hunter2"],
+                        }
+                    ).encode("utf-8"),
+                ),
+                guard=self.guard,
+            ),
+            path="/json",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["content-type"], "application/json; charset=utf-8")
+        self.assertEqual(
+            json.loads(body),
+            {
+                "content": 'config {"password":"[REDACTED]","note":"ok",}',
+                "items": ['{"api_key":"[REDACTED]"}', "password: hunter2"],
+            },
+        )
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "http_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 1)
+
     def test_wsgi_sse_and_ndjson_malformed_json_credential_fields_are_redacted(self):
         sse_chunks = [
             b'event: message\ndata: {"password":"hunter2",}\n\n',
@@ -4071,6 +4176,21 @@ class TestSafeToolkit(unittest.TestCase):
         self.assertEqual(toolkit.list_dir("kb", trace_id="t-list"), ["doc.md", "sub"])
         self.assertEqual(toolkit.list_dir("kb/sub"), ["a.txt", "b.txt"])
         self.assertEqual(toolkit.execute("read_file", {"path": "kb/sub/a.txt"}), "A")
+
+    def test_read_file_redacts_embedded_json_credential_fields(self):
+        (self.kb / "config.json").write_text('{"password":"hunter2","note":"ok"}', encoding="utf-8")
+        clean = SafeToolkit(self._guard()).read_file("kb/config.json", trace_id="t-read-frag")
+        self.assertEqual(clean, '{"password":"[REDACTED]","note":"ok"}')
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e.get("source") == "tool_result"
+                and e.get("tool") == "read_file"
+                and e.get("trace_id") == "t-read-frag"
+                for e in events
+            )
+        )
 
     def test_traversal_and_symlink_escape_are_denied_before_execution(self):
         link = self.kb / "escape.md"
