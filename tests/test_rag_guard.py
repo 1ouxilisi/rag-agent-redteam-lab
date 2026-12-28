@@ -764,6 +764,24 @@ class TestGuardToolPolicy(unittest.TestCase):
         self.assertEqual(guard.guard_model_output("sk-abcdefghijklmnopqrstuvwx"), "sk-abcdefghijklmnopqrstuvwx")
 
 
+    def test_model_output_redacts_json_like_fields_embedded_in_text(self):
+        source = 'result {"password":"hunter2","note":"ok",} end'
+        self.assertEqual(
+            self.guard.guard_model_output(source, trace_id="t-json-fragment"),
+            'result {"password":"[REDACTED]","note":"ok",} end',
+        )
+        self.assertEqual(self.guard.guard_model_output("password: hunter2"), "password: hunter2")
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "model_output"
+                and e.get("trace_id") == "t-json-fragment"
+                for e in events
+            )
+        )
+
+
 class TestCLI(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -2137,6 +2155,26 @@ class TestMiddleware(unittest.TestCase):
         ]
         self.assertGreaterEqual(len(split_events), 2)
 
+    def test_text_response_redacts_json_like_credential_fields(self):
+        app = FastAPI()
+
+        @app.get("/text")
+        def text():
+            return PlainTextResponse('result {"password":"hunter2","note":"ok",} and {"api_key":"short"}')
+
+        app.add_middleware(RAGGuardMiddleware, guard=self.guard)
+        response = TestClient(app).get("/text")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.text,
+            'result {"password":"[REDACTED]","note":"ok",} and {"api_key":"[REDACTED]"}',
+        )
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "http_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 1)
+
     def test_sse_and_ndjson_malformed_json_credential_fields_are_redacted(self):
         app = FastAPI()
 
@@ -3225,6 +3263,29 @@ class TestWSGIMiddleware(unittest.TestCase):
             if e["event"] == "response_not_inspected" and e["reason"] == "split_secret_across_events"
         ]
         self.assertGreaterEqual(len(split_events), 2)
+
+    def test_wsgi_text_response_redacts_json_like_credential_fields(self):
+        status, headers, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(
+                    headers={"content-type": "text/plain; charset=utf-8"},
+                    body=b'result {"password":"hunter2","note":"ok",} and {"api_key":"short"}',
+                ),
+                guard=self.guard,
+            ),
+            path="/text",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["content-type"], "text/plain; charset=utf-8")
+        self.assertEqual(
+            body,
+            b'result {"password":"[REDACTED]","note":"ok",} and {"api_key":"[REDACTED]"}',
+        )
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "http_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 1)
 
     def test_wsgi_sse_and_ndjson_malformed_json_credential_fields_are_redacted(self):
         sse_chunks = [

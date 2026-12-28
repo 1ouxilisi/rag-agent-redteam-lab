@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing rag-guard tag to rebuild and publish (e.g. rag-guard-v1.0.37)"
+        description: "Existing rag-guard tag to rebuild and publish (e.g. rag-guard-v1.0.38)"
         required: true
-        default: "rag-guard-v1.0.37"
+        default: "rag-guard-v1.0.38"
         type: string
 
 permissions:

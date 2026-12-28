@@ -1112,7 +1112,9 @@ class RAGGuardMiddleware:
                     state["mode"] = "done"
                     return
                 text, response_encoding, response_prefix = decoded_text
-                clean_text = self.guard.redact_data(text, source="http_response", trace_id=trace_id)
+                clean_text = self.guard.redact_json_fragment(
+                    text, source="http_response", trace_id=trace_id
+                )
                 if not isinstance(clean_text, str):
                     clean_text = str(clean_text)
                 new_body = _encode_text_payload(clean_text, response_encoding, response_prefix)

@@ -619,7 +619,7 @@ class RAGGuardWSGIMiddleware:
                 start_response(status_line, trace_headers, exc_info)
                 return [raw]
             text, response_encoding, response_prefix = decoded_text
-            clean = self.guard.redact_data(text, source="http_response", trace_id=trace_id)
+            clean = self.guard.redact_json_fragment(text, source="http_response", trace_id=trace_id)
             clean_text = clean if isinstance(clean, str) else str(clean)
             new_body = _encode_text_payload(clean_text, response_encoding, response_prefix)
         else:

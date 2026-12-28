@@ -482,8 +482,8 @@ class Guard:
         return self.redact_data(result, source="tool_result", tool=tool, trace_id=trace_id)
 
     def guard_model_output(self, text: str, trace_id: str | None = None) -> str:
-        clean = self.redact_data(text, source="model_output", trace_id=trace_id)
-        return clean if isinstance(clean, str) else str(clean)
+        """DLP-redact model output, including JSON-like credential fields embedded in text."""
+        return self.redact_json_fragment(text, source="model_output", trace_id=trace_id)
 
     def redact_text(self, text: str, *, source: str = "text", trace_id: str | None = None) -> str:
         clean = self.redact_data(text, source=source, trace_id=trace_id)

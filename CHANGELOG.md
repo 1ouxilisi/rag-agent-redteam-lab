@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.38（文本响应与模型输出内嵌 JSON 风格凭据字段脱敏）
+
+- **补齐纯文本响应与 `guard_model_output` 的凭据字段缺口**：此前 `text/plain` 等文本 HTTP 响应以及 `Guard.guard_model_output` 只做密钥形状/URL 凭据脱敏，内嵌的 JSON 风格引号键值凭据字段（如 `{"password":"hunter2",}`、`{"api_key":"short"}`）在值较短且不匹配密钥形状时会原样漏出。1.0.38 将 `Guard.guard_model_output` 与 ASGI/WSGI 的 `text/*` 响应缓冲路径改为调用 `Guard.redact_json_fragment`：先执行既有 `redact_text`（保留 mock、异常 fail-closed 与审计语义），再对引号键名 + 冒号 + 标量值的敏感字段做保守脱敏；支持有效或畸形/截断 JSON 片段、尾部逗号、未闭合字符串、裸标量、`\uXXXX` 转义键名与 `dlp.extra_sensitive_keys`，跳过空字符串/`null`/已脱敏标签并保持幂等；普通自由文本 `password: hunter2` 不触发该回退，`Guard.redact_text` / `Redactor.redact_text` 仍只做密钥形状脱敏。
+- **覆盖范围与审计**：ASGI 与 WSGI 的 `text/*`（SSE 除外）、XML/`+xml`、JavaScript 等文本响应缓冲路径与 `guard_model_output` 均走同一回退；文本响应命中字段脱敏时记录 `dlp_redaction`（`source=http_response`），模型输出记录 `dlp_redaction`（`source=model_output`）。有效 JSON 响应仍走递归结构化脱敏，不改变既有字段名规则。
+- **测试与验证**：新增 3 条离线回归（`guard_model_output` 内嵌畸形 JSON 凭据字段脱敏 + 普通 `password: hunter2` 不误删 + 审计 source 直测、ASGI `text/plain` 响应内嵌 JSON 凭据字段脱敏、WSGI `text/plain` 响应内嵌 JSON 凭据字段脱敏）；`tests/test_rag_guard.py` 143 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 145 条 rag-guard 单测，全仓离线单测 243 条；`scripts/rag_guard_fuzz.py` 575/575（报告同步 1.0.38）、`scripts/rag_guard_benchmark.py` 双栈 56/56（ASGI 顺序 GET 1247.09 req/s、p95 0.909 ms；WSGI 顺序 GET 698.72 req/s、p95 1.833 ms；0 错误）、`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（382.8s；243 条离线单测 82.172s 通过）。版本升至 `1.0.38`，中英文 README、`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.37（畸形/截断 JSON 凭据字段回退脱敏）
 
 - **补齐流式与 WebSocket 畸形 JSON 的字段名脱敏缺口**：此前 SSE/NDJSON event/line 与 WebSocket 出站帧仅在严格 `json.loads` 成功时按敏感字段名脱敏；尾部逗号、截断、畸形嵌套或过深嵌套的 JSON 会回退为纯文本密钥形状脱敏，短口令（如 `{"password":"hunter2",}`、`{"api_key":"short",}`）会原样漏出。1.0.37 新增 `Redactor.redact_json_like_fields` 与 `Guard.redact_json_fragment`：先执行既有文本密钥/DLP 脱敏（保持 `guard.redact_text` 异常与审计语义），再对 JSON 风格引号键名 + 冒号 + 标量值保守脱敏；支持尾部逗号、未闭合字符串、裸数字/标量、`\uXXXX` 转义键名与 `dlp.extra_sensitive_keys`，跳过空字符串/`null`/已脱敏标签并保持幂等；普通自由文本 `password: hunter2` 不触发该回退。
