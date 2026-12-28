@@ -523,6 +523,25 @@ class Guard:
             )
         return clean if isinstance(clean, str) else str(clean)
 
+    def redact_yaml_like_fields(
+        self, text: str, *, source: str = "yaml", trace_id: str | None = None
+    ) -> str:
+        """Redact text secrets plus credential keys in YAML-like block mappings."""
+        if self._redactor is None:
+            return text
+        clean = self.redact_text(text, source=source, trace_id=trace_id)
+        clean, count = self._redactor.redact_yaml_like_fields(clean)
+        if count:
+            self.log_event(
+                {
+                    "event": "dlp_redaction",
+                    "trace_id": trace_id or uuid.uuid4().hex,
+                    "source": source,
+                    "count": count,
+                }
+            )
+        return clean if isinstance(clean, str) else str(clean)
+
     def redact_form_urlencoded(
         self, text: str, *, source: str = "form", trace_id: str | None = None
     ) -> str:

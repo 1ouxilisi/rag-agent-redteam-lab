@@ -925,6 +925,57 @@ class TestGuardToolPolicy(unittest.TestCase):
         )
 
 
+    def test_yaml_like_credential_fields_are_redacted(self):
+        source = (
+            "service:\n"
+            "  name: demo\n"
+            "  password: hunter2\n"
+            "  api_key: \"short\"  # keep comment\n"
+            "  'client_secret': 'short secret'\n"
+            "  token: \"\"\n"
+            "  db_password: null\n"
+            "  \"pass\\u0077ord\": hunter3\n"
+            "  items:\n"
+            "    - name: bob\n"
+            "    - access_token: abc123\n"
+            "  note: sk-abcdefghijklmnopqrstuvwx\n"
+            "  block_password: |\n"
+            "    line1\n"
+            "    line2\n"
+            "  public_note: password: hunter2 is documentation\n"
+        )
+        expected = (
+            "service:\n"
+            "  name: demo\n"
+            "  password: [REDACTED]\n"
+            "  api_key: \"[REDACTED]\"  # keep comment\n"
+            "  'client_secret': '[REDACTED]'\n"
+            "  token: \"\"\n"
+            "  db_password: null\n"
+            "  \"pass\\u0077ord\": [REDACTED]\n"
+            "  items:\n"
+            "    - name: bob\n"
+            "    - access_token: [REDACTED]\n"
+            "  note: [REDACTED]\n"
+            "  block_password: |\n"
+            "    [REDACTED]\n"
+            "    [REDACTED]\n"
+            "  public_note: password: hunter2 is documentation\n"
+        )
+        clean = self.guard.redact_yaml_like_fields(source, trace_id="t-yaml")
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_yaml_like_fields(clean), clean)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "yaml"
+                and e.get("trace_id") == "t-yaml"
+                for e in events
+            )
+        )
+
+
 class TestCLI(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -2401,6 +2452,35 @@ class TestMiddleware(unittest.TestCase):
         ]
         self.assertGreaterEqual(len(dlp_events), 1)
 
+    def test_yaml_response_redacts_credential_fields(self):
+        app = FastAPI()
+
+        @app.get("/yaml")
+        def yaml():
+            return Response(
+                content=(
+                    "service:\n  user: alice\n  password: hunter2\n"
+                    "  api_key: \"short\"  # comment\n"
+                    "  items:\n    - token: abc123\n    - name: bob\n"
+                ),
+                media_type="application/yaml",
+            )
+
+        app.add_middleware(RAGGuardMiddleware, guard=self.guard)
+        response = TestClient(app).get("/yaml")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.text,
+            "service:\n  user: alice\n  password: [REDACTED]\n"
+            "  api_key: \"[REDACTED]\"  # comment\n"
+            "  items:\n    - token: [REDACTED]\n    - name: bob\n",
+        )
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "http_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 1)
+
     def test_json_and_sse_structured_responses_redact_embedded_json_credential_fields(self):
         app = FastAPI()
 
@@ -3628,6 +3708,33 @@ class TestWSGIMiddleware(unittest.TestCase):
             body,
             b'<auth token="[REDACTED]" data-api-key=\'[REDACTED]\'>'
             b'<input name="password" value="[REDACTED]"/></auth>',
+        )
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "http_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 1)
+
+    def test_wsgi_yaml_response_redacts_credential_fields(self):
+        status, headers, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(
+                    headers={"content-type": "text/yaml; charset=utf-8"},
+                    body=(
+                        b"service:\r\n  user: alice\r\n  password: hunter2\r\n"
+                        b"  secret: \"short\"\r\n  public: ok\r\n"
+                    ),
+                ),
+                guard=self.guard,
+            ),
+            path="/yaml",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["content-type"], "text/yaml; charset=utf-8")
+        self.assertEqual(
+            body,
+            b"service:\r\n  user: alice\r\n  password: [REDACTED]\r\n"
+            b"  secret: \"[REDACTED]\"\r\n  public: ok\r\n",
         )
         dlp_events = [
             e for e in self._audit_events()

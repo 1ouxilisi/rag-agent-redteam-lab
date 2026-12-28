@@ -239,6 +239,14 @@ _TEXT_RESPONSE_TYPES = frozenset(
         "application/xhtml+xml",
     }
 )
+_YAML_RESPONSE_TYPES = frozenset(
+    {
+        "application/yaml",
+        "application/x-yaml",
+        "text/yaml",
+        "text/x-yaml",
+    }
+)
 
 
 def inspect_ingest_request(
@@ -944,7 +952,7 @@ class RAGGuardMiddleware:
                             }
                         )
                     return
-                if kind in {"json", "text", "form"}:
+                if kind in {"json", "text", "form", "yaml"}:
                     state["status"] = status
                     state["headers"] = headers
                     state["mode"] = "buffer"
@@ -1089,7 +1097,7 @@ class RAGGuardMiddleware:
                     return
                 inspect_raw = decoded
             kind = state.get("kind", "json")
-            if kind in {"text", "form"}:
+            if kind in {"text", "form", "yaml"}:
                 _, response_charset, charset_error = _parse_request_content_type(
                     _header_first_value(state["headers"], b"content-type") or ""
                 )
@@ -1116,6 +1124,10 @@ class RAGGuardMiddleware:
                 text, response_encoding, response_prefix = decoded_text
                 if kind == "form":
                     clean_text = self.guard.redact_form_urlencoded(
+                        text, source="http_response", trace_id=trace_id
+                    )
+                elif kind == "yaml":
+                    clean_text = self.guard.redact_yaml_like_fields(
                         text, source="http_response", trace_id=trace_id
                     )
                 else:
@@ -1635,6 +1647,8 @@ def _response_kind(headers: list[tuple[bytes, bytes]]) -> str | None:
                 return "ndjson"
             if media_type == "application/x-www-form-urlencoded":
                 return "form"
+            if media_type in _YAML_RESPONSE_TYPES or media_type.endswith("+yaml"):
+                return "yaml"
             if media_type.startswith("text/") or media_type in _TEXT_RESPONSE_TYPES or media_type.endswith("+xml"):
                 return "text"
             return None

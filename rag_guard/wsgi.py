@@ -502,7 +502,7 @@ class RAGGuardWSGIMiddleware:
             start_response(status_line, _append_trace_header(raw_headers, trace_id), captured.get("exc_info"))
             return _prepend_iterable([], app_iter)
 
-        if kind in {"json", "text", "form"}:
+        if kind in {"json", "text", "form", "yaml"}:
             return self._buffered_response(
                 status_line,
                 raw_headers,
@@ -595,7 +595,7 @@ class RAGGuardWSGIMiddleware:
                 return [raw]
             inspect_raw = decoded
 
-        if kind in {"text", "form"}:
+        if kind in {"text", "form", "yaml"}:
             _, response_charset, charset_error = _parse_request_content_type(
                 _header_first_value(header_bytes, b"content-type") or ""
             )
@@ -621,6 +621,10 @@ class RAGGuardWSGIMiddleware:
             text, response_encoding, response_prefix = decoded_text
             if kind == "form":
                 clean = self.guard.redact_form_urlencoded(
+                    text, source="http_response", trace_id=trace_id
+                )
+            elif kind == "yaml":
+                clean = self.guard.redact_yaml_like_fields(
                     text, source="http_response", trace_id=trace_id
                 )
             else:

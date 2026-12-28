@@ -351,6 +351,36 @@ _XML_ATTRIBUTE_RE = re.compile(
 )
 
 
+_YAML_KEY_PATTERN = (
+    r'(?:"(?:[^"\\\r\n]|\\.){1,128}"|\'(?:[^\'\r\n]|\'\'){1,128}\'|[A-Za-z_][A-Za-z0-9_.-]{0,127})'
+)
+_YAML_LINE_RE = re.compile(
+    r"^(?P<indent>[ \t]*)(?P<dash>(?:-[ \t]+)*)(?P<key>"
+    + _YAML_KEY_PATTERN
+    + r')(?P<colon>[ \t]*:[ \t]*)(?P<value>[^\r\n]*)$'
+)
+_YAML_DOUBLE_QUOTED_RE = re.compile(
+    r'^"(?P<inner>(?:\\.|[^"\\])*)"(?P<rest>[ \t]*(?:#.*)?)$'
+)
+_YAML_SINGLE_QUOTED_RE = re.compile(
+    r"^'(?P<inner>(?:''|[^'])*)'(?P<rest>[ \t]*(?:#.*)?)$"
+)
+_YAML_PLAIN_COMMENT_RE = re.compile(r"^(?P<val>.*?)(?P<comment>[ \t]+#.*)?$")
+_YAML_BLOCK_HEADER_RE = re.compile(r"^[|>](?:[+-]?\d?|\d[+-]?)?(?:[ \t]+#.*)?$")
+
+
+def _decode_yaml_like_key(raw_key: str) -> str:
+    if len(raw_key) >= 2 and raw_key[0] == '"' and raw_key[-1] == '"':
+        try:
+            decoded = json.loads(raw_key)
+        except (TypeError, ValueError):
+            return raw_key[1:-1]
+        return decoded if isinstance(decoded, str) else raw_key
+    if len(raw_key) >= 2 and raw_key[0] == "'" and raw_key[-1] == "'":
+        return raw_key[1:-1].replace("''", "'")
+    return raw_key
+
+
 def _decode_json_fragment_key(raw_key: str) -> str:
     if "\\" not in raw_key:
         return raw_key
@@ -461,9 +491,9 @@ class Redactor:
 
         Matches balanced ``<tag ...>value</tag>`` elements (including namespace prefixes,
         attributes and CDATA sections) whose local element name is credential-like after
-        the same suffix normalization as JSON/form fields. Only the element's text is
-        replaced; tags, attributes and unrelated elements are preserved. Self-closing tags
-        and credential values stored in attributes are intentionally out of scope.
+        the same suffix normalization as JSON/form fields. Element text and
+        credential-like start-tag attributes are redacted (including self-closing tags and
+        attributes containing ``>``); tags, quotes and unrelated attributes are preserved.
         """
         if not isinstance(text, str) or not text or "<" not in text:
             return text, 0
@@ -578,6 +608,100 @@ class Redactor:
 
         clean = _XML_START_TAG_RE.sub(replace_tag, text)
         return clean, total
+
+    def redact_yaml_like_fields(self, text: str) -> tuple[str, int]:
+        """Conservatively redact credential values in YAML block-mapping lines.
+
+        Handles same-line scalar values (plain, single-quoted, double-quoted, with trailing
+        comments), optional ``- `` sequence prefixes, quoted keys and ``|``/``>`` literal
+        block scalars. Non-sensitive keys, empty/null values, already-redacted labels and
+        ordinary text lines are preserved. Flow mappings (``{password: x}``), multi-line
+        quoted scalars and nested containers under a sensitive key are out of scope.
+        """
+        if not isinstance(text, str) or not text or ":" not in text:
+            return text, 0
+        lines = text.splitlines(keepends=True)
+        out: list[str] = []
+        total = 0
+        index = 0
+
+        def split_line(line: str) -> tuple[str, str, str]:
+            if line.endswith("\r\n"):
+                return line[:-2], "\r\n", "\r\n"
+            if line.endswith("\n"):
+                return line[:-1], "\n", "\n"
+            if line.endswith("\r"):
+                return line[:-1], "\r", "\r"
+            return line, "", ""
+
+        while index < len(lines):
+            line = lines[index]
+            content, newline, _ = split_line(line)
+            match = _YAML_LINE_RE.match(content)
+            if match is None:
+                out.append(line)
+                index += 1
+                continue
+            raw_key = match.group("key")
+            key = _decode_yaml_like_key(raw_key)
+            if not self.is_sensitive_key(key):
+                out.append(line)
+                index += 1
+                continue
+            raw_value = match.group("value")
+            stripped = raw_value.strip()
+            if stripped.startswith("#") or _YAML_BLOCK_HEADER_RE.match(stripped):
+                if _YAML_BLOCK_HEADER_RE.match(stripped):
+                    out.append(line)
+                    parent_indent = len(match.group("indent"))
+                    index += 1
+                    while index < len(lines):
+                        block_line = lines[index]
+                        block_content, block_newline, _ = split_line(block_line)
+                        if not block_content.strip():
+                            out.append(block_line)
+                            index += 1
+                            continue
+                        indent_len = len(block_content) - len(block_content.lstrip(" \t"))
+                        if indent_len <= parent_indent:
+                            break
+                        if block_content[indent_len:].strip() == self.label:
+                            out.append(block_line)
+                        else:
+                            out.append(block_content[:indent_len] + self.label + block_newline)
+                            total += 1
+                        index += 1
+                    continue
+                out.append(line)
+                index += 1
+                continue
+
+            replacement: str | None = None
+            dq = _YAML_DOUBLE_QUOTED_RE.match(raw_value)
+            sq = _YAML_SINGLE_QUOTED_RE.match(raw_value) if dq is None else None
+            if dq is not None:
+                inner = dq.group("inner")
+                if inner and inner != self.label:
+                    replacement = '"' + self.label + '"' + dq.group("rest")
+            elif sq is not None:
+                inner = sq.group("inner")
+                if inner and inner != self.label:
+                    replacement = "'" + self.label + "'" + sq.group("rest")
+            else:
+                plain = _YAML_PLAIN_COMMENT_RE.match(raw_value)
+                assert plain is not None
+                val = plain.group("val")
+                comment = plain.group("comment") or ""
+                if val.strip() and val.strip().lower() not in {"null", "~"} and val.strip() != self.label:
+                    replacement = self.label + comment
+            if replacement is None:
+                out.append(line)
+                index += 1
+                continue
+            out.append(match.group("indent") + match.group("dash") + raw_key + match.group("colon") + replacement + newline)
+            total += 1
+            index += 1
+        return "".join(out), total
 
     def redact_markup_like_fields(self, text: str) -> tuple[str, int]:
         """Apply both JSON-like and XML-like conservative credential-field fallbacks."""
