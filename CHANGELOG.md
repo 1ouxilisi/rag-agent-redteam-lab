@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.39（`application/x-www-form-urlencoded` 表单响应 DLP）
+
+- **补齐 urlencoded 表单响应脱敏缺口**：此前 `application/x-www-form-urlencoded` 响应不在 JSON/文本响应检查范围内，会原样透传，`password=hunter2`、`access_token=...` 等凭据字段（短口令或不匹配密钥形状）可绕过输出 DLP。1.0.39 将 `application/x-www-form-urlencoded` 纳入 ASGI/WSGI 响应缓冲路径，并新增 `Redactor.redact_form_urlencoded` / `Guard.redact_form_urlencoded`：按顶层 `&` 键值对解析，凭据命名字段（归一化后缀匹配，含 `%70assword` 等编码键名与 `dlp.extra_sensitive_keys`）整值替换为 URL 编码的 `[REDACTED]`；非敏感字段值仍按密钥形状脱敏；保留字段顺序、重复键、空值、无等号片段及无 `=` 的原始值；跳过空值与已脱敏标签并保持幂等。
+- **覆盖范围与审计**：ASGI 与 WSGI 的 `application/x-www-form-urlencoded` 响应（含 charset 严格解码、gzip/x-gzip/deflate 解压-脱敏-重压缩与超限/解码失败 fail-closed）走同一 `redact_form_urlencoded` 路径，命中时记录 `dlp_redaction`（`source=http_response`）；普通 JSON 响应仍走递归结构化脱敏，`guard.redact_text` / `guard.redact_json_fragment` 行为不变。
+- **测试与验证**：新增 3 条离线回归（`Guard.redact_form_urlencoded` 直测：短口令、编码键名、密钥形状值、空值/无等号片段保留、幂等与审计；ASGI `application/x-www-form-urlencoded` 响应脱敏；WSGI 表单响应脱敏）；`tests/test_rag_guard.py` 146 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 148 条 rag-guard 单测，全仓离线单测 246 条；`scripts/rag_guard_fuzz.py` 575/575（报告同步 1.0.39）、`scripts/rag_guard_benchmark.py` 双栈 56/56（ASGI 顺序 GET 1244.66 req/s、p95 0.998 ms；WSGI 顺序 GET 749.56 req/s、p95 1.771 ms；0 错误）、`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（375.9s；246 条离线单测 81.324s 通过）。版本升至 `1.0.39`，中英文 README、`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.38（文本响应与模型输出内嵌 JSON 风格凭据字段脱敏）
 
 - **补齐纯文本响应与 `guard_model_output` 的凭据字段缺口**：此前 `text/plain` 等文本 HTTP 响应以及 `Guard.guard_model_output` 只做密钥形状/URL 凭据脱敏，内嵌的 JSON 风格引号键值凭据字段（如 `{"password":"hunter2",}`、`{"api_key":"short"}`）在值较短且不匹配密钥形状时会原样漏出。1.0.38 将 `Guard.guard_model_output` 与 ASGI/WSGI 的 `text/*` 响应缓冲路径改为调用 `Guard.redact_json_fragment`：先执行既有 `redact_text`（保留 mock、异常 fail-closed 与审计语义），再对引号键名 + 冒号 + 标量值的敏感字段做保守脱敏；支持有效或畸形/截断 JSON 片段、尾部逗号、未闭合字符串、裸标量、`\uXXXX` 转义键名与 `dlp.extra_sensitive_keys`，跳过空字符串/`null`/已脱敏标签并保持幂等；普通自由文本 `password: hunter2` 不触发该回退，`Guard.redact_text` / `Redactor.redact_text` 仍只做密钥形状脱敏。

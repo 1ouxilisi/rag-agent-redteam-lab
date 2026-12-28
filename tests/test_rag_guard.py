@@ -21,13 +21,14 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
+from urllib.parse import parse_qsl
 
 LAB = Path(__file__).resolve().parent.parent
 if str(LAB) not in sys.path:
     sys.path.insert(0, str(LAB))
 
 from fastapi import FastAPI, Request  # noqa: E402
-from fastapi.responses import PlainTextResponse, StreamingResponse  # noqa: E402
+from fastapi.responses import PlainTextResponse, Response, StreamingResponse  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from attacks.eval_suite import VARIANTS  # noqa: E402
@@ -777,6 +778,29 @@ class TestGuardToolPolicy(unittest.TestCase):
                 e["event"] == "dlp_redaction"
                 and e["source"] == "model_output"
                 and e.get("trace_id") == "t-json-fragment"
+                for e in events
+            )
+        )
+
+    def test_form_urlencoded_redacts_credential_fields_and_secret_shapes(self):
+        body = (
+            "user=alice&password=hunter2&%70assword=short&token=&"
+            "note=sk-abcdefghijklmnopqrstuvwx&empty=&raw&data=a+b"
+        )
+        clean = self.guard.redact_form_urlencoded(body, trace_id="t-form")
+        self.assertEqual(
+            clean,
+            "user=alice&password=%5BREDACTED%5D&%70assword=%5BREDACTED%5D&token=&"
+            "note=[REDACTED]&empty=&raw&data=a+b",
+        )
+        self.assertIn(("user", "alice"), parse_qsl(clean, keep_blank_values=True))
+        self.assertEqual(self.guard.redact_form_urlencoded(clean), clean)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "form"
+                and e.get("trace_id") == "t-form"
                 for e in events
             )
         )
@@ -2175,6 +2199,33 @@ class TestMiddleware(unittest.TestCase):
         ]
         self.assertGreaterEqual(len(dlp_events), 1)
 
+    def test_form_response_redacts_credential_fields_and_secret_shapes(self):
+        app = FastAPI()
+
+        @app.get("/form")
+        def form():
+            return Response(
+                content=(
+                    "user=alice&password=hunter2&%70assword=short&"
+                    "note=sk-abcdefghijklmnopqrstuvwx&empty="
+                ),
+                media_type="application/x-www-form-urlencoded",
+            )
+
+        app.add_middleware(RAGGuardMiddleware, guard=self.guard)
+        response = TestClient(app).get("/form")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.text,
+            "user=alice&password=%5BREDACTED%5D&%70assword=%5BREDACTED%5D&"
+            "note=[REDACTED]&empty=",
+        )
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "http_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 1)
+
     def test_sse_and_ndjson_malformed_json_credential_fields_are_redacted(self):
         app = FastAPI()
 
@@ -3280,6 +3331,33 @@ class TestWSGIMiddleware(unittest.TestCase):
         self.assertEqual(
             body,
             b'result {"password":"[REDACTED]","note":"ok",} and {"api_key":"[REDACTED]"}',
+        )
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "http_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 1)
+
+    def test_wsgi_form_response_redacts_credential_fields_and_secret_shapes(self):
+        status, headers, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(
+                    headers={"content-type": "application/x-www-form-urlencoded"},
+                    body=(
+                        b"user=alice&password=hunter2&%70assword=short&"
+                        b"note=sk-abcdefghijklmnopqrstuvwx&empty="
+                    ),
+                ),
+                guard=self.guard,
+            ),
+            path="/form",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["content-type"], "application/x-www-form-urlencoded")
+        self.assertEqual(
+            body,
+            b"user=alice&password=%5BREDACTED%5D&%70assword=%5BREDACTED%5D&"
+            b"note=[REDACTED]&empty=",
         )
         dlp_events = [
             e for e in self._audit_events()

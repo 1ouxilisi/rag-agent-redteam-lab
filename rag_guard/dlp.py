@@ -7,6 +7,7 @@ import json
 import re
 import unicodedata
 from typing import Any, Iterable
+from urllib.parse import quote_plus, unquote_plus
 
 # Ordered from most specific to most generic so composite secrets are removed first.
 # Boundaries are ASCII identifier lookarounds rather than ``\b`` so a secret directly adjacent
@@ -439,6 +440,43 @@ class Redactor:
         clean, count = self.redact_text(text)
         clean, extra = self.redact_json_like_fields(clean)
         return clean, count + extra
+
+    def redact_form_urlencoded(self, text: str) -> tuple[str, int]:
+        """Redact URL-encoded forms, including credential-named field values.
+
+        Preserves parameter order, duplicate keys, blank values and unmodified fields.
+        Keys are matched after form decoding (``%70assword`` and ``+`` included), so a
+        short password in ``password=hunter2`` is replaced rather than relying on secret
+        shape regexes; non-sensitive values are still scanned for secret shapes.
+        """
+        if not isinstance(text, str) or not text:
+            return text, 0
+        out: list[str] = []
+        total = 0
+        for part in text.split("&"):
+            if "=" not in part:
+                clean_part, count = self.redact_text(part)
+                out.append(clean_part)
+                total += count
+                continue
+            raw_key, raw_value = part.split("=", 1)
+            clean_key, key_count = self.redact_text(raw_key)
+            total += key_count
+            decoded_key = unquote_plus(raw_key)
+            decoded_value = unquote_plus(raw_value)
+            if (
+                decoded_key
+                and self.is_sensitive_key(decoded_key)
+                and decoded_value
+                and decoded_value != self.label
+            ):
+                out.append(f"{clean_key}={quote_plus(self.label, safe='')}")
+                total += 1
+            else:
+                clean_value, value_count = self.redact_text(raw_value)
+                total += value_count
+                out.append(f"{clean_key}={clean_value}")
+        return "&".join(out), total
 
     def find_secret_spans(self, text: str) -> list[tuple[int, int]]:
         """Return all built-in, policy-extra and structured-text secret match spans.

@@ -508,6 +508,24 @@ class Guard:
             )
         return clean if isinstance(clean, str) else str(clean)
 
+    def redact_form_urlencoded(
+        self, text: str, *, source: str = "form", trace_id: str | None = None
+    ) -> str:
+        """Redact URL-encoded form bodies, including credential-named field values."""
+        if self._redactor is None:
+            return text
+        clean, count = self._redactor.redact_form_urlencoded(text)
+        if count:
+            self.log_event(
+                {
+                    "event": "dlp_redaction",
+                    "trace_id": trace_id or uuid.uuid4().hex,
+                    "source": source,
+                    "count": count,
+                }
+            )
+        return clean if isinstance(clean, str) else str(clean)
+
     def has_secret_across_boundary(self, prefix: str, suffix: str) -> bool:
         """Detect a secret token split across two adjacent output chunks (DLP must be enabled)."""
         if self._redactor is None:

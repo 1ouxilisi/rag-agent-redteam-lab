@@ -502,7 +502,7 @@ class RAGGuardWSGIMiddleware:
             start_response(status_line, _append_trace_header(raw_headers, trace_id), captured.get("exc_info"))
             return _prepend_iterable([], app_iter)
 
-        if kind in {"json", "text"}:
+        if kind in {"json", "text", "form"}:
             return self._buffered_response(
                 status_line,
                 raw_headers,
@@ -595,7 +595,7 @@ class RAGGuardWSGIMiddleware:
                 return [raw]
             inspect_raw = decoded
 
-        if kind == "text":
+        if kind in {"text", "form"}:
             _, response_charset, charset_error = _parse_request_content_type(
                 _header_first_value(header_bytes, b"content-type") or ""
             )
@@ -619,7 +619,12 @@ class RAGGuardWSGIMiddleware:
                 start_response(status_line, trace_headers, exc_info)
                 return [raw]
             text, response_encoding, response_prefix = decoded_text
-            clean = self.guard.redact_json_fragment(text, source="http_response", trace_id=trace_id)
+            if kind == "form":
+                clean = self.guard.redact_form_urlencoded(
+                    text, source="http_response", trace_id=trace_id
+                )
+            else:
+                clean = self.guard.redact_json_fragment(text, source="http_response", trace_id=trace_id)
             clean_text = clean if isinstance(clean, str) else str(clean)
             new_body = _encode_text_payload(clean_text, response_encoding, response_prefix)
         else:

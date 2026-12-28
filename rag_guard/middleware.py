@@ -942,7 +942,7 @@ class RAGGuardMiddleware:
                             }
                         )
                     return
-                if kind in {"json", "text"}:
+                if kind in {"json", "text", "form"}:
                     state["status"] = status
                     state["headers"] = headers
                     state["mode"] = "buffer"
@@ -1087,7 +1087,7 @@ class RAGGuardMiddleware:
                     return
                 inspect_raw = decoded
             kind = state.get("kind", "json")
-            if kind == "text":
+            if kind in {"text", "form"}:
                 _, response_charset, charset_error = _parse_request_content_type(
                     _header_first_value(state["headers"], b"content-type") or ""
                 )
@@ -1112,9 +1112,14 @@ class RAGGuardMiddleware:
                     state["mode"] = "done"
                     return
                 text, response_encoding, response_prefix = decoded_text
-                clean_text = self.guard.redact_json_fragment(
-                    text, source="http_response", trace_id=trace_id
-                )
+                if kind == "form":
+                    clean_text = self.guard.redact_form_urlencoded(
+                        text, source="http_response", trace_id=trace_id
+                    )
+                else:
+                    clean_text = self.guard.redact_json_fragment(
+                        text, source="http_response", trace_id=trace_id
+                    )
                 if not isinstance(clean_text, str):
                     clean_text = str(clean_text)
                 new_body = _encode_text_payload(clean_text, response_encoding, response_prefix)
@@ -1621,6 +1626,8 @@ def _response_kind(headers: list[tuple[bytes, bytes]]) -> str | None:
                 return "sse"
             if media_type in _NDJSON_TYPES:
                 return "ndjson"
+            if media_type == "application/x-www-form-urlencoded":
+                return "form"
             if media_type.startswith("text/") or media_type in _TEXT_RESPONSE_TYPES or media_type.endswith("+xml"):
                 return "text"
             return None
