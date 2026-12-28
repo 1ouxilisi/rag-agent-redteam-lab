@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 — rag-guard 1.0.37（畸形/截断 JSON 凭据字段回退脱敏）
+
+- **补齐流式与 WebSocket 畸形 JSON 的字段名脱敏缺口**：此前 SSE/NDJSON event/line 与 WebSocket 出站帧仅在严格 `json.loads` 成功时按敏感字段名脱敏；尾部逗号、截断、畸形嵌套或过深嵌套的 JSON 会回退为纯文本密钥形状脱敏，短口令（如 `{"password":"hunter2",}`、`{"api_key":"short",}`）会原样漏出。1.0.37 新增 `Redactor.redact_json_like_fields` 与 `Guard.redact_json_fragment`：先执行既有文本密钥/DLP 脱敏（保持 `guard.redact_text` 异常与审计语义），再对 JSON 风格引号键名 + 冒号 + 标量值保守脱敏；支持尾部逗号、未闭合字符串、裸数字/标量、`\uXXXX` 转义键名与 `dlp.extra_sensitive_keys`，跳过空字符串/`null`/已脱敏标签并保持幂等；普通自由文本 `password: hunter2` 不触发该回退。
+- **覆盖范围与审计**：ASGI/WSGI 的 SSE 与 NDJSON 畸形 payload 以及 WebSocket 文本/UTF-8 二进制畸形 JSON 帧均走同一回退并记录 `dlp_redaction`（`source=http_response` / `websocket_response`）；有效 JSON 仍走原递归结构化脱敏，不改变字段名规则。被尾部逗号/截断等破坏的敏感对象容器只对其中的标量敏感字段逐个脱敏，不整块抹掉非敏感内容，文档已如实说明。
+- **测试与验证**：新增 4 条离线回归（`Redactor.redact_json_fragment` 畸形/截断/转义键/幂等/普通文本不误删直测、ASGI SSE 与 NDJSON 畸形凭据字段脱敏、WebSocket 文本/二进制/截断畸形 JSON 帧脱敏、WSGI SSE/NDJSON 畸形凭据字段脱敏）；`tests/test_rag_guard.py` 140 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 142 条 rag-guard 单测，全仓离线单测 240 条；`scripts/rag_guard_fuzz.py` 575/575（报告同步 1.0.37）、`scripts/rag_guard_benchmark.py` 双栈 56/56（ASGI 顺序 GET 1200.23 req/s、p95 0.983 ms；WSGI 顺序 GET 765.92 req/s、p95 1.718 ms；0 错误）、`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（374.6s；240 条离线单测 80.446s 通过）。版本升至 `1.0.37`，中英文 README、`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.36（跨字段/格式切换拆分密钥检测与有界流式状态）
 
 - **补齐流式跨字段与 JSON/非 JSON 切换拆分绕过**：`_stream_accept_event` 此前只比较同一 JSON 字段路径的上一段尾部，攻击者把 `sk-` 前缀与剩余字符分别放进不同 JSON 字段（如 `{"a":"sk-abc"}` → `{"b":"def..."}`），或在 JSON 字段与纯文本 payload 间切换即可绕过。1.0.36 在保留同路径 4096 字符尾部检查的同时，对每个新分片额外检查最近 4096 字符的拼接尾部与最近 8 个已发字符串分片，命中跨边界密钥立即终止 SSE/NDJSON 流（`reason=split_secret_across_events`）或关闭 WebSocket（`reason=split_secret_across_frames`，close `1008`），同样覆盖同一事件内多个字段、JSON 帧与 UTF-8 二进制/文本帧切换及跨帧多段拼接。

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 import re
 import unicodedata
 from typing import Any, Iterable
@@ -321,6 +322,23 @@ def find_secret_literal_spans(
     return sorted(set(spans))
 
 
+_JSON_FRAGMENT_FIELD_RE = re.compile(
+    r'(?P<prefix>"(?P<key>(?:[^"\\\r\n]|\\.){1,128})"\s*:\s*)'
+    r'(?P<value>"(?:\\.|[^"\\\r\n])*(?:"|(?=\r?$))|[^\s,}\]\[{"]+)',
+    re.MULTILINE,
+)
+
+
+def _decode_json_fragment_key(raw_key: str) -> str:
+    if "\\" not in raw_key:
+        return raw_key
+    try:
+        decoded = json.loads(f'"{raw_key}"')
+    except (TypeError, ValueError):
+        return raw_key
+    return decoded if isinstance(decoded, str) else raw_key
+
+
 class Redactor:
     """Redact common secret shapes and credential-named fields while preserving structure."""
 
@@ -382,6 +400,45 @@ class Redactor:
             cursor = end
         pieces.append(text[cursor:])
         return "".join(pieces), len(merged)
+
+    def redact_json_like_fields(self, text: str) -> tuple[str, int]:
+        """Conservatively redact scalar values of quoted credential-like keys in raw text.
+
+        Used as the malformed-JSON fallback after normal text-shape DLP. Only quoted keys
+        followed by ``:`` and a scalar value are redacted, so ordinary prose such as
+        ``password: hunter2`` is still left to text-shape DLP rather than being broadly matched.
+        """
+        if not isinstance(text, str) or not text or '"' not in text:
+            return text, 0
+        clean = text
+        extra = 0
+
+        def replace(match: re.Match[str]) -> str:
+            nonlocal extra
+            key = _decode_json_fragment_key(match.group("key"))
+            if not self.is_sensitive_key(key):
+                return match.group(0)
+            raw_value = match.group("value")
+            if raw_value.startswith('"'):
+                inner = raw_value[1:-1] if raw_value.endswith('"') and len(raw_value) >= 2 else raw_value[1:]
+                if not inner or inner == self.label:
+                    return match.group(0)
+                replacement = json.dumps(self.label, ensure_ascii=False)
+            else:
+                if raw_value == "null" or raw_value == self.label:
+                    return match.group(0)
+                replacement = self.label
+            extra += 1
+            return match.group("prefix") + replacement
+
+        clean = _JSON_FRAGMENT_FIELD_RE.sub(replace, clean)
+        return clean, extra
+
+    def redact_json_fragment(self, text: str) -> tuple[str, int]:
+        """Redact text secrets plus JSON-like credential fields in malformed JSON fragments."""
+        clean, count = self.redact_text(text)
+        clean, extra = self.redact_json_like_fields(clean)
+        return clean, count + extra
 
     def find_secret_spans(self, text: str) -> list[tuple[int, int]]:
         """Return all built-in, policy-extra and structured-text secret match spans.

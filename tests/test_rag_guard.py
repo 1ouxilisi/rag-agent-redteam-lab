@@ -349,6 +349,29 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertEqual(linked_count, 1)
         self.assertEqual(linked, "[doc](https://example.com/?token=[X])")
 
+    def test_redactor_redacts_json_like_fragment_credentials_and_is_idempotent(self):
+        redactor = Redactor(label="[X]", extra_sensitive_keys=["custom_pin"])
+        cases = {
+            '{"password":"hunter2","note":"ok",}': '{"password":"[X]","note":"ok",}',
+            '{"custom_pin":123456,}': '{"custom_pin":[X],}',
+            '{"pass\\u0077ord":"hunter2"}': '{"pass\\u0077ord":"[X]"}',
+            '{"password":"hunter2': '{"password":"[X]"',
+            '{"password":"[X]"}': '{"password":"[X]"}',
+            '{"password":null}': '{"password":null}',
+            '{"password":""}': '{"password":""}',
+            "password: hunter2": "password: hunter2",
+            '{"note":"sk-abcdefghijklmnop",}': '{"note":"[X]",}',
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                clean, count = redactor.redact_json_fragment(source)
+                self.assertEqual(clean, expected)
+                again, again_count = redactor.redact_json_fragment(clean)
+                self.assertEqual(again, clean)
+                self.assertEqual(again_count, 0)
+                if source != expected:
+                    self.assertGreaterEqual(count, 1)
+
     def test_redactor_masks_secrets_directly_adjacent_to_cjk(self):
         redactor = Redactor(label="[X]")
         cases = {
@@ -1388,6 +1411,36 @@ class TestMiddleware(unittest.TestCase):
         self.assertIn(("ws-cross-field", "split_secret_across_frames"), split_reasons)
         self.assertIn(("ws-format-switch", "split_secret_across_frames"), split_reasons)
 
+    def test_websocket_malformed_json_credential_fields_are_redacted(self):
+        outgoing = [
+            {"type": "websocket.send", "text": '{"password":"hunter2","note":"ok",}'},
+            {"type": "websocket.send", "bytes": b'{"token":"short","ok":true,}'},
+            {"type": "websocket.send", "text": '{"password":"hunter2'},
+            {"type": "websocket.close", "code": 1000},
+        ]
+        sent = _asgi_websocket(
+            RAGGuardMiddleware(_websocket_response_app(outgoing), guard=self.guard),
+            path="/ws/stream",
+            headers={"x-trace-id": "ws-malformed-json"},
+        )
+        self.assertEqual(
+            [m["text"] for m in sent if m["type"] == "websocket.send" and m.get("text") is not None],
+            [
+                '{"password":"[REDACTED]","note":"ok",}',
+                '{"password":"[REDACTED]"',
+            ],
+        )
+        self.assertEqual(
+            [m["bytes"] for m in sent if m["type"] == "websocket.send" and m.get("bytes") is not None],
+            [b'{"token":"[REDACTED]","ok":true,}'],
+        )
+        self.assertEqual([m for m in sent if m["type"] == "websocket.close"][-1]["code"], 1000)
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "websocket_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 3)
+
     def test_websocket_oversize_message_fails_closed_or_open(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"
         oversized = "x" * 80 + secret
@@ -2083,6 +2136,46 @@ class TestMiddleware(unittest.TestCase):
             if e["event"] == "response_not_inspected" and e["reason"] == "split_secret_across_events"
         ]
         self.assertGreaterEqual(len(split_events), 2)
+
+    def test_sse_and_ndjson_malformed_json_credential_fields_are_redacted(self):
+        app = FastAPI()
+
+        @app.get("/sse")
+        def sse():
+            async def events():
+                yield b'event: message\ndata: {"password":"hunter2","note":"ok",}\n\n'
+                yield b'data: {"ok":true}\n\n'
+
+            return StreamingResponse(events(), media_type="text/event-stream")
+
+        @app.get("/ndjson")
+        def ndjson():
+            async def lines():
+                yield b'{"api_key":"short","note":"ok",}\n'
+                yield b'{"ok":true}\n'
+
+            return StreamingResponse(lines(), media_type="application/x-ndjson")
+
+        app.add_middleware(RAGGuardMiddleware, guard=self.guard)
+        client = TestClient(app)
+        sse_response = client.get("/sse")
+        self.assertEqual(sse_response.status_code, 200)
+        self.assertEqual(
+            sse_response.text,
+            'event: message\ndata: {"password":"[REDACTED]","note":"ok",}\n\n'
+            'data: {"ok":true}\n\n',
+        )
+        ndjson_response = client.get("/ndjson")
+        self.assertEqual(ndjson_response.status_code, 200)
+        self.assertEqual(
+            ndjson_response.text,
+            '{"api_key":"[REDACTED]","note":"ok",}\n{"ok":true}\n',
+        )
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "http_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 2)
 
     def test_sse_ndjson_cross_field_and_format_switch_split_secret_fail_closed(self):
         app = FastAPI()
@@ -3132,6 +3225,40 @@ class TestWSGIMiddleware(unittest.TestCase):
             if e["event"] == "response_not_inspected" and e["reason"] == "split_secret_across_events"
         ]
         self.assertGreaterEqual(len(split_events), 2)
+
+    def test_wsgi_sse_and_ndjson_malformed_json_credential_fields_are_redacted(self):
+        sse_chunks = [
+            b'event: message\ndata: {"password":"hunter2",}\n\n',
+            b'data: {"ok":true}\n\n',
+        ]
+        status, _, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(headers={"content-type": "text/event-stream"}, chunks=sse_chunks),
+                guard=self.guard,
+            ),
+            path="/stream",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            body,
+            b'event: message\ndata: {"password":"[REDACTED]",}\n\n'
+            b'data: {"ok":true}\n\n',
+        )
+        ndjson_chunks = [b'{"client_secret":"s3cr3t",}\n', b'{"ok":true}\n']
+        status, _, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(headers={"content-type": "application/x-ndjson"}, chunks=ndjson_chunks),
+                guard=self.guard,
+            ),
+            path="/stream",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, b'{"client_secret":"[REDACTED]",}\n{"ok":true}\n')
+        dlp_events = [
+            e for e in self._audit_events()
+            if e["event"] == "dlp_redaction" and e.get("source") == "http_response"
+        ]
+        self.assertGreaterEqual(len(dlp_events), 2)
 
     def test_wsgi_sse_ndjson_cross_field_and_format_switch_split_secret_fail_closed(self):
         sse_chunks = [

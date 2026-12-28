@@ -171,7 +171,7 @@ def _redact_structured_text(
     clean_json = _clean_json_payload(guard, text, source=source, trace_id=trace_id)
     if clean_json is not None:
         return clean_json
-    clean = guard.redact_text(text, source=source, trace_id=trace_id)
+    clean = guard.redact_json_fragment(text, source=source, trace_id=trace_id)
     return clean if isinstance(clean, str) else str(clean)
 
 
@@ -189,13 +189,13 @@ def _redact_sse_event_bytes(guard: Any, raw: bytes, trace_id: str) -> bytes:
             payload_parts.append(value)
             data_indices.append(index)
     if not data_indices:
-        clean = guard.redact_text(text, source="http_response", trace_id=trace_id)
+        clean = guard.redact_json_fragment(text, source="http_response", trace_id=trace_id)
         return (clean if isinstance(clean, str) else str(clean)).encode("utf-8")
     clean_payload = _clean_json_payload(
         guard, "\n".join(payload_parts), source="http_response", trace_id=trace_id
     )
     if clean_payload is None:
-        clean = guard.redact_text(text, source="http_response", trace_id=trace_id)
+        clean = guard.redact_json_fragment(text, source="http_response", trace_id=trace_id)
         return (clean if isinstance(clean, str) else str(clean)).encode("utf-8")
     if clean_payload == "\n".join(payload_parts):
         return raw
