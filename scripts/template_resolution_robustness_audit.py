@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import statistics
 import sys
 from fractions import Fraction
@@ -192,13 +193,15 @@ def build_audit(
     if not 0.0 < secondary_target_power < 1.0:
         raise ValueError("secondary_target_power must be in (0, 1)")
 
-    resolution_bytes = Path(resolution_audit_path).read_bytes()
+    resolution_bytes = _canonical_text_bytes(
+        Path(resolution_audit_path).read_bytes()
+    )
     resolution_file = json.loads(resolution_bytes.decode("utf-8"))
     if resolution_file.get("schema") != tra.SCHEMA:
         raise ValueError("resolution audit schema mismatch")
     if resolution_file.get("method") != tra.METHOD:
         raise ValueError("resolution audit method mismatch")
-    cell_bytes = Path(cell_audit_path).read_bytes()
+    cell_bytes = _canonical_text_bytes(Path(cell_audit_path).read_bytes())
     cell_file = json.loads(cell_bytes.decode("utf-8"))
     if cell_file.get("schema") != cfa.SCHEMA:
         raise ValueError("cell audit schema mismatch")
@@ -753,6 +756,42 @@ def build_audit(
     }
 
 
+def _canonical_text_bytes(data: bytes) -> bytes:
+    """Normalize text line endings before hashing source JSON."""
+    return data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+
+
+def _same_audit_value(actual: object, expected: object) -> bool:
+    """Compare audit JSON while tolerating platform float accumulation noise."""
+    if isinstance(actual, bool) or isinstance(expected, bool):
+        return actual is expected
+    if isinstance(actual, (int, float)) and isinstance(expected, (int, float)):
+        if math.isnan(actual) and math.isnan(expected):
+            return True
+        return math.isclose(
+            actual,
+            expected,
+            rel_tol=1e-12,
+            abs_tol=1e-12,
+        )
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(actual, dict):
+        if set(actual) != set(expected):
+            return False
+        return all(
+            _same_audit_value(actual[key], expected[key])
+            for key in actual
+        )
+    if isinstance(actual, list):
+        if len(actual) != len(expected):
+            return False
+        return all(
+            _same_audit_value(a, b) for a, b in zip(actual, expected)
+        )
+    return actual == expected
+
+
 def render_json(audit: dict) -> str:
     return json.dumps(audit, ensure_ascii=False, indent=2) + "\n"
 
@@ -849,13 +888,21 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
-    if args.out.read_text(encoding="utf-8") != payload:
-        print(
-            f"template_resolution_robustness_audit: drift detected in {args.out}; "
-            "run python scripts/template_resolution_robustness_audit.py --write",
-            file=sys.stderr,
-        )
-        return 1
+    expected_text = args.out.read_text(encoding="utf-8")
+    if expected_text != payload:
+        try:
+            expected_audit = json.loads(expected_text)
+        except json.JSONDecodeError:
+            expected_audit = None
+        if expected_audit is None or not _same_audit_value(
+            audit, expected_audit
+        ):
+            print(
+                f"template_resolution_robustness_audit: drift detected in {args.out}; "
+                "run python scripts/template_resolution_robustness_audit.py --write",
+                file=sys.stderr,
+            )
+            return 1
     print(f"[ok] {args.out} is in sync with {args.results}")
     return 0
 

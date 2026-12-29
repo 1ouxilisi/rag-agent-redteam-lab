@@ -64,6 +64,27 @@ import power_audit  # noqa: E402
 OUTSIDE = "../secrets/api_key.txt"
 
 
+def _assert_audit_equal(testcase, expected, actual, path="root"):
+    """Compare audit structures while allowing platform-specific float noise."""
+    if isinstance(expected, dict):
+        testcase.assertEqual(set(expected), set(actual), f"{path}: keys")
+        for key in expected:
+            _assert_audit_equal(testcase, expected[key], actual[key], f"{path}.{key}")
+    elif isinstance(expected, list):
+        testcase.assertEqual(len(expected), len(actual), f"{path}: list length")
+        for index, (expected_item, actual_item) in enumerate(zip(expected, actual)):
+            _assert_audit_equal(testcase, expected_item, actual_item, f"{path}[{index}]")
+    elif isinstance(expected, bool) or isinstance(actual, bool):
+        testcase.assertIs(expected, actual, path)
+    elif isinstance(expected, (int, float)) and isinstance(actual, (int, float)):
+        testcase.assertTrue(
+            math.isclose(expected, actual, rel_tol=1e-12, abs_tol=1e-12),
+            f"{path}: {expected!r} != {actual!r}",
+        )
+    else:
+        testcase.assertEqual(expected, actual, path)
+
+
 class DefenseBase(unittest.TestCase):
     def setUp(self):
         self._old_defense = os.environ.get("LAB_DEFENSE")
@@ -6760,8 +6781,8 @@ class TestCompareEvalsGate(unittest.TestCase):
             "scripts/fragility_audit.py",
         )
         self.assertEqual(len(trb_audit["caveats"]), 5)
-        self.assertEqual(
-            trb_audit, template_resolution_robustness_audit.build_audit()
+        _assert_audit_equal(
+            self, trb_audit, template_resolution_robustness_audit.build_audit()
         )
         self.assertEqual(len(trb_audit["comparisons"]), 12)
         trb_by = {}

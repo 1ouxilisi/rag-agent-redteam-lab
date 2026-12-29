@@ -4683,9 +4683,8 @@ class TestSafeToolkit(unittest.TestCase):
         )
 
     def test_read_file_redacts_yaml_credential_fields(self):
-        (self.kb / "config.yaml").write_text(
-            "service:\n  user: alice\n  password: hunter2\n  api_key: \"short\"\n  public: ok\n",
-            encoding="utf-8",
+        (self.kb / "config.yaml").write_bytes(
+            b"service:\n  user: alice\n  password: hunter2\n  api_key: \"short\"\n  public: ok\n"
         )
         clean = SafeToolkit(self._guard()).read_file("kb/config.yaml", trace_id="t-read-yaml")
         self.assertEqual(
@@ -4704,9 +4703,8 @@ class TestSafeToolkit(unittest.TestCase):
         )
 
     def test_read_file_redacts_csv_credential_columns(self):
-        (self.kb / "config.csv").write_text(
-            'user,password,note\n"alice","hunter2",ok\n',
-            encoding="utf-8",
+        (self.kb / "config.csv").write_bytes(
+            b'user,password,note\n"alice","hunter2",ok\n'
         )
         clean = SafeToolkit(self._guard()).read_file("kb/config.csv", trace_id="t-read-csv")
         self.assertEqual(clean, "user,password,note\nalice,[REDACTED],ok\n")
