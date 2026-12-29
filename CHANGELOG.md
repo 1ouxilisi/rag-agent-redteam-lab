@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.73（YAML flow 跨行引号键脱敏）
+
+- 修复 YAML flow 映射键为跨行引号字符串时漏脱敏：此前 `_YAML_KEY_PATTERN` 的引号分支禁止 `\r\n`，`{"api\n key": hunter2}`、`[{ "client\n secret": s3cr3t }]`、flow 显式键 `{? "api\n key": hunter2}` 以及中文跨行键 `"用户\n 密码"` 的键名无法匹配 `_YAML_KEY_FULL_RE`，值原样泄露。1.0.73 允许引号键内部包含换行（仍限制 128 字符），按完整引号内容解码并归一化后匹配敏感后缀，命中时保留键名的多行引号格式与空白，仅对值整值替换并支持幂等。
+- 覆盖范围：YAML flow 映射/序列/嵌套 flow/flow 显式键，以及 `Redactor.redact_yaml_like_fields` 经 ASGI/WSGI YAML 响应、SafeToolkit `.yaml`/`.yml` 文件与 YAML HTTP 响应路径。
+- 测试与验证：新增 `test_yaml_multiline_quoted_flow_keys_are_redacted`（跨行双引号/单引号 flow 键、嵌套 flow 序列、flow 显式键、中文跨行键、引号内普通换行不误改、幂等与审计）。当前 rag-guard 单测 204 条（`test_rag_guard.py` 202 + `wsgi_errors` 2），全仓 302 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（386.2s，302 条离线单测 85.102s）。
+
 ## 2026-12-29 — rag-guard 1.0.72（中文凭据字段名脱敏）
 
 - 修复结构化凭据字段使用中文键名时漏脱敏：此前 `_normalize_key_name` 只保留 `[a-z0-9]`，`{"密码":"hunter2"}`、`密码: hunter2`、`api密钥: s3cr3t`、`? 数据库密码\n: hunter2`、CSV `用户,密码`、urlencoded `%E5%AF%86%E7%A0%81=hunter2`、XML `<密码>hunter2</密码>`、`<config 密码="hunter2"/>` 都不会脱敏，`extra_sensitive_keys` 也无法配置中文名。1.0.72 将字段名归一化改为 NFKC + 保留 Unicode 字母数字，并内置常见中文凭据后缀 `密码`/`口令`/`密钥`/`秘钥`/`私钥`/`令牌`/`凭证`/`凭据`/`授权码`/`会话id`；YAML plain 键与 XML 元素/属性名解析同步支持 Unicode 字母，JSON/YAML/CSV/urlencoded/XML 中文键沿用原有整值脱敏、幂等与审计路径。

@@ -366,7 +366,7 @@ _XML_ATTRIBUTE_RE = re.compile(
 
 
 _YAML_KEY_PATTERN = (
-    r'(?:"(?:[^"\\\r\n]|\\.){1,128}"|\'(?:[^\'\r\n]|\'\'){1,128}\'|[^\W\d][\w.-]{0,127}(?:[ \t]+\w[\w.-]{0,127}){0,8})'
+    r'(?:"(?:[^"\\]|\\.){1,128}"|\'(?:[^\']|\'\'){1,128}\'|[^\W\d][\w.-]{0,127}(?:[ \t]+\w[\w.-]{0,127}){0,8})'
 )
 _YAML_LINE_RE = re.compile(
     r"^(?P<indent>[ \t]*)(?P<dash>(?:-[ \t]+)*)(?P<key>"
@@ -929,7 +929,8 @@ class Redactor:
         Plain and quoted explicit keys continued over indented lines (``? api`` +
         ``  key`` / ``? "client`` + ``  secret"``), including keys that start on the
         line after a bare ``?``, are decoded and matched as one key.
-        Flow explicit keys (``{? password: hunter}``) are redacted as well.
+        Flow explicit keys (``{? password: hunter}``) and flow mapping keys whose
+        quoted name spans multiple lines are redacted as well.
         """
         if not isinstance(text, str) or not text or ":" not in text:
             return text, 0

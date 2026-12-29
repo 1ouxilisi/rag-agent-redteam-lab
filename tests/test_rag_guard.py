@@ -1691,6 +1691,64 @@ class TestGuardToolPolicy(unittest.TestCase):
             '{"证件号":"[REDACTED]"}',
         )
 
+    def test_yaml_multiline_quoted_flow_keys_are_redacted(self):
+        source = (
+            "{\n"
+            "  \"api\n"
+            "   key\": hunter2,\n"
+            "  user: ok\n"
+            "}\n"
+            "[{ \"client\n"
+            " secret\": s3cr3t, note: ok }]\n"
+            "{\n"
+            "  ? \"api\n"
+            "     key\"\n"
+            "  : hunter2\n"
+            "}\n"
+            "{\n"
+            "  \"用户\n"
+            "   密码\": hunter2\n"
+            "}\n"
+        )
+        expected = (
+            "{\n"
+            "  \"api\n"
+            "   key\": [REDACTED],\n"
+            "  user: ok\n"
+            "}\n"
+            "[{ \"client\n"
+            " secret\": [REDACTED], note: ok }]\n"
+            "{\n"
+            "  ? \"api\n"
+            "     key\"\n"
+            "  : [REDACTED]\n"
+            "}\n"
+            "{\n"
+            "  \"用户\n"
+            "   密码\": [REDACTED]\n"
+            "}\n"
+        )
+        clean = self.guard.redact_yaml_like_fields(
+            source, trace_id="t-yaml-multiline-flow-keys"
+        )
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_yaml_like_fields(clean), clean)
+        self.assertEqual(
+            self.guard.redact_yaml_like_fields(
+                '{"note": "line1\nline2", password: ok}'
+            ),
+            '{"note": "line1\nline2", password: [REDACTED]}',
+        )
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "yaml"
+                and e.get("trace_id") == "t-yaml-multiline-flow-keys"
+                for e in events
+            )
+        )
+
     def test_csv_comment_and_title_preamble_headers_are_redacted(self):
         source = (
             "# export, ops\n"
