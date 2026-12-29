@@ -1508,6 +1508,64 @@ class TestMiddleware(unittest.TestCase):
         self.assertEqual([m for m in oversized if m["type"] == "websocket.send"], [])
         self.assertEqual([m for m in oversized if m["type"] == "websocket.close"][-1]["code"], 1009)
 
+    def test_websocket_utf16_bom_binary_frames_are_redacted_with_bom_preserved(self):
+        le_text = '{"password":"hunter2","user":"alice"}'
+        be_text = "token=sk-abcdefghijklmnopqrstuvwx"
+        outgoing = [
+            {"type": "websocket.send", "bytes": b"\xff\xfe" + le_text.encode("utf-16-le")},
+            {"type": "websocket.send", "bytes": b"\xfe\xff" + be_text.encode("utf-16-be")},
+            {"type": "websocket.close", "code": 1000},
+        ]
+        sent = _asgi_websocket(
+            RAGGuardMiddleware(_websocket_response_app(outgoing), guard=self.guard),
+            path="/ws/stream",
+            headers={"x-trace-id": "ws-utf16-1"},
+        )
+        binaries = [m["bytes"] for m in sent if m["type"] == "websocket.send" and m.get("bytes") is not None]
+        self.assertEqual(
+            binaries,
+            [
+                b"\xff\xfe" + '{"password":"[REDACTED]","user":"alice"}'.encode("utf-16-le"),
+                b"\xfe\xff" + "token=[REDACTED]".encode("utf-16-be"),
+            ],
+        )
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "websocket_response"
+                and e["trace_id"] == "ws-utf16-1"
+                for e in self._audit_events()
+            )
+        )
+
+    def test_websocket_utf16_binary_split_secret_fails_closed(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        outgoing = [
+            {"type": "websocket.send", "bytes": b"\xff\xfe" + ("prefix " + secret[:6]).encode("utf-16-le")},
+            {"type": "websocket.send", "bytes": b"\xfe\xff" + secret[6:].encode("utf-16-be")},
+            {"type": "websocket.close", "code": 1000},
+        ]
+        sent = _asgi_websocket(
+            RAGGuardMiddleware(_websocket_response_app(outgoing), guard=self.guard),
+            path="/ws/stream",
+            headers={"x-trace-id": "ws-utf16-split"},
+        )
+        send_frames = [m for m in sent if m["type"] == "websocket.send"]
+        self.assertEqual(len(send_frames), 1)
+        self.assertEqual(
+            send_frames[0]["bytes"], b"\xff\xfe" + f"prefix {secret[:6]}".encode("utf-16-le")
+        )
+        closes = [m for m in sent if m["type"] == "websocket.close"]
+        self.assertEqual(closes[-1]["code"], 1008)
+        self.assertTrue(
+            any(
+                e["event"] == "websocket_message_not_inspected"
+                and e["reason"] == "split_secret_across_frames"
+                and e["trace_id"] == "ws-utf16-split"
+                for e in self._audit_events()
+            )
+        )
+
     def test_websocket_split_secret_across_frames_fails_closed(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"
         self.assertTrue(self.guard.has_secret_across_boundary(secret[:6], secret[6:]))

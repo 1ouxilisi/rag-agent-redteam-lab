@@ -613,16 +613,26 @@ class RAGGuardMiddleware:
             text = message.get("text")
             raw_bytes = message.get("bytes")
             is_binary = not isinstance(text, str) and isinstance(raw_bytes, (bytes, bytearray))
+            binary_codec: str | None = None
+            binary_bom = b""
             if isinstance(text, str):
                 candidate = text
                 size = len(text.encode("utf-8", "surrogatepass"))
             elif is_binary:
                 payload_bytes = bytes(raw_bytes)
                 size = len(payload_bytes)
+                if payload_bytes.startswith(b"\xff\xfe"):
+                    binary_codec, binary_bom = "utf-16-le", b"\xff\xfe"
+                elif payload_bytes.startswith(b"\xfe\xff"):
+                    binary_codec, binary_bom = "utf-16-be", b"\xfe\xff"
                 try:
                     # Text sent in a binary frame (common for JSON/protobuf bridges) still
-                    # needs DLP; opaque non-UTF-8 binary remains untouched.
-                    candidate = payload_bytes.decode("utf-8")
+                    # needs DLP; UTF-16 BOM text is decoded/re-encoded with the same BOM,
+                    # while opaque non-UTF-8/non-UTF-16 binary remains untouched.
+                    if binary_codec is not None:
+                        candidate = payload_bytes[len(binary_bom):].decode(binary_codec)
+                    else:
+                        candidate = payload_bytes.decode("utf-8")
                 except UnicodeDecodeError:
                     candidate = None
             else:
@@ -699,7 +709,10 @@ class RAGGuardMiddleware:
                     if clean != candidate:
                         message = dict(message)
                         if is_binary:
-                            message["bytes"] = clean.encode("utf-8")
+                            if binary_codec is not None:
+                                message["bytes"] = binary_bom + clean.encode(binary_codec)
+                            else:
+                                message["bytes"] = clean.encode("utf-8")
                         else:
                             message["text"] = clean
             await send(message)

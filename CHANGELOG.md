@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.47（ASGI WebSocket UTF-16 BOM 二进制帧脱敏）
+
+- **补齐 WebSocket UTF-16 二进制帧缺口**：此前 ASGI WebSocket 出站二进制帧只按严格 UTF-8 解码，带 BOM 的 UTF-16 文本/JSON（如 `b"\xff\xfe" + "{\"password\":\"hunter2\"}".encode("utf-16-le")`）被当作不透明二进制原样透传，短凭据会漏出。1.0.47 在 `_handle_websocket` 识别 `FF FE`（UTF-16LE）与 `FE FF`（UTF-16BE），剥离 BOM 后解码并走既有 `_redact_structured_text` 与跨帧拆分检测；命中时按原 BOM 与字节序重新编码回写，BOM 保真且幂等。
+- **同步精简版 README 自检**：上游 `4b10623` 将 `README.md` 精简为一屏版并移除 Mermaid 图，`scripts/selfcheck.py` 原先强制两份 README 都必须内嵌 Mermaid 图会误报；1.0.47 将校验改为两份 README 仍须携带 headline numbers、至少一份保留 Mermaid 图（当前为 `README.en.md`），不改变精简版 README 内容。
+- **边界与兼容**：仅接受带 BOM 的 UTF-16；奇数字节、非法 UTF-16/代理项或不带 BOM 的二进制仍按不透明二进制原样透传并清空跨帧状态（受帧大小上限约束）；UTF-8 二进制帧既有的 DLP 路径不变；`websocket_message_not_inspected` 审计与 close `1008`/`1009`/`1011` 语义不变。
+- **测试与验证**：新增 2 条离线回归（UTF-16LE/UTF-16BE JSON/密钥脱敏且 BOM 与字节序保留；UTF-16 跨帧拆分密钥 close `1008` 与审计）；`tests/test_rag_guard.py` 170 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 172 条 rag-guard 单测，全仓离线单测 270 条；`scripts/rag_guard_fuzz.py` 575/575（报告同步 1.0.47）、`scripts/rag_guard_benchmark.py` 双栈 56/56（ASGI 顺序 GET 951.09 req/s、p95 1.448 ms；WSGI 顺序 GET 634.46 req/s、p95 2.178 ms；0 错误）、`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（336.0s；270 条离线单测 69.654s 通过）。版本升至 `1.0.47`，中英文 README、`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-29 — rag-guard 1.0.46（响应头非敏感值内嵌 JSON/XML 凭据字段脱敏）
 
 - **补齐响应头结构化片段缺口**：此前 ASGI/WSGI 响应头 DLP 在非凭据命名的头值上只调用 `redact_text`，`X-Debug-Context: {"password": "hunter2"}`、`X-Trace-Meta: <password>hunter2</password>` 这类携带短凭据的非敏感头值会原样漏出；凭据命名头（如 `X-API-Key`）整值替换与协议头跳过逻辑保持不变。1.0.46 将 `Redactor.redact_field` 对非敏感字符串值的处理升级为 `redact_json_fragment`：先做既有文本密钥形状/URL 凭据脱敏，再做保守 JSON 引号键值与 XML 元素/XML/HTML 凭据属性片段脱敏，幂等且命中仍记 `dlp_redaction`（`source=http_response_header`）。

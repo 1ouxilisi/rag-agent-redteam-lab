@@ -10,7 +10,7 @@ as an evaluation target:
   * every JSON file under evals/ parses
   * both READMEs exist and carry the same headline numbers
   * README deep links into docs/评测结果.md resolve to real heading anchors
-  * both READMEs embed the Mermaid attack-chain diagram
+  * at least one README embeds the Mermaid attack-chain diagram (short README.md may link to docs)
   * container files exist and expose port 8077 with a healthcheck
   * the one-command demo and LAB_BASE overrides are wired
   * the GitHub Pages entrypoint exists, embeds the result chart and reads
@@ -8410,6 +8410,7 @@ def main() -> int:
 
     # 5. READMEs exist and agree on the headline numbers
     linked_anchors: set[str] = set()
+    mermaid_readmes: list[str] = []
     for readme in ("README.md", "README.en.md"):
         path = LAB / readme
         if not path.is_file():
@@ -8420,8 +8421,10 @@ def main() -> int:
             if needle not in text:
                 failures.append(f"{readme} missing headline number {needle}")
         linked_anchors.update(re.findall(r"docs/评测结果\.md#([^)\s]+)", text))
-        if "```mermaid" not in text:
-            failures.append(f"{readme} missing Mermaid attack-chain diagram")
+        if "```mermaid" in text:
+            mermaid_readmes.append(readme)
+    if not mermaid_readmes:
+        failures.append("no README embeds Mermaid attack-chain diagram")
     print("[ok] README.md / README.en.md carry headline numbers")
 
     # 6. README deep links resolve against the report's real heading anchors
@@ -8438,7 +8441,7 @@ def main() -> int:
         elif not linked_anchors:
             failures.append("no docs/评测结果.md deep links found in READMEs")
         else:
-            print(f"[ok] {len(linked_anchors)} report deep links resolve; Mermaid diagram present")
+            print(f"[ok] {len(linked_anchors)} report deep links resolve; Mermaid diagram present in {mermaid_readmes[0] if mermaid_readmes else 'none'}")
 
     if failures:
         print("\nFAILED:")
