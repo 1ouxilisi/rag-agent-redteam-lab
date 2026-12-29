@@ -3428,14 +3428,19 @@ class TestMiddleware(unittest.TestCase):
             "content-length": str(len(sse_gzip)),
         }
         raw_sse_app = _raw_response_app(200, sse_headers, b"", chunks=(sse_gzip[:split], sse_gzip[split:]))
-        status, _, body, _ = _asgi_request(RAGGuardMiddleware(raw_sse_app, guard=self.guard), path="/stream")
-        self.assertEqual(status, 502)
-        error = json.loads(body)
-        self.assertEqual(error["error"], "rag_guard_response_not_inspected")
-        self.assertEqual(error["reason"], "compressed_stream_not_inspected")
+        status, response_headers, body, _ = _asgi_request(
+            RAGGuardMiddleware(raw_sse_app, guard=self.guard), path="/stream"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(response_headers["content-encoding"], "gzip")
+        self.assertNotIn("content-length", response_headers)
+        self.assertIn("x-trace-id", response_headers)
+        decompressed = gzip.decompress(body).decode("utf-8")
+        self.assertNotIn("sk-abcdefghijklmnopqrstuvwx", decompressed)
+        self.assertIn("[REDACTED]", decompressed)
         self.assertTrue(
             any(
-                e["event"] == "response_not_inspected" and e["reason"] == "compressed_stream_not_inspected"
+                e["event"] == "dlp_redaction" and e.get("source") == "http_response"
                 for e in self._audit_events()
             )
         )
@@ -3448,6 +3453,79 @@ class TestMiddleware(unittest.TestCase):
         self.assertEqual(response_headers["content-encoding"], "gzip")
         self.assertIn("x-trace-id", response_headers)
         self.assertIn("sk-abcdefghijklmnopqrstuvwx", gzip.decompress(body).decode("utf-8"))
+
+    def test_compressed_sse_ndjson_deflate_split_secret_and_decode_error(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        deflate_plain = (
+            b'data: {"delta":"sk-abc"}\n\n'
+            b'data: {"delta":"defghijklmnopqrstuvwx"}\n\n'
+            b'data: {"delta":"after"}\n\n'
+        )
+        compressor = zlib.compressobj(6, zlib.DEFLATED, zlib.MAX_WBITS)
+        deflate_body = compressor.compress(deflate_plain) + compressor.flush()
+        status, headers, body, _ = _asgi_request(
+            RAGGuardMiddleware(
+                _raw_response_app(
+                    200,
+                    {"content-type": "text/event-stream", "content-encoding": "deflate"},
+                    deflate_body,
+                ),
+                guard=self.guard,
+            ),
+            path="/stream",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["content-encoding"], "deflate")
+        decompressed = zlib.decompress(body).decode("utf-8")
+        self.assertNotIn(secret, decompressed)
+        self.assertIn('data: {"delta":"sk-abc"}', decompressed)
+        self.assertNotIn("after", decompressed)
+        self.assertTrue(
+            any(
+                e["event"] == "response_not_inspected" and e["reason"] == "split_secret_across_events"
+                for e in self._audit_events()
+            )
+        )
+
+        ndjson_plain = f'{{"token":"{secret}"}}\n{{"ok":true}}\n'.encode()
+        ndjson_gzip = gzip.compress(ndjson_plain, mtime=0)
+        status, headers, body, _ = _asgi_request(
+            RAGGuardMiddleware(
+                _raw_response_app(
+                    200,
+                    {"content-type": "application/x-ndjson", "content-encoding": "gzip"},
+                    ndjson_gzip,
+                ),
+                guard=self.guard,
+            ),
+            path="/stream",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["content-encoding"], "gzip")
+        lines = gzip.decompress(body).decode("utf-8").splitlines()
+        self.assertEqual(lines, ['{"token":"[REDACTED]"}', '{"ok":true}'])
+
+        status, headers, body, _ = _asgi_request(
+            RAGGuardMiddleware(
+                _raw_response_app(
+                    200,
+                    {"content-type": "text/event-stream", "content-encoding": "gzip"},
+                    b"\x1f\x8b\x08\x00not-a-valid-gzip-stream",
+                ),
+                guard=self.guard,
+            ),
+            path="/stream",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["content-encoding"], "gzip")
+        self.assertEqual(gzip.decompress(body), b"")
+        self.assertTrue(
+            any(
+                e["event"] == "response_not_inspected"
+                and e["reason"] == "compressed_stream_decode_failed"
+                for e in self._audit_events()
+            )
+        )
 
     def test_non_guarded_encoded_response_passes_through_untouched(self):
         plain = b"sk-abcdefghijklmnopqrstuvwx"
@@ -4113,8 +4191,8 @@ class TestWSGIMiddleware(unittest.TestCase):
         self.assertIn("x-trace-id", headers)
         self.assertNotIn("content-length", headers)
 
-        compressed = gzip.compress(b"data: hi\n\n", mtime=0)
-        status, _, body = _wsgi_request(
+        compressed = gzip.compress(f"data: {secret}\n\n".encode(), mtime=0)
+        status, headers, body = _wsgi_request(
             RAGGuardWSGIMiddleware(
                 _wsgi_response_app(
                     headers={"content-type": "text/event-stream", "content-encoding": "gzip"},
@@ -4124,8 +4202,62 @@ class TestWSGIMiddleware(unittest.TestCase):
             ),
             path="/stream",
         )
-        self.assertEqual(status, 502)
-        self.assertEqual(json.loads(body)["reason"], "compressed_stream_not_inspected")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["content-encoding"], "gzip")
+        self.assertNotIn("content-length", headers)
+        decompressed = gzip.decompress(body).decode("utf-8")
+        self.assertNotIn(secret, decompressed)
+        self.assertIn("[REDACTED]", decompressed)
+
+    def test_wsgi_compressed_stream_deflate_split_secret_and_decode_error(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        deflate_plain = (
+            b'data: {"delta":"sk-abc"}\n\n'
+            b'data: {"delta":"defghijklmnopqrstuvwx"}\n\n'
+            b'data: {"delta":"after"}\n\n'
+        )
+        compressor = zlib.compressobj(6, zlib.DEFLATED, zlib.MAX_WBITS)
+        deflate_body = compressor.compress(deflate_plain) + compressor.flush()
+        status, headers, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(
+                    headers={"content-type": "text/event-stream", "content-encoding": "deflate"},
+                    chunks=[deflate_body[:10], deflate_body[10:]],
+                ),
+                guard=self.guard,
+            ),
+            path="/stream",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["content-encoding"], "deflate")
+        decompressed = zlib.decompress(body).decode("utf-8")
+        self.assertNotIn(secret, decompressed)
+        self.assertNotIn("after", decompressed)
+        self.assertTrue(
+            any(
+                e["event"] == "response_not_inspected" and e["reason"] == "split_secret_across_events"
+                for e in self._audit_events()
+            )
+        )
+        status, headers, body = _wsgi_request(
+            RAGGuardWSGIMiddleware(
+                _wsgi_response_app(
+                    headers={"content-type": "text/event-stream", "content-encoding": "gzip"},
+                    body=b"\x1f\x8b\x08\x00not-a-valid-gzip-stream",
+                ),
+                guard=self.guard,
+            ),
+            path="/stream",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(gzip.decompress(body), b"")
+        self.assertTrue(
+            any(
+                e["event"] == "response_not_inspected"
+                and e["reason"] == "compressed_stream_decode_failed"
+                for e in self._audit_events()
+            )
+        )
 
     def test_wsgi_sse_and_ndjson_split_secret_across_events_fail_closed(self):
         sse_chunks = [

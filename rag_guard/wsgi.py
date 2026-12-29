@@ -32,6 +32,8 @@ from typing import Any, Callable, Iterable
 from .guard import Guard
 from .middleware import (
     _SSE_DELIM_RE,
+    _StreamCodec,
+    _StreamCodecError,
     _StreamSplitState,
     _stream_accept_event,
     redact_stream_event_bytes,
@@ -484,22 +486,11 @@ class RAGGuardWSGIMiddleware:
             start_response(status_line, _append_trace_header(raw_headers, trace_id), captured.get("exc_info"))
             return _prepend_iterable([], app_iter)
 
-        if response_encoding is not None and kind in {"sse", "ndjson"}:
-            if self.fail_closed_on_uninspectable:
-                _close_iterable(app_iter)
-                self._log_response_not_inspected(trace_id, path, "compressed_stream_not_inspected", encoding_label)
-                return _json_response(
-                    start_response,
-                    502,
-                    _response_not_inspected_payload(
-                        trace_id,
-                        "compressed_stream_not_inspected",
-                        encoding_label,
-                        "Compressed streaming responses are not inspected; disable response compression "
-                        "for this endpoint or set fail_closed_on_uninspectable=False",
-                    ),
-                    trace_id,
-                )
+        if (
+            response_encoding is not None
+            and kind in {"sse", "ndjson"}
+            and not self.fail_closed_on_uninspectable
+        ):
             start_response(status_line, _append_trace_header(raw_headers, trace_id), captured.get("exc_info"))
             return _prepend_iterable([], app_iter)
 
@@ -522,7 +513,10 @@ class RAGGuardWSGIMiddleware:
         stream_headers = _strip_str_header(raw_headers, "content-length")
         stream_headers = _append_trace_header(stream_headers, trace_id)
         start_response(status_line, stream_headers, captured.get("exc_info"))
-        return self._stream_iterable(app_iter, kind, trace_id, path)
+        codec = _StreamCodec(response_encoding) if response_encoding is not None else None
+        return self._stream_iterable(
+            app_iter, kind, trace_id, path, codec=codec, encoding_label=encoding_label
+        )
 
     def _buffered_response(
         self,
@@ -714,60 +708,117 @@ class RAGGuardWSGIMiddleware:
         kind: str,
         trace_id: str,
         path: str,
+        *,
+        codec: _StreamCodec | None = None,
+        encoding_label: str = "",
     ) -> Iterable[bytes]:
         def generate() -> Iterable[bytes]:
             buffer = bytearray()
             tails = _StreamSplitState()
-            try:
+
+            def source_pieces() -> Iterable[bytes]:
+                if codec is None:
+                    for chunk in app_iter:
+                        if chunk:
+                            yield chunk
+                    return
                 for chunk in app_iter:
-                    buffer.extend(chunk)
-                    while True:
-                        if kind == "ndjson":
-                            index = buffer.find(b"\n")
-                            if index < 0:
-                                break
-                            raw = bytes(buffer[: index + 1])
-                            del buffer[: index + 1]
-                        else:
-                            match = _SSE_DELIM_RE.search(buffer)
-                            if match is None:
-                                break
-                            raw = bytes(buffer[: match.end()])
-                            del buffer[: match.end()]
-                        if len(raw) > self.max_response_bytes:
+                    for piece in codec.decompress(chunk):
+                        if piece:
+                            yield piece
+                for piece in codec.finish():
+                    if piece:
+                        yield piece
+
+            def encode_output(clean_raw: bytes) -> bytes:
+                if codec is None:
+                    return clean_raw
+                return codec.compress(clean_raw)
+
+            def finish_codec() -> bytes:
+                if codec is None:
+                    return b""
+                return codec.finish_compress()
+
+            try:
+                try:
+                    for piece in source_pieces():
+                        buffer.extend(piece)
+                        while True:
+                            if kind == "ndjson":
+                                index = buffer.find(b"\n")
+                                if index < 0:
+                                    break
+                                raw = bytes(buffer[: index + 1])
+                                del buffer[: index + 1]
+                            else:
+                                match = _SSE_DELIM_RE.search(buffer)
+                                if match is None:
+                                    break
+                                raw = bytes(buffer[: match.end()])
+                                del buffer[: match.end()]
+                            if len(raw) > self.max_response_bytes:
+                                reason = (
+                                    "ndjson_line_too_large" if kind == "ndjson" else "sse_event_too_large"
+                                )
+                                self._log_response_not_inspected(trace_id, path, reason, encoding_label)
+                                if codec is not None or self.fail_closed_on_oversize:
+                                    tail = finish_codec()
+                                    if tail:
+                                        yield tail
+                                    return
+                                tails.clear()
+                                yield raw
+                            else:
+                                clean_raw = self._redact_stream_bytes(raw, trace_id, kind)
+                                if not _stream_accept_event(self.guard, clean_raw, kind, tails):
+                                    self._log_response_not_inspected(
+                                        trace_id, path, "split_secret_across_events", encoding_label
+                                    )
+                                    tail = finish_codec()
+                                    if tail:
+                                        yield tail
+                                    return
+                                out = encode_output(clean_raw)
+                                if out:
+                                    yield out
+                        if len(buffer) > self.max_response_bytes:
                             reason = (
                                 "ndjson_line_too_large" if kind == "ndjson" else "sse_event_too_large"
                             )
-                            self._log_response_not_inspected(trace_id, path, reason, "")
-                            if self.fail_closed_on_oversize:
+                            self._log_response_not_inspected(trace_id, path, reason, encoding_label)
+                            if codec is not None or self.fail_closed_on_oversize:
+                                tail = finish_codec()
+                                if tail:
+                                    yield tail
                                 return
                             tails.clear()
-                            yield raw
-                        else:
-                            clean_raw = self._redact_stream_bytes(raw, trace_id, kind)
-                            if not _stream_accept_event(self.guard, clean_raw, kind, tails):
-                                self._log_response_not_inspected(
-                                    trace_id, path, "split_secret_across_events", ""
-                                )
-                                return
-                            yield clean_raw
-                    if len(buffer) > self.max_response_bytes:
-                        reason = "ndjson_line_too_large" if kind == "ndjson" else "sse_event_too_large"
-                        self._log_response_not_inspected(trace_id, path, reason, "")
-                        if self.fail_closed_on_oversize:
+                            yield bytes(buffer)
+                            buffer.clear()
+                    if buffer:
+                        clean_raw = self._redact_stream_bytes(bytes(buffer), trace_id, kind)
+                        if not _stream_accept_event(self.guard, clean_raw, kind, tails):
+                            self._log_response_not_inspected(
+                                trace_id, path, "split_secret_across_events", encoding_label
+                            )
+                            tail = finish_codec()
+                            if tail:
+                                yield tail
                             return
-                        tails.clear()
-                        yield bytes(buffer)
+                        out = encode_output(clean_raw)
+                        if out:
+                            yield out
                         buffer.clear()
-                if buffer:
-                    clean_raw = self._redact_stream_bytes(bytes(buffer), trace_id, kind)
-                    if not _stream_accept_event(self.guard, clean_raw, kind, tails):
-                        self._log_response_not_inspected(
-                            trace_id, path, "split_secret_across_events", ""
-                        )
-                        return
-                    yield clean_raw
-                    buffer.clear()
+                    tail = finish_codec()
+                    if tail:
+                        yield tail
+                except _StreamCodecError:
+                    self._log_response_not_inspected(
+                        trace_id, path, "compressed_stream_decode_failed", encoding_label
+                    )
+                    tail = finish_codec()
+                    if tail:
+                        yield tail
             finally:
                 _close_iterable(app_iter)
 

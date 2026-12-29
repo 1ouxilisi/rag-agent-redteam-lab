@@ -1259,31 +1259,20 @@ class RAGGuardMiddleware:
                             }
                         )
                     return
-                if response_encoding is not None and kind in {"sse", "ndjson"}:
-                    if self.fail_closed_on_uninspectable:
-                        state["mode"] = "done"
-                        state["rejected"] = True
-                        await self._reject_uninspectable_response(
-                            send,
-                            trace_id,
-                            path,
-                            reason="compressed_stream_not_inspected",
-                            content_encoding=encoding_label,
-                            message=(
-                                "Compressed streaming responses are not inspected; disable response "
-                                "compression for this endpoint or set fail_closed_on_uninspectable=False"
+                if (
+                    response_encoding is not None
+                    and kind in {"sse", "ndjson"}
+                    and not self.fail_closed_on_uninspectable
+                ):
+                    state["mode"] = "pass"
+                    await send(
+                        {
+                            **message,
+                            "headers": _set_header(
+                                headers, b"x-trace-id", trace_id.encode("ascii", "replace")
                             ),
-                        )
-                    else:
-                        state["mode"] = "pass"
-                        await send(
-                            {
-                                **message,
-                                "headers": _set_header(
-                                    headers, b"x-trace-id", trace_id.encode("ascii", "replace")
-                                ),
-                            }
-                        )
+                        }
+                    )
                     return
                 if kind in {"json", "text", "form", "yaml", "csv"}:
                     state["status"] = status
@@ -1299,6 +1288,10 @@ class RAGGuardMiddleware:
                 state["mode"] = "stream_sse" if kind == "sse" else "stream_ndjson"
                 state["stream_buffer"] = bytearray()
                 state["stream_state"] = _StreamSplitState()
+                state["stream_codec"] = (
+                    _StreamCodec(response_encoding) if response_encoding is not None else None
+                )
+                state["stream_encoding_label"] = encoding_label
                 await send({**message, "headers": start_headers})
                 return
 
@@ -1559,9 +1552,36 @@ class RAGGuardMiddleware:
         buffer: bytearray = state["stream_buffer"]
         kind = "sse" if mode == "stream_sse" else "ndjson"
         tails: _StreamSplitState = state["stream_state"]
-        if chunk:
-            buffer.extend(chunk)
+        codec: _StreamCodec | None = state.get("stream_codec")
+        encoding_label = state.get("stream_encoding_label", "")
         outputs: list[bytes] = []
+
+        async def send_outputs(items: list[bytes], *, terminate: bool) -> None:
+            if codec is None:
+                for out in items:
+                    await send({"type": "http.response.body", "body": out, "more_body": True})
+                if terminate:
+                    await send({"type": "http.response.body", "body": b"", "more_body": False})
+                return
+            parts: list[bytes] = []
+            for out in items:
+                part = codec.compress(out)
+                if part:
+                    parts.append(part)
+            if terminate:
+                tail = codec.finish_compress()
+                if tail:
+                    parts.append(tail)
+                if not parts:
+                    parts.append(b"")
+            for index, part in enumerate(parts):
+                await send(
+                    {
+                        "type": "http.response.body",
+                        "body": part,
+                        "more_body": not (terminate and index == len(parts) - 1),
+                    }
+                )
 
         async def abort_split_secret() -> None:
             self.guard.log_event(
@@ -1572,11 +1592,9 @@ class RAGGuardMiddleware:
                     "reason": "split_secret_across_events",
                 }
             )
-            for out in outputs:
-                await send({"type": "http.response.body", "body": out, "more_body": True})
             state["mode"] = "done"
             state["rejected"] = True
-            await send({"type": "http.response.body", "body": b"", "more_body": False})
+            await send_outputs(outputs, terminate=True)
 
         async def finish_oversize(raw_oversize: bytes, next_chunks: bytes) -> None:
             reason = "ndjson_line_too_large" if mode == "stream_ndjson" else "sse_event_too_large"
@@ -1589,9 +1607,14 @@ class RAGGuardMiddleware:
                     "max_response_bytes": self.max_response_bytes,
                 }
             )
+            buffer.clear()
+            if codec is not None:
+                state["mode"] = "done"
+                state["rejected"] = True
+                await send_outputs(outputs, terminate=True)
+                return
             for out in outputs:
                 await send({"type": "http.response.body", "body": out, "more_body": True})
-            buffer.clear()
             if self.fail_closed_on_oversize:
                 state["mode"] = "done"
                 state["rejected"] = True
@@ -1605,31 +1628,58 @@ class RAGGuardMiddleware:
                 await send({"type": "http.response.body", "body": b"", "more_body": False})
             state["mode"] = "done" if final else "pass"
 
-        while True:
-            if mode == "stream_ndjson":
-                index = buffer.find(b"\n")
-                if index < 0:
-                    break
-                raw = bytes(buffer[: index + 1])
-                del buffer[: index + 1]
-            else:
-                match = _SSE_DELIM_RE.search(buffer)
-                if match is None:
-                    break
-                raw = bytes(buffer[: match.end()])
-                del buffer[: match.end()]
-            if len(raw) > self.max_response_bytes:
-                await finish_oversize(raw, bytes(buffer))
+        pieces: list[bytes]
+        if codec is None:
+            pieces = [chunk] if chunk else []
+        else:
+            pieces = []
+            try:
+                pieces.extend(codec.decompress(chunk))
+                if final:
+                    pieces.extend(codec.finish())
+            except _StreamCodecError:
+                self.guard.log_event(
+                    {
+                        "event": "response_not_inspected",
+                        "trace_id": trace_id,
+                        "path": path,
+                        "reason": "compressed_stream_decode_failed",
+                        "content_encoding": encoding_label,
+                    }
+                )
+                state["mode"] = "done"
+                state["rejected"] = True
+                await send_outputs(outputs, terminate=True)
                 return
-            clean_raw = self._redact_stream_bytes(raw, trace_id, kind)
-            if not _stream_accept_event(self.guard, clean_raw, kind, tails):
-                await abort_split_secret()
-                return
-            outputs.append(clean_raw)
 
-        if len(buffer) > self.max_response_bytes:
-            await finish_oversize(bytes(buffer), b"")
-            return
+        for piece in pieces:
+            if not piece:
+                continue
+            buffer.extend(piece)
+            while True:
+                if mode == "stream_ndjson":
+                    index = buffer.find(b"\n")
+                    if index < 0:
+                        break
+                    raw = bytes(buffer[: index + 1])
+                    del buffer[: index + 1]
+                else:
+                    match = _SSE_DELIM_RE.search(buffer)
+                    if match is None:
+                        break
+                    raw = bytes(buffer[: match.end()])
+                    del buffer[: match.end()]
+                if len(raw) > self.max_response_bytes:
+                    await finish_oversize(raw, bytes(buffer))
+                    return
+                clean_raw = self._redact_stream_bytes(raw, trace_id, kind)
+                if not _stream_accept_event(self.guard, clean_raw, kind, tails):
+                    await abort_split_secret()
+                    return
+                outputs.append(clean_raw)
+            if len(buffer) > self.max_response_bytes:
+                await finish_oversize(bytes(buffer), b"")
+                return
         if final and buffer:
             clean_raw = self._redact_stream_bytes(bytes(buffer), trace_id, kind)
             if not _stream_accept_event(self.guard, clean_raw, kind, tails):
@@ -1637,12 +1687,8 @@ class RAGGuardMiddleware:
                 return
             outputs.append(clean_raw)
             buffer.clear()
-        if outputs:
-            for index, out in enumerate(outputs):
-                is_last = final and index == len(outputs) - 1
-                await send({"type": "http.response.body", "body": out, "more_body": not is_last})
-        elif final:
-            await send({"type": "http.response.body", "body": b"", "more_body": False})
+        if outputs or final:
+            await send_outputs(outputs, terminate=final)
         if final:
             state["mode"] = "done"
 
@@ -1953,6 +1999,97 @@ def _compress_payload(data: bytes, encoding: str) -> bytes:
     if encoding == "gzip":
         return gzip.compress(data, mtime=0)
     return zlib.compress(data)
+
+
+class _StreamCodecError(Exception):
+    """Raised when a compressed streaming response cannot be decoded."""
+
+
+class _StreamCodec:
+    """Incremental gzip/deflate decoder and matching encoder for streaming DLP."""
+
+    def __init__(self, encoding: str) -> None:
+        if encoding not in {"gzip", "deflate"}:
+            raise ValueError(f"unsupported streaming encoding: {encoding}")
+        self.encoding = encoding
+        self._dec = (
+            zlib.decompressobj(16 + zlib.MAX_WBITS) if encoding == "gzip" else None
+        )
+        self._pending = b""
+        self._saw_data = False
+        self._deflate_wbits = zlib.MAX_WBITS
+        self._compressor: Any = None
+
+    def _ensure_compressor(self) -> Any:
+        if self._compressor is None:
+            wbits = (
+                16 + zlib.MAX_WBITS if self.encoding == "gzip" else self._deflate_wbits
+            )
+            self._compressor = zlib.compressobj(6, zlib.DEFLATED, wbits)
+        return self._compressor
+
+    def decompress(self, data: bytes) -> list[bytes]:
+        if not data:
+            return []
+        self._saw_data = True
+        if self._dec is None:
+            self._pending += data
+            if len(self._pending) < 2:
+                return []
+            cmf, flg = self._pending[0], self._pending[1]
+            if (
+                (cmf & 0x0F) == 8
+                and (cmf >> 4) <= 7
+                and ((cmf << 8) + flg) % 31 == 0
+            ):
+                wbits = zlib.MAX_WBITS
+            else:
+                wbits = -zlib.MAX_WBITS
+            self._deflate_wbits = wbits
+            self._dec = zlib.decompressobj(wbits)
+            data = self._pending
+            self._pending = b""
+        out: list[bytes] = []
+        remaining = data
+        try:
+            while remaining:
+                chunk = self._dec.decompress(remaining, 65536)
+                if chunk:
+                    out.append(chunk)
+                tail = self._dec.unconsumed_tail
+                if tail == remaining and not chunk:
+                    raise _StreamCodecError("stalled")
+                remaining = tail
+                if not remaining:
+                    break
+        except zlib.error as exc:
+            raise _StreamCodecError("invalid") from exc
+        return out
+
+    def finish(self) -> list[bytes]:
+        if self._pending:
+            raise _StreamCodecError("truncated")
+        if self._dec is None:
+            if not self._saw_data:
+                return []
+            raise _StreamCodecError("truncated")
+        try:
+            tail = self._dec.flush()
+        except zlib.error as exc:
+            raise _StreamCodecError("invalid") from exc
+        out = [tail] if tail else []
+        if not self._dec.eof or self._dec.unused_data:
+            raise _StreamCodecError("truncated")
+        return out
+
+    def compress(self, data: bytes) -> bytes:
+        if not data:
+            return b""
+        compressor = self._ensure_compressor()
+        return compressor.compress(data) + compressor.flush(zlib.Z_SYNC_FLUSH)
+
+    def finish_compress(self) -> bytes:
+        return self._ensure_compressor().flush(zlib.Z_FINISH)
 
 
 async def _send_raw_response(

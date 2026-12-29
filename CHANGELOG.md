@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.51（ASGI/WSGI 压缩 SSE/NDJSON 流式响应解压-脱敏-重压缩）
+
+- **补齐压缩流式响应检查**：此前 SSE/NDJSON 带 `Content-Encoding: gzip` / `x-gzip` / `deflate` 时默认返回 502（`reason=compressed_stream_not_inspected`），只能关闭响应压缩或把 `fail_closed_on_uninspectable=False` 整体放行。1.0.51 新增增量 `_StreamCodec`（gzip 用 `16 + MAX_WBITS`；deflate 按前两字节 zlib 头自动区分 zlib/raw deflate），ASGI 与 WSGI 对流式压缩响应边解压、边按完整 event/line 走既有 DLP（含结构化字段脱敏与跨事件/跨字段拆分密钥检测），再把脱敏后的事件按原编码流式重压缩（每段 `Z_SYNC_FLUSH`、结尾 `Z_FINISH`），保留 `content-encoding`、移除 `content-length` 并补 `x-trace-id`。
+- **失败与边界**：压缩流解压失败、截断、尾随多余字节或解码异常写 `response_not_inspected`（`reason=compressed_stream_decode_failed`、`content_encoding`）并结束压缩流；压缩流中单个 event/line 超限时始终正常收尾并终止后续流（不把后续原始压缩块拼入重压缩流）。`fail_closed_on_uninspectable=False` 对压缩 SSE/NDJSON 保持旧的原样透传（不检查）语义；未压缩流式响应、`br`/`zstd` 不支持编码与既有拦截/脱敏行为不变。
+- **测试与验证**：更新 2 条压缩流旧断言并新增 2 条离线回归（ASGI/WSGI 的 gzip/deflate 压缩 SSE/NDJSON 解压-脱敏-重压缩、跨事件拆分密钥终止、损坏压缩流 `compressed_stream_decode_failed` 与尾流收尾）；`tests/test_rag_guard.py` 180 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 182 条 rag-guard 单测，全仓离线单测 280 条；`scripts/rag_guard_fuzz.py` 575/575（报告同步 1.0.51）、`scripts/rag_guard_benchmark.py` 双栈 56/56（ASGI 顺序 GET 1143.23 req/s、p95 1.028 ms；WSGI 顺序 GET 753.57 req/s、p95 1.745 ms；0 错误）、`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（390.5s；280 条离线单测 85.463s 通过）。版本升至 `1.0.51`，`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-29 — rag-guard 1.0.50（ASGI WebSocket 握手头与拒绝响应 DLP）
 
 - **补齐 WebSocket 握手响应头 DLP**：ASGI `websocket.accept` 的 `headers` 此前原样透传，`Set-Cookie`、自定义 `x-api-key` 或内嵌凭据字段可随握手响应漏出。1.0.50 在 `guarded_send` 对 `websocket.accept` 复用 `_redact_asgi_response_headers`（凭据头名整值替换，非敏感头值按文本密钥形状与内嵌 JSON/XML 凭据字段脱敏，审计 `dlp_redaction`、`source=http_response_header`），`subprotocol` 与其他字段保持不变。
