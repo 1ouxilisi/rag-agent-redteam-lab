@@ -851,12 +851,13 @@ class Redactor:
 
         Handles same-line scalar values (plain, single-quoted, double-quoted, with trailing
         comments), optional ``- `` sequence prefixes, quoted keys and ``|``/``>`` literal
-        block scalars, plus flow mappings/sequences (single-line and multi-line:
-        ``{password: x}``, ``[{user: a, token: t}]``, nested flow collections, flow
-        collections owned by a sensitive block key or sequence item). Non-sensitive keys,
-        empty/null values, already-redacted labels and ordinary text lines are preserved.
-        Multi-line quoted block scalars and nested block containers under a sensitive key
-        are out of scope.
+        block scalars, nested block containers (mapping or sequence) owned by a sensitive
+        key (collapsed to a single ``key: [REDACTED]`` line, including same-indent sequence
+        items and key-line comments), plus flow mappings/sequences (single-line and
+        multi-line: ``{password: x}``, ``[{user: a, token: t}]``, nested flow collections,
+        flow collections owned by a sensitive block key or sequence item). Non-sensitive
+        keys, empty/null values, already-redacted labels and ordinary text lines are
+        preserved. Multi-line quoted block scalars are out of scope.
         """
         if not isinstance(text, str) or not text or ":" not in text:
             return text, 0
@@ -902,6 +903,47 @@ class Redactor:
                 continue
             raw_value = match.group("value")
             stripped = raw_value.strip()
+            if not stripped or stripped.startswith("#"):
+                parent_indent = len(match.group("indent"))
+                probe = index + 1
+                last_child: int | None = None
+                first_child_content: str | None = None
+                while probe < len(lines):
+                    child_line = lines[probe]
+                    child_content, _, _ = split_line(child_line)
+                    if not child_content.strip():
+                        probe += 1
+                        continue
+                    child_indent = len(child_content) - len(child_content.lstrip(" \t"))
+                    child_rest = child_content[child_indent:]
+                    is_child = child_indent > parent_indent or (
+                        child_indent == parent_indent
+                        and (child_rest.startswith("- ") or child_rest.rstrip() == "-")
+                    )
+                    if not is_child:
+                        break
+                    if first_child_content is None:
+                        first_child_content = child_rest.strip()
+                    last_child = probe
+                    probe += 1
+                if last_child is not None and first_child_content is not None and not first_child_content.startswith(("{", "[")):
+                    comment = stripped if stripped.startswith("#") else ""
+                    colon_sep = match.group("colon")
+                    if not colon_sep.endswith((" ", "\t")):
+                        colon_sep += " "
+                    replacement_line = (
+                        match.group("indent")
+                        + match.group("dash")
+                        + raw_key
+                        + colon_sep
+                        + self.label
+                        + ((" " + comment) if comment else "")
+                        + (newline or "\n")
+                    )
+                    out.append(replacement_line)
+                    total += 1
+                    index = last_child + 1
+                    continue
             if stripped.startswith("#") or _YAML_BLOCK_HEADER_RE.match(stripped):
                 if _YAML_BLOCK_HEADER_RE.match(stripped):
                     out.append(line)

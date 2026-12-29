@@ -1073,6 +1073,55 @@ class TestGuardToolPolicy(unittest.TestCase):
         )
 
 
+    def test_yaml_nested_block_container_under_sensitive_key_is_redacted(self):
+        source = (
+            "authorization:\n"
+            "  scheme: Bearer\n"
+            "  value: abc123\n"
+            "  meta:\n"
+            "    region: cn\n"
+            "\n"
+            "token:\n"
+            "- first-secret\n"
+            "- second-secret\n"
+            "public:\n"
+            "  password: hunter2\n"
+            "  user: alice\n"
+            "secret:  # keep comment\n"
+            "  user: bob\n"
+            "  pass_value: x\n"
+            "password:\n"
+            "  {a: b}\n"
+            "plain:\n"
+            "  user: alice\n"
+        )
+        expected = (
+            "authorization: [REDACTED]\n"
+            "\n"
+            "token: [REDACTED]\n"
+            "public:\n"
+            "  password: [REDACTED]\n"
+            "  user: alice\n"
+            "secret:  [REDACTED] # keep comment\n"
+            "password:\n"
+            "  [REDACTED]\n"
+            "plain:\n"
+            "  user: alice\n"
+        )
+        clean = self.guard.redact_yaml_like_fields(source, trace_id="t-yaml-nested")
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_yaml_like_fields(clean), clean)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "yaml"
+                and e.get("trace_id") == "t-yaml-nested"
+                for e in events
+            )
+        )
+
+
     def test_csv_like_credential_columns_are_redacted(self):
         source = (
             "user,password,\"api_key\",note\r\n"

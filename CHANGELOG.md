@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.59（YAML 敏感键下嵌套块容器整块脱敏）
+
+- 修复 YAML 敏感键嵌套块容器泄露边界：此前 `authorization:` / `secret:` 等凭据键的值为空、实际内容在后续缩进块（映射或序列）中时，块映射行解析只按内层键逐个判断，内层键名不是凭据名（如 `scheme`、`value`、`pass_value`）就会原样透传。1.0.59 在 `Redactor.redact_yaml_like_fields` 中为敏感键的空值/仅注释行增加嵌套块探测：后续空行跳过，凡是缩进大于父键的行，或与父键同缩进的序列项 `- ...`，都归属于该敏感键的嵌套块；命中后把整个容器折叠为一行 `key: [REDACTED]`（保留原缩进、`- ` 前缀、冒号间距、键行注释与换行样式），非敏感键的嵌套块、空行与后续同级兄弟保持原样；若首行为另起一行的 flow 集合则交给 flow 路径处理以保持原格式。保持幂等。
+- 覆盖范围：ASGI/WSGI 的 YAML 响应、`SafeToolkit` 读取 `.yaml`/`.yml` 文件与 YAML HTTP 响应自动沿用同一 `Guard.redact_yaml_like_fields` 路径（审计 `source=http_response` / `tool_result`）。跨行引号块标量仍不在保证内，已写入威胁模型。
+- 测试与验证：新增 `test_yaml_nested_block_container_under_sensitive_key_is_redacted`（缩进映射、同缩进序列、多层嵌套、键行注释、非敏感嵌套块与空行保持、敏感键跨行 flow 保持、幂等与审计）。当前 rag-guard 单测 190 条（`test_rag_guard.py` 188 + `wsgi_errors` 2），全仓 288 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（378.8s，288 条离线单测 83.838s）。
+
 ## 2026-12-29 — rag-guard 1.0.58（YAML 多行 flow 集合与跨行 flow 值凭据脱敏）
 
 - 修复 YAML flow 集合跨行绕过边界：1.0.57 只处理单行 flow 映射/序列，多行写法（`config: {\n password: hunter2,\n user: alice\n}`、跨行 `items: [` 序列、嵌套多行 flow 集合、块键下另起一行的缩进 flow 值）会原样透传或被块映射行解析误改结构。1.0.58 先识别完整 flow 集合区间并让块映射解析跳过这些行，再对全文 flow 集合统一处理：保留跨行缩进与逗号，按顶层键脱敏凭据（含引号键、`\uXXXX` 转义键、`dlp.extra_sensitive_keys`）、敏感块键（含集合另起一行）整值替换为 `[REDACTED]`、非敏感键递归进入嵌套 flow 集合，序列项 `- ` 与嵌套映射同样处理；注释中的逗号/`}` 与引号内逗号/`}` 不再误切分，普通单词内撇号（`don't`）不再误开引用，多行引号标量与非敏感键保持原样，保持幂等。
