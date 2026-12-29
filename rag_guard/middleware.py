@@ -166,6 +166,19 @@ def _clean_json_payload(guard: Any, payload: str, *, source: str, trace_id: str)
     return json.dumps(clean, ensure_ascii=False, separators=(",", ":"))
 
 
+def _binary_text_codec(raw: bytes) -> tuple[str | None, bytes]:
+    """Detect a UTF-32/UTF-16 BOM (UTF-32 first, since its LE BOM starts with UTF-16 LE)."""
+    for bom, codec in (
+        (b"\xff\xfe\x00\x00", "utf-32-le"),
+        (b"\x00\x00\xfe\xff", "utf-32-be"),
+        (b"\xff\xfe", "utf-16-le"),
+        (b"\xfe\xff", "utf-16-be"),
+    ):
+        if raw.startswith(bom):
+            return codec, bom
+    return None, b""
+
+
 def _redact_structured_text(
     guard: Any, text: str, *, source: str, trace_id: str
 ) -> str:
@@ -623,14 +636,10 @@ class RAGGuardMiddleware:
             elif isinstance(raw_bytes, (bytes, bytearray)):
                 payload_bytes = bytes(raw_bytes)
                 size = len(payload_bytes)
-                binary_codec = None
-                if payload_bytes.startswith(b"\xff\xfe"):
-                    binary_codec = "utf-16-le"
-                elif payload_bytes.startswith(b"\xfe\xff"):
-                    binary_codec = "utf-16-be"
+                binary_codec, binary_bom = _binary_text_codec(payload_bytes)
                 try:
                     candidate = (
-                        payload_bytes.decode(binary_codec)
+                        payload_bytes[len(binary_bom):].decode(binary_codec)
                         if binary_codec is not None
                         else payload_bytes.decode("utf-8")
                     )
@@ -839,12 +848,7 @@ class RAGGuardMiddleware:
                 denial_body.clear()
                 start_message = denial_start
                 denial_start = None
-                codec: str | None = None
-                bom = b""
-                if raw.startswith(b"\xff\xfe"):
-                    codec, bom = "utf-16-le", b"\xff\xfe"
-                elif raw.startswith(b"\xfe\xff"):
-                    codec, bom = "utf-16-be", b"\xfe\xff"
+                codec, bom = _binary_text_codec(raw)
                 candidate: str | None = None
                 try:
                     candidate = raw[len(bom):].decode(codec) if codec is not None else raw.decode("utf-8")
@@ -930,14 +934,11 @@ class RAGGuardMiddleware:
             elif is_binary:
                 payload_bytes = bytes(raw_bytes)
                 size = len(payload_bytes)
-                if payload_bytes.startswith(b"\xff\xfe"):
-                    binary_codec, binary_bom = "utf-16-le", b"\xff\xfe"
-                elif payload_bytes.startswith(b"\xfe\xff"):
-                    binary_codec, binary_bom = "utf-16-be", b"\xfe\xff"
+                binary_codec, binary_bom = _binary_text_codec(payload_bytes)
                 try:
                     # Text sent in a binary frame (common for JSON/protobuf bridges) still
-                    # needs DLP; UTF-16 BOM text is decoded/re-encoded with the same BOM,
-                    # while opaque non-UTF-8/non-UTF-16 binary remains untouched.
+                    # needs DLP; UTF-16/UTF-32 BOM text is decoded/re-encoded with the same
+                    # BOM, while opaque non-UTF-8/non-UTF-16/UTF-32 binary remains untouched.
                     if binary_codec is not None:
                         candidate = payload_bytes[len(binary_bom):].decode(binary_codec)
                     else:

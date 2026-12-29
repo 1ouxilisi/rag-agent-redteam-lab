@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.56（WebSocket UTF-32 BOM 二进制帧扫描与 DLP）
+
+- 修复 ASGI WebSocket 二进制帧的 UTF-32 BOM 绕过：UTF-32 LE BOM（`FF FE 00 00`）以 UTF-16 LE BOM（`FF FE`）开头，旧实现会误按 UTF-16 LE 解码出带 NUL 的乱码，导致出站密钥/凭据字段 DLP、拒绝响应正文脱敏与客户端入站注入扫描漏检。
+- 新增 `_binary_text_codec` 统一按 UTF-32 LE/BE（优先）→ UTF-16 LE/BE 顺序识别 BOM；`websocket.send` 出站二进制帧、`websocket.http.response.body` 拒绝响应正文与 `websocket.receive` 入站二进制帧均支持 UTF-32 BOM 解码，脱敏后按原 BOM 与字节序回写，无法解码的不透明二进制仍保持原行为。
+- 新增 `TestMiddleware.test_websocket_utf32_bom_binary_frames_are_scanned_and_redacted`（UTF-32 LE/BE 出站 JSON 字段与密钥脱敏同 BOM 回写、UTF-32 拒绝正文跨块缓冲脱敏与 `content-length` 重算、UTF-32 BE 入站注入帧 close `1008` 并审计）。当前 rag-guard 单测 187 条（`test_rag_guard.py` 185 + `wsgi_errors` 2），全仓 285 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（384.0s，285 条离线单测 84.739s）。
+
 ## 2026-12-29 — rag-guard 1.0.55（审计日志拒绝符号链接与非普通文件路径）
 
 - 为 `AuditLogger` 补齐本地路径安全边界：审计日志、轮转文件与 `.lock` 锁文件只接受普通文件；打开时在 POSIX 上附加 `O_NOFOLLOW`/`O_NONBLOCK` 并用 `fstat` 校验 `S_ISREG`，写入前对日志路径做 `lstat` 校验，符号链接、FIFO、设备、目录等不会被跟随、写入或轮转（FIFO 不会阻塞审计调用）。
