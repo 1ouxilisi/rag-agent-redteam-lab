@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+import tracemalloc
 import unittest
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -3505,6 +3506,26 @@ class TestMiddleware(unittest.TestCase):
         lines = gzip.decompress(body).decode("utf-8").splitlines()
         self.assertEqual(lines, ['{"token":"[REDACTED]"}', '{"ok":true}'])
 
+        raw_compressor = zlib.compressobj(6, zlib.DEFLATED, -zlib.MAX_WBITS)
+        raw_body = (
+            raw_compressor.compress(f'{{"token":"{secret}"}}\n{{"ok":true}}\n'.encode())
+            + raw_compressor.flush()
+        )
+        status, headers, body, _ = _asgi_request(
+            RAGGuardMiddleware(
+                _raw_response_app(
+                    200,
+                    {"content-type": "application/x-ndjson", "content-encoding": "deflate"},
+                    raw_body,
+                ),
+                guard=self.guard,
+            ),
+            path="/stream",
+        )
+        self.assertEqual(status, 200)
+        raw_lines = zlib.decompress(body, -zlib.MAX_WBITS).decode("utf-8").splitlines()
+        self.assertEqual(raw_lines, ['{"token":"[REDACTED]"}', '{"ok":true}'])
+
         status, headers, body, _ = _asgi_request(
             RAGGuardMiddleware(
                 _raw_response_app(
@@ -3523,6 +3544,38 @@ class TestMiddleware(unittest.TestCase):
             any(
                 e["event"] == "response_not_inspected"
                 and e["reason"] == "compressed_stream_decode_failed"
+                for e in self._audit_events()
+            )
+        )
+
+    def test_compressed_stream_decompression_is_lazy_and_bounded(self):
+        expanded = b"data: " + b"x" * 8_000_000 + b"\n\n"
+        compressed = gzip.compress(expanded, mtime=0)
+        tracemalloc.start()
+        try:
+            status, headers, body, _ = _asgi_request(
+                RAGGuardMiddleware(
+                    _raw_response_app(
+                        200,
+                        {"content-type": "text/event-stream", "content-encoding": "gzip"},
+                        compressed,
+                    ),
+                    guard=self.guard,
+                    max_response_bytes=1024,
+                ),
+                path="/stream",
+            )
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["content-encoding"], "gzip")
+        self.assertEqual(gzip.decompress(body), b"")
+        self.assertLess(peak, 2_000_000)
+        self.assertTrue(
+            any(
+                e["event"] == "response_not_inspected"
+                and e["reason"] == "sse_event_too_large"
                 for e in self._audit_events()
             )
         )

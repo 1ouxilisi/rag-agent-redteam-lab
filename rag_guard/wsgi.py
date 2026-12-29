@@ -723,7 +723,7 @@ class RAGGuardWSGIMiddleware:
                             yield chunk
                     return
                 for chunk in app_iter:
-                    for piece in codec.decompress(chunk):
+                    for piece in codec.iter_decompress(chunk):
                         if piece:
                             yield piece
                 for piece in codec.finish():

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.52（压缩流式响应惰性分片解压，解压内存有界）
+
+- **修复压缩流单 chunk 整块物化**：1.0.51 的压缩 SSE/NDJSON 支持在解压时把单个网络 chunk 的展开结果全部收进列表（ASGI `pieces.extend(codec.decompress(chunk))`、WSGI 同样先返回完整列表），再做 `max_response_bytes` 检查；一个几十 KB 的 gzip 压缩炸弹 chunk 可展开到数十/数百 MB，在超限终止前就推高 worker 内存。1.0.52 将 `_StreamCodec.decompress` 改为惰性生成器 `iter_decompress`（每次最多产出 64 KiB），ASGI 新增 `process_piece` 每收到一片就立刻做 event/line 切分、DLP 与 `max_response_bytes` 检查，WSGI `source_pieces` 直接逐片转发；超限、拆分密钥终止或解码异常时立即停止迭代，不再展开剩余压缩输入。
+- **边界与兼容**：解压内存上界约为 `max_response_bytes` 加一个 64 KiB 分片（另加 zlib 窗口），压缩流外发的重压缩逻辑、`compressed_stream_decode_failed` 审计、`fail_closed_on_uninspectable=False` 透传语义与未压缩流式行为保持不变；同时补齐 raw deflate（`-MAX_WBITS`）流式 SSE/NDJSON 的离线回归。
+- **测试与验证**：新增 `test_compressed_stream_decompression_is_lazy_and_bounded`（8 MB 展开载荷 + `tracemalloc` 峰值 < 2 MB，并断言超限审计与正常收尾压缩流），在既有压缩流回归中补齐 raw deflate 断言；`tests/test_rag_guard.py` 181 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 183 条 rag-guard 单测，全仓离线单测 281 条；`scripts/rag_guard_fuzz.py` 575/575（报告同步 1.0.52）、`scripts/rag_guard_benchmark.py` 双栈 56/56（ASGI 顺序 GET 1109.42 req/s、p95 1.142 ms；WSGI 顺序 GET 720.4 req/s、p95 1.808 ms；0 错误）、`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（384.6s；281 条离线单测 83.259s 通过）。版本升至 `1.0.52`，`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-29 — rag-guard 1.0.51（ASGI/WSGI 压缩 SSE/NDJSON 流式响应解压-脱敏-重压缩）
 
 - **补齐压缩流式响应检查**：此前 SSE/NDJSON 带 `Content-Encoding: gzip` / `x-gzip` / `deflate` 时默认返回 502（`reason=compressed_stream_not_inspected`），只能关闭响应压缩或把 `fail_closed_on_uninspectable=False` 整体放行。1.0.51 新增增量 `_StreamCodec`（gzip 用 `16 + MAX_WBITS`；deflate 按前两字节 zlib 头自动区分 zlib/raw deflate），ASGI 与 WSGI 对流式压缩响应边解压、边按完整 event/line 走既有 DLP（含结构化字段脱敏与跨事件/跨字段拆分密钥检测），再把脱敏后的事件按原编码流式重压缩（每段 `Z_SYNC_FLUSH`、结尾 `Z_FINISH`），保留 `content-encoding`、移除 `content-length` 并补 `x-trace-id`。

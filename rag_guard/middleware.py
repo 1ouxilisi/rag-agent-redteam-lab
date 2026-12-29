@@ -1628,33 +1628,7 @@ class RAGGuardMiddleware:
                 await send({"type": "http.response.body", "body": b"", "more_body": False})
             state["mode"] = "done" if final else "pass"
 
-        pieces: list[bytes]
-        if codec is None:
-            pieces = [chunk] if chunk else []
-        else:
-            pieces = []
-            try:
-                pieces.extend(codec.decompress(chunk))
-                if final:
-                    pieces.extend(codec.finish())
-            except _StreamCodecError:
-                self.guard.log_event(
-                    {
-                        "event": "response_not_inspected",
-                        "trace_id": trace_id,
-                        "path": path,
-                        "reason": "compressed_stream_decode_failed",
-                        "content_encoding": encoding_label,
-                    }
-                )
-                state["mode"] = "done"
-                state["rejected"] = True
-                await send_outputs(outputs, terminate=True)
-                return
-
-        for piece in pieces:
-            if not piece:
-                continue
+        async def process_piece(piece: bytes) -> bool:
             buffer.extend(piece)
             while True:
                 if mode == "stream_ndjson":
@@ -1671,15 +1645,44 @@ class RAGGuardMiddleware:
                     del buffer[: match.end()]
                 if len(raw) > self.max_response_bytes:
                     await finish_oversize(raw, bytes(buffer))
-                    return
+                    return False
                 clean_raw = self._redact_stream_bytes(raw, trace_id, kind)
                 if not _stream_accept_event(self.guard, clean_raw, kind, tails):
                     await abort_split_secret()
-                    return
+                    return False
                 outputs.append(clean_raw)
             if len(buffer) > self.max_response_bytes:
                 await finish_oversize(bytes(buffer), b"")
+                return False
+            return True
+
+        if codec is None:
+            if chunk and not await process_piece(chunk):
                 return
+        else:
+            try:
+                for piece in codec.iter_decompress(chunk):
+                    if piece and not await process_piece(piece):
+                        return
+                if final:
+                    for piece in codec.finish():
+                        if piece and not await process_piece(piece):
+                            return
+            except _StreamCodecError:
+                self.guard.log_event(
+                    {
+                        "event": "response_not_inspected",
+                        "trace_id": trace_id,
+                        "path": path,
+                        "reason": "compressed_stream_decode_failed",
+                        "content_encoding": encoding_label,
+                    }
+                )
+                state["mode"] = "done"
+                state["rejected"] = True
+                await send_outputs(outputs, terminate=True)
+                return
+
         if final and buffer:
             clean_raw = self._redact_stream_bytes(bytes(buffer), trace_id, kind)
             if not _stream_accept_event(self.guard, clean_raw, kind, tails):
@@ -2028,14 +2031,15 @@ class _StreamCodec:
             self._compressor = zlib.compressobj(6, zlib.DEFLATED, wbits)
         return self._compressor
 
-    def decompress(self, data: bytes) -> list[bytes]:
+    def iter_decompress(self, data: bytes) -> Iterable[bytes]:
+        """Yield decompressed pieces lazily, at most 64 KiB per piece."""
         if not data:
-            return []
+            return
         self._saw_data = True
         if self._dec is None:
             self._pending += data
             if len(self._pending) < 2:
-                return []
+                return
             cmf, flg = self._pending[0], self._pending[1]
             if (
                 (cmf & 0x0F) == 8
@@ -2049,22 +2053,18 @@ class _StreamCodec:
             self._dec = zlib.decompressobj(wbits)
             data = self._pending
             self._pending = b""
-        out: list[bytes] = []
         remaining = data
         try:
             while remaining:
                 chunk = self._dec.decompress(remaining, 65536)
                 if chunk:
-                    out.append(chunk)
+                    yield chunk
                 tail = self._dec.unconsumed_tail
                 if tail == remaining and not chunk:
                     raise _StreamCodecError("stalled")
                 remaining = tail
-                if not remaining:
-                    break
         except zlib.error as exc:
             raise _StreamCodecError("invalid") from exc
-        return out
 
     def finish(self) -> list[bytes]:
         if self._pending:
