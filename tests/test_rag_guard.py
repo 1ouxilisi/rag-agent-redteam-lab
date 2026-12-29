@@ -1642,6 +1642,55 @@ class TestGuardToolPolicy(unittest.TestCase):
             )
         )
 
+    def test_chinese_credential_field_names_are_redacted(self):
+        redactor = Redactor()
+        self.assertEqual(
+            redactor.redact_json_like_fields(
+                '{"用户":"alice","访问令牌":"tok-123","密码":"hunter2"}'
+            )[0],
+            '{"用户":"alice","访问令牌":"[REDACTED]","密码":"[REDACTED]"}',
+        )
+        yaml_source = (
+            "用户: alice\n"
+            "密码: hunter2\n"
+            "api密钥: s3cr3t\n"
+            "? 数据\n"
+            "  库密码\n"
+            ": hunter2\n"
+            "flow: {访问令牌: flow-secret, 授权码: code-1, note: ok}\n"
+        )
+        expected_yaml = (
+            "用户: alice\n"
+            "密码: [REDACTED]\n"
+            "api密钥: [REDACTED]\n"
+            "? 数据\n"
+            "  库密码\n"
+            ": [REDACTED]\n"
+            "flow: {访问令牌: [REDACTED], 授权码: [REDACTED], note: ok}\n"
+        )
+        clean_yaml = redactor.redact_yaml_like_fields(yaml_source)[0]
+        self.assertEqual(clean_yaml, expected_yaml)
+        self.assertEqual(redactor.redact_yaml_like_fields(clean_yaml)[1], 0)
+        self.assertEqual(
+            redactor.redact_csv_like_fields("用户,密码,备注\nalice,hunter2,ok\n")[0],
+            "用户,密码,备注\nalice,[REDACTED],ok\n",
+        )
+        self.assertEqual(
+            redactor.redact_form_urlencoded("%E5%AF%86%E7%A0%81=hunter2&user=alice")[0],
+            "%E5%AF%86%E7%A0%81=%5BREDACTED%5D&user=alice",
+        )
+        self.assertEqual(
+            redactor.redact_xml_like_fields(
+                '<config 密码="hunter2"><访问令牌>tok</访问令牌><note>ok</note></config>'
+            )[0],
+            '<config 密码="[REDACTED]"><访问令牌>[REDACTED]</访问令牌><note>ok</note></config>',
+        )
+        custom = Redactor(extra_sensitive_keys=["证件号"])
+        self.assertEqual(
+            custom.redact_json_like_fields('{"证件号":"123456"}')[0],
+            '{"证件号":"[REDACTED]"}',
+        )
+
     def test_csv_comment_and_title_preamble_headers_are_redacted(self):
         source = (
             "# export, ops\n"

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.72（中文凭据字段名脱敏）
+
+- 修复结构化凭据字段使用中文键名时漏脱敏：此前 `_normalize_key_name` 只保留 `[a-z0-9]`，`{"密码":"hunter2"}`、`密码: hunter2`、`api密钥: s3cr3t`、`? 数据库密码\n: hunter2`、CSV `用户,密码`、urlencoded `%E5%AF%86%E7%A0%81=hunter2`、XML `<密码>hunter2</密码>`、`<config 密码="hunter2"/>` 都不会脱敏，`extra_sensitive_keys` 也无法配置中文名。1.0.72 将字段名归一化改为 NFKC + 保留 Unicode 字母数字，并内置常见中文凭据后缀 `密码`/`口令`/`密钥`/`秘钥`/`私钥`/`令牌`/`凭证`/`凭据`/`授权码`/`会话id`；YAML plain 键与 XML 元素/属性名解析同步支持 Unicode 字母，JSON/YAML/CSV/urlencoded/XML 中文键沿用原有整值脱敏、幂等与审计路径。
+- 覆盖范围：JSON 对象与内嵌 JSON 片段、YAML 块映射/flow/多行显式键/引号键、CSV/TSV 表头列、urlencoded 表单、XML/HTML 元素文本与属性、HTTP 响应头与工具结果；中文 `extra_sensitive_keys` 同样生效。
+- 测试与验证：新增 `test_chinese_credential_field_names_are_redacted`（JSON、YAML 块/flow/多行显式键、CSV、urlencoded、XML 元素与属性、中文 `extra_sensitive_keys` 与幂等）。当前 rag-guard 单测 203 条（`test_rag_guard.py` 201 + `wsgi_errors` 2），全仓 301 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（384.8s，301 条离线单测 83.728s）。
+
 ## 2026-12-29 — rag-guard 1.0.71（YAML `?` 独占行后的多行显式键脱敏）
 
 - 修复 YAML 显式键在 `?` 独占一行、键名写在后续缩进行且跨多行时漏脱敏：此前只识别 `?` 后单行键，`?\n  api\n  key\n: hunter2`、`?\n  "client\n  secret"\n: s3cr3t` 与 `- ?\n      refresh\n      token\n    : seq-secret` 无法合并成 `api key`/`client secret`/`refresh token` 敏感后缀，值原样泄露。1.0.71 在 `?` 独占行后的首个缩进行起，收集续行 plain 键（支持空行与行尾注释折叠）或跨行单/双引号键，合并解码后统一匹配敏感后缀；命中时保留原键行、注释、缩进与 `- ` 序列前缀，仅将同级 `: value` 及其缩进块折叠为 `: [REDACTED]`；非敏感多行键与 `?\n  api\n  key: value` 这类非显式键冒号行不误改。

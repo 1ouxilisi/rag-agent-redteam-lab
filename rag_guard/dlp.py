@@ -278,6 +278,7 @@ def _redaction_spans_on_decoded(
 # Normalized key suffixes treated as credential containers in structured objects. Keys are
 # lowercased and stripped of separators/camelCase boundaries, so api_key / apiKey / X-API-Key
 # and db_password / old-password all match; token_count / tokens / secretary / public_key do not.
+# English and common Chinese credential suffixes; normalization is NFKC + Unicode alnum.
 _SENSITIVE_KEY_SUFFIXES = frozenset(
     {
         "password",
@@ -296,12 +297,23 @@ _SENSITIVE_KEY_SUFFIXES = frozenset(
         "authorization",
         "cookie",
         "sessionid",
+        "密码",
+        "口令",
+        "密钥",
+        "秘钥",
+        "私钥",
+        "令牌",
+        "凭证",
+        "凭据",
+        "授权码",
+        "会话id",
     }
 )
 
 
 def _normalize_key_name(key: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", key.lower())
+    normalized = unicodedata.normalize("NFKC", key).lower()
+    return "".join(char for char in normalized if char.isalnum())
 
 
 def find_secret_literal_spans(
@@ -333,28 +345,28 @@ _JSON_FRAGMENT_FIELD_RE = re.compile(
 
 
 _XML_ATTRIBUTE_PATTERN = (
-    r"(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s\"'=<>`]+))?)*"
+    r"(?:\s+(?:[^\W\d]|:)[\w.:-]*(?:\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s\"'=<>`]+))?)*"
 )
 _XML_FRAGMENT_ELEMENT_RE = re.compile(
-    r"(?P<prefix><(?P<tag>[A-Za-z_][A-Za-z0-9_.:-]*)" + _XML_ATTRIBUTE_PATTERN + r"\s*>)"
+    r"(?P<prefix><(?P<tag>(?:[^\W\d]|:)[\w.:-]*)" + _XML_ATTRIBUTE_PATTERN + r"\s*>)"
     r"(?:(?P<cdata_open><!\[CDATA\[)(?P<cdata_value>.*?)(?P<cdata_close>\]\]>)|(?P<value>[^<>]*))"
     r"(?P<close></(?P=tag)\s*>)",
     re.DOTALL,
 )
 _XML_START_TAG_RE = re.compile(
-    r"<(?P<tag>[A-Za-z_][A-Za-z0-9_.:-]*)(?P<attrs>"
+    r"<(?P<tag>(?:[^\W\d]|:)[\w.:-]*)(?P<attrs>"
     + _XML_ATTRIBUTE_PATTERN
     + r")\s*/?>",
     re.DOTALL,
 )
 _XML_ATTRIBUTE_RE = re.compile(
-    r"(?P<name>[A-Za-z_:][A-Za-z0-9_.:-]*)"
+    r"(?P<name>(?:[^\W\d]|:)[\w.:-]*)"
     r"(?:(?P<eq>\s*=\s*)(?:\"(?P<dq>[^\"]*)\"|'(?P<sq>[^']*)'|(?P<unquoted>[^\s\"'=<>`]+)))?"
 )
 
 
 _YAML_KEY_PATTERN = (
-    r'(?:"(?:[^"\\\r\n]|\\.){1,128}"|\'(?:[^\'\r\n]|\'\'){1,128}\'|[A-Za-z_][A-Za-z0-9_.-]{0,127}(?:[ \t]+[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}){0,8})'
+    r'(?:"(?:[^"\\\r\n]|\\.){1,128}"|\'(?:[^\'\r\n]|\'\'){1,128}\'|[^\W\d][\w.-]{0,127}(?:[ \t]+\w[\w.-]{0,127}){0,8})'
 )
 _YAML_LINE_RE = re.compile(
     r"^(?P<indent>[ \t]*)(?P<dash>(?:-[ \t]+)*)(?P<key>"
