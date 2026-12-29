@@ -430,12 +430,16 @@ class Redactor:
         )
 
     def redact_field(self, name: Any, value: Any) -> tuple[Any, int]:
-        """Redact a named scalar field (e.g. an HTTP header value) by name and content."""
+        """Redact a named scalar field (e.g. an HTTP header value) by name and content.
+
+        Credential-named non-empty fields are replaced whole; other string values are
+        scanned for text secrets plus conservative JSON/XML-like credential fields.
+        """
         if not isinstance(value, str):
             return value, 0
         if value and self.is_sensitive_key(name):
             return self.label, 1
-        return self.redact_text(value)
+        return self.redact_json_fragment(value)
 
     def redact_text(self, text: str) -> tuple[str, int]:
         """Return ``(redacted_text, match_count)``. Non-string input is returned unchanged."""

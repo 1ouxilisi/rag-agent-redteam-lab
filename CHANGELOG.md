@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.46（响应头非敏感值内嵌 JSON/XML 凭据字段脱敏）
+
+- **补齐响应头结构化片段缺口**：此前 ASGI/WSGI 响应头 DLP 在非凭据命名的头值上只调用 `redact_text`，`X-Debug-Context: {"password": "hunter2"}`、`X-Trace-Meta: <password>hunter2</password>` 这类携带短凭据的非敏感头值会原样漏出；凭据命名头（如 `X-API-Key`）整值替换与协议头跳过逻辑保持不变。1.0.46 将 `Redactor.redact_field` 对非敏感字符串值的处理升级为 `redact_json_fragment`：先做既有文本密钥形状/URL 凭据脱敏，再做保守 JSON 引号键值与 XML 元素/XML/HTML 凭据属性片段脱敏，幂等且命中仍记 `dlp_redaction`（`source=http_response_header`）。
+- **边界与兼容**：只处理非凭据命名响应头的字符串值，不解析完整响应头语法；普通自由文本 `password: hunter2` 与普通冒号赋值不触发，非 JSON/XML 头值行为与既有文本 DLP 一致；`content-length`/`content-encoding` 等协议头继续跳过；ASGI 与 WSGI 复用同一 `Guard.redact_field` 实现。
+- **测试与验证**：新增 1 条离线回归（ASGI+WSGI 响应头 `x-debug-context` 内嵌 JSON、`x-trace-meta` 内嵌 XML 与 `x-api-key` 凭据头整值脱敏，检查审计）；`tests/test_rag_guard.py` 168 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 170 条 rag-guard 单测，全仓离线单测 268 条；`scripts/rag_guard_fuzz.py` 575/575（报告同步 1.0.46）、`scripts/rag_guard_benchmark.py` 双栈 56/56（ASGI 顺序 GET 1013.99 req/s、p95 1.363 ms；WSGI 顺序 GET 619.96 req/s、p95 2.197 ms；0 错误）、`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（337.6s；268 条离线单测 69.768s 通过）。版本升至 `1.0.46`，中英文 README、`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-28 — rag-guard 1.0.45（CSV/TSV 凭据列响应与 SafeToolkit 脱敏）
 
 - **补齐 CSV/TSV 凭据列缺口**：此前 `text/csv` 响应只按普通文本做密钥形状/JSON/XML 片段回退，`application/csv` 与 `+csv` 不在响应检查范围内，`SafeToolkit.read_file` 读取 `.csv`/`.tsv` 文件、`http_get` 获取 CSV/TSV 响应时也未识别表头凭据列，`password,hunter2` 这类短凭据会原样漏出。1.0.45 新增 `Redactor.redact_csv_like_fields` / `Guard.redact_csv_like_fields`：按首个非空表头行识别凭据列名（复用 `is_sensitive_key` 归一化后缀匹配，`dlp.extra_sensitive_keys` 生效），将后续数据行对应非空单元格整值替换为 `[REDACTED]`，支持引号字段、空值跳过、幂等与命中后按原分隔符/换行风格重序列化；非敏感列与未命中文件保持原样。

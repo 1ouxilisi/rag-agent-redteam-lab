@@ -3309,6 +3309,53 @@ class TestWSGIMiddleware(unittest.TestCase):
             )
         )
 
+    def test_response_header_embedded_json_and_xml_credentials_are_redacted(self):
+        body = b'{"ok":true}'
+        headers = {
+            "content-type": "application/json",
+            "content-length": str(len(body)),
+            "x-debug-context": '{"password": "hunter2", "user": "alice"}',
+            "x-trace-meta": "<password>hunter2</password>",
+            "x-api-key": "short-key",
+        }
+        status, response_headers, response_body, _ = _asgi_request(
+            RAGGuardMiddleware(_raw_response_app(200, headers, body), guard=self.guard),
+            path="/agent",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(response_body, body)
+        self.assertEqual(
+            response_headers["x-debug-context"],
+            '{"password": "[REDACTED]", "user": "alice"}',
+        )
+        self.assertEqual(
+            response_headers["x-trace-meta"], "<password>[REDACTED]</password>"
+        )
+        self.assertEqual(response_headers["x-api-key"], "[REDACTED]")
+        wsgi_headers = {k: v for k, v in headers.items() if k != "content-length"}
+        wsgi_status, wsgi_headers_out, wsgi_body = _wsgi_request(
+            RAGGuardWSGIMiddleware(_wsgi_response_app(headers=wsgi_headers, body=body), guard=self.guard),
+            path="/answer",
+        )
+        self.assertEqual(wsgi_status, 200)
+        self.assertEqual(wsgi_body, body)
+        self.assertEqual(
+            wsgi_headers_out["x-debug-context"],
+            '{"password": "[REDACTED]", "user": "alice"}',
+        )
+        self.assertEqual(
+            wsgi_headers_out["x-trace-meta"], "<password>[REDACTED]</password>"
+        )
+        self.assertEqual(wsgi_headers_out["x-api-key"], "[REDACTED]")
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertGreaterEqual(
+            len([
+                e for e in events
+                if e["event"] == "dlp_redaction" and e.get("source") == "http_response_header"
+            ]),
+            1,
+        )
+
     def test_sensitive_header_names_are_redacted_on_asgi_and_wsgi(self):
         body = b'{"ok":true}'
         headers = {
