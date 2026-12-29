@@ -857,7 +857,9 @@ class Redactor:
         multi-line: ``{password: x}``, ``[{user: a, token: t}]``, nested flow collections,
         flow collections owned by a sensitive block key or sequence item). Non-sensitive
         keys, empty/null values, already-redacted labels and ordinary text lines are
-        preserved. Multi-line quoted block scalars are out of scope.
+        preserved. Multi-line single/double-quoted scalars under a sensitive key
+        (including escaped/doubled quotes and trailing comments) are collapsed to one
+        quoted ``[REDACTED]`` line; unclosed or malformed quoted tails are not guaranteed.
         """
         if not isinstance(text, str) or not text or ":" not in text:
             return text, 0
@@ -903,6 +905,59 @@ class Redactor:
                 continue
             raw_value = match.group("value")
             stripped = raw_value.strip()
+            if (
+                raw_value[:1] in ('"', "'")
+                and _YAML_DOUBLE_QUOTED_RE.match(raw_value) is None
+                and _YAML_SINGLE_QUOTED_RE.match(raw_value) is None
+            ):
+                quote_char = raw_value[0]
+                probe = index
+                found_multiline: tuple[int, str, str] | None = None
+                while probe < len(lines):
+                    probe_content, probe_newline, _ = split_line(lines[probe])
+                    segment = raw_value if probe == index else probe_content
+                    pos = 1 if probe == index else 0
+                    seg_len = len(segment)
+                    while pos < seg_len:
+                        ch = segment[pos]
+                        if quote_char == '"' and ch == "\\":
+                            if pos + 1 >= seg_len:
+                                break
+                            pos += 2
+                            continue
+                        if quote_char == "'" and ch == "'":
+                            if pos + 1 < seg_len and segment[pos + 1] == "'":
+                                pos += 2
+                                continue
+                            found_multiline = (probe, segment[pos + 1:], probe_newline)
+                            break
+                        if quote_char == '"' and ch == '"':
+                            found_multiline = (probe, segment[pos + 1:], probe_newline)
+                            break
+                        pos += 1
+                    if found_multiline is not None:
+                        break
+                    probe += 1
+                if found_multiline is not None:
+                    close_idx, trailing_rest, closing_newline = found_multiline
+                    if not trailing_rest.strip() or trailing_rest.lstrip().startswith("#"):
+                        colon_sep = match.group("colon")
+                        if not colon_sep.endswith((" ", "\t")):
+                            colon_sep += " "
+                        out.append(
+                            match.group("indent")
+                            + match.group("dash")
+                            + raw_key
+                            + colon_sep
+                            + quote_char
+                            + self.label
+                            + quote_char
+                            + trailing_rest
+                            + closing_newline
+                        )
+                        total += 1
+                        index = close_idx + 1
+                        continue
             if not stripped or stripped.startswith("#"):
                 parent_indent = len(match.group("indent"))
                 probe = index + 1

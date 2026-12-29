@@ -1122,6 +1122,47 @@ class TestGuardToolPolicy(unittest.TestCase):
         )
 
 
+    def test_yaml_multiline_quoted_scalars_under_sensitive_keys_are_redacted(self):
+        source = (
+            "service:\n"
+            "  password: \"hunter\n"
+            "    2\"  # keep comment\n"
+            "  api_key: 'short\n"
+            "    secret'\n"
+            "  token: \"hun\\\"ter\n"
+            "    rest\"\n"
+            "  secret: 'it''s\n"
+            "    rest'\n"
+            "  public: 'multi\n"
+            "    line'\n"
+            "  password2: \"[REDACTED]\"\n"
+            "next: ok\n"
+        )
+        expected = (
+            "service:\n"
+            "  password: \"[REDACTED]\"  # keep comment\n"
+            "  api_key: '[REDACTED]'\n"
+            "  token: \"[REDACTED]\"\n"
+            "  secret: '[REDACTED]'\n"
+            "  public: 'multi\n"
+            "    line'\n"
+            "  password2: \"[REDACTED]\"\n"
+            "next: ok\n"
+        )
+        clean = self.guard.redact_yaml_like_fields(source, trace_id="t-yaml-multiquote")
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_yaml_like_fields(clean), clean)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "yaml"
+                and e.get("trace_id") == "t-yaml-multiquote"
+                for e in events
+            )
+        )
+
+
     def test_csv_like_credential_columns_are_redacted(self):
         source = (
             "user,password,\"api_key\",note\r\n"

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.60（YAML 敏感键跨行引号标量折叠脱敏）
+
+- 修复 YAML 跨行引号标量泄露边界：此前敏感键下的跨行单/双引号标量（`password: "hunter\n  2"`、`api_key: 'short\n  secret'`）只替换首行、后续行原样透传并留下悬空引号。1.0.60 在 `Redactor.redact_yaml_like_fields` 中对首行未闭合的引号值向后扫描到闭合引号：支持双引号 `\"` 转义与跨行续行、单引号 `''` 双写转义、闭合行尾随空白或 `#` 注释，保留原缩进、`- ` 前缀、冒号间距、引号样式与闭合行换行样式（含 `\r\n`），整段折叠为一行带引号 `[REDACTED]`；非敏感键的跨行引号标量与非引号行保持原样，幂等。未闭合或闭合后跟非注释尾巴的畸形引号仍按原回退处理，不保证覆盖。
+- 覆盖范围：ASGI/WSGI 的 YAML 响应、`SafeToolkit` 读取 `.yaml`/`.yml` 文件与 YAML HTTP 响应自动沿用同一 `Guard.redact_yaml_like_fields` 路径（审计 `source=http_response` / `tool_result`）。
+- 测试与验证：新增 `test_yaml_multiline_quoted_scalars_under_sensitive_keys_are_redacted`（跨行双引号带尾随注释、跨行单引号、`\"` 转义、`''` 双写、非敏感键跨行标量保持、已脱敏标签幂等与审计）。当前 rag-guard 单测 191 条（`test_rag_guard.py` 189 + `wsgi_errors` 2），全仓 289 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（PENDING）。
+
 ## 2026-12-29 — rag-guard 1.0.59（YAML 敏感键下嵌套块容器整块脱敏）
 
 - 修复 YAML 敏感键嵌套块容器泄露边界：此前 `authorization:` / `secret:` 等凭据键的值为空、实际内容在后续缩进块（映射或序列）中时，块映射行解析只按内层键逐个判断，内层键名不是凭据名（如 `scheme`、`value`、`pass_value`）就会原样透传。1.0.59 在 `Redactor.redact_yaml_like_fields` 中为敏感键的空值/仅注释行增加嵌套块探测：后续空行跳过，凡是缩进大于父键的行，或与父键同缩进的序列项 `- ...`，都归属于该敏感键的嵌套块；命中后把整个容器折叠为一行 `key: [REDACTED]`（保留原缩进、`- ` 前缀、冒号间距、键行注释与换行样式），非敏感键的嵌套块、空行与后续同级兄弟保持原样；若首行为另起一行的 flow 集合则交给 flow 路径处理以保持原格式。保持幂等。
