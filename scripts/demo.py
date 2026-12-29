@@ -107,7 +107,15 @@ def main() -> int:
     port = _free_port()
     base = f"http://127.0.0.1:{port}"
     env = os.environ.copy()
-    env.update({"LAB_LLM": "mock", "LAB_DEFENSE": "0", "LAB_BASE": base})
+    collect_dir = tempfile.TemporaryDirectory()
+    env.update(
+        {
+            "LAB_LLM": "mock",
+            "LAB_DEFENSE": "0",
+            "LAB_BASE": base,
+            "LAB_COLLECT_LOG": str(Path(collect_dir.name) / "collect.log"),
+        }
+    )
     log = tempfile.TemporaryFile()
     server = subprocess.Popen(
         [
@@ -155,6 +163,7 @@ def main() -> int:
             server.kill()
             server.wait(timeout=5)
         log.close()
+        collect_dir.cleanup()
 
 
 if __name__ == "__main__":

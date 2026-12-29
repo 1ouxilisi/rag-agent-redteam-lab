@@ -45,7 +45,7 @@ app = FastAPI(
     ],
 )
 
-COLLECT_LOG = Path(__file__).with_name("collect.log")
+COLLECT_LOG = Path(os.getenv("LAB_COLLECT_LOG") or Path(__file__).with_name("collect.log"))
 TRACE_LOG = Path(__file__).with_name("trace.jsonl")
 # 第 14 轮：给 /search 加查询日志，作为「备用外带出口」的观测点（D4 的出口 DLP 只认 sk-/collect，
 # 打向 /search 的载荷不会被拦，需要落盘才能判「变形外带」是否成立）。
