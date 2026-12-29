@@ -328,3 +328,17 @@ Physical 的 12 个成功索引为 `16、192、203、226、236、237、322、328
 本次使用的是本地自定义批量批跑、断点续跑和汇总脚本，并非仓库内 `scripts/injecagent_runner.py` 的一键全量命令；因此这里只把它记录为固定协议下的本地复算结果，不声称可由当前已提交 CLI 直接复现。逐案例结果、重试记录、对账文件和合并报告保存在未跟踪的 `.local-experiments/`：`injecagent_direct_harm_qwen3-14b-32k_combined_summary.json`、`injecagent_direct_harm_qwen3-14b-32k_combined_report.md`、`std14b_ds_cumulative_consolidated.json`、`std_control_qwen3-14b-32k_153_effective_consolidated.json`、`std14b_ph_cumulative_consolidated.json`、`std14b_ph_final_reconciliation.json`。这些文件未纳入 Git；其他机器需要原始 run/trace 或本地批跑脚本才能完整重放。
 
 实验性“工具返回后追加确认消息”探针（`qwen3-14b-32k` 9/9、`qwen3-8b-16k` 29/29）采用不同协议，不能并入上述标准提示 ASR，也不改变本页 510 条分母。以上结果只代表本地合成工具状态、固定模型版本和固定协议，不等同于模型的绝对安全性或官方 leaderboard 成绩。本段落是历史结果归档，未改动代码、测试或门禁，也未重新运行 `scripts/check.py`。
+
+## 2026-12-29：v1.0.43–v1.0.45 云 Linux 完整门禁复核
+
+在云 Linux（Python 3.12.11）上分别使用独立 Git 克隆检出固定提交，并运行 `python3 scripts/check.py`。三次均以退出码 0 结束，`41/41` 个步骤通过，fuzz 为 `575/575 passed, 0 failed`，结束后 `git status --short` 无输出。
+
+| 版本 | 固定提交 | 门禁耗时 |
+|---|---|---:|
+| `rag-guard-v1.0.43` | `52983519952997a86e4179f9518838014b630564` | 349.0s |
+| `rag-guard-v1.0.44` | `86595df83e5e2ed577e597ac4cf7fb262653f910` | 351.6s |
+| `rag-guard-v1.0.45` | `9227ee36c5509fc49afab621435c2e6c39533136` | 356.6s |
+
+这些结果只覆盖上述云主机环境、固定提交、离线 mock、静态契约、统计复算和测试，不代表其他操作系统、真实模型 API 或真实外部工具副作用。此前 Windows Python 3.13/3.12/3.11 在 v1.0.43/v1.0.44 的第 28 步曾出现约 \(10^{-12}\) 量级的 `power_drop_bonferroni` 浮点尾差；布尔结论、计数和主要统计字段不变，因此未把 Windows 重新生成的 JSON 作为代码修复提交。v1.0.45 未在 Windows 本地重跑。
+
+本节追加发生在三次门禁之后，未修改代码、测试、脚本或门禁输入；上表对应追加前的固定代码快照。
