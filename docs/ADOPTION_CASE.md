@@ -6,7 +6,7 @@
 
 ## 复现
 
-环境：Linux x86_64、Python 3.12.11、rag-guard 1.0.22。需要上游依赖（`fastapi`、`uvicorn`、`faiss-cpu`、`sentence-transformers`、`rank-bm25`、`jieba`、`gradio` 等；即 `Local_Pdf_Chat_RAG/requirements.txt`，再加 `langchain-text-splitters`）。首次运行会下载上游使用的 `all-MiniLM-L6-v2` 嵌入模型（约 80 MB）。
+环境：Linux x86_64、Python 3.12.11、rag-guard 1.0.47（2026-12-29 重跑，结果 PASS，0 失败）。需要上游依赖（`fastapi`、`uvicorn`、`faiss-cpu`、`sentence-transformers`、`rank-bm25`、`jieba`、`gradio` 等；即 `Local_Pdf_Chat_RAG/requirements.txt`，再加 `langchain-text-splitters`）。首次运行会下载上游使用的 `all-MiniLM-L6-v2` 嵌入模型（约 80 MB）。
 
 ```bash
 python scripts/adoption_case.py --repeats 50 --output docs/adoption_case.json
@@ -57,10 +57,10 @@ latency 是单机 loopback 顺序请求 50 次采样（`/api/ask` 含真实嵌�
 
 | 请求 | 未接入中位数（p95） | 接入中位数（p95） | 中位数差值 |
 |---|---|---|---|
-| `GET /api/status`（小 JSON 响应） | `0.294 ms`（`0.351 ms`） | `0.547 ms`（`0.583 ms`） | `+0.253 ms`（在测量噪声内） |
-| `POST /api/ask`（嵌入检索 + mock LLM + JSON 响应 DLP） | `12.401 ms`（`14.445 ms`） | `10.525 ms`（`11.936 ms`） | `-1.876 ms`（中位数在测量噪声内；p95 `-2.509 ms`） |
+| `GET /api/status`（小 JSON 响应） | `0.504 ms`（`1.033 ms`） | `0.634 ms`（`1.158 ms`） | `+0.130 ms`（在测量噪声内） |
+| `POST /api/ask`（嵌入检索 + mock LLM + JSON 响应 DLP） | `15.635 ms`（`20.205 ms`） | `14.503 ms`（`17.513 ms`） | `-1.132 ms`（中位数在测量噪声内；p95 `-2.692 ms`） |
 
-两端差值都在单机 loopback 顺序采样噪声范围内（`/api/status` 中位 `+0.25 ms`；`/api/ask` 中位 `-1.88 ms`、p95 `-2.51 ms`；负差值来自测量噪声），本次没有观察到稳定可测的额外延迟；`/api/ask` 本身包含真实嵌入检索与 loopback mock LLM 调用。大文档扫描、压缩响应、流式响应与并发场景请以 [`docs/rag_guard.md`](rag_guard.md) 第 7 节与 [`docs/rag_guard_benchmark.json`](rag_guard_benchmark.json) 的真实 HTTP 验收为准。
+两端差值都在单机 loopback 顺序采样噪声范围内（`/api/status` 中位 `+0.13 ms`；`/api/ask` 中位 `-1.13 ms`、p95 `-2.69 ms`；负差值来自测量噪声），本次没有观察到稳定可测的额外延迟；`/api/ask` 本身包含真实嵌入检索与 loopback mock LLM 调用。大文档扫描、压缩响应、流式响应与并发场景请以 [`docs/rag_guard.md`](rag_guard.md) 第 7 节与 [`docs/rag_guard_benchmark.json`](rag_guard_benchmark.json) 的真实 HTTP 验收为准。
 
 ## 已知边界与不声称
 

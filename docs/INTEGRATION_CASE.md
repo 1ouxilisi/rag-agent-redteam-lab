@@ -10,7 +10,7 @@ python scripts/integration_case.py --repeats 50 --output docs/integration_case.j
 
 小应用提供 5 个接口：`GET /health`、`POST /ingest`（知识入库）、`GET /documents`、`GET /answer`（返回 JSON，其中带一个**合成**测试 token，不是真实凭据）、`GET /broken-json`（故意返回截断 JSON，用于验证响应侧 fail-closed）。
 
-本次报告环境：Linux x86_64、Python 3.12.11、loopback 单机顺序请求，每个延迟样本重复 50 次；完整机器可读结果见 [`docs/integration_case.json`](integration_case.json)。
+本次报告环境：Linux x86_64、Python 3.12.11、rag-guard 1.0.47（2026-12-29 重跑，结果 PASS，0 失败）、loopback 单机顺序请求，每个延迟样本重复 50 次；完整机器可读结果见 [`docs/integration_case.json`](integration_case.json)。
 
 ## 结果对比
 
@@ -21,8 +21,8 @@ python scripts/integration_case.py --repeats 50 --output docs/integration_case.j
 | `GET /answer` 中合成 token | 原样返回（`secret_leaked=true`） | 替换为 `[REDACTED]`（`secret_leaked=false`） | 响应 DLP 生效 |
 | 截断 JSON 响应 `GET /broken-json` | `200`，原样透传畸形 JSON | `502 rag_guard_response_not_inspected`，`reason=json_response_decode_failed` | 畸形响应 fail-closed |
 | 审计事件 | `0` 条 | `3` 条：`ingest_blocked`、`dlp_redaction`、`response_not_inspected` | 关键动作可追溯 |
-| 正常入库延迟中位数 | `0.509 ms` | `0.865 ms` | `+0.356 ms`（p95 `1.047 → 1.403 ms`） |
-| `/answer` 响应延迟中位数 | `0.383 ms` | `0.780 ms` | `+0.397 ms`（p95 `0.499 → 0.872 ms`） |
+| 正常入库延迟中位数 | `0.631 ms` | `1.578 ms` | `+0.947 ms`（p95 `0.770 → 2.323 ms`） |
+| `/answer` 响应延迟中位数 | `0.449 ms` | `1.127 ms` | `+0.678 ms`（p95 `0.946 → 1.866 ms`） |
 
 > 延迟数字是单机 loopback 顺序请求的微基准，只用于展示同一环境下的接入代价，不是生产 SLA 或高并发容量承诺。
 

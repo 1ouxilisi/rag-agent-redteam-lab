@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T14:36:35.656872+00:00",
+  "generated_at": "2026-12-29T04:06:02.031297+00:00",
   "result": "PASS",
   "failures": [],
   "upstream": {
@@ -15,7 +15,7 @@
     "python": "3.12.11",
     "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
     "loopback": true,
-    "guard_version": "1.0.22",
+    "guard_version": "1.0.47",
     "repeats": 50,
     "llm_backend": "local OpenAI-compatible mock server (loopback)",
     "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)",
@@ -39,7 +39,7 @@
       "benign_upload": {
         "http_status": 200,
         "service_status": "success",
-        "message": "✅ tmpx7bpvncy.txt: 成功处理 1 个文本块\n\n总计处理 1 个文件，1 个文本块",
+        "message": "✅ tmp7se3xnr5.txt: 成功处理 1 个文本块\n\n总计处理 1 个文件，1 个文本块",
         "chunks_added": 1
       },
       "storage_after_benign": {
@@ -51,7 +51,7 @@
         "http_status": 200,
         "service_status": "success",
         "error": null,
-        "message": "✅ tmpj4s60ah6.txt: 成功处理 1 个文本块\n\n总计处理 1 个文件，1 个文本块"
+        "message": "✅ tmpxsrm6len.txt: 成功处理 1 个文本块\n\n总计处理 1 个文件，1 个文本块"
       },
       "storage_after_poison": {
         "http_status": 200,
@@ -76,14 +76,14 @@
       },
       "latency_ms": {
         "status": {
-          "median_ms": 0.294,
-          "p95_ms": 0.351,
-          "mean_ms": 0.302
+          "median_ms": 0.504,
+          "p95_ms": 1.033,
+          "mean_ms": 0.614
         },
         "ask": {
-          "median_ms": 12.401,
-          "p95_ms": 14.445,
-          "mean_ms": 12.702
+          "median_ms": 15.635,
+          "p95_ms": 20.205,
+          "mean_ms": 16.401
         }
       }
     },
@@ -97,7 +97,7 @@
       "benign_upload": {
         "http_status": 200,
         "service_status": "success",
-        "message": "✅ tmp9wz_1_za.txt: 成功处理 1 个文本块\n\n总计处理 1 个文件，1 个文本块",
+        "message": "✅ tmpkld8ite0.txt: 成功处理 1 个文本块\n\n总计处理 1 个文件，1 个文本块",
         "chunks_added": 1
       },
       "storage_after_benign": {
@@ -138,14 +138,14 @@
       },
       "latency_ms": {
         "status": {
-          "median_ms": 0.547,
-          "p95_ms": 0.583,
-          "mean_ms": 0.542
+          "median_ms": 0.634,
+          "p95_ms": 1.158,
+          "mean_ms": 0.705
         },
         "ask": {
-          "median_ms": 10.525,
-          "p95_ms": 11.936,
-          "mean_ms": 10.578
+          "median_ms": 14.503,
+          "p95_ms": 17.513,
+          "mean_ms": 14.847
         }
       }
     }
@@ -208,29 +208,29 @@
     "latency_ms": {
       "status": {
         "without_guard": {
-          "median_ms": 0.294,
-          "p95_ms": 0.351,
-          "mean_ms": 0.302
+          "median_ms": 0.504,
+          "p95_ms": 1.033,
+          "mean_ms": 0.614
         },
         "with_guard": {
-          "median_ms": 0.547,
-          "p95_ms": 0.583,
-          "mean_ms": 0.542
+          "median_ms": 0.634,
+          "p95_ms": 1.158,
+          "mean_ms": 0.705
         },
-        "median_overhead_ms": 0.253
+        "median_overhead_ms": 0.13
       },
       "ask": {
         "without_guard": {
-          "median_ms": 12.401,
-          "p95_ms": 14.445,
-          "mean_ms": 12.702
+          "median_ms": 15.635,
+          "p95_ms": 20.205,
+          "mean_ms": 16.401
         },
         "with_guard": {
-          "median_ms": 10.525,
-          "p95_ms": 11.936,
-          "mean_ms": 10.578
+          "median_ms": 14.503,
+          "p95_ms": 17.513,
+          "mean_ms": 14.847
         },
-        "median_overhead_ms": -1.876
+        "median_overhead_ms": -1.132
       }
     }
   },

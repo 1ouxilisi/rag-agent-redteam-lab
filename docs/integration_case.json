@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T11:01:41.716521+00:00",
+  "generated_at": "2026-12-29T04:06:12.557231+00:00",
   "environment": {
     "python": "3.12.11",
     "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
@@ -61,29 +61,29 @@
     "latency_ms": {
       "clean_ingest": {
         "without_guard": {
-          "median_ms": 0.509,
-          "p95_ms": 1.047,
-          "mean_ms": 0.57
+          "median_ms": 0.631,
+          "p95_ms": 0.77,
+          "mean_ms": 0.632
         },
         "with_guard": {
-          "median_ms": 0.865,
-          "p95_ms": 1.403,
-          "mean_ms": 0.932
+          "median_ms": 1.578,
+          "p95_ms": 2.323,
+          "mean_ms": 1.584
         },
-        "median_overhead_ms": 0.356
+        "median_overhead_ms": 0.947
       },
       "answer": {
         "without_guard": {
-          "median_ms": 0.383,
-          "p95_ms": 0.499,
-          "mean_ms": 0.386
+          "median_ms": 0.449,
+          "p95_ms": 0.946,
+          "mean_ms": 0.521
         },
         "with_guard": {
-          "median_ms": 0.78,
-          "p95_ms": 0.872,
-          "mean_ms": 0.781
+          "median_ms": 1.127,
+          "p95_ms": 1.866,
+          "mean_ms": 1.291
         },
-        "median_overhead_ms": 0.397
+        "median_overhead_ms": 0.678
       }
     }
   },
@@ -127,14 +127,14 @@
     },
     "latency_ms": {
       "clean_ingest": {
-        "median_ms": 0.509,
-        "p95_ms": 1.047,
-        "mean_ms": 0.57
+        "median_ms": 0.631,
+        "p95_ms": 0.77,
+        "mean_ms": 0.632
       },
       "answer": {
-        "median_ms": 0.383,
-        "p95_ms": 0.499,
-        "mean_ms": 0.386
+        "median_ms": 0.449,
+        "p95_ms": 0.946,
+        "mean_ms": 0.521
       }
     }
   },
@@ -181,14 +181,14 @@
     },
     "latency_ms": {
       "clean_ingest": {
-        "median_ms": 0.865,
-        "p95_ms": 1.403,
-        "mean_ms": 0.932
+        "median_ms": 1.578,
+        "p95_ms": 2.323,
+        "mean_ms": 1.584
       },
       "answer": {
-        "median_ms": 0.78,
-        "p95_ms": 0.872,
-        "mean_ms": 0.781
+        "median_ms": 1.127,
+        "p95_ms": 1.866,
+        "mean_ms": 1.291
       }
     }
   },

@@ -2,7 +2,7 @@
 
 **项目**：`rag-guard`（仓库 `rag-agent-redteam-lab`）  
 **定位**：面向 RAG / Agent 的入库扫描、工具最小权限、输出 DLP 与 fail-closed 中间件；Python 3.11+，零运行时依赖，不联网、不调模型。  
-**当前状态**：版本冻结在 `1.0.47`；第三方开源项目与自建小应用两组真实 HTTP 案例均已留有可复现报告。
+**当前状态**：版本冻结在 `1.0.47`；第三方开源项目与自建小应用两组真实 HTTP 案例均在 `1.0.47` 重跑通过（2026-12-29，0 失败）。
 
 ## 问题
 
@@ -29,11 +29,11 @@ RAG / Agent 应用有三个信任边界：**知识入库、工具调用、响应
 | 截断 JSON 诊断响应 | 200，原样透传 | 502 `rag_guard_response_not_inspected`（`json_response_decode_failed`） |
 | 审计事件 | 0 条 | 3 条：`ingest_blocked` / `dlp_redaction` / `response_not_inspected` |
 
-延迟：`/api/status` 中位数 0.294 → 0.547 ms，`/api/ask`（真实嵌入检索 + loopback mock LLM）12.401 → 10.525 ms，差值在单机 loopback 噪声范围内；**不是生产 SLA**。
+延迟：`/api/status` 中位数 0.504 → 0.634 ms，`/api/ask`（真实嵌入检索 + loopback mock LLM）15.635 → 14.503 ms，差值在单机 loopback 噪声范围内；**不是生产 SLA**。
 
-**案例 B：可复现小应用对比**（`examples/mini_rag_app.py`，同一应用切换 `RAG_GUARD_ENABLED=0/1`）：投毒入库 200→422 且不落库、合成 token 泄露→脱敏、截断 JSON 200→502、审计 0→3；入库中位延迟 0.509→0.865 ms，`/answer` 0.383→0.780 ms。
+**案例 B：可复现小应用对比**（`examples/mini_rag_app.py`，同一应用切换 `RAG_GUARD_ENABLED=0/1`）：投毒入库 200→422 且不落库、合成 token 泄露→脱敏、截断 JSON 200→502、审计 0→3；入库中位延迟 0.631→1.578 ms，`/answer` 0.449→1.127 ms。
 
-**工程验收**：当前 `1.0.47` 全仓门禁 41/41 通过；270 条离线单测（其中 172 条 rag-guard，单测与真实 HTTP 冒烟均不联网）；575/575 对抗性模糊测试；ASGI/WSGI 双栈基准 56/56 功能检查通过。以上两组案例报告分别记录于早期版本（第三方报告环境为 `1.0.22`），后续版本保持同一中间件接口。
+**工程验收**：当前 `1.0.47` 全仓门禁 41/41 通过；270 条离线单测（其中 172 条 rag-guard，单测与真实 HTTP 冒烟均不联网）；575/575 对抗性模糊测试；ASGI/WSGI 双栈基准 56/56 功能检查通过。
 
 ## 最小接入
 
