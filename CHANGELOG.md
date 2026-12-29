@@ -6,7 +6,8 @@
 - 同时修复 YAML 节点属性绕过：键或值前带标签/锚点（`!!str password: hunter2`、`&cfg api_key: hunter3`、`&cfg !!str client_secret: hunter4`、显式键 `? !!str token: hunter5`、值 `: !!str hunter6`、flow `{!!str password: ...}` 与跨行引号值 `!!str "hunter\n2"`）时此前匹配失败漏脱敏。1.0.74 在块映射/显式键/flow 键/值路径剥离并原样保留前导 tag/anchor 属性（可多个），对剩余键名/值执行同一敏感后缀与引号/嵌套/多行脱敏；`safe: !!str note: ok` 等非敏感键不误改。
 - 覆盖范围：YAML 文件/HTTP 响应及 ASGI/WSGI YAML 响应、SafeToolkit `.yaml`/`.yml` 文件与 YAML HTTP 响应路径沿用同一 `Redactor.redact_yaml_like_fields`。
 - 测试与验证：新增 `test_yaml_node_properties_do_not_bypass_key_matching`（块/显式/flow 键与值的 `!!str`/`&anchor` 标签属性不绕过脱敏、原样保留、幂等与审计）与 `test_yaml_plain_keys_with_path_and_symbol_characters_are_redacted`（`auth/token`、`redis/password`、`db+secret`、`api$key`、`api@key` 在块映射、flow、显式键与 `- ` 序列项中的脱敏，URL/非敏感路径不误改、幂等与审计）。当前 rag-guard 单测 206 条（`test_rag_guard.py` 204 + `wsgi_errors` 2），全仓 304 条。
-- `ruff`、`selfcheck`、fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7 均通过；全仓离线单测 304 条通过（78.132s，其中 rag-guard 206 条）。全仓门禁第 1–38、40–41 步通过；第 39 步引擎一致性在本机出现 D6 `html_comment` 偶发链路差异，单独重跑 `scripts/engine_parity.py` 后 8 个防御档 × 16 个引擎全部通过。
+- 测试隔离：`app.py` 支持 `LAB_COLLECT_LOG` 覆盖外带日志路径，`scripts/demo.py` 为每次演示使用独立临时 `collect.log`，避免并发运行 demo/测试时共享日志被 `/admin/reset` 截断导致 mock IPI demo 偶发 `collect=2->0` 失败。
+- `ruff`、`selfcheck`、fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7 均通过；全仓门禁 `scripts/check.py` 41/41 步通过（382.3s，304 条离线单测 83.697s）。
 
 ## 2026-12-29 — rag-guard 1.0.73（YAML flow 跨行引号键脱敏）
 
