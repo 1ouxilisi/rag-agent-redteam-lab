@@ -1015,6 +1015,64 @@ class TestGuardToolPolicy(unittest.TestCase):
         )
 
 
+    def test_yaml_multiline_flow_collections_redact_credential_fields(self):
+        source = (
+            "config: {\n"
+            "  user: alice,  # note, with comma and }\n"
+            "  password: hunter2,\n"
+            "  nested: {\n"
+            "    api_key: \"short\",\n"
+            "    token: \"\",\n"
+            "  }\n"
+            "}\n"
+            "password: {\n"
+            "  user: alice,\n"
+            "  token: abc123\n"
+            "}\n"
+            "secret:\n"
+            "  {\n"
+            "    a: b\n"
+            "  }\n"
+            "items: [\n"
+            "  {user: alice, password: p1},\n"
+            "  {user: bob, access_token: \"t,2\"}\n"
+            "]\n"
+            "plain: {user: alice, note: don't, password: keep}\n"
+            "quoted: \"{password: keep}\"\n"
+        )
+        expected = (
+            "config: {\n"
+            "  user: alice,  # note, with comma and }\n"
+            "  password: [REDACTED],\n"
+            "  nested: {\n"
+            "    api_key: \"[REDACTED]\",\n"
+            "    token: \"\",\n"
+            "  }\n"
+            "}\n"
+            "password: [REDACTED]\n"
+            "secret:\n"
+            "  [REDACTED]\n"
+            "items: [\n"
+            "  {user: alice, password: [REDACTED]},\n"
+            "  {user: bob, access_token: \"[REDACTED]\"}\n"
+            "]\n"
+            "plain: {user: alice, note: don't, password: [REDACTED]}\n"
+            "quoted: \"{password: keep}\"\n"
+        )
+        clean = self.guard.redact_yaml_like_fields(source, trace_id="t-yaml-multiline")
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_yaml_like_fields(clean), clean)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "yaml"
+                and e.get("trace_id") == "t-yaml-multiline"
+                for e in events
+            )
+        )
+
+
     def test_csv_like_credential_columns_are_redacted(self):
         source = (
             "user,password,\"api_key\",note\r\n"

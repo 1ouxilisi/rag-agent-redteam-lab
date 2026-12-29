@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.58（YAML 多行 flow 集合与跨行 flow 值凭据脱敏）
+
+- 修复 YAML flow 集合跨行绕过边界：1.0.57 只处理单行 flow 映射/序列，多行写法（`config: {\n password: hunter2,\n user: alice\n}`、跨行 `items: [` 序列、嵌套多行 flow 集合、块键下另起一行的缩进 flow 值）会原样透传或被块映射行解析误改结构。1.0.58 先识别完整 flow 集合区间并让块映射解析跳过这些行，再对全文 flow 集合统一处理：保留跨行缩进与逗号，按顶层键脱敏凭据（含引号键、`\uXXXX` 转义键、`dlp.extra_sensitive_keys`）、敏感块键（含集合另起一行）整值替换为 `[REDACTED]`、非敏感键递归进入嵌套 flow 集合，序列项 `- ` 与嵌套映射同样处理；注释中的逗号/`}` 与引号内逗号/`}` 不再误切分，普通单词内撇号（`don't`）不再误开引用，多行引号标量与非敏感键保持原样，保持幂等。
+- 覆盖范围：ASGI/WSGI 的 YAML 响应、`SafeToolkit` 读取 `.yaml`/`.yml` 文件与 YAML HTTP 响应自动沿用同一 `Guard.redact_yaml_like_fields` 路径（审计 `source=http_response` / `tool_result`）。跨行引号块标量与敏感键下块嵌套容器仍不在保证内，已写入威胁模型。
+- 测试与验证：新增 `test_yaml_multiline_flow_collections_redact_credential_fields`（多行 flow 集合、注释与引号内逗号/`}`、嵌套 flow、敏感块键整值替换、序列项、plain 撇号、引号内 `{...}` 与幂等审计）。当前 rag-guard 单测 189 条（`test_rag_guard.py` 187 + `wsgi_errors` 2），全仓 287 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（375.2s，287 条离线单测 82.867s）。
+
 ## 2026-12-29 — rag-guard 1.0.57（YAML 单行 flow 映射/序列凭据字段脱敏）
 
 - 修复 YAML 响应凭据泄露边界：此前 `application/yaml`/`text/yaml` 等响应只按块映射行脱敏，单行 flow 写法 `{password: hunter2, user: alice}`、`[{user: alice, access_token: abc}]` 及其嵌套形式会原样透传（除非恰好被通用密钥形状命中）。1.0.57 在 `Redactor.redact_yaml_like_fields` 中新增单行 flow 集合扫描：按顶层逗号切分、跳过引号内内容与嵌套集合，识别顶层 `key: value`，对凭据键（含引号键、`\uXXXX` 转义键、`dlp.extra_sensitive_keys`）脱敏标量值（普通/单双引号，保留引号与行尾注释）、对敏感键下的 flow 容器整值替换为 `[REDACTED]`，非敏感键值递归进入嵌套 flow 集合；空值、`null`、`~`、已脱敏标签、引号内 `{...}` 与非凭据键保持原样，幂等。

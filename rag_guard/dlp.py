@@ -384,11 +384,33 @@ def _decode_yaml_like_key(raw_key: str) -> str:
 
 
 _YAML_KEY_FULL_RE = re.compile(r"^(?:" + _YAML_KEY_PATTERN + r")$")
-_YAML_FLOW_ENTRY_PREFIX_RE = re.compile(r"^(?P<prefix>[ \t]*(?:-[ \t]+)*)(?P<rest>.*)$", re.DOTALL)
+_YAML_FLOW_BLOCK_KEY_RE = re.compile(
+    r"^[ \t]*(?:-[ \t]+)*(?P<key>" + _YAML_KEY_PATTERN + r")[ \t]*:[ \t]*$"
+)
+
+
+def _yaml_flow_quote_starts(text: str, index: int) -> bool:
+    """Quotes only start YAML flow scalars at a token boundary (not inside words like it's)."""
+    if index == 0:
+        return True
+    return text[index - 1] in " \t\r\n{[,:"
+
+
+def _yaml_flow_is_comment(text: str, index: int) -> bool:
+    if text[index] != "#":
+        return False
+    if index == 0:
+        return True
+    return text[index - 1] in " \t\r\n"
+
+
+def _yaml_flow_skip_comment(text: str, index: int) -> int:
+    newline = text.find("\n", index)
+    return len(text) if newline == -1 else newline
 
 
 def _yaml_flow_find_close(text: str, start: int) -> int:
-    """Return the index after the matching close bracket for a single-line flow collection."""
+    """Return the index after the matching close bracket for a flow collection (may span lines)."""
     pairs = {"{": "}", "[": "]"}
     stack: list[str] = []
     quote: str | None = None
@@ -409,7 +431,12 @@ def _yaml_flow_find_close(text: str, start: int) -> int:
                     continue
                 if char == '"':
                     quote = None
-        elif char in ("'", '"'):
+            index += 1
+            continue
+        if char == "#" and _yaml_flow_is_comment(text, index):
+            index = _yaml_flow_skip_comment(text, index)
+            continue
+        if char in ("'", '"') and _yaml_flow_quote_starts(text, index):
             quote = char
         elif char in pairs:
             stack.append(pairs[char])
@@ -421,6 +448,92 @@ def _yaml_flow_find_close(text: str, start: int) -> int:
                 return index + 1
         index += 1
     return -1
+
+
+def _yaml_flow_collection_spans(text: str) -> list[tuple[int, int]]:
+    """Find balanced top-level flow collections so block-mapping parsing can skip their lines."""
+    spans: list[tuple[int, int]] = []
+    index = 0
+    length = len(text)
+    quote: str | None = None
+    while index < length:
+        char = text[index]
+        if quote is not None:
+            if quote == "'":
+                if char == "'":
+                    if index + 1 < length and text[index + 1] == "'":
+                        index += 2
+                        continue
+                    quote = None
+            else:
+                if char == "\\":
+                    index += 2
+                    continue
+                if char == '"':
+                    quote = None
+            index += 1
+            continue
+        if char == "#" and _yaml_flow_is_comment(text, index):
+            index = _yaml_flow_skip_comment(text, index)
+            continue
+        if char in ("'", '"') and _yaml_flow_quote_starts(text, index):
+            quote = char
+            index += 1
+            continue
+        if char in "{[":
+            close = _yaml_flow_find_close(text, index)
+            if close != -1:
+                spans.append((index, close))
+                index = close
+                continue
+        index += 1
+    return spans
+
+
+def _yaml_flow_line_overlaps(spans: list[tuple[int, int]], start: int, end: int) -> bool:
+    return any(span_start < end and span_end > start for span_start, span_end in spans)
+
+
+def _yaml_flow_block_key_prefix(text: str, opening_index: int) -> str | None:
+    """Return the block mapping key that owns a flow collection, if braces follow its colon."""
+    line_start = text.rfind("\n", 0, opening_index) + 1
+    prefix = text[line_start:opening_index]
+    match = _YAML_FLOW_BLOCK_KEY_RE.match(prefix)
+    if match is not None:
+        return match.group("key")
+    if prefix.strip() or line_start == 0:
+        return None
+    previous = text[:line_start].rstrip("\r\n")
+    if not previous:
+        return None
+    previous_line = previous.rsplit("\n", 1)[-1]
+    match = _YAML_FLOW_BLOCK_KEY_RE.match(previous_line)
+    return match.group("key") if match is not None else None
+
+
+def _yaml_flow_entry_prefix(raw: str) -> tuple[str, str]:
+    """Split leading whitespace/comment lines and sequence dashes from an entry's key part."""
+    index = 0
+    length = len(raw)
+    while index < length:
+        probe = index
+        while probe < length and raw[probe] in " \t\r\n":
+            probe += 1
+        if probe < length and raw[probe] == "#":
+            newline = raw.find("\n", probe)
+            if newline == -1:
+                return raw, ""
+            index = newline + 1
+            continue
+        index = probe
+        break
+    prefix = raw[:index]
+    rest = raw[index:]
+    dash = re.match(r"^(?:-[ \t]+)+", rest)
+    if dash is not None:
+        prefix += dash.group(0)
+        rest = rest[dash.end():]
+    return prefix, rest
 
 
 def _yaml_flow_split_entries(inner: str) -> list[str]:
@@ -445,7 +558,12 @@ def _yaml_flow_split_entries(inner: str) -> list[str]:
                     continue
                 if char == '"':
                     quote = None
-        elif char in ("'", '"'):
+            index += 1
+            continue
+        if char == "#" and _yaml_flow_is_comment(inner, index):
+            index = _yaml_flow_skip_comment(inner, index)
+            continue
+        if char in ("'", '"') and _yaml_flow_quote_starts(inner, index):
             quote = char
         elif char in "{[":
             depth += 1
@@ -479,7 +597,12 @@ def _yaml_flow_find_colon(entry: str) -> int:
                     continue
                 if char == '"':
                     quote = None
-        elif char in ("'", '"'):
+            index += 1
+            continue
+        if char == "#" and _yaml_flow_is_comment(entry, index):
+            index = _yaml_flow_skip_comment(entry, index)
+            continue
+        if char in ("'", '"') and _yaml_flow_quote_starts(entry, index):
             quote = char
         elif char in "{[":
             depth += 1
@@ -728,15 +851,22 @@ class Redactor:
 
         Handles same-line scalar values (plain, single-quoted, double-quoted, with trailing
         comments), optional ``- `` sequence prefixes, quoted keys and ``|``/``>`` literal
-        block scalars, plus single-line flow mappings/sequences (``{password: x}``,
-        ``[{user: a, token: t}]``, nested flow collections). Non-sensitive keys,
+        block scalars, plus flow mappings/sequences (single-line and multi-line:
+        ``{password: x}``, ``[{user: a, token: t}]``, nested flow collections, flow
+        collections owned by a sensitive block key or sequence item). Non-sensitive keys,
         empty/null values, already-redacted labels and ordinary text lines are preserved.
-        Multi-line flow collections, multi-line quoted scalars and nested block containers
-        under a sensitive key are out of scope.
+        Multi-line quoted block scalars and nested block containers under a sensitive key
+        are out of scope.
         """
         if not isinstance(text, str) or not text or ":" not in text:
             return text, 0
         lines = text.splitlines(keepends=True)
+        flow_spans = _yaml_flow_collection_spans(text)
+        line_offsets: list[int] = []
+        offset = 0
+        for item in lines:
+            line_offsets.append(offset)
+            offset += len(item)
         out: list[str] = []
         total = 0
         index = 0
@@ -752,6 +882,12 @@ class Redactor:
 
         while index < len(lines):
             line = lines[index]
+            line_start = line_offsets[index]
+            line_end = line_start + len(line)
+            if flow_spans and _yaml_flow_line_overlaps(flow_spans, line_start, line_end):
+                out.append(line)
+                index += 1
+                continue
             content, newline, _ = split_line(line)
             match = _YAML_LINE_RE.match(content)
             if match is None:
@@ -818,28 +954,21 @@ class Redactor:
             total += 1
             index += 1
         block_clean = "".join(out)
-        flow_lines: list[str] = []
-        for line in block_clean.splitlines(keepends=True):
-            content, newline, _ = split_line(line)
-            if "{" in content or "[" in content:
-                flow_clean, flow_count = self._redact_yaml_flow_fragments(content)
-                if flow_count:
-                    flow_lines.append(flow_clean + newline)
-                    total += flow_count
-                    continue
-            flow_lines.append(line)
-        return "".join(flow_lines), total
+        if "{" not in block_clean and "[" not in block_clean:
+            return block_clean, total
+        flow_clean, flow_count = self._redact_yaml_flow_fragments(block_clean)
+        return flow_clean, total + flow_count
 
     def _redact_yaml_flow_value(self, value: str) -> tuple[str, int]:
-        stripped_left = value.lstrip(" \t")
+        stripped_left = value.lstrip()
         lead = value[: len(value) - len(stripped_left)]
-        core = stripped_left.rstrip(" \t")
+        core = stripped_left.rstrip()
         trail = stripped_left[len(core):]
         if not core or core.startswith("#") or core == self.label:
             return value, 0
         if core[0] in "{[":
             close = _yaml_flow_find_close(core, 0)
-            if close == -1:
+            if close == -1 or core[:close] == self.label:
                 return value, 0
             tail = core[close:]
             if tail.strip() and not tail.lstrip().startswith("#"):
@@ -859,6 +988,8 @@ class Redactor:
             return lead + "'" + self.label + "'" + sq.group("rest") + trail, 1
         plain = _YAML_PLAIN_COMMENT_RE.match(core)
         if plain is None:
+            if core.strip() and core.strip().lower() not in {"null", "~"} and core.strip() != self.label:
+                return lead + self.label + trail, 1
             return value, 0
         scalar = plain.group("val")
         comment = plain.group("comment") or ""
@@ -873,10 +1004,8 @@ class Redactor:
         for entry in entries:
             colon = _yaml_flow_find_colon(entry)
             if colon != -1:
-                prefix_match = _YAML_FLOW_ENTRY_PREFIX_RE.match(entry[:colon])
-                if prefix_match is not None:
-                    prefix = prefix_match.group("prefix")
-                    key_part = prefix_match.group("rest")
+                prefix, key_part = _yaml_flow_entry_prefix(entry[:colon])
+                if key_part.strip():
                     key_match = re.match(r"^(?P<key>.*?)(?P<ws>[ \t]*)$", key_part, re.DOTALL)
                     assert key_match is not None
                     raw_key = key_match.group("key")
@@ -927,14 +1056,31 @@ class Redactor:
                         quote = None
                 index += 1
                 continue
-            if char in ("'", '"'):
+            if char == "#" and _yaml_flow_is_comment(text, index):
+                index = _yaml_flow_skip_comment(text, index)
+                continue
+            if char in ("'", '"') and _yaml_flow_quote_starts(text, index):
                 quote = char
                 index += 1
                 continue
             if char in "{[":
                 close = _yaml_flow_find_close(text, index)
+                if close != -1 and text[index:close] == self.label:
+                    index = close
+                    continue
                 if close != -1:
                     out.append(text[segment_start:index])
+                    owner_key = _yaml_flow_block_key_prefix(text, index)
+                    if owner_key is not None and self.is_sensitive_key(
+                        _decode_yaml_like_key(owner_key)
+                    ):
+                        inner_text = text[index + 1:close - 1]
+                        if inner_text.strip() and inner_text.strip() != self.label and text[index:close] != self.label:
+                            out.append(self.label)
+                            total += 1
+                            index = close
+                            segment_start = index
+                            continue
                     out.append(char)
                     clean_inner, count = self._redact_yaml_flow_collection(text[index + 1:close - 1])
                     out.append(clean_inner)
