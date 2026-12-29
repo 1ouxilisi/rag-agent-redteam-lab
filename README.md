@@ -10,6 +10,8 @@
 
 > **定位**：AI 安全网关 `rag-guard`（面向 RAG / Agent 的入库扫描、工具最小权限、输出 DLP 与 fail-closed 中间件）+ 可复现红队评测基线（24 变体 × 8 防线 × 18 轮离线评测）。不是通用安全大平台；边界与已知限制见 [`docs/rag_guard_threat_model.md`](docs/rag_guard_threat_model.md)。
 
+> **一页 Case Study**：把 `rag-guard` 接入第三方开源 RAG 服务（Local PDF Chat RAG，零上游源码修改）后，投毒上传 `200 → 422` 且未进索引、响应合成 token 泄露 → `[REDACTED]`、截断 JSON `200 → 502`、审计 `0 → 3` 条；正常上传与问答不受影响。详见 [`docs/CASE_STUDY.md`](docs/CASE_STUDY.md)。
+
 ---
 
 ## 三个先看的数字
@@ -69,7 +71,7 @@ rag-guard scan ./kb --policy rag_guard_policy.json --format sarif -o rag-guard.s
 
 ## 文档
 
-- [44 节完整评测报告](docs/评测结果.md) · [rag-guard 文档](docs/rag_guard.md) · [威胁模型](docs/rag_guard_threat_model.md) · [复现记录](docs/REPRODUCTION.md)
+- [一页 Case Study](docs/CASE_STUDY.md) · [44 节完整评测报告](docs/评测结果.md) · [rag-guard 文档](docs/rag_guard.md) · [威胁模型](docs/rag_guard_threat_model.md) · [复现记录](docs/REPRODUCTION.md)
 - 原始结果：`evals/`；攻击脚本：`attacks/`；规则与回归门禁：`scripts/`；公开数据集说明：`datasets/README.md`
 - 旧版长 README 保留在 git 提交历史中。
 

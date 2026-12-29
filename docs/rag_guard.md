@@ -2,7 +2,7 @@
 
 `rag-guard` 是把靶场里验证过的**确定性防线**（路径白名单、出口 URL 白名单、密钥脱敏、审计）抽出来的生产工具，不是新的靶场或评测脚本。它零运行时依赖、不联网、不调用模型，可直接作为 Python SDK、CLI 或 ASGI / WSGI 中间件接入现有 RAG / Agent 服务。
 
-> **定位与边界**：面向 RAG / Agent 的确定性 AI 安全网关 + 可复现红队评测基线中的防御组件，不是通用安全大平台。先看 [`rag_guard_threat_model.md`](rag_guard_threat_model.md)（威胁模型与已知限制）；5 分钟演示运行 `python scripts/quickstart_rag_guard.py`；真实小应用接入前后对比见 [`INTEGRATION_CASE.md`](INTEGRATION_CASE.md)（报告 [`integration_case.json`](integration_case.json)）；第三方开源项目 Local PDF Chat RAG 接入案例见 [`ADOPTION_CASE.md`](ADOPTION_CASE.md)（报告 [`adoption_case.json`](adoption_case.json)）；1.0.35 对抗性模糊测试（575 条编码/标签/Markdown/Base64 变异）见 [`RAG_GUARD_FUZZING.md`](RAG_GUARD_FUZZING.md)（报告 [`rag_guard_fuzz.json`](rag_guard_fuzz.json)）。
+> **定位与边界**：面向 RAG / Agent 的确定性 AI 安全网关 + 可复现红队评测基线中的防御组件，不是通用安全大平台。先看 [`rag_guard_threat_model.md`](rag_guard_threat_model.md)（威胁模型与已知限制）；5 分钟演示运行 `python scripts/quickstart_rag_guard.py`；真实小应用接入前后对比见 [`INTEGRATION_CASE.md`](INTEGRATION_CASE.md)（报告 [`integration_case.json`](integration_case.json)）；第三方开源项目 Local PDF Chat RAG 接入案例见 [`ADOPTION_CASE.md`](ADOPTION_CASE.md)（报告 [`adoption_case.json`](adoption_case.json)）；一页 Case Study 见 [`CASE_STUDY.md`](CASE_STUDY.md)；1.0.35 对抗性模糊测试（575 条编码/标签/Markdown/Base64 变异）见 [`RAG_GUARD_FUZZING.md`](RAG_GUARD_FUZZING.md)（报告 [`rag_guard_fuzz.json`](rag_guard_fuzz.json)）。
 
 它覆盖三层：
 

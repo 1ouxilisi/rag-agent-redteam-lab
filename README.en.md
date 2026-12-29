@@ -12,7 +12,7 @@ English | [中文](README.md) · [Project page](https://1ouxilisi.github.io/rag-
 
 ## AI security gateway first: rag-guard
 
-This repository also ships `rag-guard`, a production guardrail package for RAG/Agent services (Python 3.11+, **stdlib-only, offline, no model calls**):
+This repository also ships `rag-guard`, a production guardrail package for RAG/Agent services (Python 3.11+, **stdlib-only, offline, no model calls**). One-page case study (Chinese): [`docs/CASE_STUDY.md`](docs/CASE_STUDY.md).
 
 - **Ingest scanner**: deterministic rules block hidden prompt injection, embedded tool calls, two-step exfiltration chains, and payloads hidden in encodings, zero-width characters, HTML comments, Markdown alt text, code blocks, tables, and details blocks. Supports exit code 2, JSON, and SARIF 2.1.0 reports; the middleware also scans every JSON string value, decodes text by charset, and fails closed on unsupported, malformed, or uninspectable ingest payloads.
 - **Runtime tool guard**: `read_file` / `list_dir` path allowlists (blocks `..` traversal and symlink escapes), `http_get` scheme/host/path/query allowlists (empty host list denies all egress), unknown tools denied by default.
