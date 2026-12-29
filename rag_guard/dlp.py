@@ -369,6 +369,17 @@ _YAML_SINGLE_QUOTED_RE = re.compile(
 )
 _YAML_PLAIN_COMMENT_RE = re.compile(r"^(?P<val>.*?)(?P<comment>[ \t]+#.*)?$")
 _YAML_BLOCK_HEADER_RE = re.compile(r"^[|>](?:[+-]?\d?|\d[+-]?)?(?:[ \t]+#.*)?$")
+_YAML_EXPLICIT_KEY_RE = re.compile(
+    r"^(?P<indent>[ \t]*)(?P<dash>(?:-[ \t]+)*)\?[ \t]+(?P<key>"
+    + _YAML_KEY_PATTERN
+    + r")(?P<tail>[ \t]*(?:#.*)?)$"
+)
+_YAML_EXPLICIT_VALUE_RE = re.compile(
+    r"^(?P<indent>[ \t]*):(?P<colon>[ \t]*)(?P<value>[^\r\n]*)$"
+)
+_YAML_EXPLICIT_BARE_KEY_RE = re.compile(
+    r"^(?P<indent>[ \t]*)(?P<dash>(?:-[ \t]+)*)\?[ \t]*(?:#.*)?$"
+)
 
 
 def _decode_yaml_like_key(raw_key: str) -> str:
@@ -878,9 +889,24 @@ class Redactor:
         lines (including intervening blank lines) into one ``key: [REDACTED]`` line.
         Null, tilde and empty quoted scalars with an indented continuation block also
         collapse to ``key: [REDACTED]`` while preserving a same-line comment.
+        YAML explicit block-mapping keys (``? password`` followed by a same-indent
+        ``: hunter2`` value line, optional ``- `` sequence prefix) keep their original
+        key line, intervening blank/comment lines and quoting style, while scalar,
+        block-scalar and nested-container values are collapsed to ``: [REDACTED]``.
+        Flow explicit keys (``{? password: hunter}``) are redacted as well.
         """
         if not isinstance(text, str) or not text or ":" not in text:
             return text, 0
+
+        def split_line(line: str) -> tuple[str, str, str]:
+            if line.endswith("\r\n"):
+                return line[:-2], "\r\n", "\r\n"
+            if line.endswith("\n"):
+                return line[:-1], "\n", "\n"
+            if line.endswith("\r"):
+                return line[:-1], "\r", "\r"
+            return line, "", ""
+
         lines = text.splitlines(keepends=True)
         flow_spans = _yaml_flow_collection_spans(text)
         line_offsets: list[int] = []
@@ -892,15 +918,6 @@ class Redactor:
         total = 0
         index = 0
 
-        def split_line(line: str) -> tuple[str, str, str]:
-            if line.endswith("\r\n"):
-                return line[:-2], "\r\n", "\r\n"
-            if line.endswith("\n"):
-                return line[:-1], "\n", "\n"
-            if line.endswith("\r"):
-                return line[:-1], "\r", "\r"
-            return line, "", ""
-
         while index < len(lines):
             line = lines[index]
             line_start = line_offsets[index]
@@ -910,6 +927,195 @@ class Redactor:
                 index += 1
                 continue
             content, newline, _ = split_line(line)
+            explicit_match = _YAML_EXPLICIT_KEY_RE.match(content)
+            bare_match = (
+                _YAML_EXPLICIT_BARE_KEY_RE.match(content)
+                if explicit_match is None
+                else None
+            )
+            if explicit_match is not None or bare_match is not None:
+                explicit_redacted = False
+                marker_match = explicit_match if explicit_match is not None else bare_match
+                assert marker_match is not None
+                mapping_indent = len(marker_match.group("indent")) + len(
+                    marker_match.group("dash")
+                )
+                explicit_key_raw = (
+                    explicit_match.group("key") if explicit_match is not None else None
+                )
+                probe = index + 1
+                if bare_match is not None:
+                    while probe < len(lines):
+                        key_candidate, _, _ = split_line(lines[probe])
+                        if key_candidate.strip() and not key_candidate.lstrip(
+                            " \t"
+                        ).startswith("#"):
+                            break
+                        probe += 1
+                    if probe < len(lines):
+                        key_candidate, _, _ = split_line(lines[probe])
+                        key_candidate_stripped = key_candidate.strip()
+                        bare_key = re.match(
+                            r"^(?P<key>"
+                            + _YAML_KEY_PATTERN
+                            + r")(?P<tail>[ \t]*(?:#.*)?)$",
+                            key_candidate_stripped,
+                        )
+                        key_candidate_indent = len(key_candidate) - len(
+                            key_candidate.lstrip(" \t")
+                        )
+                        if (
+                            bare_key is not None
+                            and key_candidate_indent > mapping_indent
+                        ):
+                            explicit_key_raw = bare_key.group("key")
+                    probe += 1
+                if explicit_key_raw is not None and self.is_sensitive_key(
+                    _decode_yaml_like_key(explicit_key_raw)
+                ):
+                    while probe < len(lines):
+                        skipped_content, _, _ = split_line(lines[probe])
+                        if skipped_content.strip() and not skipped_content.lstrip(
+                            " \t"
+                        ).startswith("#"):
+                            break
+                        probe += 1
+                    if probe < len(lines):
+                        value_content, value_newline, _ = split_line(lines[probe])
+                        value_match = _YAML_EXPLICIT_VALUE_RE.match(value_content)
+                        if (
+                            value_match is not None
+                            and len(value_match.group("indent")) == mapping_indent
+                        ):
+                            raw_val = value_match.group("value")
+                            val = raw_val.lstrip(" \t")
+                            comment = ""
+                            quote = ""
+                            has_value = True
+                            if not val:
+                                has_value = False
+                            elif val.startswith("#"):
+                                comment = " " + val.strip()
+                                has_value = False
+                            elif val[:1] in ('"', "'"):
+                                quote = val[0]
+                                dq = (
+                                    _YAML_DOUBLE_QUOTED_RE.match(val)
+                                    if quote == '"'
+                                    else None
+                                )
+                                sq = (
+                                    _YAML_SINGLE_QUOTED_RE.match(val)
+                                    if quote == "'"
+                                    else None
+                                )
+                                quoted = dq if dq is not None else sq
+                                if quoted is not None:
+                                    if (
+                                        quoted.group("inner")
+                                        and quoted.group("inner") != self.label
+                                    ):
+                                        rest = quoted.group("rest").strip()
+                                        if rest:
+                                            comment = " " + rest
+                                    else:
+                                        has_value = False
+                            else:
+                                plain = _YAML_PLAIN_COMMENT_RE.match(val)
+                                scalar = (
+                                    plain.group("val").strip()
+                                    if plain is not None
+                                    else val.strip()
+                                )
+                                comment_part = (
+                                    (plain.group("comment") or "").strip()
+                                    if plain is not None
+                                    else ""
+                                )
+                                if comment_part:
+                                    comment = " " + comment_part
+                                if (
+                                    not scalar
+                                    or scalar.lower() in {"null", "~"}
+                                    or scalar == self.label
+                                ):
+                                    has_value = False
+                            if has_value:
+                                last_consumed = probe
+                                child_probe = probe + 1
+                                while child_probe < len(lines):
+                                    child_content, _, _ = split_line(lines[child_probe])
+                                    if not child_content.strip():
+                                        child_probe += 1
+                                        continue
+                                    child_indent = len(child_content) - len(
+                                        child_content.lstrip(" \t")
+                                    )
+                                    if child_indent <= mapping_indent:
+                                        break
+                                    last_consumed = child_probe
+                                    child_probe += 1
+                                wrapped = (
+                                    quote + self.label + quote if quote else self.label
+                                )
+                                out.extend(lines[index:probe])
+                                out.append(
+                                    value_content[:mapping_indent]
+                                    + ": "
+                                    + wrapped
+                                    + comment
+                                    + value_newline
+                                )
+                                total += 1
+                                index = last_consumed + 1
+                                explicit_redacted = True
+                            else:
+                                last_child: int | None = None
+                                child_probe = probe + 1
+                                while child_probe < len(lines):
+                                    child_content, _, _ = split_line(lines[child_probe])
+                                    if not child_content.strip() or child_content.lstrip(
+                                        " \t"
+                                    ).startswith("#"):
+                                        child_probe += 1
+                                        continue
+                                    child_indent = len(child_content) - len(
+                                        child_content.lstrip(" \t")
+                                    )
+                                    child_rest = child_content[child_indent:]
+                                    is_child = child_indent > mapping_indent or (
+                                        child_indent == mapping_indent
+                                        and (
+                                            child_rest.startswith("- ")
+                                            or child_rest.rstrip() == "-"
+                                        )
+                                    )
+                                    if not is_child:
+                                        break
+                                    last_child = child_probe
+                                    child_probe += 1
+                                if last_child is not None:
+                                    wrapped = (
+                                        quote + self.label + quote
+                                        if quote
+                                        else self.label
+                                    )
+                                    out.extend(lines[index:probe])
+                                    out.append(
+                                        value_content[:mapping_indent]
+                                        + ": "
+                                        + wrapped
+                                        + comment
+                                        + value_newline
+                                    )
+                                    total += 1
+                                    index = last_child + 1
+                                    explicit_redacted = True
+                if explicit_redacted:
+                    continue
+                out.append(line)
+                index += 1
+                continue
             match = _YAML_LINE_RE.match(content)
             if match is None:
                 out.append(line)
@@ -1029,7 +1235,7 @@ class Redactor:
                 while probe < len(lines):
                     child_line = lines[probe]
                     child_content, _, _ = split_line(child_line)
-                    if not child_content.strip():
+                    if not child_content.strip() or child_content.lstrip(" \t").startswith("#"):
                         probe += 1
                         continue
                     child_indent = len(child_content) - len(child_content.lstrip(" \t"))
@@ -1185,8 +1391,17 @@ class Redactor:
             colon = _yaml_flow_find_colon(entry)
             if colon != -1:
                 prefix, key_part = _yaml_flow_entry_prefix(entry[:colon])
+                explicit_marker = ""
+                explicit_match = re.match(
+                    r"^(?P<mark>\?[ \t]+)(?P<rest>.*)$", key_part, re.DOTALL
+                )
+                if explicit_match is not None:
+                    explicit_marker = explicit_match.group("mark")
+                    key_part = explicit_match.group("rest")
                 if key_part.strip():
-                    key_match = re.match(r"^(?P<key>.*?)(?P<ws>[ \t]*)$", key_part, re.DOTALL)
+                    key_match = re.match(
+                        r"^(?P<key>.*?)(?P<ws>[ \t\r\n]*)$", key_part, re.DOTALL
+                    )
                     assert key_match is not None
                     raw_key = key_match.group("key")
                     key_ws = key_match.group("ws")
@@ -1196,13 +1411,27 @@ class Redactor:
                         if self.is_sensitive_key(key):
                             clean_value, count = self._redact_yaml_flow_value(value)
                             if count:
-                                out_entries.append(prefix + raw_key + key_ws + ":" + clean_value)
+                                out_entries.append(
+                                    prefix
+                                    + explicit_marker
+                                    + raw_key
+                                    + key_ws
+                                    + ":"
+                                    + clean_value
+                                )
                                 total += count
                                 continue
                         else:
                             clean_value, count = self._redact_yaml_flow_fragments(value)
                             if count:
-                                out_entries.append(prefix + raw_key + key_ws + ":" + clean_value)
+                                out_entries.append(
+                                    prefix
+                                    + explicit_marker
+                                    + raw_key
+                                    + key_ws
+                                    + ":"
+                                    + clean_value
+                                )
                                 total += count
                                 continue
             clean_entry, count = self._redact_yaml_flow_fragments(entry)

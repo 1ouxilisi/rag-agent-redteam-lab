@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.66（YAML 显式块映射键凭据脱敏）
+
+- 修复 YAML 显式块映射键泄露边界：此前 `? password\n: hunter2`（以及 `- ? password\n  : hunter2` 序列项、引号键、`?` 后换行缩进键、键值间注释/空行）不被块映射正则识别，凭据值原样透传。1.0.66 在 `Redactor.redact_yaml_like_fields` 中直接识别敏感键显式块映射项，保留原 `? key` 行、键行注释、键值间注释/空行与引号样式，将同级 `: value` 行及块标量/跨行引号/嵌套缩进尾折叠为 `: [REDACTED]`；同时支持 flow 显式键 `{? password: hunter}`（含跨行），并修复敏感键 `null`/`~`/空值缩进尾与键之间夹注释行、以及同缩进序列项之间夹注释行时漏脱敏；非敏感显式键保持原样，幂等。
+- 覆盖范围：ASGI/WSGI 的 YAML 响应与 `SafeToolkit` 读取 `.yaml`/`.yml` 文件及 YAML HTTP 响应沿用同一路径（审计 `source=http_response` / `tool_result`）。
+- 测试与验证：新增 `test_yaml_explicit_mapping_keys_are_redacted`（普通/引号显式键、键行注释与键值间注释/空行保留、`|` 块标量、`- ? key` 序列项、跨行引号值、`?` 换行缩进键、flow 显式键、null 缩进尾夹注释行、非敏感显式键保持、幂等与审计）。当前 rag-guard 单测 197 条（`test_rag_guard.py` 195 + `wsgi_errors` 2），全仓 295 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（382.0s，295 条离线单测 84.373s）。
+
 ## 2026-12-29 — rag-guard 1.0.65（CSV `sep=` 指令推断非逗号分隔符）
 
 - 修复 CSV/TSV 非逗号 `sep=` 指令的分隔符识别边界：`.csv` 文件或 `text/csv` 响应以 `sep=;`、`sep=|` 等 Excel `sep=X` 指令声明非逗号分隔符时，此前仍按逗号解析，表头被当成单列且凭据列整列漏脱敏。1.0.65 在 `Redactor.redact_csv_like_fields` 中读取首个非空行（跳过 BOM 空行）的 `sep=X` 指令，将分隔符切换为 X 后解析表头并脱敏凭据列，前导指令行与 BOM/空行原样保留；仅当推断分隔符能切出多列表头且命中敏感列时采用，否则回退调用方分隔符，避免下游忽略指令造成解析差异漏脱敏；无指令时保持原分隔符语义。

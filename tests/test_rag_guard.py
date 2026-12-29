@@ -1381,6 +1381,75 @@ class TestGuardToolPolicy(unittest.TestCase):
         )
 
 
+    def test_yaml_explicit_mapping_keys_are_redacted(self):
+        source = (
+            "user: alice\n"
+            "? password\n"
+            ": hunter2\n"
+            "? note\n"
+            ": hello\n"
+            "? \"api_key\" # key comment\n"
+            "# between\n"
+            "\n"
+            ": |\n"
+            "  secret-one\n"
+            "  secret-two\n"
+            "items:\n"
+            "  - ? token\n"
+            "    : short\n"
+            "? client_secret\n"
+            ": \"line1\n"
+            "  line2\"\n"
+            "flow: {? password: flow-secret, user: bob}\n"
+            "tail: ok"
+        )
+        expected = (
+            "user: alice\n"
+            "? password\n"
+            ": [REDACTED]\n"
+            "? note\n"
+            ": hello\n"
+            "? \"api_key\" # key comment\n"
+            "# between\n"
+            "\n"
+            ": [REDACTED]\n"
+            "items:\n"
+            "  - ? token\n"
+            "    : [REDACTED]\n"
+            "? client_secret\n"
+            ": \"[REDACTED]\"\n"
+            "flow: {? password: [REDACTED], user: bob}\n"
+            "tail: ok"
+        )
+        clean = self.guard.redact_yaml_like_fields(source, trace_id="t-yaml-explicit")
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_yaml_like_fields(clean), clean)
+        commented_null = "password: # note\n# inside\n  hunter\nnext: ok\n"
+        self.assertEqual(
+            self.guard.redact_yaml_like_fields(commented_null),
+            "password: [REDACTED] # note\nnext: ok\n",
+        )
+        sequence_comment = "password:\n- a\n# inside\n- b\n"
+        self.assertEqual(
+            self.guard.redact_yaml_like_fields(sequence_comment),
+            "password: [REDACTED]\n",
+        )
+        bare_key = "?\n  password\n: hunter\n"
+        self.assertEqual(
+            self.guard.redact_yaml_like_fields(bare_key),
+            "?\n  password\n: [REDACTED]\n",
+        )
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "yaml"
+                and e.get("trace_id") == "t-yaml-explicit"
+                for e in events
+            )
+        )
+
+
 class TestCLI(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
