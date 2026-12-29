@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.50（ASGI WebSocket 握手头与拒绝响应 DLP）
+
+- **补齐 WebSocket 握手响应头 DLP**：ASGI `websocket.accept` 的 `headers` 此前原样透传，`Set-Cookie`、自定义 `x-api-key` 或内嵌凭据字段可随握手响应漏出。1.0.50 在 `guarded_send` 对 `websocket.accept` 复用 `_redact_asgi_response_headers`（凭据头名整值替换，非敏感头值按文本密钥形状与内嵌 JSON/XML 凭据字段脱敏，审计 `dlp_redaction`、`source=http_response_header`），`subprotocol` 与其他字段保持不变。
+- **补齐 ASGI WebSocket 拒绝响应 DLP**：`websocket.http.response.start` 的头复用同一响应头 DLP；`websocket.http.response.body` 分块缓冲至 `max_response_bytes` 后按严格 UTF-8 或带 BOM 的 UTF-16 解码并调用 `_redact_structured_text`（JSON 凭据字段 + 文本密钥形状），重写 `content-length` 并补 `x-trace-id`。拒绝正文超限记录 `websocket_message_not_inspected`（`reason=message_too_large`、`frame=denial_response`），默认返回 413；无法解码或脱敏异常默认返回 502，`fail_closed_on_oversize=False` / `fail_closed_on_uninspectable=False` 时原样放行。
+- **边界与兼容**：拒绝响应正文只处理可解码文本与 UTF-16 BOM 文本，不透明二进制/压缩正文按无法解码处理（默认 502）；`Set-Cookie` 等凭据头在 WebSocket 握手中也会被脱敏（与 HTTP 响应头一致），依赖握手 `Set-Cookie` 的业务需改由 HTTP 登录响应设置或显式 `sanitize_websocket=False`；`websocket.close` code 与 `subprotocol` 不改写，WSGI/PEP 3333 无 WebSocket。
+- **测试与验证**：新增 3 条离线回归（`websocket.accept` 头脱敏与关闭开关、拒绝响应头/跨块正文脱敏与 `content-length` 重算、拒绝响应超限 413 与无法解码 502/fail-open）；`tests/test_rag_guard.py` 178 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 180 条 rag-guard 单测，全仓离线单测 278 条；`scripts/rag_guard_fuzz.py` 575/575（报告同步 1.0.50）、`scripts/rag_guard_benchmark.py` 双栈 56/56（ASGI 顺序 GET 1649.89 req/s、p95 0.721 ms；WSGI 顺序 GET 1215.42 req/s、p95 1.037 ms；0 错误）、`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（348.3s；278 条离线单测 77.938s 通过）。版本升至 `1.0.50`，`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-29 — rag-guard 1.0.49（ASGI 响应 trailers 头与 WebSocket close reason 脱敏）
 
 - **补齐 ASGI 响应 trailers 头 DLP**：ASGI `http.response.trailers` 可携带 gRPC 元数据等自定义头，此前直接透传，`x-api-key` 或内嵌 JSON/XML 凭据头会漏出。1.0.49 在 `_call_app` 的 `http.response.trailers` 分支复用 `_redact_asgi_response_headers`（凭据头名整值替换、非敏感头值按文本密钥形状与内嵌 JSON/XML 凭据字段脱敏，审计 `dlp_redaction`、`source=http_response_header`），保留 `more_trailers`；脱敏异常记录 `response_not_inspected`（`reason=trailer_redaction_error`），默认按 `fail_closed_on_uninspectable=True` 丢弃 trailers，`False` 时原样透传；已被中间件替换为 502 的响应不转发原 trailers。

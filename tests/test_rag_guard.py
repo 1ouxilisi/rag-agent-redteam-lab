@@ -1564,6 +1564,157 @@ class TestMiddleware(unittest.TestCase):
             )
         )
 
+    def test_websocket_accept_headers_are_redacted(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+
+        async def app(scope, receive, send):
+            self.assertEqual((await receive())["type"], "websocket.connect")
+            await send(
+                {
+                    "type": "websocket.accept",
+                    "subprotocol": "chat",
+                    "headers": [
+                        (b"set-cookie", b"session=secret-cookie"),
+                        (b"x-api-key", secret.encode("ascii")),
+                        (b"x-meta", b'{"password":"hunter2"}'),
+                    ],
+                }
+            )
+            await send({"type": "websocket.close", "code": 1000})
+
+        sent = _asgi_websocket(
+            RAGGuardMiddleware(app, guard=self.guard),
+            path="/ws/chat",
+            headers={"x-trace-id": "ws-accept-1"},
+        )
+        accept = [m for m in sent if m["type"] == "websocket.accept"][0]
+        self.assertEqual(accept["subprotocol"], "chat")
+        values = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in accept["headers"]}
+        self.assertEqual(values["set-cookie"], "[REDACTED]")
+        self.assertEqual(values["x-api-key"], "[REDACTED]")
+        self.assertNotIn("hunter2", values["x-meta"])
+        opt_out = _asgi_websocket(
+            RAGGuardMiddleware(app, guard=self.guard, sanitize_websocket=False),
+            path="/ws/chat",
+        )
+        raw_accept = [m for m in opt_out if m["type"] == "websocket.accept"][0]
+        raw_values = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in raw_accept["headers"]}
+        self.assertEqual(raw_values["set-cookie"], "session=secret-cookie")
+        self.assertEqual(raw_values["x-api-key"], secret)
+
+    def test_websocket_denial_response_headers_and_body_are_redacted(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        part1 = b'{"reason":"denied","password":"hun'
+        part2 = b'ter2","note":"token=' + secret.encode("ascii") + b'"}'
+
+        async def app(scope, receive, send):
+            self.assertEqual((await receive())["type"], "websocket.connect")
+            await send(
+                {
+                    "type": "websocket.http.response.start",
+                    "status": 403,
+                    "headers": [
+                        (b"content-type", b"application/json"),
+                        (b"x-api-key", secret.encode("ascii")),
+                        (b"content-length", str(len(part1) + len(part2)).encode("ascii")),
+                    ],
+                }
+            )
+            await send({"type": "websocket.http.response.body", "body": part1, "more_body": True})
+            await send({"type": "websocket.http.response.body", "body": part2, "more_body": False})
+
+        sent = _asgi_websocket(
+            RAGGuardMiddleware(app, guard=self.guard),
+            path="/ws/chat",
+            headers={"x-trace-id": "ws-denial-1"},
+        )
+        start = [m for m in sent if m["type"] == "websocket.http.response.start"][0]
+        self.assertEqual(start["status"], 403)
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in start["headers"]}
+        self.assertEqual(headers["x-api-key"], "[REDACTED]")
+        self.assertEqual(headers["x-trace-id"], "ws-denial-1")
+        bodies = [m for m in sent if m["type"] == "websocket.http.response.body"]
+        body = b"".join(m["body"] for m in bodies)
+        self.assertEqual(int(headers["content-length"]), len(body))
+        self.assertNotIn(b"hunter2", body)
+        self.assertNotIn(secret.encode("ascii"), body)
+        parsed = json.loads(body.decode("utf-8"))
+        self.assertEqual(parsed["password"], "[REDACTED]")
+        self.assertNotIn(secret, parsed["note"])
+        self.assertFalse(bodies[-1]["more_body"])
+
+    def test_websocket_denial_response_fail_closed_and_fail_open(self):
+        async def oversize_app(scope, receive, send):
+            await receive()
+            await send(
+                {
+                    "type": "websocket.http.response.start",
+                    "status": 403,
+                    "headers": [(b"content-type", b"text/plain")],
+                }
+            )
+            await send({"type": "websocket.http.response.body", "body": b"x" * 80, "more_body": False})
+
+        sent = _asgi_websocket(
+            RAGGuardMiddleware(oversize_app, guard=self.guard, max_response_bytes=32),
+            path="/ws/deny",
+        )
+        start = [m for m in sent if m["type"] == "websocket.http.response.start"][0]
+        self.assertEqual(start["status"], 413)
+        self.assertEqual(len([m for m in sent if m["type"] == "websocket.http.response.start"]), 1)
+        self.assertTrue(
+            any(
+                e["event"] == "websocket_message_not_inspected"
+                and e.get("reason") == "message_too_large"
+                and e.get("frame") == "denial_response"
+                for e in self._audit_events()
+            )
+        )
+
+        async def invalid_app(scope, receive, send):
+            await receive()
+            await send(
+                {
+                    "type": "websocket.http.response.start",
+                    "status": 403,
+                    "headers": [(b"content-type", b"text/plain")],
+                }
+            )
+            await send(
+                {
+                    "type": "websocket.http.response.body",
+                    "body": b"\xff\xfe\xff",
+                    "more_body": False,
+                }
+            )
+
+        failed = _asgi_websocket(
+            RAGGuardMiddleware(invalid_app, guard=self.guard),
+            path="/ws/deny",
+        )
+        self.assertEqual([m for m in failed if m["type"] == "websocket.http.response.start"][0]["status"], 502)
+        self.assertTrue(
+            any(
+                e["event"] == "websocket_message_not_inspected"
+                and e.get("reason") == "response_decode_failed"
+                and e.get("frame") == "denial_response"
+                for e in self._audit_events()
+            )
+        )
+        opened = _asgi_websocket(
+            RAGGuardMiddleware(
+                invalid_app,
+                guard=self.guard,
+                fail_closed_on_uninspectable=False,
+            ),
+            path="/ws/deny",
+        )
+        self.assertEqual([m for m in opened if m["type"] == "websocket.http.response.start"][0]["status"], 403)
+        self.assertEqual(
+            [m for m in opened if m["type"] == "websocket.http.response.body"][0]["body"],
+            b"\xff\xfe\xff",
+        )
+
     def test_websocket_outbound_text_dlp_binary_passthrough_and_opt_out(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"
         outgoing = [

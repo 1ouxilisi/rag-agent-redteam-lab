@@ -718,11 +718,25 @@ class RAGGuardMiddleware:
                 return {"type": "websocket.disconnect", "code": 1008}
             return message
 
+        denial_start: dict[str, Any] | None = None
+        denial_body = bytearray()
+
+        async def send_denial_error(status: int, payload: dict[str, Any]) -> None:
+            body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            headers = [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body)).encode("ascii")),
+                (b"x-trace-id", trace_id.encode("ascii", "replace")),
+            ]
+            await send({"type": "websocket.http.response.start", "status": status, "headers": headers})
+            await send({"type": "websocket.http.response.body", "body": body, "more_body": False})
+
         async def guarded_send(message: dict[str, Any]) -> None:
-            nonlocal closed
+            nonlocal closed, denial_start
             if closed:
                 return
-            if message.get("type") == "websocket.close" and self.sanitize_websocket:
+            message_type = message.get("type")
+            if message_type == "websocket.close" and self.sanitize_websocket:
                 reason = message.get("reason")
                 if isinstance(reason, str) and reason:
                     try:
@@ -757,7 +771,152 @@ class RAGGuardMiddleware:
                 closed = True
                 await send(message)
                 return
-            if not self.sanitize_websocket or message.get("type") != "websocket.send":
+            if not self.sanitize_websocket:
+                await send(message)
+                return
+            if message_type == "websocket.accept":
+                headers = list(message.get("headers", []))
+                clean_headers = _redact_asgi_response_headers(self.guard, headers, trace_id)
+                if clean_headers is not headers:
+                    message = {**message, "headers": clean_headers}
+                await send(message)
+                return
+            if message_type == "websocket.http.response.start":
+                headers = list(message.get("headers", []))
+                clean_headers = _redact_asgi_response_headers(self.guard, headers, trace_id)
+                if clean_headers is not headers:
+                    message = {**message, "headers": clean_headers}
+                denial_start = message
+                denial_body.clear()
+                return
+            if message_type == "websocket.http.response.body":
+                if denial_start is None:
+                    await send(message)
+                    return
+                chunk = message.get("body", b"")
+                if len(denial_body) + len(chunk) > self.max_response_bytes:
+                    self.guard.log_event(
+                        {
+                            "event": "websocket_message_not_inspected",
+                            "trace_id": trace_id,
+                            "path": path,
+                            "reason": "message_too_large",
+                            "frame": "denial_response",
+                            "max_response_bytes": self.max_response_bytes,
+                        }
+                    )
+                    if self.fail_closed_on_oversize:
+                        denial_start = None
+                        denial_body.clear()
+                        closed = True
+                        await send_denial_error(
+                            413,
+                            {
+                                "error": "rag_guard_response_too_large",
+                                "trace_id": trace_id,
+                                "message": "Response exceeds max_response_bytes; refusing to pass uninspected response",
+                            },
+                        )
+                        return
+                    start_message = denial_start
+                    denial_start = None
+                    await send(start_message)
+                    if denial_body:
+                        await send(
+                            {
+                                "type": "websocket.http.response.body",
+                                "body": bytes(denial_body),
+                                "more_body": True,
+                            }
+                        )
+                        denial_body.clear()
+                    await send(message)
+                    return
+                denial_body.extend(chunk)
+                if message.get("more_body", False):
+                    return
+                raw = bytes(denial_body)
+                denial_body.clear()
+                start_message = denial_start
+                denial_start = None
+                codec: str | None = None
+                bom = b""
+                if raw.startswith(b"\xff\xfe"):
+                    codec, bom = "utf-16-le", b"\xff\xfe"
+                elif raw.startswith(b"\xfe\xff"):
+                    codec, bom = "utf-16-be", b"\xfe\xff"
+                candidate: str | None = None
+                try:
+                    candidate = raw[len(bom):].decode(codec) if codec is not None else raw.decode("utf-8")
+                except UnicodeDecodeError:
+                    candidate = None
+                if candidate is None:
+                    self.guard.log_event(
+                        {
+                            "event": "websocket_message_not_inspected",
+                            "trace_id": trace_id,
+                            "path": path,
+                            "reason": "response_decode_failed",
+                            "frame": "denial_response",
+                        }
+                    )
+                    if self.fail_closed_on_uninspectable:
+                        closed = True
+                        await send_denial_error(
+                            502,
+                            {
+                                "error": "rag_guard_response_not_inspected",
+                                "trace_id": trace_id,
+                                "message": "Denial response body could not be decoded for DLP inspection",
+                            },
+                        )
+                    else:
+                        await send(start_message)
+                        await send(
+                            {"type": "websocket.http.response.body", "body": raw, "more_body": False}
+                        )
+                    return
+                try:
+                    clean = _redact_structured_text(
+                        self.guard, candidate, source="websocket_response", trace_id=trace_id
+                    )
+                except Exception as exc:
+                    self.guard.log_event(
+                        {
+                            "event": "websocket_message_not_inspected",
+                            "trace_id": trace_id,
+                            "path": path,
+                            "reason": "redaction_error",
+                            "frame": "denial_response",
+                            "error": type(exc).__name__,
+                        }
+                    )
+                    if self.fail_closed_on_uninspectable:
+                        closed = True
+                        await send_denial_error(
+                            502,
+                            {
+                                "error": "rag_guard_response_not_inspected",
+                                "trace_id": trace_id,
+                                "message": "Denial response body could not be inspected",
+                            },
+                        )
+                    else:
+                        await send(start_message)
+                        await send(
+                            {"type": "websocket.http.response.body", "body": raw, "more_body": False}
+                        )
+                    return
+                clean_bytes = bom + clean.encode(codec) if codec is not None else clean.encode("utf-8")
+                headers = _strip_header(list(start_message.get("headers", [])), b"content-length")
+                headers.append((b"content-length", str(len(clean_bytes)).encode("ascii")))
+                headers = _set_header(headers, b"x-trace-id", trace_id.encode("ascii", "replace"))
+                await send({**start_message, "headers": headers})
+                await send(
+                    {"type": "websocket.http.response.body", "body": clean_bytes, "more_body": False}
+                )
+                return
+            if message_type != "websocket.send":
                 await send(message)
                 return
             text = message.get("text")
