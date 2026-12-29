@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rag-guard"
-version = "1.0.47"
+version = "1.0.48"
 description = "Production guardrails for RAG/Agent: ingest prompt-injection scanner, tool-call allowlist, DLP redaction, audit log, ASGI and WSGI middleware."
 readme = { file = "docs/rag_guard.md", content-type = "text/markdown" }
 requires-python = ">=3.11"

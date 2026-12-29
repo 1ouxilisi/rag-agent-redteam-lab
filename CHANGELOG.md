@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.48（ASGI WebSocket 客户端入站帧扫描阻断）
+
+- **补齐 WebSocket 入站帧缺口**：此前 ASGI 中间件只包装出站 `websocket.send`，客户端 `websocket.receive` 原样透传给应用，攻击者可通过 WebSocket 直接发送提示注入、敏感路径外带或密钥字面量，绕过 HTTP 入库扫描与出站 DLP。1.0.48 在 `_handle_websocket` 包装 `receive`，对 `websocket.receive` 文本帧与可按严格 UTF-8 或带 BOM 的 UTF-16 解码的二进制帧调用 `Guard.scan_document`；命中阻断规则时记录 `websocket_inbound_blocked` 审计（`trace_id`、`path`、`doc_id`、`sha256`、命中规则列表）并向客户端 close `1008`，随后返回 `websocket.disconnect` 终止应用读取循环，触发帧不进入应用。
+- **超限、异常与开关**：入站帧 UTF-8 字节数超过 `max_request_bytes` 时记录 `websocket_inbound_not_inspected`（`reason=message_too_large`），`fail_closed_on_oversize=True` 默认 close `1009` 并停止读取，`False` 放行；扫描异常记录 `reason=scan_error`，`fail_closed_on_uninspectable=True` 默认 close `1011`，`False` 放行。`RAGGuardMiddleware` 新增 `scan_websocket_inbound=True` 可单独关闭入站扫描；`sanitize_websocket=False` 只关闭出站 DLP，不影响入站扫描。
+- **边界与兼容**：仅扫描 `websocket.receive`；不可解码的客户端二进制帧、握手/close 控制帧与子协议不扫描；入站命中只阻断关闭，不做 DLP 脱敏；既有出站文本/UTF-8/UTF-16 BOM 帧脱敏、跨帧拆分检测与审计语义保持不变。
+- **测试与验证**：新增 2 条离线回归（入站文本/UTF-16 注入帧 close `1008`、干净帧仍转发与审计 `websocket_inbound_blocked`；入站超限 close `1009` 与 fail-open/`scan_websocket_inbound=False` 透传）；`tests/test_rag_guard.py` 172 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 174 条 rag-guard 单测，全仓离线单测 272 条；`scripts/rag_guard_fuzz.py` 575/575（报告同步 1.0.48）、`scripts/rag_guard_benchmark.py` 双栈 56/56（ASGI 顺序 GET 1654.24 req/s、p95 0.738 ms；WSGI 顺序 GET 1047.53 req/s、p95 1.279 ms；0 错误）、`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（353.7s；272 条离线单测 79.087s 通过）。版本升至 `1.0.48`，`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-29 — rag-guard 1.0.47（ASGI WebSocket UTF-16 BOM 二进制帧脱敏）
 
 - **补齐 WebSocket UTF-16 二进制帧缺口**：此前 ASGI WebSocket 出站二进制帧只按严格 UTF-8 解码，带 BOM 的 UTF-16 文本/JSON（如 `b"\xff\xfe" + "{\"password\":\"hunter2\"}".encode("utf-16-le")`）被当作不透明二进制原样透传，短凭据会漏出。1.0.47 在 `_handle_websocket` 识别 `FF FE`（UTF-16LE）与 `FE FF`（UTF-16BE），剥离 BOM 后解码并走既有 `_redact_structured_text` 与跨帧拆分检测；命中时按原 BOM 与字节序重新编码回写，BOM 保真且幂等。
