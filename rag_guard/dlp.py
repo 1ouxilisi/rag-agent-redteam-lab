@@ -382,6 +382,27 @@ _YAML_EXPLICIT_BARE_KEY_RE = re.compile(
 )
 
 
+def _yaml_quoted_close_index(text: str, quote: str) -> int:
+    """Return the index of the closing quote in an already-opened YAML scalar."""
+    index = 0
+    length = len(text)
+    while index < length:
+        char = text[index]
+        if quote == '"':
+            if char == "\\":
+                index += 2
+                continue
+            if char == '"':
+                return index
+        elif char == "'":
+            if index + 1 < length and text[index + 1] == "'":
+                index += 2
+                continue
+            return index
+        index += 1
+    return -1
+
+
 def _decode_yaml_like_key(raw_key: str) -> str:
     if len(raw_key) >= 2 and raw_key[0] == '"' and raw_key[-1] == '"':
         try:
@@ -893,6 +914,8 @@ class Redactor:
         ``: hunter2`` value line, optional ``- `` sequence prefix) keep their original
         key line, intervening blank/comment lines and quoting style, while scalar,
         block-scalar and nested-container values are collapsed to ``: [REDACTED]``.
+        Plain and quoted explicit keys continued over indented lines (``? api`` +
+        ``  key`` / ``? "client`` + ``  secret"``) are decoded and matched as one key.
         Flow explicit keys (``{? password: hunter}``) are redacted as well.
         """
         if not isinstance(text, str) or not text or ":" not in text:
@@ -933,9 +956,28 @@ class Redactor:
                 if explicit_match is None
                 else None
             )
-            if explicit_match is not None or bare_match is not None:
+            explicit_quoted_open = None
+            if explicit_match is None and bare_match is None:
+                explicit_quoted_open = re.match(
+                    r"^(?P<indent>[ \t]*)(?P<dash>(?:-[ \t]+)*)\?[ \t]+"
+                    r"(?P<quote>[\"'])(?P<rest>[^\r\n]*)$",
+                    content,
+                )
+            if (
+                explicit_match is not None
+                or bare_match is not None
+                or explicit_quoted_open is not None
+            ):
                 explicit_redacted = False
-                marker_match = explicit_match if explicit_match is not None else bare_match
+                marker_match = (
+                    explicit_match
+                    if explicit_match is not None
+                    else (
+                        bare_match
+                        if bare_match is not None
+                        else explicit_quoted_open
+                    )
+                )
                 assert marker_match is not None
                 mapping_indent = len(marker_match.group("indent")) + len(
                     marker_match.group("dash")
@@ -944,6 +986,32 @@ class Redactor:
                     explicit_match.group("key") if explicit_match is not None else None
                 )
                 probe = index + 1
+                if explicit_match is not None:
+                    raw_key = explicit_match.group("key")
+                    if raw_key[:1] not in ('"', "'"):
+                        parts: list[str] = []
+                        look = index + 1
+                        while look < len(lines):
+                            cont_content, _, _ = split_line(lines[look])
+                            if not cont_content.strip():
+                                look += 1
+                                continue
+                            if cont_content.lstrip(" \t").startswith("#"):
+                                break
+                            cont_indent = len(cont_content) - len(
+                                cont_content.lstrip(" \t")
+                            )
+                            if cont_indent <= mapping_indent:
+                                break
+                            cont_part = re.sub(
+                                r"[ \t]+#.*$", "", cont_content.strip()
+                            ).strip()
+                            if cont_part:
+                                parts.append(cont_part)
+                            look += 1
+                        if parts:
+                            explicit_key_raw = raw_key + " " + " ".join(parts)
+                            probe = look
                 if bare_match is not None:
                     while probe < len(lines):
                         key_candidate, _, _ = split_line(lines[probe])
@@ -970,6 +1038,37 @@ class Redactor:
                         ):
                             explicit_key_raw = bare_key.group("key")
                     probe += 1
+                if explicit_quoted_open is not None:
+                    quote_char = explicit_quoted_open.group("quote")
+                    first_rest = explicit_quoted_open.group("rest")
+                    accumulated = first_rest
+                    close_index = _yaml_quoted_close_index(first_rest, quote_char)
+                    last_line = index
+                    while close_index == -1 and last_line + 1 < len(lines):
+                        next_content, _, _ = split_line(lines[last_line + 1])
+                        next_indent = len(next_content) - len(
+                            next_content.lstrip(" \t")
+                        )
+                        if next_content.strip() and next_indent <= mapping_indent:
+                            break
+                        last_line += 1
+                        next_part = next_content.strip() if next_content.strip() else ""
+                        accumulated += " " + next_part
+                        close_index = _yaml_quoted_close_index(
+                            accumulated, quote_char
+                        )
+                    if close_index != -1:
+                        inner = accumulated[:close_index]
+                        trailing = accumulated[close_index + 1 :].strip()
+                        quoted_fragment = quote_char + inner + quote_char
+                        quoted_re = (
+                            _YAML_DOUBLE_QUOTED_RE
+                            if quote_char == '"'
+                            else _YAML_SINGLE_QUOTED_RE
+                        )
+                        if quoted_re.match(quoted_fragment + trailing) is not None:
+                            explicit_key_raw = quoted_fragment
+                            probe = last_line + 1
                 if explicit_key_raw is not None and self.is_sensitive_key(
                     _decode_yaml_like_key(explicit_key_raw)
                 ):
