@@ -1,0 +1,33 @@
+name: Apply Windows selfcheck JSON hash normalization
+
+on:
+  push:
+    branches:
+      - fix/windows-selfcheck-json-hash
+
+jobs:
+  apply-selfcheck-patch:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Apply and commit patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATCH=".local/windows-selfcheck-json-hash.patch"
+          git apply --check "$PATCH"
+          git apply "$PATCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/selfcheck.py
+          git rm --quiet "$PATCH"
+          git rm --quiet ".github/workflows/apply-windows-selfcheck-json-hash.yml"
+          git commit -m "fix: normalize line endings before JSON source hashing in selfcheck"
+          git push origin HEAD:fix/windows-selfcheck-json-hash
