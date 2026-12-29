@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.74（YAML 节点属性与路径/连接符 plain 键脱敏）
+
+- 修复 YAML plain 键包含 `/`、`+`、`$`、`@`、`=` 时凭据字段漏脱敏：此前 `_YAML_KEY_PATTERN` 只允许 `\w`、`.`、`-`（及内部空格），`auth/token: abc123`、`redis/password: hunter2`、`db+secret: s3cr3t`、`api$key: v`、`api@key: v` 以及对应 flow/显式键/序列项都不会匹配，值原样泄露。1.0.74 将 plain 键字符集扩展为 `\w`、`.`、`/`、`+`、`$`、`@`、`=`、`-`（仍不允许空白开头/结尾与冒号），块映射、序列项、显式键与 flow 映射沿用原有敏感后缀、标量/嵌套块/flow 脱敏逻辑；`http://example.com: ok` 等普通 URL/非敏感路径键不误改。
+- 同时修复 YAML 节点属性绕过：键或值前带标签/锚点（`!!str password: hunter2`、`&cfg api_key: hunter3`、`&cfg !!str client_secret: hunter4`、显式键 `? !!str token: hunter5`、值 `: !!str hunter6`、flow `{!!str password: ...}` 与跨行引号值 `!!str "hunter\n2"`）时此前匹配失败漏脱敏。1.0.74 在块映射/显式键/flow 键/值路径剥离并原样保留前导 tag/anchor 属性（可多个），对剩余键名/值执行同一敏感后缀与引号/嵌套/多行脱敏；`safe: !!str note: ok` 等非敏感键不误改。
+- 覆盖范围：YAML 文件/HTTP 响应及 ASGI/WSGI YAML 响应、SafeToolkit `.yaml`/`.yml` 文件与 YAML HTTP 响应路径沿用同一 `Redactor.redact_yaml_like_fields`。
+- 测试与验证：新增 `test_yaml_node_properties_do_not_bypass_key_matching`（块/显式/flow 键与值的 `!!str`/`&anchor` 标签属性不绕过脱敏、原样保留、幂等与审计）与 `test_yaml_plain_keys_with_path_and_symbol_characters_are_redacted`（`auth/token`、`redis/password`、`db+secret`、`api$key`、`api@key` 在块映射、flow、显式键与 `- ` 序列项中的脱敏，URL/非敏感路径不误改、幂等与审计）。当前 rag-guard 单测 206 条（`test_rag_guard.py` 204 + `wsgi_errors` 2），全仓 304 条。
+- `ruff`、`selfcheck`、fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7 均通过；全仓离线单测 304 条通过（78.132s，其中 rag-guard 206 条）。全仓门禁第 1–38、40–41 步通过；第 39 步引擎一致性在本机出现 D6 `html_comment` 偶发链路差异，单独重跑 `scripts/engine_parity.py` 后 8 个防御档 × 16 个引擎全部通过。
+
 ## 2026-12-29 — rag-guard 1.0.73（YAML flow 跨行引号键脱敏）
 
 - 修复 YAML flow 映射键为跨行引号字符串时漏脱敏：此前 `_YAML_KEY_PATTERN` 的引号分支禁止 `\r\n`，`{"api\n key": hunter2}`、`[{ "client\n secret": s3cr3t }]`、flow 显式键 `{? "api\n key": hunter2}` 以及中文跨行键 `"用户\n 密码"` 的键名无法匹配 `_YAML_KEY_FULL_RE`，值原样泄露。1.0.73 允许引号键内部包含换行（仍限制 128 字符），按完整引号内容解码并归一化后匹配敏感后缀，命中时保留键名的多行引号格式与空白，仅对值整值替换并支持幂等。

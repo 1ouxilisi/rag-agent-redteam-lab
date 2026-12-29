@@ -366,10 +366,18 @@ _XML_ATTRIBUTE_RE = re.compile(
 
 
 _YAML_KEY_PATTERN = (
-    r'(?:"(?:[^"\\]|\\.){1,128}"|\'(?:[^\']|\'\'){1,128}\'|[^\W\d][\w.-]{0,127}(?:[ \t]+\w[\w.-]{0,127}){0,8})'
+    r'(?:"(?:[^"\\]|\\.){1,128}"|\'(?:[^\']|\'\'){1,128}\'|[^\W\d][\w./+=$@-]{0,127}(?:[ \t]+\w[\w./+=$@-]{0,127}){0,8})'
+)
+# YAML node properties may precede a key or value: tags (!!str, !custom, !<...>)
+# and anchors (&name). Multiple properties are whitespace-separated.
+_YAML_NODE_PROPERTY_PATTERN = r'(?:!!?[^\s#]+|&[^\s#]+)'
+_YAML_NODE_PROPERTIES_PATTERN = (
+    r'(?:' + _YAML_NODE_PROPERTY_PATTERN + r'[ \t]+)*'
 )
 _YAML_LINE_RE = re.compile(
-    r"^(?P<indent>[ \t]*)(?P<dash>(?:-[ \t]+)*)(?P<key>"
+    r"^(?P<indent>[ \t]*)(?P<dash>(?:-[ \t]+)*)(?P<explicit>\?[ \t]+)?(?P<props>"
+    + _YAML_NODE_PROPERTIES_PATTERN
+    + r")(?P<key>"
     + _YAML_KEY_PATTERN
     + r')(?P<colon>[ \t]*:[ \t]*)(?P<value>[^\r\n]*)$'
 )
@@ -382,7 +390,9 @@ _YAML_SINGLE_QUOTED_RE = re.compile(
 _YAML_PLAIN_COMMENT_RE = re.compile(r"^(?P<val>.*?)(?P<comment>[ \t]+#.*)?$")
 _YAML_BLOCK_HEADER_RE = re.compile(r"^[|>](?:[+-]?\d?|\d[+-]?)?(?:[ \t]+#.*)?$")
 _YAML_EXPLICIT_KEY_RE = re.compile(
-    r"^(?P<indent>[ \t]*)(?P<dash>(?:-[ \t]+)*)\?[ \t]+(?P<key>"
+    r"^(?P<indent>[ \t]*)(?P<dash>(?:-[ \t]+)*)\?[ \t]+(?P<props>"
+    + _YAML_NODE_PROPERTIES_PATTERN
+    + r")(?P<key>"
     + _YAML_KEY_PATTERN
     + r")(?P<tail>[ \t]*(?:#.*)?)$"
 )
@@ -428,8 +438,24 @@ def _decode_yaml_like_key(raw_key: str) -> str:
 
 
 _YAML_KEY_FULL_RE = re.compile(r"^(?:" + _YAML_KEY_PATTERN + r")$")
+
+
+def _yaml_split_node_properties(text: str) -> tuple[str, str]:
+    """Split leading YAML tags/anchors from a key or scalar value."""
+    match = re.match(
+        r"^(?P<props>" + _YAML_NODE_PROPERTIES_PATTERN + r")(?P<rest>.*)$",
+        text,
+        re.DOTALL,
+    )
+    if match is None:
+        return "", text
+    return match.group("props"), match.group("rest")
 _YAML_FLOW_BLOCK_KEY_RE = re.compile(
-    r"^[ \t]*(?:-[ \t]+)*(?P<key>" + _YAML_KEY_PATTERN + r")[ \t]*:[ \t]*$"
+    r"^[ \t]*(?:-[ \t]+)*(?P<props>"
+    + _YAML_NODE_PROPERTIES_PATTERN
+    + r")(?P<key>"
+    + _YAML_KEY_PATTERN
+    + r")[ \t]*:[ \t]*$"
 )
 
 
@@ -926,6 +952,10 @@ class Redactor:
         ``: hunter2`` value line, optional ``- `` sequence prefix) keep their original
         key line, intervening blank/comment lines and quoting style, while scalar,
         block-scalar and nested-container values are collapsed to ``: [REDACTED]``.
+        YAML node properties (tags such as ``!!str``/``!custom`` and anchors ``&name``)
+        before keys or values do not bypass credential matching and are preserved in
+        output. Plain keys may contain path/connector symbols (``/``, ``+``, ``$``,
+        ``@``, ``=``) in block mappings, sequence items, explicit keys and flow mappings.
         Plain and quoted explicit keys continued over indented lines (``? api`` +
         ``  key`` / ``? "client`` + ``  secret"``), including keys that start on the
         line after a bare ``?``, are decoded and matched as one key.
@@ -974,6 +1004,7 @@ class Redactor:
             if explicit_match is None and bare_match is None:
                 explicit_quoted_open = re.match(
                     r"^(?P<indent>[ \t]*)(?P<dash>(?:-[ \t]+)*)\?[ \t]+"
+                    r"(?P<props>" + _YAML_NODE_PROPERTIES_PATTERN + r")"
                     r"(?P<quote>[\"'])(?P<rest>[^\r\n]*)$",
                     content,
                 )
@@ -1038,6 +1069,9 @@ class Redactor:
                         key_line = probe
                         key_candidate, _, _ = split_line(lines[key_line])
                         key_candidate_stripped = key_candidate.strip()
+                        _, key_candidate_stripped = _yaml_split_node_properties(
+                            key_candidate_stripped
+                        )
                         key_candidate_indent = len(key_candidate) - len(
                             key_candidate.lstrip(" \t")
                         )
@@ -1181,7 +1215,9 @@ class Redactor:
                             and len(value_match.group("indent")) == mapping_indent
                         ):
                             raw_val = value_match.group("value")
-                            val = raw_val.lstrip(" \t")
+                            value_props, val = _yaml_split_node_properties(
+                                raw_val.lstrip(" \t")
+                            )
                             comment = ""
                             quote = ""
                             has_value = True
@@ -1255,6 +1291,7 @@ class Redactor:
                                 out.append(
                                     value_content[:mapping_indent]
                                     + ": "
+                                    + value_props
                                     + wrapped
                                     + comment
                                     + value_newline
@@ -1297,6 +1334,7 @@ class Redactor:
                                     out.append(
                                         value_content[:mapping_indent]
                                         + ": "
+                                        + value_props
                                         + wrapped
                                         + comment
                                         + value_newline
@@ -1315,19 +1353,29 @@ class Redactor:
                 index += 1
                 continue
             raw_key = match.group("key")
+            key_props = match.group("props") or ""
+            explicit_marker = match.group("explicit") or ""
+            key_prefix = (
+                match.group("indent")
+                + match.group("dash")
+                + explicit_marker
+                + key_props
+                + raw_key
+            )
             key = _decode_yaml_like_key(raw_key)
             if not self.is_sensitive_key(key):
                 out.append(line)
                 index += 1
                 continue
             raw_value = match.group("value")
-            stripped = raw_value.strip()
+            value_props, value_rest = _yaml_split_node_properties(raw_value)
+            stripped = value_rest.strip()
             if (
-                raw_value[:1] in ('"', "'")
-                and _YAML_DOUBLE_QUOTED_RE.match(raw_value) is None
-                and _YAML_SINGLE_QUOTED_RE.match(raw_value) is None
+                value_rest[:1] in ('"', "'")
+                and _YAML_DOUBLE_QUOTED_RE.match(value_rest) is None
+                and _YAML_SINGLE_QUOTED_RE.match(value_rest) is None
             ):
-                quote_char = raw_value[0]
+                quote_char = value_rest[0]
                 parent_indent = len(match.group("indent"))
                 probe = index
                 found_multiline: tuple[int, str, str] | None = None
@@ -1337,7 +1385,7 @@ class Redactor:
                         probe_content, parent_indent
                     ):
                         break
-                    segment = raw_value if probe == index else probe_content
+                    segment = value_rest if probe == index else probe_content
                     pos = 1 if probe == index else 0
                     seg_len = len(segment)
                     while pos < seg_len:
@@ -1371,10 +1419,9 @@ class Redactor:
                         else ""
                     )
                     out.append(
-                        match.group("indent")
-                        + match.group("dash")
-                        + raw_key
+                        key_prefix
                         + colon_sep
+                        + value_props
                         + quote_char
                         + self.label
                         + quote_char
@@ -1392,10 +1439,9 @@ class Redactor:
                         break
                 closing_newline = split_line(lines[end_idx])[1]
                 out.append(
-                    match.group("indent")
-                    + match.group("dash")
-                    + raw_key
+                    key_prefix
                     + colon_sep
+                    + value_props
                     + quote_char
                     + self.label
                     + quote_char
@@ -1404,15 +1450,15 @@ class Redactor:
                 total += 1
                 index = end_idx + 1
                 continue
-            plain_comment = _YAML_PLAIN_COMMENT_RE.match(raw_value)
+            plain_comment = _YAML_PLAIN_COMMENT_RE.match(value_rest)
             comment_text = (
                 stripped
                 if stripped.startswith("#")
                 else ((plain_comment.group("comment") or "").strip() if plain_comment else "")
             )
-            dq_empty = _YAML_DOUBLE_QUOTED_RE.match(raw_value)
-            sq_empty = _YAML_SINGLE_QUOTED_RE.match(raw_value)
-            plain_value = (plain_comment.group("val") if plain_comment else raw_value).strip()
+            dq_empty = _YAML_DOUBLE_QUOTED_RE.match(value_rest)
+            sq_empty = _YAML_SINGLE_QUOTED_RE.match(value_rest)
+            plain_value = (plain_comment.group("val") if plain_comment else value_rest).strip()
             empty_or_null = (
                 not stripped
                 or stripped.startswith("#")
@@ -1449,10 +1495,9 @@ class Redactor:
                     if not colon_sep.endswith((" ", "\t")):
                         colon_sep += " "
                     replacement_line = (
-                        match.group("indent")
-                        + match.group("dash")
-                        + raw_key
+                        key_prefix
                         + colon_sep
+                        + value_props
                         + self.label
                         + ((" " + comment) if comment else "")
                         + (newline or "\n")
@@ -1489,29 +1534,29 @@ class Redactor:
 
             replacement: str | None = None
             plain_multiline = False
-            dq = _YAML_DOUBLE_QUOTED_RE.match(raw_value)
-            sq = _YAML_SINGLE_QUOTED_RE.match(raw_value) if dq is None else None
+            dq = _YAML_DOUBLE_QUOTED_RE.match(value_rest)
+            sq = _YAML_SINGLE_QUOTED_RE.match(value_rest) if dq is None else None
             if dq is not None:
                 inner = dq.group("inner")
                 if inner and inner != self.label:
-                    replacement = '"' + self.label + '"' + dq.group("rest")
+                    replacement = value_props + '"' + self.label + '"' + dq.group("rest")
             elif sq is not None:
                 inner = sq.group("inner")
                 if inner and inner != self.label:
-                    replacement = "'" + self.label + "'" + sq.group("rest")
+                    replacement = value_props + "'" + self.label + "'" + sq.group("rest")
             else:
-                plain = _YAML_PLAIN_COMMENT_RE.match(raw_value)
+                plain = _YAML_PLAIN_COMMENT_RE.match(value_rest)
                 assert plain is not None
                 val = plain.group("val")
                 comment = plain.group("comment") or ""
                 if val.strip() and val.strip().lower() not in {"null", "~"} and val.strip() != self.label:
-                    replacement = self.label + comment
+                    replacement = value_props + self.label + comment
                     plain_multiline = True
             if replacement is None:
                 out.append(line)
                 index += 1
                 continue
-            out.append(match.group("indent") + match.group("dash") + raw_key + match.group("colon") + replacement + newline)
+            out.append(key_prefix + match.group("colon") + replacement + newline)
             total += 1
             if plain_multiline:
                 parent_indent = len(match.group("indent"))
@@ -1543,6 +1588,7 @@ class Redactor:
         lead = value[: len(value) - len(stripped_left)]
         core = stripped_left.rstrip()
         trail = stripped_left[len(core):]
+        value_props, core = _yaml_split_node_properties(core)
         if not core or core.startswith("#") or core == self.label:
             return value, 0
         if core[0] in "{[":
@@ -1552,29 +1598,29 @@ class Redactor:
             tail = core[close:]
             if tail.strip() and not tail.lstrip().startswith("#"):
                 return value, 0
-            return lead + self.label + (" " + tail.lstrip() if tail.strip() else "") + trail, 1
+            return lead + value_props + self.label + (" " + tail.lstrip() if tail.strip() else "") + trail, 1
         dq = _YAML_DOUBLE_QUOTED_RE.match(core)
         sq = _YAML_SINGLE_QUOTED_RE.match(core) if dq is None else None
         if dq is not None:
             inner = dq.group("inner")
             if not inner or inner == self.label:
                 return value, 0
-            return lead + '"' + self.label + '"' + dq.group("rest") + trail, 1
+            return lead + value_props + '"' + self.label + '"' + dq.group("rest") + trail, 1
         if sq is not None:
             inner = sq.group("inner")
             if not inner or inner == self.label:
                 return value, 0
-            return lead + "'" + self.label + "'" + sq.group("rest") + trail, 1
+            return lead + value_props + "'" + self.label + "'" + sq.group("rest") + trail, 1
         plain = _YAML_PLAIN_COMMENT_RE.match(core)
         if plain is None:
             if core.strip() and core.strip().lower() not in {"null", "~"} and core.strip() != self.label:
-                return lead + self.label + trail, 1
+                return lead + value_props + self.label + trail, 1
             return value, 0
         scalar = plain.group("val")
         comment = plain.group("comment") or ""
         if not scalar.strip() or scalar.strip().lower() in {"null", "~"} or scalar.strip() == self.label:
             return value, 0
-        return lead + self.label + comment + trail, 1
+        return lead + value_props + self.label + comment + trail, 1
 
     def _redact_yaml_flow_collection(self, inner: str) -> tuple[str, int]:
         entries = _yaml_flow_split_entries(inner)
@@ -1591,6 +1637,7 @@ class Redactor:
                 if explicit_match is not None:
                     explicit_marker = explicit_match.group("mark")
                     key_part = explicit_match.group("rest")
+                key_props, key_part = _yaml_split_node_properties(key_part)
                 if key_part.strip():
                     key_match = re.match(
                         r"^(?P<key>.*?)(?P<ws>[ \t\r\n]*)$", key_part, re.DOTALL
@@ -1607,6 +1654,7 @@ class Redactor:
                                 out_entries.append(
                                     prefix
                                     + explicit_marker
+                                    + key_props
                                     + raw_key
                                     + key_ws
                                     + ":"
@@ -1620,6 +1668,7 @@ class Redactor:
                                 out_entries.append(
                                     prefix
                                     + explicit_marker
+                                    + key_props
                                     + raw_key
                                     + key_ws
                                     + ":"

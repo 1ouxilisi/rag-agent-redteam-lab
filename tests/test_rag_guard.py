@@ -977,6 +977,46 @@ class TestGuardToolPolicy(unittest.TestCase):
             )
         )
 
+    def test_yaml_node_properties_do_not_bypass_key_matching(self):
+        source = (
+            "!!str password: hunter2\n"
+            "&cfg api_key: hunter3\n"
+            "&cfg !!str client_secret: hunter4\n"
+            "? !!str token: hunter5\n"
+            "explicit_next:\n"
+            "  ? &cfg password\n"
+            "  : !!str hunter6\n"
+            'flow: {!!str password: hunter7, &cfg api_key: "hunter8", ? !!str token: hunter9}\n'
+            'password: !!str "hunter\n2"\n'
+            "password: &p hunter10 # keep\n"
+            "safe: !!str note: ok\n"
+        )
+        expected = (
+            "!!str password: [REDACTED]\n"
+            "&cfg api_key: [REDACTED]\n"
+            "&cfg !!str client_secret: [REDACTED]\n"
+            "? !!str token: [REDACTED]\n"
+            "explicit_next:\n"
+            "  ? &cfg password\n"
+            "  : !!str [REDACTED]\n"
+            'flow: {!!str password: [REDACTED], &cfg api_key: "[REDACTED]", ? !!str token: [REDACTED]}\n'
+            'password: !!str "[REDACTED]"\n'
+            "password: &p [REDACTED] # keep\n"
+            "safe: !!str note: ok\n"
+        )
+        clean = self.guard.redact_yaml_like_fields(source, trace_id="t-yaml-props")
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_yaml_like_fields(clean), clean)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "yaml"
+                and e.get("trace_id") == "t-yaml-props"
+                for e in events
+            )
+        )
+
 
     def test_yaml_flow_collections_redact_credential_fields(self):
         source = (
@@ -1745,6 +1785,52 @@ class TestGuardToolPolicy(unittest.TestCase):
                 e["event"] == "dlp_redaction"
                 and e["source"] == "yaml"
                 and e.get("trace_id") == "t-yaml-multiline-flow-keys"
+                for e in events
+            )
+        )
+
+    def test_yaml_plain_keys_with_path_and_symbol_characters_are_redacted(self):
+        source = (
+            "auth/token: abc123\n"
+            "redis/password: hunter2\n"
+            "db+secret: s3cr3t\n"
+            "api$key: d4t4\n"
+            "api@key: at-secret\n"
+            "flow: {auth/token: flow-token, user: ok}\n"
+            "? redis/password\n"
+            ": explicit-secret\n"
+            "items:\n"
+            "  - db/secret: seq-secret\n"
+            "http://example.com: ok\n"
+            "a/b: note\n"
+            "tail: ok"
+        )
+        expected = (
+            "auth/token: [REDACTED]\n"
+            "redis/password: [REDACTED]\n"
+            "db+secret: [REDACTED]\n"
+            "api$key: [REDACTED]\n"
+            "api@key: [REDACTED]\n"
+            "flow: {auth/token: [REDACTED], user: ok}\n"
+            "? redis/password\n"
+            ": [REDACTED]\n"
+            "items:\n"
+            "  - db/secret: [REDACTED]\n"
+            "http://example.com: ok\n"
+            "a/b: note\n"
+            "tail: ok"
+        )
+        clean = self.guard.redact_yaml_like_fields(
+            source, trace_id="t-yaml-symbol-keys"
+        )
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_yaml_like_fields(clean), clean)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "yaml"
+                and e.get("trace_id") == "t-yaml-symbol-keys"
                 for e in events
             )
         )
