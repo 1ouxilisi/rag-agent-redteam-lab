@@ -978,6 +978,43 @@ class TestGuardToolPolicy(unittest.TestCase):
         )
 
 
+    def test_yaml_flow_collections_redact_credential_fields(self):
+        source = (
+            "service: {name: demo, password: hunter2, api_key: \"short\", token: \"\", db_password: null}\n"
+            "nested: {auth: {user: alice, password: hunter3}, list: [{user: bob, access_token: abc123}]}\n"
+            "seq: [password: hunter4, user: carol]\n"
+            "{password: stand1, user: keep}\n"
+            "credentials: {user: alice, secret: {a: b}}\n"
+            "note: \"{password: keep}\"\n"
+            "items: {name: keep, 'client_secret': 's3', \"pass\\u0077ord\": hunter6}\n"
+            "quoted: {note: \"a,b\", password: \"hunter,2\"}\n"
+            "plain: {user: alice, note: hello}\n"
+        )
+        expected = (
+            "service: {name: demo, password: [REDACTED], api_key: \"[REDACTED]\", token: \"\", db_password: null}\n"
+            "nested: {auth: {user: alice, password: [REDACTED]}, list: [{user: bob, access_token: [REDACTED]}]}\n"
+            "seq: [password: [REDACTED], user: carol]\n"
+            "{password: [REDACTED], user: keep}\n"
+            "credentials: {user: alice, secret: [REDACTED]}\n"
+            "note: \"{password: keep}\"\n"
+            "items: {name: keep, 'client_secret': '[REDACTED]', \"pass\\u0077ord\": [REDACTED]}\n"
+            "quoted: {note: \"a,b\", password: \"[REDACTED]\"}\n"
+            "plain: {user: alice, note: hello}\n"
+        )
+        clean = self.guard.redact_yaml_like_fields(source, trace_id="t-yaml-flow")
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_yaml_like_fields(clean), clean)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "yaml"
+                and e.get("trace_id") == "t-yaml-flow"
+                for e in events
+            )
+        )
+
+
     def test_csv_like_credential_columns_are_redacted(self):
         source = (
             "user,password,\"api_key\",note\r\n"
@@ -3083,6 +3120,7 @@ class TestMiddleware(unittest.TestCase):
                     "service:\n  user: alice\n  password: hunter2\n"
                     "  api_key: \"short\"  # comment\n"
                     "  items:\n    - token: abc123\n    - name: bob\n"
+                    "meta: {user: alice, password: flowpass}\n"
                 ),
                 media_type="application/yaml",
             )
@@ -3094,7 +3132,8 @@ class TestMiddleware(unittest.TestCase):
             response.text,
             "service:\n  user: alice\n  password: [REDACTED]\n"
             "  api_key: \"[REDACTED]\"  # comment\n"
-            "  items:\n    - token: [REDACTED]\n    - name: bob\n",
+            "  items:\n    - token: [REDACTED]\n    - name: bob\n"
+            "meta: {user: alice, password: [REDACTED]}\n",
         )
         dlp_events = [
             e for e in self._audit_events()
@@ -4598,6 +4637,7 @@ class TestWSGIMiddleware(unittest.TestCase):
                     body=(
                         b"service:\r\n  user: alice\r\n  password: hunter2\r\n"
                         b"  secret: \"short\"\r\n  public: ok\r\n"
+                        b"meta: {user: bob, password: flowpass}\r\n"
                     ),
                 ),
                 guard=self.guard,
@@ -4609,7 +4649,8 @@ class TestWSGIMiddleware(unittest.TestCase):
         self.assertEqual(
             body,
             b"service:\r\n  user: alice\r\n  password: [REDACTED]\r\n"
-            b"  secret: \"[REDACTED]\"\r\n  public: ok\r\n",
+            b"  secret: \"[REDACTED]\"\r\n  public: ok\r\n"
+            b"meta: {user: bob, password: [REDACTED]}\r\n",
         )
         dlp_events = [
             e for e in self._audit_events()

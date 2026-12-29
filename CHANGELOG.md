@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.57（YAML 单行 flow 映射/序列凭据字段脱敏）
+
+- 修复 YAML 响应凭据泄露边界：此前 `application/yaml`/`text/yaml` 等响应只按块映射行脱敏，单行 flow 写法 `{password: hunter2, user: alice}`、`[{user: alice, access_token: abc}]` 及其嵌套形式会原样透传（除非恰好被通用密钥形状命中）。1.0.57 在 `Redactor.redact_yaml_like_fields` 中新增单行 flow 集合扫描：按顶层逗号切分、跳过引号内内容与嵌套集合，识别顶层 `key: value`，对凭据键（含引号键、`\uXXXX` 转义键、`dlp.extra_sensitive_keys`）脱敏标量值（普通/单双引号，保留引号与行尾注释）、对敏感键下的 flow 容器整值替换为 `[REDACTED]`，非敏感键值递归进入嵌套 flow 集合；空值、`null`、`~`、已脱敏标签、引号内 `{...}` 与非凭据键保持原样，幂等。
+- 覆盖范围：ASGI/WSGI 的 YAML 响应、`SafeToolkit` 读取 `.yaml`/`.yml` 文件与 YAML HTTP 响应自动沿用同一 `Guard.redact_yaml_like_fields` 路径（审计 `source=http_response` / `tool_result`）；JSON 响应仍走结构化递归脱敏。多行 flow 集合、跨行引号标量与敏感键下块嵌套容器仍不在保证内，已如实写入威胁模型。
+- 测试与验证：新增 `test_yaml_flow_collections_redact_credential_fields`（flow 映射/序列、嵌套 flow、引号键与转义键、引号内逗号、敏感键下 flow 容器、引号内 `{...}` 与非敏感边界、幂等与审计），并在 ASGI/WSGI YAML 响应回归中补充 flow 行。当前 rag-guard 单测 188 条（`test_rag_guard.py` 186 + `wsgi_errors` 2），全仓 286 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（380.9s，286 条离线单测 83.523s）。
+
 ## 2026-12-29 — rag-guard 1.0.56（WebSocket UTF-32 BOM 二进制帧扫描与 DLP）
 
 - 修复 ASGI WebSocket 二进制帧的 UTF-32 BOM 绕过：UTF-32 LE BOM（`FF FE 00 00`）以 UTF-16 LE BOM（`FF FE`）开头，旧实现会误按 UTF-16 LE 解码出带 NUL 的乱码，导致出站密钥/凭据字段 DLP、拒绝响应正文脱敏与客户端入站注入扫描漏检。

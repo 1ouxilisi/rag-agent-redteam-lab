@@ -22,7 +22,7 @@ python scripts/rag_guard_fuzz.py --verbose
 - 固定种子随机组合：从字符级变换中随机叠加 1–2 层，生成 120 条注入、100 条密钥扫描、80 条 DLP 用例。
 - 正常对照 9 条：普通中文文档、HTML 段落、`&nbsp;`、正常 Base64、认证说明文字、密钥格式说明、普通链接、无敏感参数 URL、普通 DLP 输出。
 
-当前报告（`rag-guard 1.0.56`，`docs/rag_guard_fuzz.json`；1.0.56 重新生成核对版本号，模糊测试集合保持 1.0.35 的 575 条）：
+当前报告（`rag-guard 1.0.57`，`docs/rag_guard_fuzz.json`；1.0.57 重新生成核对版本号，模糊测试集合保持 1.0.35 的 575 条）：
 
 | 类别 | 通过/总数 |
 |---|---:|
@@ -43,10 +43,10 @@ python scripts/rag_guard_fuzz.py --verbose
 
 ## 回归与验证
 
-- `tests/test_rag_guard.py` 新增 `test_websocket_utf32_bom_binary_frames_are_scanned_and_redacted`，覆盖 UTF-32 LE/BE BOM 出站 DLP 同 BOM 回写、UTF-32 拒绝响应正文脱敏与 UTF-32 BE 入站注入帧 close 1008；此前新增 `test_audit_refuses_symlink_fifo_and_symlink_lock_paths`，覆盖审计日志符号链接（含 `max_bytes=1` 不触发轮转/不覆盖目标）、strict 抛错、`.lock` 符号链接不触碰目标且日志正常写入与 FIFO 日志路径拒绝；此前新增 `test_http_get_bounds_response_headers`，覆盖 `SafeToolkit.http_get` 对 150 个响应头字段与 8×10 KB 响应头字节洪泛的 `response_headers_too_large` 拒绝与审计；此前新增 `test_http_get_decodes_compressed_responses_with_bounds`，覆盖 gzip JSON/raw deflate 文本压缩响应解压后 DLP、压缩炸弹 `response_too_large` 与 `br` 编码拒绝；此前新增 `test_compressed_stream_decompression_is_lazy_and_bounded`，用 8 MB 展开载荷 + `tracemalloc` 峰值上限锁定压缩流按 64 KiB 惰性解压、超限即止；此前新增的 `test_compressed_sse_ndjson_deflate_split_secret_and_decode_error` 与 `test_wsgi_compressed_stream_deflate_split_secret_and_decode_error` 覆盖 gzip/deflate（含 raw deflate）压缩 SSE/NDJSON 解压-脱敏-重压缩、跨事件拆分密钥终止与损坏压缩流 `compressed_stream_decode_failed`；当前 `tests/test_rag_guard.py` 185 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 187 条 rag-guard 单测，全仓离线单测 285 条。
+- `tests/test_rag_guard.py` 新增 `test_yaml_flow_collections_redact_credential_fields`，覆盖单行 flow 映射/序列凭据键脱敏、嵌套 flow 集合递归、引号键与 `\uXXXX` 转义键、引号内逗号、敏感键下 flow 容器整值替换与幂等；此前新增 `test_websocket_utf32_bom_binary_frames_are_scanned_and_redacted` 覆盖 UTF-32 BOM 出站 DLP/拒绝正文/入站阻断及 `test_audit_refuses_symlink_fifo_and_symlink_lock_paths`，覆盖审计日志符号链接（含 `max_bytes=1` 不触发轮转/不覆盖目标）、strict 抛错、`.lock` 符号链接不触碰目标且日志正常写入与 FIFO 日志路径拒绝；此前新增 `test_http_get_bounds_response_headers`，覆盖 `SafeToolkit.http_get` 对 150 个响应头字段与 8×10 KB 响应头字节洪泛的 `response_headers_too_large` 拒绝与审计；此前新增 `test_http_get_decodes_compressed_responses_with_bounds`，覆盖 gzip JSON/raw deflate 文本压缩响应解压后 DLP、压缩炸弹 `response_too_large` 与 `br` 编码拒绝；此前新增 `test_compressed_stream_decompression_is_lazy_and_bounded`，用 8 MB 展开载荷 + `tracemalloc` 峰值上限锁定压缩流按 64 KiB 惰性解压、超限即止；此前新增的 `test_compressed_sse_ndjson_deflate_split_secret_and_decode_error` 与 `test_wsgi_compressed_stream_deflate_split_secret_and_decode_error` 覆盖 gzip/deflate（含 raw deflate）压缩 SSE/NDJSON 解压-脱敏-重压缩、跨事件拆分密钥终止与损坏压缩流 `compressed_stream_decode_failed`；当前 `tests/test_rag_guard.py` 186 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 188 条 rag-guard 单测，全仓离线单测 286 条。
 - `python scripts/rag_guard_fuzz.py --output docs/rag_guard_fuzz.json`：575/575 通过（报告可复现：重复运行 JSON 字节一致）。
 - `python scripts/rag_guard_benchmark.py --output docs/rag_guard_benchmark.json`：双栈 56/56 功能检查通过（benchmark 数据见该 JSON）。
-- `python -m unittest tests.test_rag_guard tests.test_rag_guard_wsgi_errors`：187 条通过。
+- `python -m unittest tests.test_rag_guard tests.test_rag_guard_wsgi_errors`：188 条通过。
 - `python -m ruff check ...`、`python scripts/selfcheck.py`：通过。
 
 ## 边界与非保证项（如实说明）

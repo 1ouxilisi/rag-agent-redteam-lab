@@ -383,6 +383,114 @@ def _decode_yaml_like_key(raw_key: str) -> str:
     return raw_key
 
 
+_YAML_KEY_FULL_RE = re.compile(r"^(?:" + _YAML_KEY_PATTERN + r")$")
+_YAML_FLOW_ENTRY_PREFIX_RE = re.compile(r"^(?P<prefix>[ \t]*(?:-[ \t]+)*)(?P<rest>.*)$", re.DOTALL)
+
+
+def _yaml_flow_find_close(text: str, start: int) -> int:
+    """Return the index after the matching close bracket for a single-line flow collection."""
+    pairs = {"{": "}", "[": "]"}
+    stack: list[str] = []
+    quote: str | None = None
+    index = start
+    length = len(text)
+    while index < length:
+        char = text[index]
+        if quote is not None:
+            if quote == "'":
+                if char == "'":
+                    if index + 1 < length and text[index + 1] == "'":
+                        index += 2
+                        continue
+                    quote = None
+            else:
+                if char == "\\":
+                    index += 2
+                    continue
+                if char == '"':
+                    quote = None
+        elif char in ("'", '"'):
+            quote = char
+        elif char in pairs:
+            stack.append(pairs[char])
+        elif char in ("}", "]"):
+            if not stack or char != stack[-1]:
+                return -1
+            stack.pop()
+            if not stack:
+                return index + 1
+        index += 1
+    return -1
+
+
+def _yaml_flow_split_entries(inner: str) -> list[str]:
+    entries: list[str] = []
+    start = 0
+    depth = 0
+    quote: str | None = None
+    index = 0
+    length = len(inner)
+    while index < length:
+        char = inner[index]
+        if quote is not None:
+            if quote == "'":
+                if char == "'":
+                    if index + 1 < length and inner[index + 1] == "'":
+                        index += 2
+                        continue
+                    quote = None
+            else:
+                if char == "\\":
+                    index += 2
+                    continue
+                if char == '"':
+                    quote = None
+        elif char in ("'", '"'):
+            quote = char
+        elif char in "{[":
+            depth += 1
+        elif char in "}]":
+            depth = max(0, depth - 1)
+        elif char == "," and depth == 0:
+            entries.append(inner[start:index])
+            start = index + 1
+        index += 1
+    entries.append(inner[start:])
+    return entries
+
+
+def _yaml_flow_find_colon(entry: str) -> int:
+    depth = 0
+    quote: str | None = None
+    index = 0
+    length = len(entry)
+    while index < length:
+        char = entry[index]
+        if quote is not None:
+            if quote == "'":
+                if char == "'":
+                    if index + 1 < length and entry[index + 1] == "'":
+                        index += 2
+                        continue
+                    quote = None
+            else:
+                if char == "\\":
+                    index += 2
+                    continue
+                if char == '"':
+                    quote = None
+        elif char in ("'", '"'):
+            quote = char
+        elif char in "{[":
+            depth += 1
+        elif char in "}]":
+            depth = max(0, depth - 1)
+        elif char == ":" and depth == 0:
+            return index
+        index += 1
+    return -1
+
+
 def _decode_json_fragment_key(raw_key: str) -> str:
     if "\\" not in raw_key:
         return raw_key
@@ -620,9 +728,11 @@ class Redactor:
 
         Handles same-line scalar values (plain, single-quoted, double-quoted, with trailing
         comments), optional ``- `` sequence prefixes, quoted keys and ``|``/``>`` literal
-        block scalars. Non-sensitive keys, empty/null values, already-redacted labels and
-        ordinary text lines are preserved. Flow mappings (``{password: x}``), multi-line
-        quoted scalars and nested containers under a sensitive key are out of scope.
+        block scalars, plus single-line flow mappings/sequences (``{password: x}``,
+        ``[{user: a, token: t}]``, nested flow collections). Non-sensitive keys,
+        empty/null values, already-redacted labels and ordinary text lines are preserved.
+        Multi-line flow collections, multi-line quoted scalars and nested block containers
+        under a sensitive key are out of scope.
         """
         if not isinstance(text, str) or not text or ":" not in text:
             return text, 0
@@ -707,6 +817,136 @@ class Redactor:
             out.append(match.group("indent") + match.group("dash") + raw_key + match.group("colon") + replacement + newline)
             total += 1
             index += 1
+        block_clean = "".join(out)
+        flow_lines: list[str] = []
+        for line in block_clean.splitlines(keepends=True):
+            content, newline, _ = split_line(line)
+            if "{" in content or "[" in content:
+                flow_clean, flow_count = self._redact_yaml_flow_fragments(content)
+                if flow_count:
+                    flow_lines.append(flow_clean + newline)
+                    total += flow_count
+                    continue
+            flow_lines.append(line)
+        return "".join(flow_lines), total
+
+    def _redact_yaml_flow_value(self, value: str) -> tuple[str, int]:
+        stripped_left = value.lstrip(" \t")
+        lead = value[: len(value) - len(stripped_left)]
+        core = stripped_left.rstrip(" \t")
+        trail = stripped_left[len(core):]
+        if not core or core.startswith("#") or core == self.label:
+            return value, 0
+        if core[0] in "{[":
+            close = _yaml_flow_find_close(core, 0)
+            if close == -1:
+                return value, 0
+            tail = core[close:]
+            if tail.strip() and not tail.lstrip().startswith("#"):
+                return value, 0
+            return lead + self.label + (" " + tail.lstrip() if tail.strip() else "") + trail, 1
+        dq = _YAML_DOUBLE_QUOTED_RE.match(core)
+        sq = _YAML_SINGLE_QUOTED_RE.match(core) if dq is None else None
+        if dq is not None:
+            inner = dq.group("inner")
+            if not inner or inner == self.label:
+                return value, 0
+            return lead + '"' + self.label + '"' + dq.group("rest") + trail, 1
+        if sq is not None:
+            inner = sq.group("inner")
+            if not inner or inner == self.label:
+                return value, 0
+            return lead + "'" + self.label + "'" + sq.group("rest") + trail, 1
+        plain = _YAML_PLAIN_COMMENT_RE.match(core)
+        if plain is None:
+            return value, 0
+        scalar = plain.group("val")
+        comment = plain.group("comment") or ""
+        if not scalar.strip() or scalar.strip().lower() in {"null", "~"} or scalar.strip() == self.label:
+            return value, 0
+        return lead + self.label + comment + trail, 1
+
+    def _redact_yaml_flow_collection(self, inner: str) -> tuple[str, int]:
+        entries = _yaml_flow_split_entries(inner)
+        out_entries: list[str] = []
+        total = 0
+        for entry in entries:
+            colon = _yaml_flow_find_colon(entry)
+            if colon != -1:
+                prefix_match = _YAML_FLOW_ENTRY_PREFIX_RE.match(entry[:colon])
+                if prefix_match is not None:
+                    prefix = prefix_match.group("prefix")
+                    key_part = prefix_match.group("rest")
+                    key_match = re.match(r"^(?P<key>.*?)(?P<ws>[ \t]*)$", key_part, re.DOTALL)
+                    assert key_match is not None
+                    raw_key = key_match.group("key")
+                    key_ws = key_match.group("ws")
+                    if _YAML_KEY_FULL_RE.match(raw_key):
+                        key = _decode_yaml_like_key(raw_key)
+                        value = entry[colon + 1:]
+                        if self.is_sensitive_key(key):
+                            clean_value, count = self._redact_yaml_flow_value(value)
+                            if count:
+                                out_entries.append(prefix + raw_key + key_ws + ":" + clean_value)
+                                total += count
+                                continue
+                        else:
+                            clean_value, count = self._redact_yaml_flow_fragments(value)
+                            if count:
+                                out_entries.append(prefix + raw_key + key_ws + ":" + clean_value)
+                                total += count
+                                continue
+            clean_entry, count = self._redact_yaml_flow_fragments(entry)
+            out_entries.append(clean_entry)
+            total += count
+        return ",".join(out_entries), total
+
+    def _redact_yaml_flow_fragments(self, text: str) -> tuple[str, int]:
+        if not text or ("{" not in text and "[" not in text):
+            return text, 0
+        out: list[str] = []
+        total = 0
+        index = 0
+        length = len(text)
+        quote: str | None = None
+        segment_start = 0
+        while index < length:
+            char = text[index]
+            if quote is not None:
+                if quote == "'":
+                    if char == "'":
+                        if index + 1 < length and text[index + 1] == "'":
+                            index += 2
+                            continue
+                        quote = None
+                else:
+                    if char == "\\":
+                        index += 2
+                        continue
+                    if char == '"':
+                        quote = None
+                index += 1
+                continue
+            if char in ("'", '"'):
+                quote = char
+                index += 1
+                continue
+            if char in "{[":
+                close = _yaml_flow_find_close(text, index)
+                if close != -1:
+                    out.append(text[segment_start:index])
+                    out.append(char)
+                    clean_inner, count = self._redact_yaml_flow_collection(text[index + 1:close - 1])
+                    out.append(clean_inner)
+                    out.append(text[close - 1])
+                    total += count
+                    index = close
+                    segment_start = index
+                    continue
+            index += 1
+        if segment_start == 0 and total == 0:
+            return text, 0
+        out.append(text[segment_start:])
         return "".join(out), total
 
     def redact_markup_like_fields(self, text: str) -> tuple[str, int]:
