@@ -874,6 +874,8 @@ class Redactor:
         (including escaped/doubled quotes and trailing comments) are collapsed to one
         quoted ``[REDACTED]`` line; malformed closing tails are dropped and unclosed
         quotes are folded through the next sibling key/document boundary or EOF.
+        Multi-line plain scalars under a sensitive key fold all indented continuation
+        lines (including intervening blank lines) into one ``key: [REDACTED]`` line.
         """
         if not isinstance(text, str) or not text or ":" not in text:
             return text, 0
@@ -1069,6 +1071,7 @@ class Redactor:
                 continue
 
             replacement: str | None = None
+            plain_multiline = False
             dq = _YAML_DOUBLE_QUOTED_RE.match(raw_value)
             sq = _YAML_SINGLE_QUOTED_RE.match(raw_value) if dq is None else None
             if dq is not None:
@@ -1086,13 +1089,32 @@ class Redactor:
                 comment = plain.group("comment") or ""
                 if val.strip() and val.strip().lower() not in {"null", "~"} and val.strip() != self.label:
                     replacement = self.label + comment
+                    plain_multiline = True
             if replacement is None:
                 out.append(line)
                 index += 1
                 continue
             out.append(match.group("indent") + match.group("dash") + raw_key + match.group("colon") + replacement + newline)
             total += 1
-            index += 1
+            if plain_multiline:
+                parent_indent = len(match.group("indent"))
+                last_consumed = index
+                probe_idx = index + 1
+                while probe_idx < len(lines):
+                    probe_content, _, _ = split_line(lines[probe_idx])
+                    if not probe_content.strip():
+                        probe_idx += 1
+                        continue
+                    if _yaml_quote_continuation_boundary(probe_content, parent_indent):
+                        break
+                    probe_indent = len(probe_content) - len(probe_content.lstrip(" \t"))
+                    if probe_indent <= parent_indent:
+                        break
+                    last_consumed = probe_idx
+                    probe_idx += 1
+                index = last_consumed + 1
+            else:
+                index += 1
         block_clean = "".join(out)
         if "{" not in block_clean and "[" not in block_clean:
             return block_clean, total
