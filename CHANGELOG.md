@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.49（ASGI 响应 trailers 头与 WebSocket close reason 脱敏）
+
+- **补齐 ASGI 响应 trailers 头 DLP**：ASGI `http.response.trailers` 可携带 gRPC 元数据等自定义头，此前直接透传，`x-api-key` 或内嵌 JSON/XML 凭据头会漏出。1.0.49 在 `_call_app` 的 `http.response.trailers` 分支复用 `_redact_asgi_response_headers`（凭据头名整值替换、非敏感头值按文本密钥形状与内嵌 JSON/XML 凭据字段脱敏，审计 `dlp_redaction`、`source=http_response_header`），保留 `more_trailers`；脱敏异常记录 `response_not_inspected`（`reason=trailer_redaction_error`），默认按 `fail_closed_on_uninspectable=True` 丢弃 trailers，`False` 时原样透传；已被中间件替换为 502 的响应不转发原 trailers。
+- **补齐 WebSocket close reason DLP**：ASGI `websocket.close` 的 `reason`（最多 123 字节）此前直接透传，异常文本或 URL 凭据可能在关闭握手泄漏。1.0.49 对出站 close reason 做 `Guard.redact_text`（`source=websocket_close_reason`，沿用握手 `x-trace-id`），脱敏后按 UTF-8 截断到 123 字节；脱敏异常记 `websocket_message_not_inspected`（`reason=redaction_error`、`frame=close_reason`），默认 fail-closed 改发 close `1011`，`fail_closed_on_uninspectable=False` 时放行，`sanitize_websocket=False` 可关闭。
+- **边界与兼容**：WSGI/PEP 3333 无 trailers API；trailers 只做头值 DLP，不解析二进制 gRPC 帧；WebSocket `websocket.accept` 头（如 `Set-Cookie`）不在 DLP 范围，close code 不改写；原响应 start/body 的 DLP 与 fail-closed 语义不变。
+- **测试与验证**：新增 3 条离线回归（ASGI trailers 头凭据/内嵌 JSON 脱敏与 `trailer_redaction_error` 丢弃、拒绝响应 502 后 trailers 丢弃、WebSocket close reason 脱敏/关闭开关/异常 close `1011`）；`tests/test_rag_guard.py` 175 条，加 `tests/test_rag_guard_wsgi_errors.py` 2 条共 177 条 rag-guard 单测，全仓离线单测 275 条；`scripts/rag_guard_fuzz.py` 575/575（报告同步 1.0.49）、`scripts/rag_guard_benchmark.py` 双栈 56/56（ASGI 顺序 GET 1640.22 req/s、p95 0.723 ms；WSGI 顺序 GET 965.56 req/s、p95 1.342 ms；0 错误）、`scripts/quickstart_rag_guard.py` 7/7、`scripts/selfcheck.py`、`ruff check .` 与全仓门禁 `scripts/check.py` 41/41 步通过（346.3s；275 条离线单测 78.589s 通过）。版本升至 `1.0.49`，`docs/rag_guard.md`、威胁模型、模糊测试说明与两页 Pages 同步更新。
+
 ## 2026-12-29 — rag-guard 1.0.48（ASGI WebSocket 客户端入站帧扫描阻断）
 
 - **补齐 WebSocket 入站帧缺口**：此前 ASGI 中间件只包装出站 `websocket.send`，客户端 `websocket.receive` 原样透传给应用，攻击者可通过 WebSocket 直接发送提示注入、敏感路径外带或密钥字面量，绕过 HTTP 入库扫描与出站 DLP。1.0.48 在 `_handle_websocket` 包装 `receive`，对 `websocket.receive` 文本帧与可按严格 UTF-8 或带 BOM 的 UTF-16 解码的二进制帧调用 `Guard.scan_document`；命中阻断规则时记录 `websocket_inbound_blocked` 审计（`trace_id`、`path`、`doc_id`、`sha256`、命中规则列表）并向客户端 close `1008`，随后返回 `websocket.disconnect` 终止应用读取循环，触发帧不进入应用。

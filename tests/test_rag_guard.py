@@ -1419,6 +1419,151 @@ class TestMiddleware(unittest.TestCase):
             )
         )
 
+    def test_asgi_response_trailers_are_redacted(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+
+        async def app(scope, receive, send):
+            await receive()
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 200,
+                    "headers": [(b"content-type", b"application/json"), (b"trailer", b"x-api-key, x-meta")],
+                    "trailers": True,
+                }
+            )
+            await send({"type": "http.response.body", "body": b'{"ok":true}', "more_body": False})
+            await send(
+                {
+                    "type": "http.response.trailers",
+                    "headers": [
+                        (b"x-api-key", secret.encode("ascii")),
+                        (b"x-meta", b'{"password":"hunter2"}'),
+                        (b"x-checksum", b"abc123"),
+                    ],
+                    "more_trailers": False,
+                }
+            )
+
+        status, _, body, messages = _asgi_request(
+            RAGGuardMiddleware(app, guard=self.guard), path="/agent"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, b'{"ok":true}')
+        trailers = [m for m in messages if m["type"] == "http.response.trailers"]
+        self.assertEqual(len(trailers), 1)
+        values = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in trailers[0]["headers"]}
+        self.assertEqual(values["x-api-key"], "[REDACTED]")
+        self.assertNotIn("hunter2", values["x-meta"])
+        self.assertIn("[REDACTED]", values["x-meta"])
+        self.assertEqual(values["x-checksum"], "abc123")
+        self.assertFalse(trailers[0]["more_trailers"])
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction" and e.get("source") == "http_response_header"
+                for e in self._audit_events()
+            )
+        )
+        original_redact_field = self.guard.redact_field
+
+        def fail_on_trailer(name, *args, **kwargs):
+            if str(name).lower() == "x-checksum":
+                raise RuntimeError("dlp failure")
+            return original_redact_field(name, *args, **kwargs)
+
+        with mock.patch.object(self.guard, "redact_field", side_effect=fail_on_trailer):
+            status, _, _, errored_messages = _asgi_request(
+                RAGGuardMiddleware(app, guard=self.guard), path="/agent"
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual([m for m in errored_messages if m["type"] == "http.response.trailers"], [])
+        self.assertTrue(
+            any(
+                e["event"] == "response_not_inspected" and e.get("reason") == "trailer_redaction_error"
+                for e in self._audit_events()
+            )
+        )
+
+    def test_asgi_rejected_response_trailers_are_dropped(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+
+        async def app(scope, receive, send):
+            await receive()
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 200,
+                    "headers": [(b"content-type", b"application/json")],
+                    "trailers": True,
+                }
+            )
+            await send({"type": "http.response.body", "body": b"{not json", "more_body": False})
+            await send(
+                {
+                    "type": "http.response.trailers",
+                    "headers": [(b"x-api-key", secret.encode("ascii"))],
+                    "more_trailers": False,
+                }
+            )
+
+        status, _, _, messages = _asgi_request(
+            RAGGuardMiddleware(app, guard=self.guard), path="/agent"
+        )
+        self.assertEqual(status, 502)
+        self.assertEqual([m for m in messages if m["type"] == "http.response.trailers"], [])
+        self.assertFalse(any(secret.encode("ascii") in m.get("body", b"") for m in messages))
+
+    def test_websocket_close_reason_is_redacted(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        outgoing = [{"type": "websocket.close", "code": 1000, "reason": f"bye token={secret}"}]
+        sent = _asgi_websocket(
+            RAGGuardMiddleware(_websocket_response_app(outgoing), guard=self.guard),
+            path="/ws/close",
+            headers={"x-trace-id": "ws-close-1"},
+        )
+        closes = [m for m in sent if m["type"] == "websocket.close"]
+        self.assertEqual(len(closes), 1)
+        self.assertEqual(closes[0]["code"], 1000)
+        self.assertEqual(closes[0]["reason"], "bye token=[REDACTED]")
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e.get("source") == "websocket_close_reason"
+                and e.get("trace_id") == "ws-close-1"
+                for e in self._audit_events()
+            )
+        )
+        opted_out = _asgi_websocket(
+            RAGGuardMiddleware(
+                _websocket_response_app(outgoing),
+                guard=self.guard,
+                sanitize_websocket=False,
+            ),
+            path="/ws/close",
+        )
+        self.assertEqual(
+            [m for m in opted_out if m["type"] == "websocket.close"][-1]["reason"],
+            f"bye token={secret}",
+        )
+        with mock.patch.object(self.guard, "redact_text", side_effect=RuntimeError("dlp failure")):
+            errored = _asgi_websocket(
+                RAGGuardMiddleware(_websocket_response_app(outgoing), guard=self.guard),
+                path="/ws/close",
+            )
+        self.assertEqual([m for m in errored if m["type"] == "websocket.close"][-1]["code"], 1011)
+        self.assertEqual(
+            [m for m in errored if m["type"] == "websocket.close"][-1]["reason"],
+            "message not inspected",
+        )
+        self.assertTrue(
+            any(
+                e["event"] == "websocket_message_not_inspected"
+                and e.get("reason") == "redaction_error"
+                and e.get("frame") == "close_reason"
+                for e in self._audit_events()
+            )
+        )
+
     def test_websocket_outbound_text_dlp_binary_passthrough_and_opt_out(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"
         outgoing = [

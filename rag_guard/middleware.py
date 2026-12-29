@@ -722,6 +722,41 @@ class RAGGuardMiddleware:
             nonlocal closed
             if closed:
                 return
+            if message.get("type") == "websocket.close" and self.sanitize_websocket:
+                reason = message.get("reason")
+                if isinstance(reason, str) and reason:
+                    try:
+                        clean = self.guard.redact_text(
+                            reason, source="websocket_close_reason", trace_id=trace_id
+                        )
+                        clean = _truncate_utf8_bytes(clean, 123)
+                    except Exception as exc:
+                        self.guard.log_event(
+                            {
+                                "event": "websocket_message_not_inspected",
+                                "trace_id": trace_id,
+                                "path": path,
+                                "reason": "redaction_error",
+                                "frame": "close_reason",
+                                "error": type(exc).__name__,
+                            }
+                        )
+                        if self.fail_closed_on_uninspectable:
+                            closed = True
+                            await send(
+                                {
+                                    "type": "websocket.close",
+                                    "code": 1011,
+                                    "reason": "message not inspected",
+                                }
+                            )
+                            return
+                    else:
+                        if clean != reason:
+                            message = {**message, "reason": clean}
+                closed = True
+                await send(message)
+                return
             if not self.sanitize_websocket or message.get("type") != "websocket.send":
                 await send(message)
                 return
@@ -1019,6 +1054,7 @@ class RAGGuardMiddleware:
             "stream_state": _StreamSplitState(),
             "encoding": None,
             "encoding_label": "",
+            "rejected": False,
         }
 
         async def send_with_guard(message: dict[str, Any]) -> None:
@@ -1044,6 +1080,7 @@ class RAGGuardMiddleware:
                 if not encoding_supported:
                     if self.fail_closed_on_uninspectable:
                         state["mode"] = "done"
+                        state["rejected"] = True
                         await self._reject_uninspectable_response(
                             send,
                             trace_id,
@@ -1066,6 +1103,7 @@ class RAGGuardMiddleware:
                 if response_encoding is not None and kind in {"sse", "ndjson"}:
                     if self.fail_closed_on_uninspectable:
                         state["mode"] = "done"
+                        state["rejected"] = True
                         await self._reject_uninspectable_response(
                             send,
                             trace_id,
@@ -1105,6 +1143,31 @@ class RAGGuardMiddleware:
                 await send({**message, "headers": start_headers})
                 return
 
+            if message_type == "http.response.trailers":
+                if state.get("rejected"):
+                    return
+                headers = list(message.get("headers", []))
+                try:
+                    clean_headers = _redact_asgi_response_headers(self.guard, headers, trace_id)
+                except Exception as exc:
+                    self.guard.log_event(
+                        {
+                            "event": "response_not_inspected",
+                            "trace_id": trace_id,
+                            "path": path,
+                            "reason": "trailer_redaction_error",
+                            "error": type(exc).__name__,
+                        }
+                    )
+                    if self.fail_closed_on_uninspectable:
+                        state["rejected"] = True
+                        return
+                else:
+                    if clean_headers is not headers:
+                        message = {**message, "headers": clean_headers}
+                await send(message)
+                return
+
             if message_type != "http.response.body":
                 await send(message)
                 return
@@ -1139,6 +1202,7 @@ class RAGGuardMiddleware:
                 )
                 if self.fail_closed_on_oversize:
                     state["mode"] = "done"
+                    state["rejected"] = True
                     await _send_json(
                         send,
                         502,
@@ -1198,6 +1262,7 @@ class RAGGuardMiddleware:
                     )
                     if self.fail_closed_on_oversize:
                         state["mode"] = "done"
+                        state["rejected"] = True
                         await _send_json(
                             send,
                             502,
@@ -1219,6 +1284,7 @@ class RAGGuardMiddleware:
                 if decode_error == "invalid":
                     if self.fail_closed_on_uninspectable:
                         state["mode"] = "done"
+                        state["rejected"] = True
                         await self._reject_uninspectable_response(
                             send,
                             trace_id,
@@ -1245,6 +1311,7 @@ class RAGGuardMiddleware:
                 if decoded_text is None:
                     if self.fail_closed_on_uninspectable:
                         state["mode"] = "done"
+                        state["rejected"] = True
                         await self._reject_uninspectable_response(
                             send,
                             trace_id,
@@ -1293,6 +1360,7 @@ class RAGGuardMiddleware:
                 except (UnicodeDecodeError, ValueError, RecursionError):
                     if self.fail_closed_on_uninspectable:
                         state["mode"] = "done"
+                        state["rejected"] = True
                         await self._reject_uninspectable_response(
                             send,
                             trace_id,
@@ -1348,6 +1416,7 @@ class RAGGuardMiddleware:
             for out in outputs:
                 await send({"type": "http.response.body", "body": out, "more_body": True})
             state["mode"] = "done"
+            state["rejected"] = True
             await send({"type": "http.response.body", "body": b"", "more_body": False})
 
         async def finish_oversize(raw_oversize: bytes, next_chunks: bytes) -> None:
@@ -1366,6 +1435,7 @@ class RAGGuardMiddleware:
             buffer.clear()
             if self.fail_closed_on_oversize:
                 state["mode"] = "done"
+                state["rejected"] = True
                 await send({"type": "http.response.body", "body": b"", "more_body": False})
                 return
             tails.clear()
@@ -1751,6 +1821,19 @@ def _strip_header(headers: list[tuple[bytes, bytes]], name: bytes) -> list[tuple
 _RESPONSE_HEADER_SKIP = frozenset(
     {b"content-length", b"content-encoding", b"transfer-encoding", b"connection"}
 )
+
+
+def _truncate_utf8_bytes(text: str, limit: int) -> str:
+    encoded = text.encode("utf-8", "replace")
+    if len(encoded) <= limit:
+        return text
+    cut = encoded[:limit]
+    while cut:
+        try:
+            return cut.decode("utf-8")
+        except UnicodeDecodeError:
+            cut = cut[:-1]
+    return ""
 
 
 def _redact_asgi_response_headers(
