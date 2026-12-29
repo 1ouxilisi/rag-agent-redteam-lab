@@ -4866,6 +4866,36 @@ class _LocalHandler(BaseHTTPRequestHandler):
                 "text/csv; charset=utf-8",
                 b"user,password,note\nalice,hunter2,ok\n",
             )
+        elif self.path.startswith("/v1/gzip-json"):
+            body = gzip.compress(
+                json.dumps({"ok": True, "token": "sk-abcdefghijklmnopqrstuvwx"}).encode(),
+                mtime=0,
+            )
+            self._send(
+                200,
+                "application/json; charset=utf-8",
+                body,
+                extra=("Content-Encoding", "gzip"),
+            )
+        elif self.path.startswith("/v1/deflate-text"):
+            compressor = zlib.compressobj(6, zlib.DEFLATED, -zlib.MAX_WBITS)
+            body = compressor.compress(b"hello compressed rag-guard") + compressor.flush()
+            self._send(
+                200,
+                "text/plain; charset=utf-8",
+                body,
+                extra=("Content-Encoding", "deflate"),
+            )
+        elif self.path.startswith("/v1/gzip-bomb"):
+            body = gzip.compress(b"x" * 2_000_000, mtime=0)
+            self._send(
+                200,
+                "text/plain; charset=utf-8",
+                body,
+                extra=("Content-Encoding", "gzip"),
+            )
+        elif self.path.startswith("/v1/br-json"):
+            self._send(200, "application/json", b'{"ok":true}', extra=("Content-Encoding", "br"))
         elif self.path.startswith("/v1/bad-json"):
             self._send(200, "application/json", b"{not-json")
         elif self.path.startswith("/v1/large"):
@@ -5374,6 +5404,32 @@ class TestSafeToolkit(unittest.TestCase):
         text = toolkit.http_get(f"http://127.0.0.1:{port}/v1/text")
         self.assertEqual(text["text"], "hello rag-guard")
         self.assertNotIn("set-cookie", text["headers"])
+
+    def test_http_get_decodes_compressed_responses_with_bounds(self):
+        _, port = self._http_server()
+        toolkit = SafeToolkit(self._guard(self._local_http_data(max_response_bytes=1024)), timeout=5.0)
+        result = toolkit.http_get(f"http://127.0.0.1:{port}/v1/gzip-json", trace_id="t-http-gzip")
+        self.assertEqual(result["status"], 200)
+        self.assertEqual(result["json"]["token"], "[REDACTED]")
+        self.assertNotIn("sk-abcdefghijklmnopqrstuvwx", json.dumps(result))
+        self.assertNotIn("content-encoding", result["headers"])
+        text = toolkit.http_get(f"http://127.0.0.1:{port}/v1/deflate-text")
+        self.assertEqual(text["text"], "hello compressed rag-guard")
+        with self.assertRaises(SafeToolError) as ctx:
+            toolkit.http_get(f"http://127.0.0.1:{port}/v1/gzip-bomb", trace_id="t-http-bomb")
+        self.assertEqual(ctx.exception.code, "response_too_large")
+        with self.assertRaises(SafeToolError) as ctx:
+            toolkit.http_get(f"http://127.0.0.1:{port}/v1/br-json")
+        self.assertEqual(ctx.exception.code, "unsupported_content_encoding")
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "tool_execution_error"
+                and e.get("code") == "response_too_large"
+                and e.get("trace_id") == "t-http-bomb"
+                for e in events
+            )
+        )
 
     def test_http_get_yaml_response_accepts_and_redacts_credential_fields(self):
         _, port = self._http_server()

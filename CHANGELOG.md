@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.53（SafeToolkit HTTP 压缩响应有界解压与 DLP）
+
+- 为 `SafeToolkit.http_get` 补齐上游强制压缩响应的工具通道检查：对 `Content-Encoding: gzip`/`x-gzip`/`deflate`（含 raw deflate）按 `max_response_bytes` 有界解压后再按 JSON/YAML/CSV/文本通道解析与 DLP 脱敏；响应头白名单本就不回传 `content-encoding`。
+- 压缩炸弹/解压后超限抛 `SafeToolError("response_too_large")`、损坏压缩体抛 `invalid_response_encoding`、`br`/多重编码等抛 `unsupported_content_encoding`，均写入 `tool_execution_error` 审计并 fail-closed；空响应体与 `identity` 保持原行为。
+- 新增 `_bounded_inflate`（最多 `max_bytes+1` 输出，截断/尾随多余字节/异常 zlib 数据判非法）与 `_decode_http_body`。
+- 新增 `TestSafeToolkit.test_http_get_decodes_compressed_responses_with_bounds`（本地 HTTP 服务 gzip JSON 脱敏、raw deflate 文本、2,000,000 字节 gzip 炸弹拒绝及审计、`br` 拒绝）。当前 rag-guard 单测 184 条（`test_rag_guard.py` 182 + `wsgi_errors` 2），全仓 282 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56（ASGI 顺序 GET 1181.98 req/s、p95 1.016 ms；WSGI 顺序 GET 711.7 req/s、p95 1.922 ms；0 错误）、quickstart 7/7，全仓门禁 `scripts/check.py` 41/41 步通过（387.5s；282 条离线单测 84.347s 通过）。
+
 ## 2026-12-29 — rag-guard 1.0.52（压缩流式响应惰性分片解压，解压内存有界）
 
 - **修复压缩流单 chunk 整块物化**：1.0.51 的压缩 SSE/NDJSON 支持在解压时把单个网络 chunk 的展开结果全部收进列表（ASGI `pieces.extend(codec.decompress(chunk))`、WSGI 同样先返回完整列表），再做 `max_response_bytes` 检查；一个几十 KB 的 gzip 压缩炸弹 chunk 可展开到数十/数百 MB，在超限终止前就推高 worker 内存。1.0.52 将 `_StreamCodec.decompress` 改为惰性生成器 `iter_decompress`（每次最多产出 64 KiB），ASGI 新增 `process_piece` 每收到一片就立刻做 event/line 切分、DLP 与 `max_response_bytes` 检查，WSGI `source_pieces` 直接逐片转发；超限、拆分密钥终止或解码异常时立即停止迭代，不再展开剩余压缩输入。

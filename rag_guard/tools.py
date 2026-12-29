@@ -31,6 +31,7 @@ import ssl
 import stat
 import threading
 import time
+import zlib
 from pathlib import Path
 from typing import Any, Mapping
 from urllib.parse import urlsplit
@@ -88,6 +89,60 @@ def _csv_delimiter(content_type: str) -> str | None:
 _SHARED_ADDRESS_SPACE = ipaddress.ip_network("100.64.0.0/10")
 _DNS_MAX_INFLIGHT = 8
 _DNS_SLOTS = threading.BoundedSemaphore(_DNS_MAX_INFLIGHT)
+
+
+def _bounded_inflate(data: bytes, wbits: int, max_bytes: int) -> tuple[bytes, str | None]:
+    """Decompress at most max_bytes+1 output bytes so compressed bombs fail closed."""
+    try:
+        decompressor = zlib.decompressobj(wbits)
+        out = bytearray()
+        pending = data
+        while pending:
+            capacity = max_bytes + 1 - len(out)
+            before = len(pending)
+            chunk = decompressor.decompress(pending, capacity)
+            out.extend(chunk)
+            if len(out) > max_bytes:
+                return b"", "too_large"
+            pending = decompressor.unconsumed_tail
+            if not pending:
+                break
+            if len(pending) == before and not chunk:
+                return b"", "invalid"
+        tail = decompressor.flush(max_bytes + 1 - len(out))
+        out.extend(tail)
+        if len(out) > max_bytes:
+            return b"", "too_large"
+        if not decompressor.eof or decompressor.unused_data:
+            return b"", "invalid"
+        return bytes(out), None
+    except zlib.error:
+        return b"", "invalid"
+
+
+def _decode_http_body(
+    body: bytes, content_encoding: str | None, max_bytes: int
+) -> tuple[bytes, str | None]:
+    """Decode a single gzip/x-gzip/deflate HTTP response body under a byte cap."""
+    if not content_encoding or not body:
+        return body, None
+    tokens = [token.strip().lower() for token in content_encoding.split(",") if token.strip()]
+    if not tokens or tokens == ["identity"]:
+        return body, None
+    if len(tokens) != 1:
+        return b"", "unsupported"
+    token = tokens[0]
+    if token in {"gzip", "x-gzip"}:
+        decoded, error = _bounded_inflate(body, 16 + zlib.MAX_WBITS, max_bytes)
+    elif token == "deflate":
+        decoded, error = _bounded_inflate(body, zlib.MAX_WBITS, max_bytes)
+        if error == "invalid":
+            decoded, error = _bounded_inflate(body, -zlib.MAX_WBITS, max_bytes)
+    else:
+        return b"", "unsupported"
+    if error is not None:
+        return b"", error
+    return decoded, None
 
 
 class SafeToolError(RuntimeError):
@@ -408,6 +463,7 @@ class SafeToolkit:
             status = response.status
             headers = _select_headers(response.getheaders())
             content_type_header = response.getheader("content-type") or ""
+            content_encoding_header = response.getheader("content-encoding") or ""
             content_type = content_type_header.split(";", 1)[0].strip().lower()
             charset_match = _CHARSET_RE.search(content_type_header)
             charset = charset_match.group(1) if charset_match else "utf-8"
@@ -460,6 +516,26 @@ class SafeToolkit:
                 "response_too_large",
                 f"response body exceeds max_response_bytes={rule.max_response_bytes}",
             )
+        if content_encoding_header:
+            decoded_body, decode_error = _decode_http_body(
+                body, content_encoding_header, rule.max_response_bytes
+            )
+            if decode_error == "unsupported":
+                raise SafeToolError(
+                    "unsupported_content_encoding",
+                    f"response Content-Encoding {content_encoding_header!r} is not supported",
+                )
+            if decode_error == "too_large":
+                raise SafeToolError(
+                    "response_too_large",
+                    f"response body exceeds max_response_bytes={rule.max_response_bytes} after decompression",
+                )
+            if decode_error is not None:
+                raise SafeToolError(
+                    "invalid_response_encoding",
+                    f"response body could not be decoded with Content-Encoding {content_encoding_header!r}",
+                )
+            body = decoded_body
         textual = (
             not content_type
             or content_type.startswith("text/")
