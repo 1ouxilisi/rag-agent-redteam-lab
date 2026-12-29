@@ -1,5 +1,7 @@
 # 一页 Case Study：给真实 RAG 服务加一层确定性安全网关
 
+[English](CASE_STUDY.en.md)
+
 **项目**：`rag-guard`（仓库 `rag-agent-redteam-lab`）  
 **定位**：面向 RAG / Agent 的入库扫描、工具最小权限、输出 DLP 与 fail-closed 中间件；Python 3.11+，零运行时依赖，不联网、不调模型。  
 **当前状态**：版本冻结在 `1.0.47`；第三方开源项目与自建小应用两组真实 HTTP 案例均在 `1.0.47` 重跑通过（2026-12-29，0 失败）。
