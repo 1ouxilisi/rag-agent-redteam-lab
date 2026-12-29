@@ -927,6 +927,32 @@ class TestGuardToolPolicy(unittest.TestCase):
         )
 
 
+    def test_form_urlencoded_multiply_encoded_credential_keys_are_redacted(self):
+        body = (
+            "%2570assword=hunter2&api%2520key=short&"
+            "%25E5%25AF%2586%25E7%25A0%2581=cn-secret&"
+            "%252570assword=triple&user=alice"
+        )
+        clean = self.guard.redact_form_urlencoded(
+            body, trace_id="t-form-encoded-keys"
+        )
+        self.assertEqual(
+            clean,
+            "%2570assword=%5BREDACTED%5D&api%2520key=%5BREDACTED%5D&"
+            "%25E5%25AF%2586%25E7%25A0%2581=%5BREDACTED%5D&"
+            "%252570assword=%5BREDACTED%5D&user=alice",
+        )
+        self.assertEqual(self.guard.redact_form_urlencoded(clean), clean)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "form"
+                and e.get("trace_id") == "t-form-encoded-keys"
+                for e in events
+            )
+        )
+
     def test_yaml_like_credential_fields_are_redacted(self):
         source = (
             "service:\n"

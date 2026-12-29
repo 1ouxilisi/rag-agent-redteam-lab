@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.75（urlencoded 多层编码键名脱敏）
+
+- 修复 `application/x-www-form-urlencoded` 键名多层编码时凭据字段漏脱敏：此前 `unquote_plus` 只解码一轮，`%2570assword=hunter2`（`password` 双层编码）、`api%2520key=short`（`api key` 双层编码）、`%25E5%25AF%2586%25E7%25A0%2581=hunter2`（中文 `密码` 双层编码）与 `%252570assword=triple`（三层编码）解码后仍含 `%`，无法匹配敏感后缀，值原样泄露。1.0.75 新增 `_decode_form_key`：对键名做最多 8 轮有界 `unquote_plus`（无 `%` 或不再变化即停止），再做敏感后缀匹配；命中后保留原编码键名，把值替换为 `%5BREDACTED%5D`，非敏感字段与原有 `%XX`/`+` 编码路径不变。
+- 覆盖范围：urlencoded 响应/文本 DLP（`Redactor.redact_form_urlencoded`）及其经 ASGI/WSGI 响应、工具结果与内嵌表单路径；键名匹配与值脱敏幂等。
+- 测试与验证：新增 `test_form_urlencoded_multiply_encoded_credential_keys_are_redacted`（双层英文/空格/中文键名、三层编码、原编码键名保留、幂等与审计）。当前 rag-guard 单测 207 条（`test_rag_guard.py` 205 + `wsgi_errors` 2），全仓 305 条。
+- `ruff`、`selfcheck`、fuzz `575/575`、双栈 benchmark 功能检查 `56/56`、quickstart `7/7` 均通过；docs/rag_guard.md benchmark 表已回填本轮实测（ASGI 顺序 GET 1149.41 req/s / p50 0.842 ms / p95 1.013 ms / p99 1.469 ms，顺序 POST 998.32 req/s，并发 8 worker 1283.55 req/s，RSS 峰值 51,068 KB；WSGI 顺序 GET 716.13 req/s / p50 1.318 ms / p95 1.855 ms / p99 2.256 ms，顺序 POST 725.56 req/s，并发 8 worker 613.01 req/s，RSS 峰值 35,368 KB）。全仓门禁 `scripts/check.py` 41/41 步通过（379.1s，305 条离线单测 84.386s）。
+
 ## 2026-12-29 — rag-guard 1.0.74（YAML 节点属性与路径/连接符 plain 键脱敏）
 
 - 修复 YAML plain 键包含 `/`、`+`、`$`、`@`、`=` 时凭据字段漏脱敏：此前 `_YAML_KEY_PATTERN` 只允许 `\w`、`.`、`-`（及内部空格），`auth/token: abc123`、`redis/password: hunter2`、`db+secret: s3cr3t`、`api$key: v`、`api@key: v` 以及对应 flow/显式键/序列项都不会匹配，值原样泄露。1.0.74 将 plain 键字符集扩展为 `\w`、`.`、`/`、`+`、`$`、`@`、`=`、`-`（仍不允许空白开头/结尾与冒号），块映射、序列项、显式键与 flow 映射沿用原有敏感后缀、标量/嵌套块/flow 脱敏逻辑；`http://example.com: ok` 等普通 URL/非敏感路径键不误改。

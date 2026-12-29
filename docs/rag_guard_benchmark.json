@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-29T15:02:48.291603+00:00",
-  "rag_guard_version": "1.0.74",
+  "generated_at": "2026-12-29T15:30:21.497575+00:00",
+  "rag_guard_version": "1.0.75",
   "python": "3.12.11",
   "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
   "cpu_count": 4,
@@ -156,15 +156,15 @@
           "method": "GET",
           "requests": 500,
           "errors": 0,
-          "elapsed_s": 0.4018,
-          "throughput_rps": 1244.28,
+          "elapsed_s": 0.435,
+          "throughput_rps": 1149.41,
           "latency_ms": {
             "count": 500,
-            "mean_ms": 0.798,
-            "p50_ms": 0.777,
-            "p95_ms": 0.958,
-            "p99_ms": 1.051,
-            "max_ms": 1.146
+            "mean_ms": 0.865,
+            "p50_ms": 0.842,
+            "p95_ms": 1.013,
+            "p99_ms": 1.469,
+            "max_ms": 2.121
           }
         },
         "sequential_ingest_clean": {
@@ -172,15 +172,15 @@
           "method": "POST",
           "requests": 100,
           "errors": 0,
-          "elapsed_s": 0.0969,
-          "throughput_rps": 1032.31,
+          "elapsed_s": 0.1002,
+          "throughput_rps": 998.32,
           "latency_ms": {
             "count": 100,
-            "mean_ms": 0.957,
-            "p50_ms": 0.937,
-            "p95_ms": 1.124,
-            "p99_ms": 1.374,
-            "max_ms": 1.394
+            "mean_ms": 0.99,
+            "p50_ms": 0.96,
+            "p95_ms": 1.183,
+            "p99_ms": 1.322,
+            "max_ms": 1.51
           }
         },
         "concurrent_agent_json": {
@@ -189,22 +189,22 @@
           "workers": 8,
           "requests": 800,
           "errors": 0,
-          "elapsed_s": 0.5546,
-          "throughput_rps": 1442.59,
+          "elapsed_s": 0.6233,
+          "throughput_rps": 1283.55,
           "latency_ms": {
             "count": 800,
-            "mean_ms": 5.416,
-            "p50_ms": 5.386,
-            "p95_ms": 7.302,
-            "p99_ms": 8.543,
-            "max_ms": 10.967
+            "mean_ms": 6.089,
+            "p50_ms": 6.087,
+            "p95_ms": 8.772,
+            "p99_ms": 10.678,
+            "max_ms": 12.493
           }
         }
       },
       "memory": {
-        "server_rss_kb_before": 51140,
-        "server_rss_kb_after": 51268,
-        "server_peak_rss_kb": 51268
+        "server_rss_kb_before": 51068,
+        "server_rss_kb_after": 51068,
+        "server_peak_rss_kb": 51068
       },
       "audit_event_counts": {
         "dlp_redaction": 1313,
@@ -364,15 +364,15 @@
           "method": "GET",
           "requests": 500,
           "errors": 0,
-          "elapsed_s": 0.6676,
-          "throughput_rps": 748.94,
+          "elapsed_s": 0.6982,
+          "throughput_rps": 716.13,
           "latency_ms": {
             "count": 500,
-            "mean_ms": 1.33,
-            "p50_ms": 1.271,
-            "p95_ms": 1.768,
-            "p99_ms": 2.065,
-            "max_ms": 2.377
+            "mean_ms": 1.391,
+            "p50_ms": 1.318,
+            "p95_ms": 1.855,
+            "p99_ms": 2.256,
+            "max_ms": 5.504
           }
         },
         "sequential_ingest_clean": {
@@ -380,15 +380,15 @@
           "method": "POST",
           "requests": 100,
           "errors": 0,
-          "elapsed_s": 0.1441,
-          "throughput_rps": 694.15,
+          "elapsed_s": 0.1378,
+          "throughput_rps": 725.56,
           "latency_ms": {
             "count": 100,
-            "mean_ms": 1.427,
-            "p50_ms": 1.38,
+            "mean_ms": 1.365,
+            "p50_ms": 1.325,
             "p95_ms": 1.734,
-            "p99_ms": 2.075,
-            "max_ms": 2.247
+            "p99_ms": 1.992,
+            "max_ms": 2.001
           }
         },
         "concurrent_agent_json": {
@@ -397,22 +397,22 @@
           "workers": 8,
           "requests": 800,
           "errors": 0,
-          "elapsed_s": 1.3243,
-          "throughput_rps": 604.08,
+          "elapsed_s": 1.305,
+          "throughput_rps": 613.01,
           "latency_ms": {
             "count": 800,
-            "mean_ms": 13.123,
-            "p50_ms": 13.09,
-            "p95_ms": 16.12,
-            "p99_ms": 18.635,
-            "max_ms": 26.214
+            "mean_ms": 12.923,
+            "p50_ms": 12.825,
+            "p95_ms": 16.324,
+            "p99_ms": 18.01,
+            "max_ms": 23.246
           }
         }
       },
       "memory": {
-        "server_rss_kb_before": 34856,
-        "server_rss_kb_after": 35240,
-        "server_peak_rss_kb": 35240
+        "server_rss_kb_before": 34600,
+        "server_rss_kb_after": 35236,
+        "server_peak_rss_kb": 35368
       },
       "audit_event_counts": {
         "dlp_redaction": 1313,

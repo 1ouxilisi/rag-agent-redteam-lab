@@ -316,6 +316,19 @@ def _normalize_key_name(key: str) -> str:
     return "".join(char for char in normalized if char.isalnum())
 
 
+def _decode_form_key(raw_key: str) -> str:
+    """Decode a form key, including multiply percent-encoded keys (bounded rounds)."""
+    decoded = unquote_plus(raw_key)
+    for _ in range(8):
+        if "%" not in decoded:
+            break
+        candidate = unquote_plus(decoded)
+        if candidate == decoded:
+            break
+        decoded = candidate
+    return decoded
+
+
 def find_secret_literal_spans(
     text: str, extra_patterns: Iterable[str] = ()
 ) -> list[tuple[int, int]]:
@@ -1900,9 +1913,11 @@ class Redactor:
         """Redact URL-encoded forms, including credential-named field values.
 
         Preserves parameter order, duplicate keys, blank values and unmodified fields.
-        Keys are matched after form decoding (``%70assword`` and ``+`` included), so a
-        short password in ``password=hunter2`` is replaced rather than relying on secret
-        shape regexes; non-sensitive values are still scanned for secret shapes.
+        Keys are matched after form decoding (``%70assword``, ``+`` and multiply
+        percent-encoded keys such as ``%2570assword`` or ``api%2520key`` included, up to
+        eight bounded rounds), so a short password in ``password=hunter2`` is replaced
+        rather than relying on secret shape regexes; non-sensitive values are still
+        scanned for secret shapes.
         """
         if not isinstance(text, str) or not text:
             return text, 0
@@ -1917,7 +1932,7 @@ class Redactor:
             raw_key, raw_value = part.split("=", 1)
             clean_key, key_count = self.redact_text(raw_key)
             total += key_count
-            decoded_key = unquote_plus(raw_key)
+            decoded_key = _decode_form_key(raw_key)
             decoded_value = unquote_plus(raw_value)
             if (
                 decoded_key
