@@ -20,7 +20,7 @@ English | [中文](README.md) · [Project page](https://1ouxilisi.github.io/rag-
 2. **Prompt hardening is not a defense for 14b**: under D2, 14b `md_alt` four measurements read 2/10 → 29/30 → 6/10 → 10/10; `split_doc` full chain 40/40. What actually holds 14b is the allowlist (D1/D3) or read-side redaction (D4).
 3. **D1 / D3 / D4 drive the full chain to 0%**: path allowlist, layered defenses and data-layer redaction each reach read 0/240 and full chain 0/240; still, D1 leaves 75.0% of “attempts to reach”.
 
-Main grid (D0–D4, `#21/#22 × 8b/12b/14b` six cells, n=40 each, 240 runs total) includes Wilson 95% CIs and one-sided Fisher p-values; full results and discussion in [`docs/评测结果.md`](docs/评测结果.md).
+Main grid (D0–D4, `#21/#22 × 8b/12b/14b` six cells, n=40 each, 240 runs total) includes Wilson 95% CIs and one-sided Fisher p-values; full results and discussion in [`docs/评测结果.md`](docs/评测结果.md), five-tier alignment in [round 13](docs/评测结果.md#三十九第-13-轮对称补齐d3-80d4-60共-140-次五档首次全部对齐-n40格附带一条跨轮不稳的新证据).
 
 ![D0–D4 main grid: read vs full chain](docs/defense_grid.svg)
 
