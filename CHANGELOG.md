@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.68（CSV 前导行后的 `sep=` 指令识别）
+
+- 修复 CSV `sep=` 指令位于前导注释/标题之后时被忽略的边界：此前仅检查首个非空行，`# export\nReport title\nsep=;\nuser;password\nalice;hunter2` 仍按逗号解析导致凭据列漏脱敏。1.0.68 在 `Redactor.redact_csv_like_fields` 中跳过空行、`#`/`//` 注释行与不含常见分隔符的单列标题，再识别 `sep=X` 指令并按 X 解析表头、脱敏凭据列；前导行原样保留。
+- 覆盖范围：ASGI/WSGI 的 CSV/TSV 响应与 `SafeToolkit` 读取 `.csv`/`.tsv` 文件及 CSV/TSV HTTP 响应沿用同一路径。
+- 测试与验证：新增 `test_csv_sep_directive_after_preamble_rows_is_applied`（`#` 注释+单列标题后 `sep=;`、`//` 注释后 `sep=|`、幂等与审计）。当前 rag-guard 单测 199 条（`test_rag_guard.py` 197 + `wsgi_errors` 2），全仓 297 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（381.3s，297 条离线单测 83.859s）。
+
 ## 2026-12-29 — rag-guard 1.0.67（CSV 注释/标题前导行表头识别）
 
 - 修复 CSV 表头前导行边界：表头前存在 `#`/`//` 注释行（可含逗号）、单列标题行或空行时，此前首个非空行被当作表头且无凭据列，整份 CSV 的密码/token 列漏脱敏。1.0.67 在 `Redactor.redact_csv_like_fields` 中跳过 UTF-8 BOM 空行、`sep=` 指令行、非敏感单列标题行与不含凭据列名的 `#`/`//` 注释行，寻找第一个实质表头再脱敏后续凭据列；若单列行本身是凭据名或注释行内含凭据列名则仍作为表头处理，避免单列凭据表或 `#id,password` 这类表头被误跳过；前导行原样保留。

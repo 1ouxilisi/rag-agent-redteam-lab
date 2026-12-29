@@ -1537,18 +1537,21 @@ class Redactor:
             return text, 0
         inferred = delimiter
         for raw_line in text.splitlines():
-            if not raw_line.strip(" \t\ufeff"):
+            stripped_line = raw_line.strip(" \t\ufeff")
+            if not stripped_line or stripped_line.startswith(("#", "//")):
                 continue
             sep_match = re.match(
                 r"^sep=(?P<delimiter>[^\r\n])[ \t]*$",
-                raw_line.lstrip(" \t\ufeff"),
+                stripped_line,
                 re.IGNORECASE,
             )
             if sep_match is not None:
                 candidate = sep_match.group("delimiter")
                 if candidate not in {'"', "'", " ", "\ufeff"}:
                     inferred = candidate
-            break
+                break
+            if any(mark in stripped_line for mark in (",", ";", "\t", "|")):
+                break
         if inferred != delimiter:
             clean, count = self._redact_csv_like_fields_with(
                 text, delimiter=inferred, require_multiple_columns=True

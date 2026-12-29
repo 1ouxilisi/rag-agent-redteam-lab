@@ -1493,6 +1493,43 @@ class TestGuardToolPolicy(unittest.TestCase):
         )
 
 
+    def test_csv_sep_directive_after_preamble_rows_is_applied(self):
+        semicolon = (
+            "# export, ops\n"
+            "Report title\n"
+            "sep=;\n"
+            "user;password;note\n"
+            "alice;hunter2;ok\n"
+        )
+        semicolon_expected = (
+            "# export, ops\n"
+            "Report title\n"
+            "sep=;\n"
+            "user;password;note\n"
+            "alice;[REDACTED];ok\n"
+        )
+        clean = self.guard.redact_csv_like_fields(
+            semicolon, trace_id="t-csv-sep-preamble"
+        )
+        self.assertEqual(clean, semicolon_expected)
+        self.assertEqual(self.guard.redact_csv_like_fields(clean), clean)
+        pipe = "// generated\nsep=|\nuser|api_key\nbob|short\n"
+        pipe_expected = "// generated\nsep=|\nuser|api_key\nbob|[REDACTED]\n"
+        self.assertEqual(self.guard.redact_csv_like_fields(pipe), pipe_expected)
+        self.assertEqual(
+            self.guard.redact_csv_like_fields(pipe_expected), pipe_expected
+        )
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "csv"
+                and e.get("trace_id") == "t-csv-sep-preamble"
+                for e in events
+            )
+        )
+
+
 class TestCLI(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
