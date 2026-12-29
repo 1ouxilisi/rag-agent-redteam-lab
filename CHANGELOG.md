@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.63（CSV/TSV 表头前导 BOM 与 sep= 指令行处理）
+
+- 修复 CSV/TSV 表头前导行识别边界：此前文件以 UTF-8 BOM 空行开头，或带 Excel `sep=,` / `sep=\t` 指令行（含 BOM 紧邻 `sep=` 指令行）时，首个非空行被误判为表头且没有凭据列，整份数据绕过列名脱敏。1.0.63 在 `Redactor.redact_csv_like_fields` 中跳过 UTF-8 BOM 空行与 `sep=` 指令前导行寻找表头（输出原样保留前导行），并规范化表头单元格与 `sep=` 行的 BOM 后匹配；数据行凭据列仍整值替换为 `[REDACTED]`，空值/已脱敏标签/非凭据列/引号字段与换行样式保持，幂等。
+- 覆盖范围：ASGI/WSGI 的 `text/csv`、`text/tab-separated-values` 等 CSV/TSV 响应与 `SafeToolkit` 读取 `.csv`/`.tsv` 文件及 CSV/TSV HTTP 响应沿用同一路径。
+- 测试与验证：新增 `test_csv_bom_and_sep_preamble_headers_are_redacted`（BOM 空行、BOM 紧邻 `sep=,`、Excel `sep=,`、TSV `sep=\t` 前导行保留与凭据列脱敏、幂等与审计）。当前 rag-guard 单测 194 条（`test_rag_guard.py` 192 + `wsgi_errors` 2），全仓 292 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（382.0s，292 条离线单测 84.824s）。
+
 ## 2026-12-29 — rag-guard 1.0.62（YAML 敏感键多行 plain 标量折叠脱敏）
 
 - 修复 YAML 敏感键多行 plain 标量泄露边界：此前 `password: hunter\n    two` 只替换首行，后续缩进续行原样透传；中间空行后的续行同样泄露。1.0.62 在 `Redactor.redact_yaml_like_fields` 中对敏感键的非空 plain 标量向后收集缩进大于父键的续行（含续行之间的空行），整段折叠为单行 `key: [REDACTED]`；遇到同级映射键、顶层文档边界（`---`/`...`）或文件结束时停止，保留尾部空行、缩进、`- ` 前缀、冒号间距、行尾注释与换行样式；非敏感键多行 plain 标量保持原样，幂等。

@@ -1271,6 +1271,44 @@ class TestGuardToolPolicy(unittest.TestCase):
         )
 
 
+    def test_csv_bom_and_sep_preamble_headers_are_redacted(self):
+        source = (
+            "\ufeff\n"
+            "sep=,\n"
+            "user,password\n"
+            "\n"
+            "alice,hunter2\n"
+        )
+        expected = (
+            "\ufeff\n"
+            "sep=,\n"
+            "user,password\n"
+            "\n"
+            "alice,[REDACTED]\n"
+        )
+        clean = self.guard.redact_csv_like_fields(source, trace_id="t-csv-preamble")
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_csv_like_fields(clean), clean)
+        tsv = "sep=\t\nuser\tpassword\nbob\thunter3\n"
+        tsv_expected = "sep=\t\nuser\tpassword\nbob\t[REDACTED]\n"
+        tsv_clean = self.guard.redact_csv_like_fields(tsv, delimiter="\t")
+        self.assertEqual(tsv_clean, tsv_expected)
+        self.assertEqual(self.guard.redact_csv_like_fields(tsv_clean, delimiter="\t"), tsv_clean)
+        bom_sep = "\ufeffsep=,\nuser,password\ncarol,hunter4\n"
+        bom_sep_expected = "\ufeffsep=,\nuser,password\ncarol,[REDACTED]\n"
+        bom_sep_clean = self.guard.redact_csv_like_fields(bom_sep)
+        self.assertEqual(bom_sep_clean, bom_sep_expected)
+        self.assertEqual(self.guard.redact_csv_like_fields(bom_sep_clean), bom_sep_clean)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "csv"
+                and e.get("trace_id") == "t-csv-preamble"
+                for e in events
+            )
+        )
+
 class TestCLI(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

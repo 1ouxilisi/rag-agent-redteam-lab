@@ -1272,12 +1272,13 @@ class Redactor:
     def redact_csv_like_fields(self, text: str, *, delimiter: str = ",") -> tuple[str, int]:
         """Conservatively redact credential-named CSV/TSV columns by header name.
 
-        The first non-empty row is treated as the header. Columns whose header name is
-        credential-like (after the same suffix normalization as JSON/form fields) have
-        non-empty values in all following rows replaced with the redaction label; other
-        cells, quoted fields, empty values and already-redacted labels are preserved.
-        Rows are re-serialized with the same delimiter and newline style only when at
-        least one cell changes. Malformed CSV is left for text-shape DLP.
+        The first non-empty row is treated as the header; leading UTF-8 BOM-only rows and
+        Excel ``sep=`` directive rows are skipped while preserved. Columns whose header
+        name is credential-like (after the same suffix normalization as JSON/form fields)
+        have non-empty values in all following rows replaced with the redaction label;
+        other cells, quoted fields, empty values and already-redacted labels are
+        preserved. Rows are re-serialized with the same delimiter and newline style only
+        when at least one cell changes. Malformed CSV is left for text-shape DLP.
         """
         if not isinstance(delimiter, str) or len(delimiter) != 1 or delimiter in {'"', "\r", "\n"}:
             raise ValueError("CSV delimiter must be a single character other than quote/newline")
@@ -1289,15 +1290,31 @@ class Redactor:
             return text, 0
         if len(rows) < 2:
             return text, 0
+
+        def has_content(row: list[str]) -> bool:
+            return any(cell.strip().strip("\ufeff").strip() for cell in row)
+
+        def is_sep_directive(row: list[str]) -> bool:
+            return (
+                bool(row)
+                and row[0].strip().strip("\ufeff").strip().lower() == "sep="
+                and all(not cell.strip().strip("\ufeff") for cell in row[1:])
+            )
+
         header_index = next(
-            (i for i, row in enumerate(rows) if any(cell.strip() for cell in row)), None
+            (
+                i
+                for i, row in enumerate(rows)
+                if has_content(row) and not is_sep_directive(row)
+            ),
+            None,
         )
         if header_index is None:
             return text, 0
         sensitive_cols = [
             idx
             for idx, cell in enumerate(rows[header_index])
-            if self.is_sensitive_key(cell.strip())
+            if self.is_sensitive_key(cell.strip().strip("\ufeff").strip())
         ]
         if not sensitive_cols:
             return text, 0
