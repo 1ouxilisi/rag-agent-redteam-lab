@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.67（CSV 注释/标题前导行表头识别）
+
+- 修复 CSV 表头前导行边界：表头前存在 `#`/`//` 注释行（可含逗号）、单列标题行或空行时，此前首个非空行被当作表头且无凭据列，整份 CSV 的密码/token 列漏脱敏。1.0.67 在 `Redactor.redact_csv_like_fields` 中跳过 UTF-8 BOM 空行、`sep=` 指令行、非敏感单列标题行与不含凭据列名的 `#`/`//` 注释行，寻找第一个实质表头再脱敏后续凭据列；若单列行本身是凭据名或注释行内含凭据列名则仍作为表头处理，避免单列凭据表或 `#id,password` 这类表头被误跳过；前导行原样保留。
+- 覆盖范围：ASGI/WSGI 的 CSV/TSV 响应与 `SafeToolkit` 读取 `.csv`/`.tsv` 文件及 CSV/TSV HTTP 响应沿用同一路径。
+- 测试与验证：新增 `test_csv_comment_and_title_preamble_headers_are_redacted`（带逗号 `#` 注释、单列标题行、`//` 注释、空行保留、凭据列脱敏、注释后单列凭据表头 `password` 与敏感 `#id,password` 表头不误跳过、幂等与审计）。当前 rag-guard 单测 198 条（`test_rag_guard.py` 196 + `wsgi_errors` 2），全仓 296 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（384.2s，296 条离线单测 84.137s）。
+
 ## 2026-12-29 — rag-guard 1.0.66（YAML 显式块映射键凭据脱敏）
 
 - 修复 YAML 显式块映射键泄露边界：此前 `? password\n: hunter2`（以及 `- ? password\n  : hunter2` 序列项、引号键、`?` 后换行缩进键、键值间注释/空行）不被块映射正则识别，凭据值原样透传。1.0.66 在 `Redactor.redact_yaml_like_fields` 中直接识别敏感键显式块映射项，保留原 `? key` 行、键行注释、键值间注释/空行与引号样式，将同级 `: value` 行及块标量/跨行引号/嵌套缩进尾折叠为 `: [REDACTED]`；同时支持 flow 显式键 `{? password: hunter}`（含跨行），并修复敏感键 `null`/`~`/空值缩进尾与键之间夹注释行、以及同缩进序列项之间夹注释行时漏脱敏；非敏感显式键保持原样，幂等。

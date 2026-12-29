@@ -1450,6 +1450,49 @@ class TestGuardToolPolicy(unittest.TestCase):
         )
 
 
+    def test_csv_comment_and_title_preamble_headers_are_redacted(self):
+        source = (
+            "# export, ops\n"
+            "Report title\n"
+            "// generated 2026-12-29\n"
+            "user,password,note\n"
+            "\n"
+            "alice,hunter2,ok\n"
+        )
+        expected = (
+            "# export, ops\n"
+            "Report title\n"
+            "// generated 2026-12-29\n"
+            "user,password,note\n"
+            "\n"
+            "alice,[REDACTED],ok\n"
+        )
+        clean = self.guard.redact_csv_like_fields(
+            source, trace_id="t-csv-comment-preamble"
+        )
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_csv_like_fields(clean), clean)
+        single_column = "# exported, today\npassword\nReport\nhunter2\n"
+        self.assertEqual(
+            self.guard.redact_csv_like_fields(single_column),
+            "# exported, today\npassword\n[REDACTED]\n[REDACTED]\n",
+        )
+        hash_header = "#id,password\nalice,hunter2\n"
+        self.assertEqual(
+            self.guard.redact_csv_like_fields(hash_header),
+            "#id,password\nalice,[REDACTED]\n",
+        )
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "csv"
+                and e.get("trace_id") == "t-csv-comment-preamble"
+                for e in events
+            )
+        )
+
+
 class TestCLI(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

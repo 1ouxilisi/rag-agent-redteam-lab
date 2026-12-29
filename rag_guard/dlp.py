@@ -1519,8 +1519,9 @@ class Redactor:
     def redact_csv_like_fields(self, text: str, *, delimiter: str = ",") -> tuple[str, int]:
         """Conservatively redact credential-named CSV/TSV columns by header name.
 
-        The first non-empty row is treated as the header; leading UTF-8 BOM-only rows and
-        Excel ``sep=`` directive rows are skipped while preserved, and a leading ``sep=X``
+        The first substantive table row is treated as the header; leading UTF-8 BOM-only
+        rows, single-cell title rows, ``#``/``//`` comment rows and Excel ``sep=``
+        directive rows are skipped while preserved, and a leading ``sep=X``
         directive selects ``X`` as the delimiter (e.g. semicolon or pipe CSV) when that
         delimiter yields a multi-column header with credential columns; otherwise the
         caller's delimiter is kept. Columns whose header
@@ -1582,14 +1583,26 @@ class Redactor:
                 and all(not cell.strip().strip("\ufeff") for cell in row[1:])
             )
 
-        header_index = next(
-            (
-                i
-                for i, row in enumerate(rows)
-                if has_content(row) and not is_sep_directive(row)
-            ),
-            None,
-        )
+        header_index: int | None = None
+        for i, row in enumerate(rows):
+            if not has_content(row) or is_sep_directive(row):
+                continue
+            first_cell = row[0].strip().strip("\ufeff").strip()
+            if first_cell.startswith(("#", "//")):
+                if any(
+                    self.is_sensitive_key(cell.strip().strip("\ufeff").strip())
+                    for cell in row
+                ):
+                    header_index = i
+                    break
+                continue
+            if len(row) < 2:
+                if self.is_sensitive_key(first_cell):
+                    header_index = i
+                    break
+                continue
+            header_index = i
+            break
         if header_index is None:
             return text, 0
         if require_multiple_columns and len(rows[header_index]) < 2:
