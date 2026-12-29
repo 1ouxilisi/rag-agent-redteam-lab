@@ -1162,6 +1162,44 @@ class TestGuardToolPolicy(unittest.TestCase):
             )
         )
 
+    def test_yaml_malformed_multiline_quoted_scalars_are_redacted(self):
+        source = (
+            "service:\n"
+            "  password: \"hunter\n"
+            "    2\" junk tail\n"
+            "  api_key: 'short\n"
+            "    secret' trailing\n"
+            "  token: \"unclosed\n"
+            "    still-secret\n"
+            "  public: ok\n"
+            "---\n"
+            "after: \"visible\"\n"
+            "  password: 'never-closes\n"
+            "    tail-secret\n"
+        )
+        expected = (
+            "service:\n"
+            "  password: \"[REDACTED]\"\n"
+            "  api_key: '[REDACTED]'\n"
+            "  token: \"[REDACTED]\"\n"
+            "  public: ok\n"
+            "---\n"
+            "after: \"visible\"\n"
+            "  password: '[REDACTED]'\n"
+        )
+        clean = self.guard.redact_yaml_like_fields(source, trace_id="t-yaml-badquote")
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_yaml_like_fields(clean), clean)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "yaml"
+                and e.get("trace_id") == "t-yaml-badquote"
+                for e in events
+            )
+        )
+
 
     def test_csv_like_credential_columns_are_redacted(self):
         source = (

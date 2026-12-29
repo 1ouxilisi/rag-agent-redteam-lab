@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.61（YAML 畸形/未闭合跨行引号折叠脱敏）
+
+- 修复 YAML 敏感键跨行引号的畸形边界：此前敏感键下跨行引号若闭合后带非注释尾巴（如 `password: "hunter\n  2" junk`），或直到文件结束都未闭合，只替换首行、后续续行原样透传并留下悬空引号。1.0.61 在 `Redactor.redact_yaml_like_fields` 中补齐：闭合行带非注释尾巴时丢弃非注释残留并折叠为带引号 `[REDACTED]` 单行；未找到闭合引号时，将跨行标量折叠到同级映射键行、顶层文档边界（`---`/`...`）或 EOF，保留缩进、`- ` 前缀、冒号间距、引号样式与换行样式；同级键、非敏感键与文档边界保持原样，幂等。
+- 覆盖范围：ASGI/WSGI 的 YAML 响应、`SafeToolkit` 读取 `.yaml`/`.yml` 文件与 YAML HTTP 响应沿用同一 `Guard.redact_yaml_like_fields` 路径（审计 `source=http_response` / `tool_result`）。
+- 测试与验证：新增 `test_yaml_malformed_multiline_quoted_scalars_are_redacted`（闭合后畸形尾巴、未闭合跨行引号、同级键与文档边界保持、幂等与审计）。当前 rag-guard 单测 192 条（`test_rag_guard.py` 190 + `wsgi_errors` 2），全仓 290 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（379.6s，290 条离线单测 83.611s）。
+
 ## 2026-12-29 — rag-guard 1.0.60（YAML 敏感键跨行引号标量折叠脱敏）
 
 - 修复 YAML 跨行引号标量泄露边界：此前敏感键下的跨行单/双引号标量（`password: "hunter\n  2"`、`api_key: 'short\n  secret'`）只替换首行、后续行原样透传并留下悬空引号。1.0.60 在 `Redactor.redact_yaml_like_fields` 中对首行未闭合的引号值向后扫描到闭合引号：支持双引号 `\"` 转义与跨行续行、单引号 `''` 双写转义、闭合行尾随空白或 `#` 注释，保留原缩进、`- ` 前缀、冒号间距、引号样式与闭合行换行样式（含 `\r\n`），整段折叠为一行带引号 `[REDACTED]`；非敏感键的跨行引号标量与非引号行保持原样，幂等。未闭合或闭合后跟非注释尾巴的畸形引号仍按原回退处理，不保证覆盖。

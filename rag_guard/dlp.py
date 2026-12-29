@@ -389,6 +389,19 @@ _YAML_FLOW_BLOCK_KEY_RE = re.compile(
 )
 
 
+def _yaml_quote_continuation_boundary(content: str, parent_indent: int) -> bool:
+    """A document marker or sibling mapping entry ends a malformed/continued quote."""
+    stripped = content.strip()
+    if not stripped:
+        return False
+    if not content[:1].isspace() and (
+        stripped in {"---", "..."} or stripped.startswith(("--- ", "... "))
+    ):
+        return True
+    indent = len(content) - len(content.lstrip(" \t"))
+    return indent <= parent_indent and _YAML_LINE_RE.match(content) is not None
+
+
 def _yaml_flow_quote_starts(text: str, index: int) -> bool:
     """Quotes only start YAML flow scalars at a token boundary (not inside words like it's)."""
     if index == 0:
@@ -859,7 +872,8 @@ class Redactor:
         keys, empty/null values, already-redacted labels and ordinary text lines are
         preserved. Multi-line single/double-quoted scalars under a sensitive key
         (including escaped/doubled quotes and trailing comments) are collapsed to one
-        quoted ``[REDACTED]`` line; unclosed or malformed quoted tails are not guaranteed.
+        quoted ``[REDACTED]`` line; malformed closing tails are dropped and unclosed
+        quotes are folded through the next sibling key/document boundary or EOF.
         """
         if not isinstance(text, str) or not text or ":" not in text:
             return text, 0
@@ -911,10 +925,15 @@ class Redactor:
                 and _YAML_SINGLE_QUOTED_RE.match(raw_value) is None
             ):
                 quote_char = raw_value[0]
+                parent_indent = len(match.group("indent"))
                 probe = index
                 found_multiline: tuple[int, str, str] | None = None
                 while probe < len(lines):
                     probe_content, probe_newline, _ = split_line(lines[probe])
+                    if probe > index and _yaml_quote_continuation_boundary(
+                        probe_content, parent_indent
+                    ):
+                        break
                     segment = raw_value if probe == index else probe_content
                     pos = 1 if probe == index else 0
                     seg_len = len(segment)
@@ -938,26 +957,50 @@ class Redactor:
                     if found_multiline is not None:
                         break
                     probe += 1
+                colon_sep = match.group("colon")
+                if not colon_sep.endswith((" ", "\t")):
+                    colon_sep += " "
                 if found_multiline is not None:
                     close_idx, trailing_rest, closing_newline = found_multiline
-                    if not trailing_rest.strip() or trailing_rest.lstrip().startswith("#"):
-                        colon_sep = match.group("colon")
-                        if not colon_sep.endswith((" ", "\t")):
-                            colon_sep += " "
-                        out.append(
-                            match.group("indent")
-                            + match.group("dash")
-                            + raw_key
-                            + colon_sep
-                            + quote_char
-                            + self.label
-                            + quote_char
-                            + trailing_rest
-                            + closing_newline
-                        )
-                        total += 1
-                        index = close_idx + 1
-                        continue
+                    clean_tail = (
+                        trailing_rest
+                        if not trailing_rest.strip() or trailing_rest.lstrip().startswith("#")
+                        else ""
+                    )
+                    out.append(
+                        match.group("indent")
+                        + match.group("dash")
+                        + raw_key
+                        + colon_sep
+                        + quote_char
+                        + self.label
+                        + quote_char
+                        + clean_tail
+                        + closing_newline
+                    )
+                    total += 1
+                    index = close_idx + 1
+                    continue
+                end_idx = len(lines) - 1
+                for probe_idx in range(index + 1, len(lines)):
+                    probe_content, _, _ = split_line(lines[probe_idx])
+                    if _yaml_quote_continuation_boundary(probe_content, parent_indent):
+                        end_idx = probe_idx - 1
+                        break
+                closing_newline = split_line(lines[end_idx])[1]
+                out.append(
+                    match.group("indent")
+                    + match.group("dash")
+                    + raw_key
+                    + colon_sep
+                    + quote_char
+                    + self.label
+                    + quote_char
+                    + closing_newline
+                )
+                total += 1
+                index = end_idx + 1
+                continue
             if not stripped or stripped.startswith("#"):
                 parent_indent = len(match.group("indent"))
                 probe = index + 1
