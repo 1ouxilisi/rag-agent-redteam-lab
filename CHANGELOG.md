@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.65（CSV `sep=` 指令推断非逗号分隔符）
+
+- 修复 CSV/TSV 非逗号 `sep=` 指令的分隔符识别边界：`.csv` 文件或 `text/csv` 响应以 `sep=;`、`sep=|` 等 Excel `sep=X` 指令声明非逗号分隔符时，此前仍按逗号解析，表头被当成单列且凭据列整列漏脱敏。1.0.65 在 `Redactor.redact_csv_like_fields` 中读取首个非空行（跳过 BOM 空行）的 `sep=X` 指令，将分隔符切换为 X 后解析表头并脱敏凭据列，前导指令行与 BOM/空行原样保留；仅当推断分隔符能切出多列表头且命中敏感列时采用，否则回退调用方分隔符，避免下游忽略指令造成解析差异漏脱敏；无指令时保持原分隔符语义。
+- 覆盖范围：ASGI/WSGI 的 CSV/TSV 响应与 `SafeToolkit` 读取 `.csv`/`.tsv` 文件及 CSV/TSV HTTP 响应沿用同一路径（按指令分隔符解析与重序列化）。
+- 测试与验证：新增 `test_csv_sep_directive_infers_non_comma_delimiter`（`sep=;` 分号与 `sep=|` 竖线 CSV 推断、BOM 空行保留、无指令保持原语义、幂等与审计）。当前 rag-guard 单测 196 条（`test_rag_guard.py` 194 + `wsgi_errors` 2），全仓 294 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（383.2s，294 条离线单测 83.795s）。
+
 ## 2026-12-29 — rag-guard 1.0.64（YAML 敏感键 null/空引号缩进尾折叠脱敏）
 
 - 修复 YAML 敏感键空值/空引号带缩进尾泄露边界：此前 `password: null\n    stillsecret`、`api_key: ~ # note\n    more`、`token: ""\n    tail` 只保留原行，缩进续行或嵌套块原样透传。1.0.64 在 `Redactor.redact_yaml_like_fields` 中对敏感键的 `null`/`~`（含大小写）与空单/双引号值检测后续缩进续行或嵌套块，整块折叠为 `key: [REDACTED]`；保留行尾注释、缩进、`- ` 前缀、冒号间距与换行样式；无缩进尾的空值行保持不变，非敏感键保持原样，幂等。

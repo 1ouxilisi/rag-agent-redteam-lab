@@ -1291,7 +1291,10 @@ class Redactor:
         """Conservatively redact credential-named CSV/TSV columns by header name.
 
         The first non-empty row is treated as the header; leading UTF-8 BOM-only rows and
-        Excel ``sep=`` directive rows are skipped while preserved. Columns whose header
+        Excel ``sep=`` directive rows are skipped while preserved, and a leading ``sep=X``
+        directive selects ``X`` as the delimiter (e.g. semicolon or pipe CSV) when that
+        delimiter yields a multi-column header with credential columns; otherwise the
+        caller's delimiter is kept. Columns whose header
         name is credential-like (after the same suffix normalization as JSON/form fields)
         have non-empty values in all following rows replaced with the redaction label;
         other cells, quoted fields, empty values and already-redacted labels are
@@ -1300,7 +1303,36 @@ class Redactor:
         """
         if not isinstance(delimiter, str) or len(delimiter) != 1 or delimiter in {'"', "\r", "\n"}:
             raise ValueError("CSV delimiter must be a single character other than quote/newline")
-        if not isinstance(text, str) or not text or delimiter not in text:
+        if not isinstance(text, str) or not text:
+            return text, 0
+        inferred = delimiter
+        for raw_line in text.splitlines():
+            if not raw_line.strip(" \t\ufeff"):
+                continue
+            sep_match = re.match(
+                r"^sep=(?P<delimiter>[^\r\n])[ \t]*$",
+                raw_line.lstrip(" \t\ufeff"),
+                re.IGNORECASE,
+            )
+            if sep_match is not None:
+                candidate = sep_match.group("delimiter")
+                if candidate not in {'"', "'", " ", "\ufeff"}:
+                    inferred = candidate
+            break
+        if inferred != delimiter:
+            clean, count = self._redact_csv_like_fields_with(
+                text, delimiter=inferred, require_multiple_columns=True
+            )
+            if count:
+                return clean, count
+            # The directive may be ignored by a downstream parser; fall back to the
+            # caller's delimiter so a mixed-format file cannot hide credential columns.
+        return self._redact_csv_like_fields_with(text, delimiter=delimiter)
+
+    def _redact_csv_like_fields_with(
+        self, text: str, *, delimiter: str, require_multiple_columns: bool = False
+    ) -> tuple[str, int]:
+        if delimiter not in text:
             return text, 0
         try:
             rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
@@ -1313,9 +1345,11 @@ class Redactor:
             return any(cell.strip().strip("\ufeff").strip() for cell in row)
 
         def is_sep_directive(row: list[str]) -> bool:
+            if not row:
+                return False
+            first = row[0].strip().strip("\ufeff").strip().lower()
             return (
-                bool(row)
-                and row[0].strip().strip("\ufeff").strip().lower() == "sep="
+                (first == "sep=" or (len(first) == 5 and first.startswith("sep=")))
                 and all(not cell.strip().strip("\ufeff") for cell in row[1:])
             )
 
@@ -1328,6 +1362,8 @@ class Redactor:
             None,
         )
         if header_index is None:
+            return text, 0
+        if require_multiple_columns and len(rows[header_index]) < 2:
             return text, 0
         sensitive_cols = [
             idx

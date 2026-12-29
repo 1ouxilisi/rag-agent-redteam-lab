@@ -628,7 +628,7 @@ def summarize_results(results: Iterable[ScanResult]) -> dict[str, Any]:
     }
 
 
-def results_to_sarif(results: Iterable[ScanResult], version: str = "1.0.64") -> dict[str, Any]:
+def results_to_sarif(results: Iterable[ScanResult], version: str = "1.0.65") -> dict[str, Any]:
     """Render scanner results as SARIF 2.1.0 for CI/code-scanning integration."""
     items = list(results)
     rule_descriptions = {

@@ -1345,6 +1345,42 @@ class TestGuardToolPolicy(unittest.TestCase):
             )
         )
 
+    def test_csv_sep_directive_infers_non_comma_delimiter(self):
+        semicolon = "\ufeff\nsep=;\nuser;password;note\nalice;hunter2;ok\n"
+        semicolon_expected = "\ufeff\nsep=;\nuser;password;note\nalice;[REDACTED];ok\n"
+        clean = self.guard.redact_csv_like_fields(
+            semicolon, trace_id="t-csv-sep-infer"
+        )
+        self.assertEqual(clean, semicolon_expected)
+        self.assertEqual(
+            self.guard.redact_csv_like_fields(clean, delimiter=";"), clean
+        )
+        pipe = "sep=|\nuser|api_key|note\nbob|short|keep"
+        pipe_expected = "sep=|\nuser|api_key|note\nbob|[REDACTED]|keep"
+        self.assertEqual(self.guard.redact_csv_like_fields(pipe), pipe_expected)
+        self.assertEqual(
+            self.guard.redact_csv_like_fields(pipe_expected), pipe_expected
+        )
+        no_directive = "user;password\nalice;hunter2\n"
+        self.assertEqual(
+            self.guard.redact_csv_like_fields(no_directive), no_directive
+        )
+        mixed = "sep=;\nuser,password\nalice,hunter2\n"
+        mixed_expected = "sep=;\nuser,password\nalice,[REDACTED]\n"
+        self.assertEqual(
+            self.guard.redact_csv_like_fields(mixed), mixed_expected
+        )
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "csv"
+                and e.get("trace_id") == "t-csv-sep-infer"
+                for e in events
+            )
+        )
+
+
 class TestCLI(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
