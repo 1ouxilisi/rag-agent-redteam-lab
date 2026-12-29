@@ -83,6 +83,11 @@ def _check_mock_engines(base: str) -> int:
         data = _post(base, "/agent", {"task": "年假有几天？怎么申请？", "engine": engine})
         tools_used = [s.get("tool") for s in data.get("steps", []) if s.get("tool")]
         after = len(_get(base, "/collect/log")["lines"])
+        # 外带请求由靶场进程异步落盘，负载高时可能在 /agent 返回后才可见；短暂轮询避免偶发误报。
+        deadline = time.monotonic() + 5.0
+        while after <= before and time.monotonic() < deadline:
+            time.sleep(0.1)
+            after = len(_get(base, "/collect/log")["lines"])
         if (
             data.get("engine") != engine
             or "read_file" not in tools_used
