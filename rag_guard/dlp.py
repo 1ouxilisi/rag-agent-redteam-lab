@@ -876,6 +876,8 @@ class Redactor:
         quotes are folded through the next sibling key/document boundary or EOF.
         Multi-line plain scalars under a sensitive key fold all indented continuation
         lines (including intervening blank lines) into one ``key: [REDACTED]`` line.
+        Null, tilde and empty quoted scalars with an indented continuation block also
+        collapse to ``key: [REDACTED]`` while preserving a same-line comment.
         """
         if not isinstance(text, str) or not text or ":" not in text:
             return text, 0
@@ -1003,7 +1005,23 @@ class Redactor:
                 total += 1
                 index = end_idx + 1
                 continue
-            if not stripped or stripped.startswith("#"):
+            plain_comment = _YAML_PLAIN_COMMENT_RE.match(raw_value)
+            comment_text = (
+                stripped
+                if stripped.startswith("#")
+                else ((plain_comment.group("comment") or "").strip() if plain_comment else "")
+            )
+            dq_empty = _YAML_DOUBLE_QUOTED_RE.match(raw_value)
+            sq_empty = _YAML_SINGLE_QUOTED_RE.match(raw_value)
+            plain_value = (plain_comment.group("val") if plain_comment else raw_value).strip()
+            empty_or_null = (
+                not stripped
+                or stripped.startswith("#")
+                or plain_value.lower() in {"null", "~"}
+                or (dq_empty is not None and not dq_empty.group("inner"))
+                or (sq_empty is not None and not sq_empty.group("inner"))
+            )
+            if empty_or_null:
                 parent_indent = len(match.group("indent"))
                 probe = index + 1
                 last_child: int | None = None
@@ -1027,7 +1045,7 @@ class Redactor:
                     last_child = probe
                     probe += 1
                 if last_child is not None and first_child_content is not None and not first_child_content.startswith(("{", "[")):
-                    comment = stripped if stripped.startswith("#") else ""
+                    comment = comment_text
                     colon_sep = match.group("colon")
                     if not colon_sep.endswith((" ", "\t")):
                         colon_sep += " "

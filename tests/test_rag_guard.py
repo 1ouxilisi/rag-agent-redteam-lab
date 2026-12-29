@@ -1244,6 +1244,42 @@ class TestGuardToolPolicy(unittest.TestCase):
             )
         )
 
+    def test_yaml_null_or_empty_scalar_with_indented_tail_is_redacted(self):
+        source = (
+            "service:\n"
+            "  password: null\n"
+            "    stillsecret\n"
+            "  api_key: ~ # note\n"
+            "    more-secret\n"
+            "  token: \"\"\n"
+            "    quoted-empty-tail\n"
+            "  secret: '' # keep comment\n"
+            "    single-empty-tail\n"
+            "  public: null\n"
+            "  next: ok\n"
+        )
+        expected = (
+            "service:\n"
+            "  password: [REDACTED]\n"
+            "  api_key: [REDACTED] # note\n"
+            "  token: [REDACTED]\n"
+            "  secret: [REDACTED] # keep comment\n"
+            "  public: null\n"
+            "  next: ok\n"
+        )
+        clean = self.guard.redact_yaml_like_fields(source, trace_id="t-yaml-nulltail")
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_yaml_like_fields(clean), clean)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "yaml"
+                and e.get("trace_id") == "t-yaml-nulltail"
+                for e in events
+            )
+        )
+
     def test_csv_like_credential_columns_are_redacted(self):
         source = (
             "user,password,\"api_key\",note\r\n"
