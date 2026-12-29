@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.54（SafeToolkit HTTP 响应头读取上限）
+
+- 为 `SafeToolkit.http_get` 补齐响应头内存边界：通过 `_HeaderCapSocket`/`_BoundedHeaderFile` 包装 `http.client.HTTPResponse` 的读取文件对象，对状态行与响应头逐行计数，总字节最多 64 KiB、单次响应头字段最多 100 个（`1xx` 中间响应头计入总字节），超限抛 `SafeToolError("response_headers_too_large")` 并写 `tool_execution_error` 审计；响应体读取仍受 `max_bytes` 约束。
+- 正常响应（含多行头与普通重复头）行为不变；错误信息不回显响应头内容，避免把恶意头反射进审计或调用方日志。
+- 新增 `TestSafeToolkit.test_http_get_bounds_response_headers`（本地 HTTP 服务 150 个头字段与 8×10 KB 头字节洪泛均拒绝并审计）。当前 rag-guard 单测 185 条（`test_rag_guard.py` 183 + `wsgi_errors` 2），全仓 283 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（382.8s；283 条离线单测通过）。
+
 ## 2026-12-29 — rag-guard 1.0.53（SafeToolkit HTTP 压缩响应有界解压与 DLP）
 
 - 为 `SafeToolkit.http_get` 补齐上游强制压缩响应的工具通道检查：对 `Content-Encoding: gzip`/`x-gzip`/`deflate`（含 raw deflate）按 `max_response_bytes` 有界解压后再按 JSON/YAML/CSV/文本通道解析与 DLP 脱敏；响应头白名单本就不回传 `content-encoding`。

@@ -4894,6 +4894,24 @@ class _LocalHandler(BaseHTTPRequestHandler):
                 body,
                 extra=("Content-Encoding", "gzip"),
             )
+        elif self.path.startswith("/v1/header-flood-count"):
+            body = b"ok"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            for index in range(150):
+                self.send_header(f"X-Flood-{index}", "x")
+            self.end_headers()
+            self.wfile.write(body)
+        elif self.path.startswith("/v1/header-flood-bytes"):
+            body = b"ok"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            for index in range(8):
+                self.send_header(f"X-Big-{index}", "x" * 10_000)
+            self.end_headers()
+            self.wfile.write(body)
         elif self.path.startswith("/v1/br-json"):
             self._send(200, "application/json", b'{"ok":true}', extra=("Content-Encoding", "br"))
         elif self.path.startswith("/v1/bad-json"):
@@ -5430,6 +5448,27 @@ class TestSafeToolkit(unittest.TestCase):
                 for e in events
             )
         )
+
+    def test_http_get_bounds_response_headers(self):
+        _, port = self._http_server()
+        toolkit = SafeToolkit(self._guard(self._local_http_data(max_response_bytes=1024)), timeout=5.0)
+        for route, trace in (
+            ("/v1/header-flood-count", "t-http-header-count"),
+            ("/v1/header-flood-bytes", "t-http-header-bytes"),
+        ):
+            with self.subTest(route=route):
+                with self.assertRaises(SafeToolError) as ctx:
+                    toolkit.http_get(f"http://127.0.0.1:{port}{route}", trace_id=trace)
+                self.assertEqual(ctx.exception.code, "response_headers_too_large")
+                events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+                self.assertTrue(
+                    any(
+                        e["event"] == "tool_execution_error"
+                        and e.get("code") == "response_headers_too_large"
+                        and e.get("trace_id") == trace
+                        for e in events
+                    )
+                )
 
     def test_http_get_yaml_response_accepts_and_redacts_credential_fields(self):
         _, port = self._http_server()

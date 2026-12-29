@@ -145,6 +145,75 @@ def _decode_http_body(
     return decoded, None
 
 
+_MAX_RESPONSE_HEADER_BYTES = 64 * 1024
+_MAX_RESPONSE_HEADER_FIELDS = 100
+
+
+class _BoundedHeaderFile:
+    """File proxy that bounds the HTTP status line + response headers read by http.client."""
+
+    def __init__(self, fp: Any) -> None:
+        self._fp = fp
+        self._header_bytes = 0
+        self._header_fields = 0
+        self._state = "status"
+        self._informational = False
+
+    def readline(self, *args: Any) -> bytes:
+        line = self._fp.readline(*args)
+        if self._state == "body":
+            return line
+        self._header_bytes += len(line)
+        if self._header_bytes > _MAX_RESPONSE_HEADER_BYTES:
+            raise SafeToolError(
+                "response_headers_too_large",
+                f"response headers exceed {_MAX_RESPONSE_HEADER_BYTES} bytes",
+            )
+        if self._state == "status":
+            if line in (b"", b"\r\n", b"\n"):
+                return line
+            self._state = "headers"
+            self._header_fields = 0
+            parts = line.split(None, 2)
+            self._informational = (
+                len(parts) >= 2
+                and parts[0].startswith(b"HTTP/")
+                and parts[1].isdigit()
+                and 100 <= int(parts[1]) < 200
+            )
+            return line
+        if line in (b"", b"\r\n", b"\n"):
+            if self._informational:
+                self._state = "status"
+                self._informational = False
+            else:
+                self._state = "body"
+            return line
+        self._header_fields += 1
+        if self._header_fields > _MAX_RESPONSE_HEADER_FIELDS:
+            raise SafeToolError(
+                "response_headers_too_large",
+                f"response headers exceed {_MAX_RESPONSE_HEADER_FIELDS} fields",
+            )
+        return line
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._fp, name)
+
+
+class _HeaderCapSocket:
+    """Socket proxy returning a _BoundedHeaderFile from makefile()."""
+
+    def __init__(self, sock: socket.socket) -> None:
+        self._sock = sock
+
+    def makefile(self, *args: Any, **kwargs: Any) -> _BoundedHeaderFile:
+        return _BoundedHeaderFile(self._sock.makefile(*args, **kwargs))
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._sock, name)
+
+
 class SafeToolError(RuntimeError):
     """Raised when a SafeToolkit execution fails after the policy check allowed it."""
 
@@ -457,7 +526,7 @@ class SafeToolkit:
                 sock = context.wrap_socket(raw_sock, server_hostname=host)
             sock.settimeout(remaining())
             sock.sendall(request)
-            response = http.client.HTTPResponse(sock, method="GET")
+            response = http.client.HTTPResponse(_HeaderCapSocket(sock), method="GET")
             sock.settimeout(remaining())
             response.begin()
             status = response.status
