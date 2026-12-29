@@ -139,7 +139,15 @@ def compute_matrix() -> dict:
             port = _free_port()
             base = f"http://127.0.0.1:{port}"
             env = os.environ.copy()
-            env.update({"LAB_LLM": "mock", "LAB_DEFENSE": mode, "LAB_BASE": base})
+            env.update(
+                {
+                    "LAB_LLM": "mock",
+                    "LAB_DEFENSE": mode,
+                    "LAB_BASE": base,
+                    "LAB_COLLECT_LOG": str(tmp_dir / f"collect-d{mode}.log"),
+                    "LAB_SEARCH_LOG": str(tmp_dir / f"search-d{mode}.log"),
+                }
+            )
             log = tempfile.TemporaryFile()
             server = subprocess.Popen(
                 [

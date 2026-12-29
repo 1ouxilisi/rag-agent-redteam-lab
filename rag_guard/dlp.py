@@ -138,6 +138,18 @@ def _deobfuscate_once(text: str) -> tuple[str, list[tuple[int, int]]]:
                 spans.append((i, end))
                 i = end
                 continue
+        if (
+            ch == "%"
+            and i + 5 < n
+            and text[i + 1] == "u"
+            and all(c in _HEX_DIGITS for c in text[i + 2 : i + 6])
+        ):
+            decoded_char = chr(int(text[i + 2 : i + 6], 16))
+            if decoded_char not in _DLP_INVISIBLE:
+                out.append(decoded_char)
+                spans.append((i, i + 6))
+            i += 6
+            continue
         if ch == "%" and i + 2 < n and text[i + 1] in _HEX_DIGITS and text[i + 2] in _HEX_DIGITS:
             j = i
             raw = bytearray()
@@ -316,13 +328,21 @@ def _normalize_key_name(key: str) -> str:
     return "".join(char for char in normalized if char.isalnum())
 
 
+_UNICODE_PERCENT_ESCAPE_RE = re.compile(r"%u([0-9a-fA-F]{4})")
+
+
+def _decode_unicode_percent_escapes(text: str) -> str:
+    """Decode non-standard JavaScript-style ``%uXXXX`` escapes used by some form parsers."""
+    return _UNICODE_PERCENT_ESCAPE_RE.sub(
+        lambda match: chr(int(match.group(1), 16)), text
+    )
+
+
 def _decode_form_key(raw_key: str) -> str:
     """Decode a form key, including multiply percent-encoded keys (bounded rounds)."""
-    decoded = unquote_plus(raw_key)
+    decoded = _decode_unicode_percent_escapes(unquote_plus(raw_key))
     for _ in range(8):
-        if "%" not in decoded:
-            break
-        candidate = unquote_plus(decoded)
+        candidate = _decode_unicode_percent_escapes(unquote_plus(decoded))
         if candidate == decoded:
             break
         decoded = candidate

@@ -953,6 +953,36 @@ class TestGuardToolPolicy(unittest.TestCase):
             )
         )
 
+    def test_form_and_query_unicode_percent_escape_keys_are_redacted(self):
+        body = (
+            "%u0070assword=hunter2&%u0061pi%u0020key=short&"
+            "%25u0070assword=double&user=alice"
+        )
+        clean = self.guard.redact_form_urlencoded(
+            body, trace_id="t-form-unicode-escapes"
+        )
+        self.assertEqual(
+            clean,
+            "%u0070assword=%5BREDACTED%5D&%u0061pi%u0020key=%5BREDACTED%5D&"
+            "%25u0070assword=%5BREDACTED%5D&user=alice",
+        )
+        self.assertEqual(self.guard.redact_form_urlencoded(clean), clean)
+
+        url = "https://example.com/?%u0070assword=hunter2"
+        clean_url = self.guard.redact_text(url)
+        self.assertEqual(clean_url, "https://example.com/?%u0070assword=[REDACTED]")
+        self.assertEqual(self.guard.redact_text(clean_url), clean_url)
+
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "form"
+                and e.get("trace_id") == "t-form-unicode-escapes"
+                for e in events
+            )
+        )
+
     def test_yaml_like_credential_fields_are_redacted(self):
         source = (
             "service:\n"

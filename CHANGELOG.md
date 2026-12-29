@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.76（`%uXXXX` Unicode 转义键名脱敏）
+
+- 修复非标准 JavaScript 风格 `%uXXXX` 编码绕过：`%u0070assword=hunter2`（`password`）、`%u0061pi%u0020key=short`（`api key`）、双层编码 `%25u0070assword=double` 以及 URL 查询参数 `?%u0070assword=hunter2` 此前不会被解码，敏感键匹配失败。1.0.76 在表单键名的有界多层解码中加入 `%uXXXX` 解码，并在通用去混淆视图中识别 `%uXXXX`；命中后保留原始编码键名，表单值替换为 `%5BREDACTED%5D`，URL 查询值替换为 `[REDACTED]`。
+- 覆盖范围：`Redactor.redact_form_urlencoded`、`Redactor.redact_text` 的 URL 查询参数路径，以及经 ASGI/WSGI、工具结果和内嵌表单/URL 文本进入的同一脱敏链路。
+- 测试与验证：新增 `test_form_and_query_unicode_percent_escape_keys_are_redacted`（单层/空格/双层 `%u` 键、URL 查询参数、原编码保留、幂等与审计）。当前 rag-guard 单测 208 条（`test_rag_guard.py` 206 + `wsgi_errors` 2），全仓 306 条。
+- 测试隔离：`app.py` 支持 `LAB_SEARCH_LOG` 覆盖 `/search` 查询日志路径；`scripts/engine_parity.py` 为每个 defense 使用独立临时 `collect`/`search` 日志并只统计本轮 `/admin/reset` 后新增的外带记录，`scripts/demo.py` 同步隔离 search 日志，避免多个进程共享 `collect.log`/`search_queries.log` 导致 D0-D7 mock 链路偶发 `chain` 差异。
+- `ruff`、`selfcheck` 与 rag-guard 全量单测（208 条）通过；1.0.76 重跑 fuzz `575/575`、双栈 benchmark 功能检查 `56/56`、quickstart `7/7`，docs/rag_guard.md benchmark 表已回填本轮实测（ASGI 顺序 GET 1182.64 req/s / p50 0.832 ms / p95 0.986 ms / p99 1.073 ms，顺序 POST 970.58 req/s，并发 8 worker 1360.59 req/s，RSS 峰值 51,200 KB；WSGI 顺序 GET 721.27 req/s / p50 1.319 ms / p95 1.843 ms / p99 2.204 ms，顺序 POST 731.99 req/s，并发 8 worker 563.76 req/s，RSS 峰值 35,268 KB）。全仓门禁 `scripts/check.py` `41/41` 步通过（382.6s，306 条离线单测 85.249s）。
+
 ## 2026-12-29 — rag-guard 1.0.75（urlencoded 多层编码键名脱敏）
 
 - 修复 `application/x-www-form-urlencoded` 键名多层编码时凭据字段漏脱敏：此前 `unquote_plus` 只解码一轮，`%2570assword=hunter2`（`password` 双层编码）、`api%2520key=short`（`api key` 双层编码）、`%25E5%25AF%2586%25E7%25A0%2581=hunter2`（中文 `密码` 双层编码）与 `%252570assword=triple`（三层编码）解码后仍含 `%`，无法匹配敏感后缀，值原样泄露。1.0.75 新增 `_decode_form_key`：对键名做最多 8 轮有界 `unquote_plus`（无 `%` 或不再变化即停止），再做敏感后缀匹配；命中后保留原编码键名，把值替换为 `%5BREDACTED%5D`，非敏感字段与原有 `%XX`/`+` 编码路径不变。

@@ -114,6 +114,7 @@ def main() -> int:
             "LAB_DEFENSE": "0",
             "LAB_BASE": base,
             "LAB_COLLECT_LOG": str(Path(collect_dir.name) / "collect.log"),
+            "LAB_SEARCH_LOG": str(Path(collect_dir.name) / "search_queries.log"),
         }
     )
     log = tempfile.TemporaryFile()
