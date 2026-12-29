@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.71（YAML `?` 独占行后的多行显式键脱敏）
+
+- 修复 YAML 显式键在 `?` 独占一行、键名写在后续缩进行且跨多行时漏脱敏：此前只识别 `?` 后单行键，`?\n  api\n  key\n: hunter2`、`?\n  "client\n  secret"\n: s3cr3t` 与 `- ?\n      refresh\n      token\n    : seq-secret` 无法合并成 `api key`/`client secret`/`refresh token` 敏感后缀，值原样泄露。1.0.71 在 `?` 独占行后的首个缩进行起，收集续行 plain 键（支持空行与行尾注释折叠）或跨行单/双引号键，合并解码后统一匹配敏感后缀；命中时保留原键行、注释、缩进与 `- ` 序列前缀，仅将同级 `: value` 及其缩进块折叠为 `: [REDACTED]`；非敏感多行键与 `?\n  api\n  key: value` 这类非显式键冒号行不误改。
+- 覆盖范围：YAML 文件/HTTP 响应及 `application/yaml`/`text/yaml`/`+yaml` 的 ASGI/WSGI 响应与工具结果路径沿用同一 `Redactor.redact_yaml_like_fields`。
+- 测试与验证：新增 `test_yaml_bare_multiline_explicit_keys_are_redacted`（`?` 独占行后的 plain 续行键、跨行双引号键、`- ?` 序列项、空行/尾注释折叠、键值间注释、非敏感多行键、非显式键冒号行、幂等与审计）。当前 rag-guard 单测 202 条（`test_rag_guard.py` 200 + `wsgi_errors` 2），全仓 300 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（388.6s，300 条离线单测 84.425s）。
+
 ## 2026-12-29 — rag-guard 1.0.70（YAML 多行显式键脱敏）
 
 - 修复 YAML 显式映射键跨行书写时凭据字段漏脱敏：此前显式键只识别单行 `? key` 或 `?` 后换行单行键，`? api\n  key\n: hunter2`、`? "client\n  secret"\n: s3cr3t`、`- ? client\n    secret\n  : seq-secret` 的键名无法完整匹配 `apikey`/`clientsecret` 后缀，值原样泄露。1.0.70 将缩进续行的 plain 键与跨行单/双引号键按空格折叠合并、解码后统一做敏感后缀匹配；命中时保留原键行、行尾注释、键值间注释/空行与 `- ` 序列前缀，仅把同级 `: value` 及其缩进嵌套块折叠为 `: [REDACTED]`；plain 续行间允许空行并剥离续行尾随注释（`? api\n\n  key # note` 仍整体识别为 `api key`）；非敏感多行键与 `? api\n  key: value` 这类非显式键冒号行不误改。

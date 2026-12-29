@@ -1568,6 +1568,80 @@ class TestGuardToolPolicy(unittest.TestCase):
             )
         )
 
+    def test_yaml_bare_multiline_explicit_keys_are_redacted(self):
+        source = (
+            "?\n"
+            "  api\n"
+            "  key\n"
+            ": hunter2\n"
+            "?\n"
+            "  \"client\n"
+            "  secret\" # key comment\n"
+            "# between\n"
+            ": s3cr3t\n"
+            "items:\n"
+            "  - ?\n"
+            "      refresh\n"
+            "      token\n"
+            "    : seq-secret\n"
+            "?\n"
+            "  api\n"
+            "\n"
+            "  key # folded comment\n"
+            ": blank-folded\n"
+            "?\n"
+            "  note\n"
+            "  keep\n"
+            ": ok\n"
+            "?\n"
+            "  api\n"
+            "  key: not-explicit\n"
+            "tail: ok"
+        )
+        expected = (
+            "?\n"
+            "  api\n"
+            "  key\n"
+            ": [REDACTED]\n"
+            "?\n"
+            "  \"client\n"
+            "  secret\" # key comment\n"
+            "# between\n"
+            ": [REDACTED]\n"
+            "items:\n"
+            "  - ?\n"
+            "      refresh\n"
+            "      token\n"
+            "    : [REDACTED]\n"
+            "?\n"
+            "  api\n"
+            "\n"
+            "  key # folded comment\n"
+            ": [REDACTED]\n"
+            "?\n"
+            "  note\n"
+            "  keep\n"
+            ": ok\n"
+            "?\n"
+            "  api\n"
+            "  key: not-explicit\n"
+            "tail: ok"
+        )
+        clean = self.guard.redact_yaml_like_fields(
+            source, trace_id="t-yaml-bare-multiline-explicit"
+        )
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_yaml_like_fields(clean), clean)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "yaml"
+                and e.get("trace_id") == "t-yaml-bare-multiline-explicit"
+                for e in events
+            )
+        )
+
     def test_csv_comment_and_title_preamble_headers_are_redacted(self):
         source = (
             "# export, ops\n"

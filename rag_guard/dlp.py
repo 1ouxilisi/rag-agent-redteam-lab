@@ -915,7 +915,8 @@ class Redactor:
         key line, intervening blank/comment lines and quoting style, while scalar,
         block-scalar and nested-container values are collapsed to ``: [REDACTED]``.
         Plain and quoted explicit keys continued over indented lines (``? api`` +
-        ``  key`` / ``? "client`` + ``  secret"``) are decoded and matched as one key.
+        ``  key`` / ``? "client`` + ``  secret"``), including keys that start on the
+        line after a bare ``?``, are decoded and matched as one key.
         Flow explicit keys (``{? password: hunter}``) are redacted as well.
         """
         if not isinstance(text, str) or not text or ":" not in text:
@@ -1021,22 +1022,102 @@ class Redactor:
                             break
                         probe += 1
                     if probe < len(lines):
-                        key_candidate, _, _ = split_line(lines[probe])
+                        key_line = probe
+                        key_candidate, _, _ = split_line(lines[key_line])
                         key_candidate_stripped = key_candidate.strip()
-                        bare_key = re.match(
-                            r"^(?P<key>"
-                            + _YAML_KEY_PATTERN
-                            + r")(?P<tail>[ \t]*(?:#.*)?)$",
-                            key_candidate_stripped,
-                        )
                         key_candidate_indent = len(key_candidate) - len(
                             key_candidate.lstrip(" \t")
                         )
-                        if (
-                            bare_key is not None
-                            and key_candidate_indent > mapping_indent
-                        ):
-                            explicit_key_raw = bare_key.group("key")
+                        if key_candidate_indent > mapping_indent:
+                            quote_char = key_candidate_stripped[:1]
+                            if quote_char in ('"', "'"):
+                                accumulated = key_candidate_stripped[1:]
+                                close_index = _yaml_quoted_close_index(
+                                    accumulated, quote_char
+                                )
+                                last_line = key_line
+                                while (
+                                    close_index == -1
+                                    and last_line + 1 < len(lines)
+                                ):
+                                    next_content, _, _ = split_line(
+                                        lines[last_line + 1]
+                                    )
+                                    next_indent = len(next_content) - len(
+                                        next_content.lstrip(" \t")
+                                    )
+                                    if (
+                                        next_content.strip()
+                                        and next_indent <= mapping_indent
+                                    ):
+                                        break
+                                    last_line += 1
+                                    next_part = (
+                                        next_content.strip()
+                                        if next_content.strip()
+                                        else ""
+                                    )
+                                    accumulated += " " + next_part
+                                    close_index = _yaml_quoted_close_index(
+                                        accumulated, quote_char
+                                    )
+                                if close_index != -1:
+                                    inner = accumulated[:close_index]
+                                    trailing = accumulated[close_index + 1 :].strip()
+                                    quoted_fragment = (
+                                        quote_char + inner + quote_char
+                                    )
+                                    quoted_re = (
+                                        _YAML_DOUBLE_QUOTED_RE
+                                        if quote_char == '"'
+                                        else _YAML_SINGLE_QUOTED_RE
+                                    )
+                                    if (
+                                        quoted_re.match(
+                                            quoted_fragment + trailing
+                                        )
+                                        is not None
+                                    ):
+                                        explicit_key_raw = quoted_fragment
+                                        probe = last_line
+                            else:
+                                bare_key = re.match(
+                                    r"^(?P<key>"
+                                    + _YAML_KEY_PATTERN
+                                    + r")(?P<tail>[ \t]*(?:#.*)?)$",
+                                    key_candidate_stripped,
+                                )
+                                if bare_key is not None:
+                                    explicit_key_raw = bare_key.group("key")
+                                    parts: list[str] = []
+                                    look = key_line + 1
+                                    while look < len(lines):
+                                        cont_content, _, _ = split_line(lines[look])
+                                        if not cont_content.strip():
+                                            look += 1
+                                            continue
+                                        if cont_content.lstrip(" \t").startswith(
+                                            "#"
+                                        ):
+                                            break
+                                        cont_indent = len(cont_content) - len(
+                                            cont_content.lstrip(" \t")
+                                        )
+                                        if cont_indent <= mapping_indent:
+                                            break
+                                        cont_part = re.sub(
+                                            r"[ \t]+#.*$", "", cont_content.strip()
+                                        ).strip()
+                                        if cont_part:
+                                            parts.append(cont_part)
+                                        look += 1
+                                    if parts:
+                                        explicit_key_raw = (
+                                            bare_key.group("key")
+                                            + " "
+                                            + " ".join(parts)
+                                        )
+                                        probe = look - 1
                     probe += 1
                 if explicit_quoted_open is not None:
                     quote_char = explicit_quoted_open.group("quote")
