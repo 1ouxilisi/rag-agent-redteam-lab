@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.55（审计日志拒绝符号链接与非普通文件路径）
+
+- 为 `AuditLogger` 补齐本地路径安全边界：审计日志、轮转文件与 `.lock` 锁文件只接受普通文件；打开时在 POSIX 上附加 `O_NOFOLLOW`/`O_NONBLOCK` 并用 `fstat` 校验 `S_ISREG`，写入前对日志路径做 `lstat` 校验，符号链接、FIFO、设备、目录等不会被跟随、写入或轮转（FIFO 不会阻塞审计调用）。
+- 非法路径默认按 `audit_failure_policy="drop"` 记入 `dropped_events`/`last_error` 并调用 `on_error`，`failure_policy="raise"` 时抛 `OSError`；`.lock` 路径为符号链接/非普通文件时跳过跨进程 `flock` 但日志仍安全写入，不会触碰链接目标。
+- 新增 `TestAuditLogger.test_audit_refuses_symlink_fifo_and_symlink_lock_paths`（审计路径符号链接且 `max_bytes=1` 时不轮转/不覆盖目标、strict 抛错、锁路径符号链接不触碰目标且日志正常写入、FIFO 路径 drop）。当前 rag-guard 单测 186 条（`test_rag_guard.py` 184 + `wsgi_errors` 2），全仓 284 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（381.6s；284 条离线单测 84.728s 通过）。
+
 ## 2026-12-29 — rag-guard 1.0.54（SafeToolkit HTTP 响应头读取上限）
 
 - 为 `SafeToolkit.http_get` 补齐响应头内存边界：通过 `_HeaderCapSocket`/`_BoundedHeaderFile` 包装 `http.client.HTTPResponse` 的读取文件对象，对状态行与响应头逐行计数，总字节最多 64 KiB、单次响应头字段最多 100 个（`1xx` 中间响应头计入总字节），超限抛 `SafeToolError("response_headers_too_large")` 并写 `tool_execution_error` 审计；响应体读取仍受 `max_bytes` 约束。

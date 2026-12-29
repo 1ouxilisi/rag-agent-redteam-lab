@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import os
+import stat
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,11 +19,19 @@ except ImportError:  # pragma: no cover - Windows
 
 
 def _open_owner_only(path: Path, flags: int, mode: str):
-    """Open a POSIX owner-only file (0600), tightening pre-existing permissions."""
+    """Open a POSIX owner-only regular file (0600), refusing symlinks/non-regular paths."""
     if hasattr(os, "O_CLOEXEC"):
         flags |= os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    if hasattr(os, "O_NONBLOCK"):
+        # Avoid blocking forever if the path was swapped for a FIFO before fstat().
+        flags |= os.O_NONBLOCK
     fd = os.open(path, flags, 0o600)
     try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise OSError(errno.EINVAL, f"audit path is not a regular file: {path}")
         if hasattr(os, "fchmod"):
             os.fchmod(fd, 0o600)
         return os.fdopen(fd, mode)
@@ -110,9 +120,15 @@ class AuditLogger:
             return
         if self.max_bytes is not None:
             try:
-                current_size = self.path.stat().st_size if self.path.exists() else 0
+                current = os.lstat(self.path)
+            except FileNotFoundError:
+                current_size = 0
             except OSError:
                 current_size = 0
+            else:
+                if not stat.S_ISREG(current.st_mode):
+                    raise OSError(errno.EINVAL, f"audit path is not a regular file: {self.path}")
+                current_size = current.st_size
             if current_size > 0 and current_size + len(encoded) > self.max_bytes:
                 self._rotate_locked()
         with _open_owner_only(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, "ab") as handle:

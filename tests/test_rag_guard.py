@@ -13,6 +13,7 @@ import os
 import socket
 import subprocess
 import sys
+import stat
 import tempfile
 import threading
 import time
@@ -1219,6 +1220,47 @@ class TestAuditLogger(unittest.TestCase):
             AuditLogger(private).log({"event": "test"})
             self.assertEqual(private.stat().st_mode & 0o777, 0o600)
             self.assertEqual(private.parent.stat().st_mode & 0o777, 0o700)
+
+    def test_audit_refuses_symlink_fifo_and_symlink_lock_paths(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir).resolve()
+            victim = tmp / "victim.txt"
+            victim.write_text("KEEP", encoding="utf-8")
+            link = tmp / "audit.jsonl"
+            try:
+                link.symlink_to(victim)
+            except OSError as exc:
+                self.skipTest(f"symlinks unavailable: {exc}")
+            errors: list[Exception] = []
+            logger = AuditLogger(link, max_bytes=1, backup_count=1, on_error=errors.append)
+            logger.log({"event": "test"})
+            self.assertEqual(logger.dropped_events, 1)
+            self.assertEqual(len(errors), 1)
+            self.assertEqual(victim.read_text(encoding="utf-8"), "KEEP")
+            self.assertTrue(link.is_symlink())
+            self.assertFalse((tmp / "audit.jsonl.1").exists())
+            strict = AuditLogger(link, failure_policy="raise")
+            with self.assertRaises(OSError):
+                strict.log({"event": "test"})
+
+            lock_target = tmp / "lock-victim.txt"
+            lock_target.write_text("LOCK", encoding="utf-8")
+            lock_link = tmp / "guarded.jsonl.lock"
+            lock_link.symlink_to(lock_target)
+            real_path = tmp / "guarded.jsonl"
+            lock_logger = AuditLogger(real_path)
+            lock_logger.log({"event": "lock-symlink"})
+            self.assertEqual(lock_logger.dropped_events, 0)
+            self.assertEqual(lock_target.read_text(encoding="utf-8"), "LOCK")
+            self.assertEqual(json.loads(real_path.read_text(encoding="utf-8"))["event"], "lock-symlink")
+
+            if hasattr(os, "mkfifo"):
+                fifo = tmp / "fifo.jsonl"
+                os.mkfifo(fifo)
+                fifo_logger = AuditLogger(fifo, on_error=errors.append)
+                fifo_logger.log({"event": "fifo"})
+                self.assertEqual(fifo_logger.dropped_events, 1)
+                self.assertTrue(stat.S_ISFIFO(fifo.stat().st_mode))
 
     def test_audit_serialization_failures_are_isolated_and_surrogates_escaped(self):
         with tempfile.TemporaryDirectory() as tmpdir:
