@@ -1450,6 +1450,54 @@ class TestGuardToolPolicy(unittest.TestCase):
         )
 
 
+    def test_yaml_spaced_plain_keys_are_redacted(self):
+        source = (
+            "user: alice\n"
+            "api key: hunter2\n"
+            "client secret: \"s3cr3t\" # keep comment\n"
+            "access token:\n"
+            "  indented-secret\n"
+            "  - item\n"
+            "? refresh token\n"
+            ": r3fresh\n"
+            "items:\n"
+            "  - api key: seq-secret\n"
+            "flow: {api key: flow-secret, note: ok}\n"
+            "nested: [{access token: nested-secret}]\n"
+            "Note that: hello\n"
+            "tail: ok"
+        )
+        expected = (
+            "user: alice\n"
+            "api key: [REDACTED]\n"
+            "client secret: \"[REDACTED]\" # keep comment\n"
+            "access token: [REDACTED]\n"
+            "? refresh token\n"
+            ": [REDACTED]\n"
+            "items:\n"
+            "  - api key: [REDACTED]\n"
+            "flow: {api key: [REDACTED], note: ok}\n"
+            "nested: [{access token: [REDACTED]}]\n"
+            "Note that: hello\n"
+            "tail: ok"
+        )
+        clean = self.guard.redact_yaml_like_fields(source, trace_id="t-yaml-spaced-keys")
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_yaml_like_fields(clean), clean)
+        self.assertEqual(
+            self.guard.redact_yaml_like_fields("Just some sentence: with a colon\n"),
+            "Just some sentence: with a colon\n",
+        )
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "yaml"
+                and e.get("trace_id") == "t-yaml-spaced-keys"
+                for e in events
+            )
+        )
+
     def test_csv_comment_and_title_preamble_headers_are_redacted(self):
         source = (
             "# export, ops\n"
@@ -1519,6 +1567,24 @@ class TestGuardToolPolicy(unittest.TestCase):
         self.assertEqual(
             self.guard.redact_csv_like_fields(pipe_expected), pipe_expected
         )
+        comma_title = (
+            "Quarterly report, ops\n"
+            "sep=;\n"
+            "user;password;note\n"
+            "carol;hunter2;ok\n"
+        )
+        comma_title_expected = (
+            "Quarterly report, ops\n"
+            "sep=;\n"
+            "user;password;note\n"
+            "carol;[REDACTED];ok\n"
+        )
+        self.assertEqual(self.guard.redact_csv_like_fields(comma_title), comma_title_expected)
+        self.assertEqual(
+            self.guard.redact_csv_like_fields(comma_title_expected), comma_title_expected
+        )
+        bounded = "".join(f"Report line {n}\n" for n in range(8)) + "sep=;\nuser;password\n"
+        self.assertEqual(self.guard.redact_csv_like_fields(bounded), bounded)
         events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
         self.assertTrue(
             any(

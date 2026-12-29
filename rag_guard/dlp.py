@@ -354,7 +354,7 @@ _XML_ATTRIBUTE_RE = re.compile(
 
 
 _YAML_KEY_PATTERN = (
-    r'(?:"(?:[^"\\\r\n]|\\.){1,128}"|\'(?:[^\'\r\n]|\'\'){1,128}\'|[A-Za-z_][A-Za-z0-9_.-]{0,127})'
+    r'(?:"(?:[^"\\\r\n]|\\.){1,128}"|\'(?:[^\'\r\n]|\'\'){1,128}\'|[A-Za-z_][A-Za-z0-9_.-]{0,127}(?:[ \t]+[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}){0,8})'
 )
 _YAML_LINE_RE = re.compile(
     r"^(?P<indent>[ \t]*)(?P<dash>(?:-[ \t]+)*)(?P<key>"
@@ -1522,9 +1522,10 @@ class Redactor:
         The first substantive table row is treated as the header; leading UTF-8 BOM-only
         rows, single-cell title rows, ``#``/``//`` comment rows and Excel ``sep=``
         directive rows are skipped while preserved, and a leading ``sep=X``
-        directive selects ``X`` as the delimiter (e.g. semicolon or pipe CSV) when that
-        delimiter yields a multi-column header with credential columns; otherwise the
-        caller's delimiter is kept. Columns whose header
+        directive (including one after title lines that contain commas or other common
+        delimiters, within the first eight substantive lines) selects ``X`` as the
+        delimiter when that delimiter yields a multi-column header with credential
+        columns; otherwise the caller's delimiter is kept. Columns whose header
         name is credential-like (after the same suffix normalization as JSON/form fields)
         have non-empty values in all following rows replaced with the redaction label;
         other cells, quoted fields, empty values and already-redacted labels are
@@ -1536,6 +1537,7 @@ class Redactor:
         if not isinstance(text, str) or not text:
             return text, 0
         inferred = delimiter
+        preamble_rows = 0
         for raw_line in text.splitlines():
             stripped_line = raw_line.strip(" \t\ufeff")
             if not stripped_line or stripped_line.startswith(("#", "//")):
@@ -1550,7 +1552,11 @@ class Redactor:
                 if candidate not in {'"', "'", " ", "\ufeff"}:
                     inferred = candidate
                 break
-            if any(mark in stripped_line for mark in (",", ";", "\t", "|")):
+            # A title/preamble line may itself contain commas or pipes. Inspect only a
+            # bounded prefix of substantive lines so a later data row that happens to
+            # read ``sep=X`` is not mistaken for an Excel directive.
+            preamble_rows += 1
+            if preamble_rows >= 8:
                 break
         if inferred != delimiter:
             clean, count = self._redact_csv_like_fields_with(

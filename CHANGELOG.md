@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-29 — rag-guard 1.0.69（YAML 含空格 plain 键与 CSV 逗号标题后 `sep=` 指令）
+
+- 修复 YAML 普通键名包含空格时凭据字段漏脱敏：此前 `_YAML_KEY_PATTERN` 只匹配 `[A-Za-z_][A-Za-z0-9_.-]*`，`api key: hunter2`、`client secret: s3cr3t`、`access token: abc123` 在块映射、序列项、显式键 `? api key` 与 flow 映射 `{api key: ...}` 中均不被识别，值原样泄露。1.0.69 允许 plain 键包含内部空白（最多 8 段），命中 `apikey`/`secret`/`token` 等敏感后缀后沿用原有标量、引号、缩进续行/嵌套块折叠、显式键与 flow 脱敏逻辑；普通包含冒号的文本（如 `Note that: hello`）不误改。
+- 覆盖范围：YAML 文件/HTTP 响应及 `application/yaml`/`text/yaml`/`+yaml` 的 ASGI/WSGI 响应与工具结果路径沿用同一 `Redactor.redact_yaml_like_fields`。
+- 补齐 CSV 含常见分隔符标题行之后的 `sep=` 指令识别：1.0.68 遇到标题行含逗号/分号/制表符/管道符即停止扫描，`Quarterly report, ops\nsep=;\nuser;password\ncarol;hunter2` 仍会漏脱敏。1.0.69 改为在有界前缀（最多 8 个实质前导行）内继续查找 `sep=X`，保留多列敏感表头校验与回退原分隔符保护，避免把后续数据行误当指令；前导标题行原样保留。
+- 测试与验证：新增 `test_yaml_spaced_plain_keys_are_redacted`（块映射、序列项、显式键、flow/嵌套 flow、引号值保留尾部注释、缩进续行折叠、普通含冒号文本不误改、幂等与审计）；扩展 `test_csv_sep_directive_after_preamble_rows_is_applied`（逗号标题行后的 `sep=;` 推断、8 行前导边界内不误识别、幂等）。当前 rag-guard 单测 200 条（`test_rag_guard.py` 198 + `wsgi_errors` 2），全仓 298 条。
+- `ruff` 与 `selfcheck` 通过；fuzz 575/575、benchmark 双栈功能检查 56/56、quickstart 7/7；全仓门禁 `scripts/check.py` 41/41 步通过（382.3s，298 条离线单测 83.746s）。
+
 ## 2026-12-29 — rag-guard 1.0.68（CSV 前导行后的 `sep=` 指令识别）
 
 - 修复 CSV `sep=` 指令位于前导注释/标题之后时被忽略的边界：此前仅检查首个非空行，`# export\nReport title\nsep=;\nuser;password\nalice;hunter2` 仍按逗号解析导致凭据列漏脱敏。1.0.68 在 `Redactor.redact_csv_like_fields` 中跳过空行、`#`/`//` 注释行与不含常见分隔符的单列标题，再识别 `sep=X` 指令并按 X 解析表头、脱敏凭据列；前导行原样保留。
