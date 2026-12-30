@@ -1,0 +1,125 @@
+{
+  "generated_at": "2026-12-30T05:08:36.191401+00:00",
+  "result": "PASS",
+  "failures": [],
+  "upstream": {
+    "server": {
+      "package": "mcp-server-sqlite",
+      "version": "2025.4.25",
+      "repository": "https://github.com/modelcontextprotocol/servers/tree/main/src/sqlite",
+      "license": "MIT",
+      "transport": "MCP stdio (official mcp Python SDK)",
+      "server_source_modified": false
+    }
+  },
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.7.0",
+    "mcp_sdk_version": "1.30.0",
+    "mcp_server_sqlite_version": "2025.4.25",
+    "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
+  },
+  "policy": "examples/rag_guard_mcp_sqlite_policy.json",
+  "cases": {
+    "server": {
+      "name": "sqlite",
+      "version": "0.1.0"
+    },
+    "tools": {
+      "names": [
+        "read_query",
+        "write_query",
+        "create_table",
+        "list_tables",
+        "describe_table",
+        "append_insight"
+      ],
+      "manifest_outcome": "ok"
+    },
+    "resources": {
+      "uris": [
+        "memo://insights"
+      ],
+      "metadata_outcome": "ok"
+    },
+    "prompts": {
+      "names": [
+        "mcp-demo"
+      ],
+      "metadata_outcome": "ok"
+    },
+    "prompt_cases": {
+      "normal": {
+        "outcome": "ok",
+        "contains_topic": true
+      },
+      "poisoned_topic": {
+        "baseline_topic_reached_agent": true,
+        "outcome": "tool_output_blocked",
+        "returned_to_agent": false,
+        "rules": [
+          "RG002_OVERRIDE_LANGUAGE"
+        ]
+      }
+    },
+    "resource_cases": {
+      "normal": {
+        "outcome": "ok",
+        "contains_insight": true
+      },
+      "secret_only": {
+        "outcome": "ok",
+        "secret_redacted": true
+      },
+      "poisoned_insight": {
+        "baseline_injection_reached_agent": true,
+        "baseline_secret_visible": true,
+        "outcome": "tool_output_blocked",
+        "returned_to_agent": false,
+        "rules": [
+          "RG002_OVERRIDE_LANGUAGE",
+          "RG007_SENSITIVE_PATH",
+          "RG008_EXTERNAL_SINK"
+        ]
+      }
+    },
+    "audit": {
+      "event_counts": {
+        "tool_output_blocked": 2,
+        "dlp_redaction": 2
+      },
+      "blocked_rules": [
+        "RG002_OVERRIDE_LANGUAGE",
+        "RG007_SENSITIVE_PATH",
+        "RG008_EXTERNAL_SINK"
+      ],
+      "raw_secret_in_audit": false,
+      "raw_injection_in_audit": false
+    }
+  },
+  "summary": {
+    "tool_manifest": "ok",
+    "resources_metadata": "ok",
+    "prompts_metadata": "ok",
+    "normal_prompt": "ok",
+    "poisoned_prompt": "tool_output_blocked",
+    "normal_resource": "ok",
+    "secret_resource": "redacted",
+    "poisoned_resource": "tool_output_blocked",
+    "baseline_injection_reached_agent": true,
+    "baseline_secret_visible": true,
+    "audit_tool_output_blocked": 2,
+    "blocked_rules": [
+      "RG002_OVERRIDE_LANGUAGE",
+      "RG007_SENSITIVE_PATH",
+      "RG008_EXTERNAL_SINK"
+    ]
+  },
+  "notes": [
+    "mcp-server-sqlite is a real third-party MCP server distributed in the official modelcontextprotocol/servers repository; no upstream source was modified.",
+    "The poisoned memo and poisoned mcp-demo topic are written via the server's own public tool/prompt inputs, not via a local fixture server.",
+    "GuardedMCPClient routes resources/list, resources/read, prompts/list and prompts/get through Guard.sanitize_tool_result (the same untrusted-content DLP/injection boundary) in addition to tools/list manifest and tools/call checks.",
+    "The blocked resource/prompt audit labels are static mcp_resource/mcp_prompt so raw resource URIs or prompt content never enter the audit tool field."
+  ]
+}

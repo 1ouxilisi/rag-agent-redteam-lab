@@ -7,13 +7,14 @@ Public surface:
 - middleware: ``RAGGuardMiddleware`` / ``GuardMiddleware`` (ASGI)
 - wsgi: ``RAGGuardWSGIMiddleware`` / ``GuardWSGIMiddleware`` (Flask/Django WSGI)
 - tools: ``SafeToolkit`` / ``SafeToolError`` (hardened read_file/list_dir/http_get)
+- mcp: ``GuardedMCPClient`` (guarded MCP tools/resources/prompts adapter)
 - dlp: ``Redactor`` / ``redact_text``
 - audit: ``AuditLogger`` (rotation, failure isolation, optional hash chain), ``verify_audit_chain``, ``read_audit_events``, ``filter_audit_events``, ``export_audit_csv``, ``build_audit_export``
 """
 
 from __future__ import annotations
 
-__version__ = "1.6.0"
+__version__ = "1.7.0"
 
 from .audit import (
     AUDIT_GENESIS_HASH,
@@ -29,6 +30,7 @@ from .audit import (
 from .dlp import Redactor, redact_text
 from .guard import Guard, GuardDecision, GuardDenied
 from .metrics import GuardMetrics, MetricsRegistry
+from .mcp import GuardedMCPClient
 from .middleware import GuardMiddleware, RAGGuardMiddleware
 from .policy import GuardPolicy, PolicyError, default_policy, load_policy
 from .scanner import Finding, ScanResult, results_to_sarif, scan_file, scan_paths, scan_text
@@ -50,6 +52,7 @@ __all__ = [
     "Guard",
     "GuardDecision",
     "GuardDenied",
+    "GuardedMCPClient",
     "GuardMiddleware",
     "GuardWSGIMiddleware",
     "GuardPolicy",
