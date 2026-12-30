@@ -1101,6 +1101,27 @@ class TestGuardToolPolicy(unittest.TestCase):
             ("https://x/?custom_pin=[REDACTED]&user=a", 1),
         )
 
+    def test_url_fragment_credential_parameters_are_redacted(self):
+        cases = {
+            "https://app.example/cb#access_token=hunter2": (
+                "https://app.example/cb#access_token=[REDACTED]"
+            ),
+            "https://app.example/cb#access_token=hunter2&token_type=Bearer&refresh_token=r1": (
+                "https://app.example/cb#access_token=[REDACTED]&token_type=Bearer&refresh_token=[REDACTED]"
+            ),
+            "https://app.example/cb#%E5%AF%86%E7%A0%81=hunter5": (
+                "https://app.example/cb#%E5%AF%86%E7%A0%81=[REDACTED]"
+            ),
+            "https://app.example/cb#password=abc%26def": (
+                "https://app.example/cb#password=[REDACTED]"
+            ),
+        }
+        for source, want in cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(self.guard.redact_text(source), want)
+                self.assertEqual(self.guard.redact_text(want), want)
+                self.assertTrue(Redactor().has_secret(source))
+
     def test_yaml_like_credential_fields_are_redacted(self):
         source = (
             "service:\n"

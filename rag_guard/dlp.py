@@ -52,7 +52,7 @@ _QUERY_PARAM_RULE = re.compile(
     re.IGNORECASE,
 )
 _QUERY_PARAM_RAW_RE = re.compile(
-    r"([?&])([^=&#\s]{1,128})=([^&#\s)}>\"',;，；、）】]*)"
+    r"([?&#])([^=&#\s]{1,128})=([^&#\s)}>\"',;，；、）】]*)"
 )
 
 # Characters that can split a keyword or secret without being visible. Kept independent of

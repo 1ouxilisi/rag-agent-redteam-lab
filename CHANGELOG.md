@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-30 — rag-guard 1.0.80（组合字符与 CSS / 花括号编码归一化）
+
+- 去混淆扩展：`_is_ignorable_char` 将组合标记（Mn/Me）、格式字符（Cf）与不可见字符从 token 视图剔除，阻止在关键词/密钥中插入组合重音与变体选择符绕过匹配；新增 CSS 十六进制转义（`\XX` 带空白或分号终止）、`%u{XXXX}`/`%U{XXXX}` 花括号百分号转义与 UTF-16 代理对解码。
+- 注入扫描与 DLP 共用上述归一化视图；回归测试新增 `test_combining_tag_css_and_brace_percent_encodings_are_blocked`，对抗性 fuzz 语料扩充到 705 条（benign_control 9、dlp_secret_redaction 220、injection_scanner 216、secret_scanner 260）。
+- 测试计数：本次提交后 rag-guard 单测 212 条（`test_rag_guard.py` 210 + `wsgi_errors` 2），全仓 310 条；版本号与 CHANGELOG 在 1.0.81 中统一补齐。
+
+## 2026-12-30 — rag-guard 1.0.81（URL fragment 凭据参数脱敏）
+
+- 修复 URL fragment 中的凭据参数漏脱敏：OAuth implicit 风格回调 `https://app.example/cb#access_token=hunter2`、`#access_token=hunter2&token_type=Bearer&refresh_token=r1`、`#%E5%AF%86%E7%A0%81=hunter5` 与 `#password=abc%26def` 此前只按 `?`/`&` 识别，位于 `#` 后的首个凭据键不匹配，值原样泄露。1.0.81 将 `_QUERY_PARAM_RAW_RE` 的参数分隔符扩展到 `#`，fragment 中凭据参数统一按敏感后缀与编码键名匹配并整值替换为 `[REDACTED]`，值内 `%26`/`%23` 仍保留在原始边界内不截断。
+- 覆盖范围：`Redactor.redact_text` 与 `find_secret_spans` 的 URL 查询/fragment 参数路径，及经 ASGI/WSGI 响应、工具结果、模型输出与内嵌 URL 文本进入的同一 DLP 链路；保留原始键名与编码、幂等。
+- 测试与验证：新增 `test_url_fragment_credential_parameters_are_redacted`（fragment 首参数、OAuth 多参数、URL 编码中文键、值内 `%26`、`has_secret` 与幂等）。当前 rag-guard 单测 213 条（`test_rag_guard.py` 211 + `wsgi_errors` 2），全仓 311 条。
+- 验证：fuzz 705/705、benchmark 56/56、quickstart 7/7、`ruff`/`selfcheck` 通过；全仓门禁 `check passed: 41/41 steps in 389.8s`，离线单测 `Ran 311 tests in 86.327s`（日志 `/tmp/rag-guard-check-1081.log`）。
+
 ## 2026-12-30 — rag-guard 1.0.79（YAML 双引号键 `\\xXX`/`\\UXXXXXXXX` 转义键名脱敏）
 
 - 修复 YAML 双引号凭据键使用 YAML 专属转义时漏脱敏：`"\x70assword": hunter2`（`\xXX`）、`"api\x20key": hunter3`（空格转义）、`"\U00000070assword": hunter4`（`\UXXXXXXXX`）此前只经 `json.loads` 解码（JSON 不支持 `\x`/`\U`）后退回原始字符串，归一化无法匹配敏感后缀，值原样泄露。1.0.79 在 `_decode_yaml_like_key` 中为双引号键补 YAML 转义解码（`\xXX`、`\uXXXX`、`\UXXXXXXXX`、`\N`/`\_`/`\L`/`\P` 及常用控制/引号转义），块映射、flow 映射、嵌套 flow、显式键与中文/符号键均沿原脱敏路径整值替换并保留原键名。
