@@ -616,8 +616,9 @@ class GuardedMCPClient:
         Server ``McpError`` failures still travel through the ``mcp_error`` channel.
         """
         raw = await self._call_session("initialize", trace_id=trace_id)
+        plain = self._filter_server_info_icons(_to_plain(raw))
         clean = self.guard.sanitize_tool_result(
-            _to_plain(raw), tool="mcp_initialize", trace_id=trace_id
+            plain, tool="mcp_initialize", trace_id=trace_id
         )
         return _rebuild_like(raw, clean)
 
@@ -653,7 +654,9 @@ class GuardedMCPClient:
             seen.add(next_cursor)
             cursor = next_cursor
         self.guard.enforce_tool_manifest(tools, server=self.server, trace_id=trace_id)
-        return tools
+        return [
+            self._filter_icon_entries(tool) for tool in tools
+        ] if self.guard.policy.mcp.allowed_icon_urls is not None else tools
 
     async def call_tool(
         self,
@@ -682,11 +685,77 @@ class GuardedMCPClient:
             trace_id=decision.trace_id,
             **kwargs,
         )
-        plain = _to_plain(raw)
+        plain = self._filter_resource_link_icons(_to_plain(raw))
         self._enforce_embedded_resource_uris(plain, trace_id=decision.trace_id)
         return self.guard.sanitize_tool_result(
             plain, tool=name, trace_id=decision.trace_id
         )
+
+    def _filter_icon_entries(self, item: Any) -> Any:
+        """Drop server-supplied ``icons`` entries outside ``mcp.allowed_icon_urls``.
+
+        Icons are optional presentation metadata that host UIs may fetch
+        automatically.  When the allowlist is configured, only icon mappings
+        with a string ``src`` matching the allowlist survive; a malformed
+        ``icons`` value is removed fail-closed.  Without an allowlist the item
+        is returned unchanged.
+        """
+        if not isinstance(item, Mapping) or "icons" not in item:
+            return item
+        patterns = self.guard.policy.mcp.allowed_icon_urls
+        if patterns is None:
+            return item
+        result = dict(item)
+        icons = item.get("icons")
+        if not isinstance(icons, list):
+            result.pop("icons", None)
+            return result
+        result["icons"] = [
+            icon
+            for icon in icons
+            if isinstance(icon, Mapping)
+            and isinstance(icon.get("src"), str)
+            and self.guard.mcp_target_allowed("icon_url", icon["src"])
+        ]
+        return result
+
+    def _filter_listing_icons(self, plain: Any, *, key: str) -> Any:
+        if (
+            self.guard.policy.mcp.allowed_icon_urls is None
+            or not isinstance(plain, Mapping)
+            or not isinstance(plain.get(key), list)
+        ):
+            return plain
+        result = dict(plain)
+        result[key] = [self._filter_icon_entries(item) for item in plain[key]]
+        return result
+
+    def _filter_server_info_icons(self, plain: Any) -> Any:
+        if (
+            self.guard.policy.mcp.allowed_icon_urls is None
+            or not isinstance(plain, Mapping)
+            or not isinstance(plain.get("serverInfo"), Mapping)
+        ):
+            return plain
+        result = dict(plain)
+        result["serverInfo"] = self._filter_icon_entries(plain["serverInfo"])
+        return result
+
+    def _filter_resource_link_icons(self, value: Any) -> Any:
+        """Drop disallowed ``icons`` on MCP ResourceLink content blocks recursively."""
+        if self.guard.policy.mcp.allowed_icon_urls is None:
+            return value
+        if isinstance(value, Mapping):
+            result = dict(value)
+            if result.get("type") == "resource_link":
+                result = self._filter_icon_entries(result)
+            for key, child in list(result.items()):
+                if isinstance(child, (Mapping, list, tuple)):
+                    result[key] = self._filter_resource_link_icons(child)
+            return result
+        if isinstance(value, (list, tuple)):
+            return [self._filter_resource_link_icons(child) for child in value]
+        return value
 
     def _filter_listing(
         self,
@@ -733,6 +802,7 @@ class GuardedMCPClient:
         plain = self._filter_listing(
             plain, kind="resource", key="resources", field="uri"
         )
+        plain = self._filter_listing_icons(plain, key="resources")
         return self.guard.sanitize_tool_result(
             plain, tool="mcp_resource", trace_id=trace_id
         )
@@ -879,6 +949,7 @@ class GuardedMCPClient:
             key="resourceTemplates",
             field="uriTemplate",
         )
+        plain = self._filter_listing_icons(plain, key="resourceTemplates")
         return self.guard.sanitize_tool_result(
             plain, tool="mcp_resource", trace_id=trace_id
         )
@@ -899,6 +970,7 @@ class GuardedMCPClient:
         plain = self._filter_listing(
             plain, kind="prompt", key="prompts", field="name"
         )
+        plain = self._filter_listing_icons(plain, key="prompts")
         return self.guard.sanitize_tool_result(
             plain, tool="mcp_prompt", trace_id=trace_id
         )
@@ -921,7 +993,7 @@ class GuardedMCPClient:
             dict(arguments) if arguments is not None else None,
             trace_id=decision.trace_id,
         )
-        plain = _to_plain(raw)
+        plain = self._filter_resource_link_icons(_to_plain(raw))
         self._enforce_embedded_resource_uris(plain, trace_id=decision.trace_id)
         return self.guard.sanitize_tool_result(
             plain, tool="mcp_prompt", trace_id=decision.trace_id

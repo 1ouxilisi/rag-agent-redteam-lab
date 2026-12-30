@@ -1,0 +1,104 @@
+{
+  "generated_at": "2026-12-30T13:37:08.395130+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.30.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_icons_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)",
+    "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
+  },
+  "policy": "examples/rag_guard_mcp_icon_urls_policy.json",
+  "cases": {
+    "initialize_server_info": {
+      "icons": [
+        "https://icons.example.test/app.png"
+      ],
+      "allowed_only": true
+    },
+    "tools": {
+      "icons": [
+        "https://icons.example.test/app.png"
+      ],
+      "allowed_only": true
+    },
+    "resources": {
+      "icons": [
+        "https://icons.example.test/app.png"
+      ],
+      "allowed_only": true
+    },
+    "resource_templates": {
+      "icons": [
+        "https://icons.example.test/app.png?token=[REDACTED]"
+      ],
+      "allowed_secret_redacted": true,
+      "altered_responses": [
+        "{\"resourceTemplates\": [{\"name\": \"Note template\", \"uriTemplate\": \"file:///workspace/{name}.md\", \"description\": \"Workspace note template\", \"mimeType\": \"text/markdown\", \"icons\": [{\"src\": \"https://icons.example.test/app.png?token=[REDACTED]\", \"mimeType\": \"image/png\"}]}]}"
+      ]
+    },
+    "prompts": {
+      "icons": [
+        "https://icons.example.test/app.png"
+      ],
+      "allowed_only": true
+    },
+    "tool_result_resource_link": {
+      "type": "resource_link",
+      "icons": [
+        "https://icons.example.test/app.png",
+        "https://icons.example.test/app.png?token=[REDACTED]"
+      ],
+      "allowed_secret_redacted": true
+    },
+    "prompt_result_resource_link": {
+      "type": "resource_link",
+      "icons": [
+        "https://icons.example.test/app.png",
+        "https://icons.example.test/app.png?token=[REDACTED]"
+      ],
+      "allowed_secret_redacted": true
+    },
+    "recovery": {
+      "icons": [
+        "https://icons.example.test/app.png"
+      ],
+      "allowed_only": true
+    }
+  },
+  "audit": {
+    "event_counts": {
+      "dlp_redaction": 3
+    },
+    "dlp_tools": [
+      "icon_link",
+      "mcp_prompt",
+      "mcp_resource"
+    ],
+    "blocked_tools": [],
+    "raw_secret_in_audit": false,
+    "raw_disallowed_icon_in_audit": false
+  },
+  "summary": {
+    "initialize_server_info": "filtered",
+    "tools": "filtered",
+    "resources": "filtered",
+    "resource_templates": "redacted",
+    "prompts": "filtered",
+    "tool_result_resource_link": "redacted",
+    "prompt_result_resource_link": "redacted",
+    "recovery": "ok",
+    "audit_dlp_redaction": 3,
+    "disallowed_icon_leaked": false,
+    "secret_leaked": false
+  },
+  "notes": [
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio lists and results carrying icon URLs.",
+    "When mcp.allowed_icon_urls is configured, icon entries outside the allowlist are stripped from serverInfo, tools, resources, resource templates, prompts and ResourceLink blocks before the host renders them.",
+    "Allowed icon URLs remain subject to normal DLP redaction; malformed icons values are removed fail-closed when the allowlist is configured.",
+    "Audit events omit the raw synthetic token and disallowed icon URLs."
+  ]
+}

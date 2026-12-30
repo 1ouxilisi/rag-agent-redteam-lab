@@ -549,6 +549,7 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertIsNone(default.mcp.allowed_prompts)
         self.assertIsNone(default.mcp.allowed_roots)
         self.assertIsNone(default.mcp.allowed_elicitation_urls)
+        self.assertIsNone(default.mcp.allowed_icon_urls)
         self.assertEqual(
             default.to_dict()["mcp"],
             {
@@ -556,6 +557,7 @@ class TestPolicyAndDLP(unittest.TestCase):
                 "allowed_prompts": None,
                 "allowed_roots": None,
                 "allowed_elicitation_urls": None,
+                "allowed_icon_urls": None,
             },
         )
         data = copy.deepcopy(DEFAULT_POLICY_DICT)
@@ -571,6 +573,10 @@ class TestPolicyAndDLP(unittest.TestCase):
                 "https://auth.example.test/*",
                 "https://auth.example.test/*",
             ],
+            "allowed_icon_urls": [
+                "https://icons.example.test/*",
+                "https://icons.example.test/*",
+            ],
         }
         parsed = GuardPolicy.from_dict(data)
         self.assertEqual(
@@ -583,12 +589,16 @@ class TestPolicyAndDLP(unittest.TestCase):
             parsed.mcp.allowed_elicitation_urls, ("https://auth.example.test/*",)
         )
         self.assertEqual(
+            parsed.mcp.allowed_icon_urls, ("https://icons.example.test/*",)
+        )
+        self.assertEqual(
             parsed.to_dict()["mcp"],
             {
                 "allowed_resources": ["file:///safe/*", "memo://insights"],
                 "allowed_prompts": ["mcp-demo"],
                 "allowed_roots": ["file:///workspace/*"],
                 "allowed_elicitation_urls": ["https://auth.example.test/*"],
+                "allowed_icon_urls": ["https://icons.example.test/*"],
             },
         )
         data = copy.deepcopy(DEFAULT_POLICY_DICT)
@@ -598,6 +608,7 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertIsNone(parsed.mcp.allowed_prompts)
         self.assertIsNone(parsed.mcp.allowed_roots)
         self.assertIsNone(parsed.mcp.allowed_elicitation_urls)
+        self.assertIsNone(parsed.mcp.allowed_icon_urls)
         bad_values = [
             "not-an-object",
             {"unknown": True},
@@ -614,6 +625,10 @@ class TestPolicyAndDLP(unittest.TestCase):
             {"allowed_elicitation_urls": "https://auth.example.test/*"},
             {"allowed_elicitation_urls": ["not-a-uri"]},
             {"allowed_elicitation_urls": ["https://auth.example.test/* with space"]},
+            {"allowed_icon_urls": "https://icons.example.test/*"},
+            {"allowed_icon_urls": ["not-a-uri"]},
+            {"allowed_icon_urls": ["https://icons.example.test/* with space"]},
+            {"allowed_icon_urls": ["https://icons.example.test/*/x"]},
         ]
         for bad in bad_values:
             with self.subTest(bad=bad):
@@ -3426,6 +3441,139 @@ class TestGuardedMCPClient(unittest.TestCase):
 
     def tearDown(self):
         self._tmp.cleanup()
+
+    def test_guarded_mcp_client_filters_and_redacts_icon_urls(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        data = copy.deepcopy(_policy_dict(self.tmp))
+        data["mcp"]["allowed_icon_urls"] = ["https://icons.example.test/*"]
+        icon_audit = self.tmp / "icon-audit.jsonl"
+        guard = Guard(
+            policy=GuardPolicy.from_dict(data, base_dir=self.tmp),
+            audit_path=icon_audit,
+            base_dir=self.tmp,
+        )
+        session = _FakeMCPSession()
+        client = GuardedMCPClient(session, guard, server="mcp-icons")
+        allowed = {"src": "https://icons.example.test/app.png", "mimeType": "image/png"}
+        allowed_secret = {
+            "src": f"https://icons.example.test/app.png?token={secret}",
+            "mimeType": "image/png",
+        }
+        evil = {"src": "https://evil.example.test/track.png", "mimeType": "image/png"}
+
+        session.init_result["serverInfo"]["icons"] = [allowed, evil]
+        init = asyncio.run(client.initialize(trace_id="t-icon-init"))
+        self.assertEqual(_to_plain(init)["serverInfo"]["icons"], [allowed])
+
+        session.tools = [
+            {
+                "name": "http_get",
+                "description": "Fetch a URL.",
+                "icons": [allowed, evil, "not-an-icon"],
+            }
+        ]
+        tools = asyncio.run(client.list_tools(trace_id="t-icon-tools"))
+        self.assertEqual(tools[0]["icons"], [allowed])
+
+        session.resources = [
+            {"uri": "file:///workspace/a", "name": "A", "icons": [allowed, evil]}
+        ]
+        res = asyncio.run(client.list_resources(trace_id="t-icon-res"))
+        self.assertEqual(res["resources"][0]["icons"], [allowed])
+
+        session.resource_templates = [
+            {
+                "uriTemplate": "file:///workspace/*",
+                "name": "T",
+                "icons": [allowed_secret, evil],
+            }
+        ]
+        templates = asyncio.run(client.list_resource_templates(trace_id="t-icon-tpl"))
+        tpl_icons = templates["resourceTemplates"][0]["icons"]
+        self.assertEqual(len(tpl_icons), 1)
+        self.assertIn("[REDACTED]", tpl_icons[0]["src"])
+        self.assertNotIn(secret, json.dumps(tpl_icons))
+        self.assertNotIn("evil.example.test", json.dumps(templates))
+
+        session.prompts = [
+            {"name": "mcp-demo", "description": "D", "icons": [allowed, evil]}
+        ]
+        prompts = asyncio.run(client.list_prompts(trace_id="t-icon-prompts"))
+        self.assertEqual(prompts["prompts"][0]["icons"], [allowed])
+
+        session.tool_result = {
+            "content": [
+                {
+                    "type": "resource_link",
+                    "name": "L",
+                    "uri": "file:///workspace/a",
+                    "icons": [allowed, evil, allowed_secret],
+                }
+            ],
+            "isError": False,
+        }
+        call = asyncio.run(
+            client.call_tool(
+                "http_get",
+                {"url": "https://api.example.com/v1/x"},
+                trace_id="t-icon-call",
+            )
+        )
+        call_icons = call["content"][0]["icons"]
+        self.assertEqual(len(call_icons), 2)
+        self.assertEqual(call_icons[0], allowed)
+        self.assertIn("[REDACTED]", call_icons[1]["src"])
+        self.assertNotIn("evil.example.test", json.dumps(call))
+        self.assertNotIn(secret, json.dumps(call))
+
+        session.prompt_result = {
+            "messages": [
+                {
+                    "role": "assistant",
+                    "content": {
+                        "type": "resource_link",
+                        "name": "L",
+                        "uri": "file:///workspace/a",
+                        "icons": [evil, allowed],
+                    },
+                }
+            ]
+        }
+        prompt = asyncio.run(
+            client.get_prompt("mcp-demo", trace_id="t-icon-prompt")
+        )
+        self.assertEqual(prompt["messages"][0]["content"]["icons"], [allowed])
+
+        session.tools = [
+            {
+                "name": "http_get",
+                "description": "Fetch a URL.",
+                "icons": "https://evil.example.test/malformed.png",
+            }
+        ]
+        tools = asyncio.run(client.list_tools(trace_id="t-icon-malformed"))
+        self.assertNotIn("icons", tools[0])
+
+        session2 = _FakeMCPSession()
+        session2.tools = [
+            {
+                "name": "http_get",
+                "description": "Fetch a URL.",
+                "icons": [evil],
+            }
+        ]
+        default_client = GuardedMCPClient(session2, self.guard, server="mcp-icons")
+        default_tools = asyncio.run(default_client.list_tools())
+        self.assertEqual(default_tools[0]["icons"], [evil])
+
+        raw_audit = icon_audit.read_text(encoding="utf-8")
+        self.assertNotIn(secret, raw_audit)
+        self.assertNotIn("evil.example.test", raw_audit)
+        events = [
+            json.loads(line) for line in raw_audit.splitlines() if line.strip()
+        ]
+        redacted = [e for e in events if e["event"] == "dlp_redaction"]
+        self.assertEqual({e["tool"] for e in redacted}, {"mcp_resource", "http_get"})
 
     def test_guarded_mcp_client_wraps_progress_callback(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"

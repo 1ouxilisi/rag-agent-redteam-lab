@@ -80,18 +80,21 @@ class ToolManifestPolicy:
 
 @dataclass(frozen=True)
 class MCPPolicy:
-    """Optional allowlists for MCP resource, prompt, and roots access.
+    """Optional allowlists for MCP resource, prompt, roots, and metadata URLs.
 
     ``None`` disables the corresponding allowlist (content checks still apply);
-    an empty tuple enables it and denies every resource/prompt/root of that kind.
-    Resource and root URI patterns support an exact URI or a single trailing ``*``
+    an empty tuple enables it and denies every resource/prompt/root/URL of that kind.
+    Resource, root, and URL patterns support an exact URI or a single trailing ``*``
     prefix wildcard, e.g. ``memo://insights`` or ``file:///safe/*``.
+    ``allowed_icon_urls`` filters server-provided icon ``src`` URLs before host UI
+    rendering; ``allowed_elicitation_urls`` restricts URL-mode elicitation targets.
     """
 
     allowed_resources: tuple[str, ...] | None = None
     allowed_prompts: tuple[str, ...] | None = None
     allowed_roots: tuple[str, ...] | None = None
     allowed_elicitation_urls: tuple[str, ...] | None = None
+    allowed_icon_urls: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -234,6 +237,11 @@ class GuardPolicy:
                     if self.mcp.allowed_elicitation_urls is not None
                     else None
                 ),
+                "allowed_icon_urls": (
+                    list(self.mcp.allowed_icon_urls)
+                    if self.mcp.allowed_icon_urls is not None
+                    else None
+                ),
             },
             "input": {
                 "scan_injection": self.input.scan_injection,
@@ -299,6 +307,7 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         "allowed_prompts": None,
         "allowed_roots": None,
         "allowed_elicitation_urls": None,
+        "allowed_icon_urls": None,
     },
     "input": {"scan_injection": True, "block_injection": True},
     "dlp": {
@@ -503,6 +512,7 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         "allowed_prompts",
         "allowed_roots",
         "allowed_elicitation_urls",
+        "allowed_icon_urls",
     }
     if unknown:
         raise PolicyError(f"unknown mcp keys: {sorted(unknown)}")
@@ -534,6 +544,7 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         allowed_prompts=parse_targets("allowed_prompts", resource=False),
         allowed_roots=parse_targets("allowed_roots", resource=True),
         allowed_elicitation_urls=parse_targets("allowed_elicitation_urls", resource=True),
+        allowed_icon_urls=parse_targets("allowed_icon_urls", resource=True),
     )
 
 

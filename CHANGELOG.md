@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.30.0 — 2026-12-30 — MCP 服务端元数据图标 URL 白名单
+
+- 策略扩展：`MCPPolicy` 新增 `allowed_icon_urls`（默认 `None`；空数组移除全部图标），`rag_guard/policy.py` 的 `_parse_mcp`、`to_dict` 与 `DEFAULT_POLICY_DICT` 同步；每项必须含 `://`，允许单个尾部 `*` 前缀通配，scheme 比较忽略大小写；`Guard.mcp_target_allowed` 新增 kind `icon_url`（复用精确 URI/尾部 `*` 规则）。
+- 客户端过滤：`GuardedMCPClient` 在 `initialize()` 重建 `InitializeResult` 前过滤 `serverInfo.icons`；`list_tools()` 在 `enforce_tool_manifest` 后过滤各工具 `icons`；`list_resources()` / `list_resource_templates()` / `list_prompts()` 在访问白名单过滤后过滤各条目 `icons`；`call_tool()` / `get_prompt()` 递归过滤 `type="resource_link"` 内容块的 `icons`。仅保留 `src` 为非空字符串且匹配白名单的图标映射；越界图标静默移除且不落原始 URL；白名单启用时 `icons` 非列表或条目非映射/缺 `src` 的畸形值 fail-closed 移除；未配置白名单时保持原行为。过滤发生在 `sanitize_tool_result` 之前，保留的允许图标 URL 继续走 DLP 脱敏与注入扫描。
+- 新增协议级案例：`scripts/mcp_icons_fixture_server.py`（官方 MCP Python SDK 低层 `Server` 构建的本地受控 fixture，真实 MCP stdio，`serverInfo`、工具、资源、资源模板、提示词与 `ResourceLink` 结果均携带允许/越界/带合成密钥图标）、`scripts/mcp_icon_url_case.py`、`examples/rag_guard_mcp_icon_urls_policy.json`（`mcp.allowed_icon_urls=["https://icons.example.test/*"]`）、`docs/MCP_ICON_URL_CASE.md`、`docs/mcp_icon_url_case.json`。结果 `result=PASS`：`serverInfo`/工具/资源/提示词/恢复请求仅保留允许图标；资源模板、`tools/call` 与 `prompts/get` 的 `ResourceLink` 中允许带合成密钥 URL 脱敏为 `[REDACTED]`、越界图标移除；所有受守卫输出不含 `evil.example.test` 与原始密钥；审计 `dlp_redaction=3`（`dlp_tools=["icon_link","mcp_prompt","mcp_resource"]`）、无 `tool_output_blocked`，原始密钥与越界图标 URL 未入审计。
+- 合并说明：远端并行已发布 `v1.29.0`（告警发件箱运维闭环、Prometheus 指标、时间窗导出、保留期清理与 pending 删除确认），本版本基于该提交合并并顺延为 `1.30.0`，保留其告警功能与 `tests/test_alerts.py` 20 条测试。
+- 文档与版本同步：`docs/rag_guard.md` 3.2 节增加图标 URL 过滤说明、策略示例增加 `allowed_icon_urls` 并新增 3.16 节，更新测试计数（`test_rag_guard.py` 281 条、rag-guard 321 条、全仓 419 条）；`docs/rag_guard_threat_model.md`、`README.md`、中英文落地页与 fuzz 报告增加 1.30.0 边界/案例与版本；全部 MCP 协议案例 JSON 与 `docs/rag_guard_fuzz.json` 按 1.30.0 重跑；版本升至 `1.30.0`（`pyproject.toml`、`rag_guard/__init__.py`、SARIF 默认版本、Webhook User-Agent、release workflow 默认标签、`CITATION.cff`、`docs/openapi.json` 与文档）。
+- 测试与验证：`tests/test_rag_guard.py` 的 MCP 策略测试扩展 `allowed_icon_urls` 默认/往返/非法值覆盖，`TestGuardedMCPClient` 新增 `test_guarded_mcp_client_filters_and_redacts_icon_urls` 1 条（`serverInfo`、工具、资源、资源模板、提示词与 `ResourceLink` 结果过滤、允许带密钥 URL 脱敏、畸形 `icons` fail-closed、未配置白名单保持原行为、审计不落原始密钥/越界 URL）；rag-guard 单测 321 条（`test_rag_guard.py` 281 + `test_rag_guard_ops.py` 11 + `test_rag_guard_rbac.py` 7 + `test_alerts.py` 20 + `wsgi_errors` 2），全仓离线单测 419 条；rag-guard fuzz `705/705`；新增 `mcp_icon_url_case.py` 与既有 MCP 协议案例均 `PASS`；`ruff`/`selfcheck` 通过；全仓门禁 `41/41 steps in 345.2s`，`Ran 419 tests in 81.833s`，functional checks `56/56`（日志 `/tmp/rag-guard-check-130.log`）。
+
 ## v1.29.0 — 2026-12-30 — 告警发件箱运维闭环、指标导出与保留期清理
 
 - 新增 `AlertOutbox.summary()`：汇总 `pending/delivered/dead`、到期待重试数量、最老 pending/dead 记录年龄、下一次重试时间、剩余等待时间和高频错误；`prometheus_metrics()` 输出状态计数、到期数、积压年龄、死信年龄和下次重试时间，便于接入 Prometheus 告警。
