@@ -85,17 +85,39 @@ _TEXTUAL_BLOB_MIMES = frozenset(
         "application/x-ndjson",
         "application/csv",
         "application/x-www-form-urlencoded",
+        "application/tab-separated-values",
         "application/sql",
         "application/graphql",
     }
 )
+_CSV_BLOB_MIMES = frozenset({"text/csv", "application/csv"})
+_TSV_BLOB_MIMES = frozenset(
+    {
+        "text/tab-separated-values",
+        "application/tab-separated-values",
+        "text/tsv",
+    }
+)
+_YAML_BLOB_MIMES = frozenset(
+    {
+        "application/yaml",
+        "application/x-yaml",
+        "text/yaml",
+        "text/x-yaml",
+    }
+)
+
+
+def _normalized_blob_mime(mime_type: Any) -> str:
+    """Return the lower-case base MIME type without parameters, or an empty string."""
+    if not isinstance(mime_type, str):
+        return ""
+    return mime_type.split(";", 1)[0].strip().lower()
 
 
 def _is_textual_blob_mime(mime_type: Any) -> bool:
     """Return whether a MCP blob MIME type denotes inspectable UTF-8 text."""
-    if not isinstance(mime_type, str):
-        return False
-    base = mime_type.split(";", 1)[0].strip().lower()
+    base = _normalized_blob_mime(mime_type)
     if not base:
         return False
     return (
@@ -103,6 +125,7 @@ def _is_textual_blob_mime(mime_type: Any) -> bool:
         or base in _TEXTUAL_BLOB_MIMES
         or base.endswith("+json")
         or base.endswith("+xml")
+        or base.endswith("+yaml")
     )
 
 
@@ -952,9 +975,51 @@ class GuardedMCPClient:
                 server=self.server, trace_id=trace_id
             )
             raise AssertionError("unreachable")
-        clean_text = self.guard.sanitize_tool_result(
-            decoded, tool="mcp_blob_resource", trace_id=trace_id
-        )
+        base_mime = _normalized_blob_mime(mime_type)
+        structured = False
+        preclean = decoded
+        if base_mime == "application/x-www-form-urlencoded":
+            preclean = self.guard.redact_form_urlencoded(
+                decoded,
+                source="mcp_blob",
+                trace_id=trace_id,
+                tool="mcp_blob_resource",
+            )
+            structured = True
+        elif base_mime in _CSV_BLOB_MIMES:
+            preclean = self.guard.redact_csv_like_fields(
+                decoded,
+                delimiter=",",
+                source="mcp_blob",
+                trace_id=trace_id,
+                tool="mcp_blob_resource",
+            )
+            structured = True
+        elif base_mime in _TSV_BLOB_MIMES:
+            preclean = self.guard.redact_csv_like_fields(
+                decoded,
+                delimiter="\t",
+                source="mcp_blob",
+                trace_id=trace_id,
+                tool="mcp_blob_resource",
+            )
+            structured = True
+        elif base_mime in _YAML_BLOB_MIMES or base_mime.endswith("+yaml"):
+            preclean = self.guard.redact_yaml_like_fields(
+                decoded,
+                source="mcp_blob",
+                trace_id=trace_id,
+                tool="mcp_blob_resource",
+            )
+            structured = True
+        if structured:
+            clean_text = self.guard.enforce_tool_result_injection(
+                preclean, tool="mcp_blob_resource", trace_id=trace_id
+            )
+        else:
+            clean_text = self.guard.sanitize_tool_result(
+                preclean, tool="mcp_blob_resource", trace_id=trace_id
+            )
         if not isinstance(clean_text, str):
             clean_text = str(clean_text)
         result = dict(item)

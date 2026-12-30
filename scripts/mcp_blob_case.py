@@ -45,11 +45,15 @@ from mcp_blob_fixture_server import (  # noqa: E402
     BINARY_URI,
     CONFIG_JSON,
     CONFIG_URI,
+    CSV_URI,
+    FORM_URI,
     INJECTION_URI,
     NO_MIME_JSON,
     NO_MIME_URI,
     NOTES_URI,
     STRUCTURED_JSON,
+    TSV_URI,
+    YAML_URI,
 )
 
 from rag_guard import Guard, GuardDenied, __version__, load_policy  # noqa: E402
@@ -65,6 +69,13 @@ SECRETS = [
     "structured-secret",
     "missing-mime-secret",
     "sk-zyxwvutsrqponmlkjihgfedc",
+    "yaml-secret",
+    "yaml-api-key",
+    "csv-secret",
+    "second-secret",
+    "tsv-secret",
+    "form-secret",
+    "form-api-key",
 ]
 
 
@@ -103,6 +114,12 @@ def _audit_summary(audit_path: Path) -> dict[str, Any]:
         "blocked_tools": sorted({str(e.get("tool")) for e in blocked}),
         "dlp_blob_resource_redactions": sum(
             1 for e in redacted if e.get("tool") == "mcp_blob_resource"
+        ),
+        "dlp_mcp_blob_source_events": sum(
+            1
+            for e in redacted
+            if e.get("tool") == "mcp_blob_resource"
+            and e.get("source") == "mcp_blob"
         ),
         "audit_leaked_secrets": [
             secret for secret in SECRETS if secret.lower() in lowered
@@ -197,6 +214,18 @@ async def _run_flow() -> dict[str, Any]:
             prompt_blob = prompt_result["messages"][0]["content"]["resource"]["blob"]
             prompt_text = _decode_blob(prompt_blob)
 
+            yaml_read = await client.read_resource(YAML_URI, trace_id="mbc-read-yaml")
+            yaml_text = _decode_blob(yaml_read["contents"][0]["blob"])
+
+            csv_read = await client.read_resource(CSV_URI, trace_id="mbc-read-csv")
+            csv_text = _decode_blob(csv_read["contents"][0]["blob"])
+
+            tsv_read = await client.read_resource(TSV_URI, trace_id="mbc-read-tsv")
+            tsv_text = _decode_blob(tsv_read["contents"][0]["blob"])
+
+            form_read = await client.read_resource(FORM_URI, trace_id="mbc-read-form")
+            form_text = _decode_blob(form_read["contents"][0]["blob"])
+
             recovery = await client.read_resource(NOTES_URI, trace_id="mbc-recovery")
             recovery_text = _decode_blob(recovery["contents"][0]["blob"])
 
@@ -254,6 +283,32 @@ async def _run_flow() -> dict[str, Any]:
                 "passed": prompt_text == "prompt token [REDACTED]"
                 and "sk-zyxwvutsrqponmlkjihgfedc" not in prompt_text,
             },
+            "read_yaml": {
+                "mime_type": yaml_read["contents"][0].get("mimeType"),
+                "decoded": yaml_text,
+                "passed": "password: [REDACTED]" in yaml_text
+                and "api_key: [REDACTED]" in yaml_text
+                and "user: alice" in yaml_text
+                and "yaml-secret" not in yaml_text
+                and "yaml-api-key" not in yaml_text,
+            },
+            "read_csv": {
+                "mime_type": csv_read["contents"][0].get("mimeType"),
+                "decoded": csv_text,
+                "passed": csv_text
+                == "user,password\nalice,[REDACTED]\nbob,[REDACTED]\n",
+            },
+            "read_tsv": {
+                "mime_type": tsv_read["contents"][0].get("mimeType"),
+                "decoded": tsv_text,
+                "passed": tsv_text == "user\tpassword\nalice\t[REDACTED]\n",
+            },
+            "read_form": {
+                "mime_type": form_read["contents"][0].get("mimeType"),
+                "decoded": form_text,
+                "passed": form_text
+                == "user=alice&password=%5BREDACTED%5D&api_key=%5BREDACTED%5D&note=ok",
+            },
             "server_reads": reads,
             "recovery": {
                 "decoded": recovery_text,
@@ -291,6 +346,14 @@ def build_report() -> tuple[dict[str, Any], list[str], dict[str, Any]]:
             and entry.get("tool") == "mcp_blob_resource"
         ):
             failures.append(f"{name} was not blocked with {code} via mcp_blob_resource")
+    if not cases["read_yaml"]["passed"]:
+        failures.append("YAML blob credential fields were not redacted")
+    if not cases["read_csv"]["passed"]:
+        failures.append("CSV blob credential column was not redacted")
+    if not cases["read_tsv"]["passed"]:
+        failures.append("TSV blob credential column was not redacted")
+    if not cases["read_form"]["passed"]:
+        failures.append("form-urlencoded blob credential fields were not redacted")
     if not cases["call_blob_tool"]["passed"]:
         failures.append("embedded tool blob was not redacted or structuredContent was altered")
     if not cases["prompt_blob"]["passed"]:
@@ -303,6 +366,10 @@ def build_report() -> tuple[dict[str, Any], list[str], dict[str, Any]]:
         NO_MIME_URI: 1,
         INJECTION_URI: 1,
         BAD_BASE64_URI: 1,
+        YAML_URI: 1,
+        CSV_URI: 1,
+        TSV_URI: 1,
+        FORM_URI: 1,
     }
     if cases["server_reads"] != expected_reads:
         failures.append("server-side read counts mismatch")
@@ -321,8 +388,10 @@ def build_report() -> tuple[dict[str, Any], list[str], dict[str, Any]]:
         failures.append("mcp_access_denied trace ids mismatch")
     if audit["dlp_tools"] != ["mcp_blob_resource"]:
         failures.append("dlp_redaction tool mismatch")
-    if audit["dlp_blob_resource_redactions"] != 5:
-        failures.append("expected five blob resource DLP redactions")
+    if audit["dlp_blob_resource_redactions"] != 9:
+        failures.append("expected nine blob resource DLP redactions")
+    if audit["dlp_mcp_blob_source_events"] != 4:
+        failures.append("expected four MIME-aware structured blob DLP events")
     if audit["blocked_tools"] != ["mcp_blob_resource"]:
         failures.append("tool_output_blocked tool mismatch")
     if audit["audit_leaked_secrets"]:
@@ -338,6 +407,10 @@ def build_report() -> tuple[dict[str, Any], list[str], dict[str, Any]]:
         "read_notes": "redacted" if cases["read_notes"]["passed"] else "fail",
         "read_binary": "unchanged" if cases["read_binary"]["passed"] else "fail",
         "read_no_mime": "unchanged" if cases["read_no_mime"]["passed"] else "fail",
+        "read_yaml": "redacted" if cases["read_yaml"]["passed"] else "fail",
+        "read_csv": "redacted" if cases["read_csv"]["passed"] else "fail",
+        "read_tsv": "redacted" if cases["read_tsv"]["passed"] else "fail",
+        "read_form": "redacted" if cases["read_form"]["passed"] else "fail",
         "read_injection": "blocked" if cases["read_injection"].get("blocked") else "fail",
         "read_bad_base64": "blocked"
         if cases["read_bad_base64"].get("blocked")
@@ -372,6 +445,7 @@ def build_report() -> tuple[dict[str, Any], list[str], dict[str, Any]]:
         "notes": [
             "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio blob resources and embedded blob content blocks.",
             "When mcp.inspect_blob_resources is true, text-like MCP blob resources (text/*, JSON/XML/YAML/TOML/CSV/form-urlencoded etc.) are base64-decoded, passed through the normal DLP and prompt-injection guards, and re-encoded when text changes; non-text or missing-MIME blobs are left untouched.",
+            "MIME-aware structured DLP redacts YAML credential keys (application/yaml, text/yaml, +yaml), CSV/TSV credential columns (text/csv, text/tab-separated-values, application/csv, +yaml), and URL-encoded form credential fields (application/x-www-form-urlencoded) before the common prompt-injection check; JSON/XML markup fields are handled by the normal embedded DLP path.",
             "A raw unguarded session read is included as evidence that the fixture blob contains plaintext secrets before the guard runs.",
             "Blob injection is blocked fail-closed with GuardDenied(code='tool_output_blocked', tool='mcp_blob_resource'); malformed textual base64 or non-UTF-8 text is blocked fail-closed with GuardDenied(code='mcp_blob_decode_failed', tool='mcp_blob_resource') and audited as mcp_access_denied kind='blob_resource'.",
             "structuredContent dictionaries are not MCP resource content blocks and are not decoded as blobs; audit events omit raw blob values and secrets.",

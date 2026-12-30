@@ -28,6 +28,10 @@ BINARY_URI = "file:///workspace/safe/data.bin"
 NO_MIME_URI = "file:///workspace/safe/unknown.dat"
 INJECTION_URI = "file:///workspace/safe/injection.txt"
 BAD_BASE64_URI = "file:///workspace/safe/bad.txt"
+YAML_URI = "file:///workspace/safe/config.yaml"
+CSV_URI = "file:///workspace/safe/users.csv"
+TSV_URI = "file:///workspace/safe/users.tsv"
+FORM_URI = "file:///workspace/safe/form.txt"
 
 CONFIG_JSON = '{"password":"hunter2-secret","note":"hello"}'
 NOTES_TEXT = "hello sk-abcdefghijklmnopqrstuvwx"
@@ -36,6 +40,10 @@ TOOL_JSON = '{"api_key":"toolsecret-value","ok":true}'
 PROMPT_TEXT = "prompt token sk-zyxwvutsrqponmlkjihgfedc"
 STRUCTURED_JSON = '{"password":"structured-secret"}'
 NO_MIME_JSON = '{"password":"missing-mime-secret"}'
+YAML_TEXT = "user: alice\npassword: yaml-secret\napi_key: yaml-api-key\n"
+CSV_TEXT = "user,password\nalice,csv-secret\nbob,second-secret\n"
+TSV_TEXT = "user\tpassword\nalice\ttsv-secret\n"
+FORM_TEXT = "user=alice&password=form-secret&api_key=form-api-key&note=ok"
 
 
 def _b64_text(text: str) -> str:
@@ -116,6 +124,30 @@ def build_server() -> Server:
                 uri=NO_MIME_URI,
                 description="Blob without MIME type",
             ),
+            types.Resource(
+                name="YAML config",
+                uri=YAML_URI,
+                description="YAML credential blob",
+                mimeType="application/yaml",
+            ),
+            types.Resource(
+                name="Users CSV",
+                uri=CSV_URI,
+                description="CSV credential-column blob",
+                mimeType="text/csv",
+            ),
+            types.Resource(
+                name="Users TSV",
+                uri=TSV_URI,
+                description="TSV credential-column blob",
+                mimeType="text/tab-separated-values",
+            ),
+            types.Resource(
+                name="Form body",
+                uri=FORM_URI,
+                description="URL-encoded form credential blob",
+                mimeType="application/x-www-form-urlencoded",
+            ),
         ]
 
     async def handle_read_resource(
@@ -168,6 +200,38 @@ def build_server() -> Server:
                     uri=BAD_BASE64_URI,
                     mimeType="text/plain",
                     blob="@@not-base64@@",
+                )
+            ]
+        elif target == YAML_URI:
+            contents = [
+                types.BlobResourceContents(
+                    uri=YAML_URI,
+                    mimeType="application/yaml; charset=utf-8",
+                    blob=_b64_text(YAML_TEXT),
+                )
+            ]
+        elif target == CSV_URI:
+            contents = [
+                types.BlobResourceContents(
+                    uri=CSV_URI,
+                    mimeType="text/csv",
+                    blob=_b64_text(CSV_TEXT),
+                )
+            ]
+        elif target == TSV_URI:
+            contents = [
+                types.BlobResourceContents(
+                    uri=TSV_URI,
+                    mimeType="text/tab-separated-values",
+                    blob=_b64_text(TSV_TEXT),
+                )
+            ]
+        elif target == FORM_URI:
+            contents = [
+                types.BlobResourceContents(
+                    uri=FORM_URI,
+                    mimeType="application/x-www-form-urlencoded",
+                    blob=_b64_text(FORM_TEXT),
                 )
             ]
         else:

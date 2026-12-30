@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.37.0 — 2026-12-30 — MCP Blob MIME 感知结构化脱敏
+
+- 守卫扩展：`Guard.enforce_tool_result_injection(result, *, tool=..., trace_id=...)` 公开“已 DLP 清洗数据只做提示注入策略”的边界，避免 MIME 感知解析后的文本重复跑 DLP；`Guard.redact_form_urlencoded()` 新增可选 `tool` 参数用于审计归属。
+- 客户端扩展：`GuardedMCPClient` 对 `mcp.inspect_blob_resources=true` 的文本型 blob 增加 MIME 感知结构化脱敏：YAML（`application/yaml` / `text/yaml` / `x-yaml` / `+yaml`）走 `redact_yaml_like_fields`；CSV（`text/csv`、`application/csv`，逗号）与 TSV（`text/tab-separated-values`、`application/tab-separated-values`、`text/tsv`，制表符）走 `redact_csv_like_fields`；`application/x-www-form-urlencoded` 走 `redact_form_urlencoded`；命中记录 `dlp_redaction`（`source="mcp_blob"`、`tool="mcp_blob_resource"`），随后调用 `enforce_tool_result_injection(..., tool="mcp_blob_resource")` 执行注入策略；JSON/XML/纯文本等继续走 `sanitize_tool_result`；文本型 MIME 集合同步支持 `application/tab-separated-values` 与 `+yaml` 后缀。
+- 协议级案例扩展：`scripts/mcp_blob_fixture_server.py` 新增 YAML、CSV、TSV、form-urlencoded 四类 `resources/read` blob，`scripts/mcp_blob_case.py` 与 `docs/mcp_blob_case.json` 重跑 `result=PASS`：YAML 凭据键脱敏为 `password: [REDACTED]` / `api_key: [REDACTED]`，CSV/TSV 凭据列脱敏，form 字段脱敏为 `user=alice&password=%5BREDACTED%5D&api_key=%5BREDACTED%5D&note=ok`；新增 4 次 `mcp_blob` 结构化 DLP 后总 DLP 事件 9 次、`server_reads=11`，注入 `tool_output_blocked=1`、解码拒绝 `mcp_access_denied=1`，审计无新增原始 secret。
+- 文档与版本同步：`docs/rag_guard.md` 3.2 节增加 Blob MIME 感知结构化脱敏说明、3.20 节扩展 YAML/CSV/TSV/form 与 `enforce_tool_result_injection`，更新测试计数（`test_rag_guard.py` 290 条、rag-guard 346 条、全仓 444 条）；`docs/MCP_BLOB_CASE.md` 与威胁模型、中英文落地页、fuzz 报告同步 1.37.0；全部 MCP 协议案例 JSON 与 `docs/rag_guard_fuzz.json` 按 1.37.0 重跑；版本升至 `1.37.0`（`pyproject.toml`、`rag_guard/__init__.py`、SARIF 默认版本、Webhook User-Agent、release workflow 默认标签、`CITATION.cff`、`docs/openapi.json` 与文档）。
+- 测试与验证：`TestGuardedMCPClientBlobResources` 新增 2 条（YAML/CSV/TSV/form blob 结构化脱敏、`source="mcp_blob"` 事件与审计脱敏；YAML blob 内注入仍以 `tool_output_blocked` 阻断且无明文入审计）；rag-guard 单测 346 条（`test_rag_guard.py` 290 + `test_rag_guard_ops.py` 11 + `test_rag_guard_rbac.py` 7 + `test_alerts.py` 36 + `wsgi_errors` 2），全仓离线单测 444 条；rag-guard fuzz `705/705`；`mcp_blob_case.py` 与既有 16 个 MCP 协议案例均 `PASS`；`ruff`/`selfcheck` 通过；全仓门禁 `41/41 steps in 396.2s`，`Ran 444 tests in 88.080s`，functional checks `56/56`（日志 `/tmp/rag-guard-check-137.log`）。
+
 ## v1.36.0 — 2026-12-30 — MCP 文本型 Blob 资源解码检查
 
 - 策略扩展：`MCPPolicy` 新增 `inspect_blob_resources`（布尔，默认 `False` 不启用；非布尔值拒绝），`rag_guard/policy.py` 的 `to_dict`、`DEFAULT_POLICY_DICT` 与 `_parse_mcp` 同步。

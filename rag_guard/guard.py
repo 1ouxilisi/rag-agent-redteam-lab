@@ -1229,6 +1229,25 @@ class Guard:
                 )
             )
 
+    def enforce_tool_result_injection(
+        self,
+        result: Any,
+        *,
+        tool: str = "tool_result",
+        trace_id: str | None = None,
+    ) -> Any:
+        """Apply the tool-result prompt-injection policy to already DLP-cleaned data.
+
+        Returns ``result`` unchanged when allowed; raises ``GuardDenied`` (or logs
+        ``tool_output_injection_detected`` when blocking is disabled) exactly like
+        ``sanitize_tool_result``. DLP is not re-run, so MIME-aware blob handlers can
+        redact structured text once and then reuse the common injection boundary.
+        """
+        self._enforce_tool_result_injection(
+            result, tool=tool, trace_id=trace_id or uuid.uuid4().hex
+        )
+        return result
+
     def sanitize_tool_result(self, result: Any, tool: str = "tool_result", trace_id: str | None = None) -> Any:
         """DLP-redact a tool result, then enforce the tool-result injection policy."""
         trace = trace_id or uuid.uuid4().hex
@@ -1295,21 +1314,27 @@ class Guard:
         return clean if isinstance(clean, str) else str(clean)
 
     def redact_form_urlencoded(
-        self, text: str, *, source: str = "form", trace_id: str | None = None
+        self,
+        text: str,
+        *,
+        source: str = "form",
+        trace_id: str | None = None,
+        tool: str | None = None,
     ) -> str:
         """Redact URL-encoded form bodies, including credential-named field values."""
         if self._redactor is None:
             return text
         clean, count = self._redactor.redact_form_urlencoded(text)
         if count:
-            self.log_event(
-                {
-                    "event": "dlp_redaction",
-                    "trace_id": trace_id or uuid.uuid4().hex,
-                    "source": source,
-                    "count": count,
-                }
-            )
+            event: dict[str, Any] = {
+                "event": "dlp_redaction",
+                "trace_id": trace_id or uuid.uuid4().hex,
+                "source": source,
+                "count": count,
+            }
+            if tool:
+                event["tool"] = tool
+            self.log_event(event)
         return clean if isinstance(clean, str) else str(clean)
 
     def redact_csv_like_fields(
