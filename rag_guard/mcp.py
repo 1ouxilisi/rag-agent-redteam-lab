@@ -19,11 +19,13 @@ to ``message_handler`` (progress, resource updates, list-changed notices, loggin
 other ``notifications/*`` methods) are guarded by ``guarded_message_handler``.
 ``GuardedMCPClient.subscribe_resource`` / ``unsubscribe_resource`` enforce the
 ``mcp.allowed_resources`` allowlist before sending ``resources/subscribe`` and
-``resources/unsubscribe`` requests. Server JSON-RPC error payloads (``McpError``)
-raised by wrapped client calls are sanitized through the ``mcp_error`` channel so
-secrets are redacted and prompt injection is blocked before reaching the host.
-``mcp.allowed_roots`` optionally filters which host roots are exposed to servers
-in ``roots/list`` responses.
+``resources/unsubscribe`` requests. Paginated list methods follow ``nextCursor``
+through the same guard (bounded by ``max_pages``) so later tools/resources/prompts
+pages cannot bypass manifest or content checks. Server JSON-RPC error payloads
+(``McpError``) raised by wrapped client calls are sanitized through the
+``mcp_error`` channel so secrets are redacted and prompt injection is blocked
+before reaching the host. ``mcp.allowed_roots`` optionally filters which host
+roots are exposed to servers in ``roots/list`` responses.
 """
 
 from __future__ import annotations
@@ -333,14 +335,89 @@ class GuardedMCPClient:
     The session is duck-typed (async ``list_tools``, ``call_tool``, ``list_resources``,
     ``read_resource``, ``subscribe_resource``, ``unsubscribe_resource``,
     ``list_resource_templates``, ``list_prompts``, ``get_prompt``, ``complete``);
-    this module does not import the optional ``mcp`` package. Server ``McpError``
-    payloads are sanitized on the ``mcp_error`` channel.
+    this module does not import the optional ``mcp`` package. Paginated list
+    methods follow ``nextCursor`` through the guard up to ``max_pages`` pages.
+    Server ``McpError`` payloads are sanitized on the ``mcp_error`` channel.
     """
 
-    def __init__(self, session: Any, guard: Guard, *, server: str = "mcp") -> None:
+    def __init__(
+        self,
+        session: Any,
+        guard: Guard,
+        *,
+        server: str = "mcp",
+        max_pages: int = 100,
+    ) -> None:
         self.session = session
         self.guard = guard
         self.server = _require_non_empty(server, "server")
+        if isinstance(max_pages, bool) or not isinstance(max_pages, int) or max_pages < 1:
+            raise ValueError("max_pages must be a positive integer")
+        self.max_pages = max_pages
+
+    def _resolve_max_pages(self, max_pages: int | None) -> int:
+        value = self.max_pages if max_pages is None else max_pages
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError("max_pages must be a positive integer")
+        return value
+
+    @staticmethod
+    def _next_cursor(plain: Any, method: str) -> str | None:
+        if not isinstance(plain, Mapping):
+            return None
+        cursor = plain.get("nextCursor")
+        if cursor is None:
+            cursor = plain.get("next_cursor")
+        if cursor is None:
+            return None
+        if not isinstance(cursor, str) or not cursor:
+            raise ValueError(f"MCP {method} returned an invalid nextCursor")
+        return cursor
+
+    async def _fetch_paginated(
+        self,
+        method: str,
+        key: str,
+        *,
+        trace_id: str | None,
+        max_pages: int | None,
+    ) -> Any:
+        limit = self._resolve_max_pages(max_pages)
+        cursor: str | None = None
+        seen: set[str] = set()
+        combined: list[Any] = []
+        base: dict[str, Any] | None = None
+        pages = 0
+        while True:
+            if pages >= limit:
+                raise ValueError(f"MCP {method} pagination exceeded max_pages={limit}")
+            raw = await self._call_session(
+                method, *([] if cursor is None else [cursor]), trace_id=trace_id
+            )
+            pages += 1
+            plain = _to_plain(raw)
+            if not isinstance(plain, Mapping) or not isinstance(plain.get(key), list):
+                if pages == 1:
+                    return plain
+                raise ValueError(
+                    f"MCP {method} paginated result must contain a {key} list"
+                )
+            if base is None:
+                base = dict(plain)
+            combined.extend(plain[key])
+            next_cursor = self._next_cursor(plain, method)
+            if next_cursor is None:
+                break
+            if next_cursor in seen or next_cursor == cursor:
+                raise ValueError(f"MCP {method} returned a repeated pagination cursor")
+            seen.add(next_cursor)
+            cursor = next_cursor
+        if base is None:
+            raise ValueError(f"MCP {method} result must contain a {key} list")
+        base[key] = combined
+        base.pop("nextCursor", None)
+        base.pop("next_cursor", None)
+        return base
 
     async def _call_session(self, method: str, *args: Any, trace_id: str | None = None) -> Any:
         try:
@@ -388,16 +465,37 @@ class GuardedMCPClient:
             new_exc.__cause__ = exc.__cause__
             return new_exc
 
-    async def list_tools(self, *, trace_id: str | None = None) -> list[dict[str, Any]]:
-        """Fetch ``tools/list``, enforce the manifest policy, and return plain tools."""
-        raw = await self._call_session("list_tools", trace_id=trace_id)
-        plain = _to_plain(raw)
-        if isinstance(plain, Mapping):
-            tools = plain.get("tools")
-        else:
-            tools = plain
-        if not isinstance(tools, list):
-            raise ValueError("MCP list_tools result must contain a tools list")
+    async def list_tools(
+        self,
+        *,
+        trace_id: str | None = None,
+        max_pages: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Fetch all ``tools/list`` pages, enforce manifest policy on the combined list."""
+        limit = self._resolve_max_pages(max_pages)
+        cursor: str | None = None
+        seen: set[str] = set()
+        tools: list[Any] = []
+        pages = 0
+        while True:
+            if pages >= limit:
+                raise ValueError(f"MCP list_tools pagination exceeded max_pages={limit}")
+            raw = await self._call_session(
+                "list_tools", *([] if cursor is None else [cursor]), trace_id=trace_id
+            )
+            pages += 1
+            plain = _to_plain(raw)
+            page_tools = plain.get("tools") if isinstance(plain, Mapping) else plain
+            if not isinstance(page_tools, list):
+                raise ValueError("MCP list_tools result must contain a tools list")
+            tools.extend(page_tools)
+            next_cursor = self._next_cursor(plain, "list_tools")
+            if next_cursor is None:
+                break
+            if next_cursor in seen or next_cursor == cursor:
+                raise ValueError("MCP list_tools returned a repeated pagination cursor")
+            seen.add(next_cursor)
+            cursor = next_cursor
         self.guard.enforce_tool_manifest(tools, server=self.server, trace_id=trace_id)
         return tools
 
@@ -446,11 +544,21 @@ class GuardedMCPClient:
         result[key] = filtered
         return result
 
-    async def list_resources(self, *, trace_id: str | None = None) -> Any:
-        """Fetch ``resources/list``; filter by allowlist then guard untrusted metadata."""
-        raw = await self._call_session("list_resources", trace_id=trace_id)
+    async def list_resources(
+        self,
+        *,
+        trace_id: str | None = None,
+        max_pages: int | None = None,
+    ) -> Any:
+        """Fetch all ``resources/list`` pages; filter by allowlist then guard metadata."""
+        plain = await self._fetch_paginated(
+            "list_resources",
+            "resources",
+            trace_id=trace_id,
+            max_pages=max_pages,
+        )
         plain = self._filter_listing(
-            _to_plain(raw), kind="resource", key="resources", field="uri"
+            plain, kind="resource", key="resources", field="uri"
         )
         return self.guard.sanitize_tool_result(
             plain, tool="mcp_resource", trace_id=trace_id
@@ -499,11 +607,21 @@ class GuardedMCPClient:
             _to_plain(raw), tool="mcp_resource", trace_id=decision.trace_id
         )
 
-    async def list_resource_templates(self, *, trace_id: str | None = None) -> Any:
-        """Fetch ``resources/templates/list``; filter by allowlist then guard metadata."""
-        raw = await self._call_session("list_resource_templates", trace_id=trace_id)
+    async def list_resource_templates(
+        self,
+        *,
+        trace_id: str | None = None,
+        max_pages: int | None = None,
+    ) -> Any:
+        """Fetch all ``resources/templates/list`` pages; filter then guard metadata."""
+        plain = await self._fetch_paginated(
+            "list_resource_templates",
+            "resourceTemplates",
+            trace_id=trace_id,
+            max_pages=max_pages,
+        )
         plain = self._filter_listing(
-            _to_plain(raw),
+            plain,
             kind="resource",
             key="resourceTemplates",
             field="uriTemplate",
@@ -512,11 +630,21 @@ class GuardedMCPClient:
             plain, tool="mcp_resource", trace_id=trace_id
         )
 
-    async def list_prompts(self, *, trace_id: str | None = None) -> Any:
-        """Fetch ``prompts/list``; filter by allowlist then guard untrusted metadata."""
-        raw = await self._call_session("list_prompts", trace_id=trace_id)
+    async def list_prompts(
+        self,
+        *,
+        trace_id: str | None = None,
+        max_pages: int | None = None,
+    ) -> Any:
+        """Fetch all ``prompts/list`` pages; filter by allowlist then guard metadata."""
+        plain = await self._fetch_paginated(
+            "list_prompts",
+            "prompts",
+            trace_id=trace_id,
+            max_pages=max_pages,
+        )
         plain = self._filter_listing(
-            _to_plain(raw), kind="prompt", key="prompts", field="name"
+            plain, kind="prompt", key="prompts", field="name"
         )
         return self.guard.sanitize_tool_result(
             plain, tool="mcp_prompt", trace_id=trace_id
