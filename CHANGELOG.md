@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-30 — rag-guard 1.2.0（输入防护、指标与发布版本同步）
+
+- 新增用户/模型输入扫描与阻断策略，覆盖模型请求输入、工具调用参数和后续消息进入模型前的统一检查；命中阻断规则时返回明确的拒绝决策与审计事件，避免仅依赖工具结果扫描形成单点防护。
+- 新增 CLI 输入检查能力，可在本地或 CI 中对输入文本执行扫描，并以退出码区分通过、阻断和参数错误。
+- 新增 Prometheus 指标，暴露输入拦截、工具结果拦截、DLP 命中、审计与请求处理等计数，便于生产环境观察防护触发情况。
+- 补强多层 Base64 密钥识别与脱敏，对编码后嵌入的凭据、跨层编码和常见变体进行解码检测，避免密钥经多层编码后绕过 DLP。
+- 测试与验证：全仓离线测试 `223 passed`、`212 subtests passed`；CLI 实测命中阻断并返回退出码 `2`；`git diff --check` 通过。
+- 发布同步：`pyproject.toml`、`rag_guard/__init__.py`、SARIF 默认版本与 release workflow 默认标签统一升级至 `1.2.0`。
+
 ## 2026-12-30 — rag-guard 1.1.0（工具结果提示注入边界）
 
 - 新增独立安全边界：`Guard.execute` / `SafeToolkit` 的工具返回值是继知识库入库之后的另一条不可信输入进入模型通道（`http_get` 外部页面、文件读取结果、第三方工具结果）。1.1.0 在结果 DLP 脱敏之后，用与入库相同的去混淆扫描器检查字符串键/值（支持跨字段拼接、零宽/HTML 实体/编码载荷、隐藏容器等），命中 `scan.block_severity` 时默认抛 `GuardDenied`（`decision.code=tool_output_blocked`），结果不会交给模型；写 `tool_output_blocked` 审计事件（`tool`、`count`、`rules`、`action`，不含原文）。
