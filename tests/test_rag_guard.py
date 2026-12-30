@@ -1111,6 +1111,38 @@ class TestGuardToolPolicy(unittest.TestCase):
             )
         )
 
+    def test_yaml_specific_hex_and_unicode_escaped_keys_are_redacted(self):
+        source = (
+            '"\\x70assword": hunter2\n'
+            '"api\\x20key": hunter3\n'
+            '"\\U00000070assword": hunter4\n'
+            'flow: {"\\x63lient_secret": "s3cr3t"}\n'
+            '? "\\x74oken"\n'
+            ": hunter5\n"
+            'safe: "\\x48ello": ok\n'
+        )
+        expected = (
+            '"\\x70assword": [REDACTED]\n'
+            '"api\\x20key": [REDACTED]\n'
+            '"\\U00000070assword": [REDACTED]\n'
+            'flow: {"\\x63lient_secret": "[REDACTED]"}\n'
+            '? "\\x74oken"\n'
+            ": [REDACTED]\n"
+            'safe: "\\x48ello": ok\n'
+        )
+        clean = self.guard.redact_yaml_like_fields(source, trace_id="t-yaml-escaped-keys")
+        self.assertEqual(clean, expected)
+        self.assertEqual(self.guard.redact_yaml_like_fields(clean), clean)
+        events = [json.loads(line) for line in self.audit.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(
+            any(
+                e["event"] == "dlp_redaction"
+                and e["source"] == "yaml"
+                and e.get("trace_id") == "t-yaml-escaped-keys"
+                for e in events
+            )
+        )
+
     def test_yaml_node_properties_do_not_bypass_key_matching(self):
         source = (
             "!!str password: hunter2\n"

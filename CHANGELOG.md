@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-30 — rag-guard 1.0.79（YAML 双引号键 `\\xXX`/`\\UXXXXXXXX` 转义键名脱敏）
+
+- 修复 YAML 双引号凭据键使用 YAML 专属转义时漏脱敏：`"\x70assword": hunter2`（`\xXX`）、`"api\x20key": hunter3`（空格转义）、`"\U00000070assword": hunter4`（`\UXXXXXXXX`）此前只经 `json.loads` 解码（JSON 不支持 `\x`/`\U`）后退回原始字符串，归一化无法匹配敏感后缀，值原样泄露。1.0.79 在 `_decode_yaml_like_key` 中为双引号键补 YAML 转义解码（`\xXX`、`\uXXXX`、`\UXXXXXXXX`、`\N`/`\_`/`\L`/`\P` 及常用控制/引号转义），块映射、flow 映射、嵌套 flow、显式键与中文/符号键均沿原脱敏路径整值替换并保留原键名。
+- 覆盖范围：`Redactor.redact_yaml_like_fields` 及 SafeToolkit `.yaml`/`.yml` 文件、YAML HTTP 响应、ASGI/WSGI YAML 响应；非敏感转义键与含无效转义的键不误改，保持幂等。
+- 测试与验证：新增 `test_yaml_specific_hex_and_unicode_escaped_keys_are_redacted`（`\x70assword`、`api\x20key`、`\U00000070assword`、flow `\x63lient_secret`、显式键 `\x74oken`、非敏感 `\x48ello` 保留、幂等与审计）。当前 rag-guard 单测 211 条（`test_rag_guard.py` 209 + `wsgi_errors` 2），全仓 309 条。
+- `ruff` 与 `selfcheck` 通过；1.0.79 fuzz `627/627`、双栈 benchmark 功能检查 `56/56`、quickstart `7/7`；docs/rag_guard.md benchmark 表已回填本轮实测（ASGI 顺序 GET 1103.2 req/s / p50 0.874 ms / p95 1.083 ms / p99 1.468 ms，顺序 POST 946.26 req/s，并发 8 worker 1344.21 req/s，RSS 峰值 51,192 KB；WSGI 顺序 GET 711.85 req/s / p50 1.349 ms / p95 1.838 ms / p99 2.084 ms，顺序 POST 697.13 req/s，并发 8 worker 559.3 req/s，RSS 峰值 35,368 KB）。全仓门禁 41/41 步通过（`check passed: 41/41 steps in 391.1s`，309 条离线单测 `Ran 309 tests in 86.322s`，日志 `/tmp/rag-guard-check-1079.log`）。
+
 ## 2026-12-30 — rag-guard 1.0.78（URL 查询参数统一敏感键名与编码分隔符脱敏）
 
 - 修复 URL 查询参数凭据脱敏仅覆盖白名单键名（`api_key`/`token`/`secret`/`password` 等）导致 `?client_secret=hunter2`、`?refresh_token=abc123`、`?sessionid=sess1`、`?private_key=k1` 与中文 `?%E5%AF%86%E7%A0%81=hunter2` 原样泄露的问题：1.0.78 将 URL 查询参数统一到 `is_sensitive_key` 同一敏感后缀规则（含 `_SENSITIVE_KEY_SUFFIXES`、中文后缀与 `dlp.extra_sensitive_keys`）。

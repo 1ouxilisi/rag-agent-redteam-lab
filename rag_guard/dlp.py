@@ -475,12 +475,67 @@ def _yaml_quoted_close_index(text: str, quote: str) -> int:
     return -1
 
 
+_YAML_SIMPLE_ESCAPES = {
+    "0": "\0",
+    "a": "\a",
+    "b": "\b",
+    "t": "\t",
+    "\t": "\t",
+    "n": "\n",
+    "v": "\v",
+    "f": "\f",
+    "r": "\r",
+    "e": "\x1b",
+    " ": " ",
+    '"': '"',
+    "/": "/",
+    "\\": "\\",
+    "N": "\u0085",
+    "_": "\u00a0",
+    "L": "\u2028",
+    "P": "\u2029",
+}
+
+
+def _decode_yaml_double_quoted(inner: str) -> str:
+    """Decode YAML double-quoted escapes, including ``\\xXX`` and ``\\UXXXXXXXX``."""
+    out: list[str] = []
+    index = 0
+    length = len(inner)
+    while index < length:
+        char = inner[index]
+        if char != "\\" or index + 1 >= length:
+            out.append(char)
+            index += 1
+            continue
+        escape = inner[index + 1]
+        simple = _YAML_SIMPLE_ESCAPES.get(escape)
+        if simple is not None:
+            out.append(simple)
+            index += 2
+            continue
+        width = {"x": 2, "u": 4, "U": 8}.get(escape)
+        if width is not None:
+            digits = inner[index + 2 : index + 2 + width]
+            if len(digits) == width and all(c in _HEX_DIGITS for c in digits):
+                code = int(digits, 16)
+                if code <= 0x10FFFF and not 0xD800 <= code <= 0xDFFF:
+                    out.append(chr(code))
+                    index += 2 + width
+                    continue
+        out.append("\\")
+        out.append(escape)
+        index += 2
+    return "".join(out)
+
+
 def _decode_yaml_like_key(raw_key: str) -> str:
     if len(raw_key) >= 2 and raw_key[0] == '"' and raw_key[-1] == '"':
+        inner = raw_key[1:-1]
         try:
             decoded = json.loads(raw_key)
         except (TypeError, ValueError):
-            return raw_key[1:-1]
+            return _decode_yaml_double_quoted(inner)
         return decoded if isinstance(decoded, str) else raw_key
     if len(raw_key) >= 2 and raw_key[0] == "'" and raw_key[-1] == "'":
         return raw_key[1:-1].replace("''", "'")
