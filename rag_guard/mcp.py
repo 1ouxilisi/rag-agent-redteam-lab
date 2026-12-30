@@ -10,14 +10,18 @@ boundary before data is returned to the agent. Optional ``GuardPolicy.mcp``
 allowlists additionally gate resource reads, prompt fetches, and completions before
 server I/O and filter ``resources/list``, ``resources/templates/list``, and
 ``prompts/list`` metadata. Server-initiated ``sampling/createMessage`` requests,
-``elicitation/create`` user-input requests, and ``notifications/message`` log
-notifications are guarded by the callback wrappers ``guarded_sampling_callback``,
-``guarded_elicitation_callback``, and ``guarded_logging_callback``, which are passed
-to the MCP ``ClientSession`` constructor by the host.
+``elicitation/create`` user-input requests, ``roots/list`` root directory requests,
+and ``notifications/message`` log notifications are guarded by the callback wrappers
+``guarded_sampling_callback``, ``guarded_elicitation_callback``,
+``guarded_roots_callback``, and ``guarded_logging_callback``, which are passed to the
+MCP ``ClientSession`` constructor by the host. ``mcp.allowed_roots`` optionally
+filters which host roots are exposed to servers in ``roots/list`` responses.
 """
 
 from __future__ import annotations
 
+import copy
+import dataclasses
 from functools import wraps
 from typing import Any, Callable, Mapping
 
@@ -123,6 +127,81 @@ def guarded_elicitation_callback(
         raw_result = await callback(context, safe_params)
         clean_result = guard.sanitize_tool_result(
             _to_plain(raw_result), tool="mcp_elicitation_result", trace_id=trace_id
+        )
+        return _rebuild_like(raw_result, clean_result)
+
+    return wrapped
+
+
+def _sanitize_roots_context(
+    guard: Guard,
+    context: Any,
+    *,
+    trace_id: str | None,
+) -> Any:
+    """Sanitize optional request metadata before exposing it to a roots callback."""
+    meta = getattr(context, "meta", None)
+    if meta is None:
+        return context
+    raw_meta = _to_plain(meta)
+    clean_meta = guard.sanitize_tool_result(
+        raw_meta, tool="mcp_roots_request", trace_id=trace_id
+    )
+    if clean_meta == raw_meta:
+        return context
+    if dataclasses.is_dataclass(context) and not isinstance(context, type):
+        try:
+            return dataclasses.replace(context, meta=clean_meta)
+        except Exception:  # noqa: BLE001 - fall through to shallow copy
+            pass
+    try:
+        clone = copy.copy(context)
+        setattr(clone, "meta", clean_meta)
+        return clone
+    except Exception as exc:  # noqa: BLE001 - never forward unsanitized metadata
+        raise RuntimeError("cannot attach sanitized MCP roots request metadata") from exc
+
+
+def guarded_roots_callback(
+    callback: Callable[..., Any],
+    guard: Guard,
+    *,
+    trace_id: str | None = None,
+) -> Callable[..., Any]:
+    """Wrap an MCP ``list_roots_callback`` with root allowlist and content guardrails.
+
+    Server-initiated ``roots/list`` requests may carry opaque ``_meta`` metadata;
+    it is sanitized with the fixed audit label ``mcp_roots_request`` before the
+    host callback sees it. The returned ``ListRootsResult`` roots are filtered by
+    ``mcp.allowed_roots`` (exact URI or trailing ``*`` prefix; empty tuple returns
+    no roots), then the result is DLP-redacted and injection-scanned with the fixed
+    audit label ``mcp_roots`` before it is sent to the server. Injection blocks
+    raise ``GuardDenied`` before the callback or response is sent.
+    """
+    if not callable(callback):
+        raise TypeError("roots callback must be callable")
+
+    @wraps(callback)
+    async def wrapped(context: Any) -> Any:
+        safe_context = _sanitize_roots_context(guard, context, trace_id=trace_id)
+        raw_result = await callback(safe_context)
+        plain = _to_plain(raw_result)
+        if (
+            guard.policy.mcp.allowed_roots is not None
+            and isinstance(plain, Mapping)
+            and isinstance(plain.get("roots"), list)
+        ):
+            filtered: list[Any] = []
+            for item in plain["roots"]:
+                if not isinstance(item, Mapping):
+                    continue
+                uri = item.get("uri")
+                if isinstance(uri, str) and guard.mcp_target_allowed("root", uri):
+                    filtered.append(item)
+            plain = dict(plain)
+            plain["roots"] = filtered
+        clean_result = guard.sanitize_tool_result(
+            plain, tool="mcp_roots", trace_id=trace_id
         )
         return _rebuild_like(raw_result, clean_result)
 

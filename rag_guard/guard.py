@@ -806,9 +806,13 @@ class Guard:
         return value[:sep].lower() + value[sep:]
 
     def mcp_target_allowed(self, kind: str, target: str) -> bool:
-        """Return whether an MCP resource URI or prompt name passes configured allowlists."""
-        if kind == "resource":
-            patterns = self.policy.mcp.allowed_resources
+        """Return whether an MCP resource URI, prompt name, or root URI is allowed."""
+        if kind in {"resource", "root"}:
+            patterns = (
+                self.policy.mcp.allowed_resources
+                if kind == "resource"
+                else self.policy.mcp.allowed_roots
+            )
             if patterns is None:
                 return True
             normalized = self._mcp_normalize_uri(target)
@@ -825,7 +829,7 @@ class Guard:
             if patterns is None:
                 return True
             return target in patterns
-        raise ValueError("MCP access kind must be 'resource' or 'prompt'")
+        raise ValueError("MCP access kind must be 'resource', 'prompt', or 'root'")
 
     def enforce_mcp_access(
         self,

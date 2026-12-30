@@ -80,16 +80,17 @@ class ToolManifestPolicy:
 
 @dataclass(frozen=True)
 class MCPPolicy:
-    """Optional allowlists for MCP resource and prompt access.
+    """Optional allowlists for MCP resource, prompt, and roots access.
 
     ``None`` disables the corresponding allowlist (content checks still apply);
-    an empty tuple enables it and denies every resource/prompt of that kind.
-    Resource patterns support an exact URI or a single trailing ``*`` prefix
-    wildcard, e.g. ``memo://insights`` or ``file:///safe/*``.
+    an empty tuple enables it and denies every resource/prompt/root of that kind.
+    Resource and root URI patterns support an exact URI or a single trailing ``*``
+    prefix wildcard, e.g. ``memo://insights`` or ``file:///safe/*``.
     """
 
     allowed_resources: tuple[str, ...] | None = None
     allowed_prompts: tuple[str, ...] | None = None
+    allowed_roots: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -222,6 +223,11 @@ class GuardPolicy:
                     if self.mcp.allowed_prompts is not None
                     else None
                 ),
+                "allowed_roots": (
+                    list(self.mcp.allowed_roots)
+                    if self.mcp.allowed_roots is not None
+                    else None
+                ),
             },
             "input": {
                 "scan_injection": self.input.scan_injection,
@@ -282,7 +288,7 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         "block_changes": True,
         "pinned_sha256": {},
     },
-    "mcp": {"allowed_resources": None, "allowed_prompts": None},
+    "mcp": {"allowed_resources": None, "allowed_prompts": None, "allowed_roots": None},
     "input": {"scan_injection": True, "block_injection": True},
     "dlp": {
         "enabled": True,
@@ -481,7 +487,7 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         return MCPPolicy()
     if not isinstance(raw, Mapping):
         raise PolicyError("mcp must be an object")
-    unknown = set(raw) - {"allowed_resources", "allowed_prompts"}
+    unknown = set(raw) - {"allowed_resources", "allowed_prompts", "allowed_roots"}
     if unknown:
         raise PolicyError(f"unknown mcp keys: {sorted(unknown)}")
 
@@ -510,6 +516,7 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
     return MCPPolicy(
         allowed_resources=parse_targets("allowed_resources", resource=True),
         allowed_prompts=parse_targets("allowed_prompts", resource=False),
+        allowed_roots=parse_targets("allowed_roots", resource=True),
     )
 
 

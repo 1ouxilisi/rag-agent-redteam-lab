@@ -49,5 +49,5 @@ session = ClientSession(
 **边界与限制**
 
 - 本地 fixture 只用于可复现的协议级回归，不等同于第三方生产服务器接入。
-- 回调守卫只保护 `elicitation/create` 的内容与用户结果出站边界，不替代宿主对用户输入的表单校验、CSRF/点击劫持防护、URL 白名单、MCP 身份认证/授权；`roots/list`、`notifications/elicitation/complete`（当前 MCP SDK 的 `ClientSession` 仅忽略该通知，无回调钩子）等其它回调通道仍不在覆盖范围。
+- 回调守卫只保护 `elicitation/create` 的内容与用户结果出站边界，不替代宿主对用户输入的表单校验、CSRF/点击劫持防护、URL 白名单、MCP 身份认证/授权；`notifications/elicitation/complete`（当前 MCP SDK 的 `ClientSession` 仅忽略该通知，无回调钩子）等其它回调通道不在 1.15.0 覆盖范围；`roots/list` 已由 1.16.0 的 `guarded_roots_callback` 覆盖（见 [`MCP_ROOTS_CASE.md`](MCP_ROOTS_CASE.md)）。
 - 出站注入阻断会把包含提示注入文本的用户回答转为 JSON-RPC 错误；如果业务需要允许用户提交安全研究文本，应按 `tool_results.scan_injection` 或 `disabled_rules` 调整策略并评估风险。
