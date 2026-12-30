@@ -96,10 +96,11 @@ _TABLE_CELL_RE = re.compile(r"\|([^|\n]{12,})\|")
 _BASE64_URLSAFE_TRANSLATION = str.maketrans("-_", "+/")
 _BASE64_RE = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{24,}={0,2}(?![A-Za-z0-9+/_-])")
 _UNICODE_ESCAPE_RE = re.compile(
-    r"(?:\\u(?:[0-9a-fA-F]{4}|\{[0-9a-fA-F]{1,6}\}))+"
+    r"(?:\\[uU](?:[0-9a-fA-F]{4}|\{[0-9a-fA-F]{1,6}\})"
+    r"|\\[0-9a-fA-F]{1,6}[ \t\n\r\f]?)+"
 )
 _PERCENT_ESCAPE_RE = re.compile(
-    r"(?:%(?:[0-9a-fA-F]{2}|[uU][0-9a-fA-F]{4}))+"
+    r"(?:%(?:[0-9a-fA-F]{2}|[uU](?:[0-9a-fA-F]{4}|\{[0-9a-fA-F]{1,6}\})))+"
 )
 _HTML_ENTITY_RE = re.compile(
     r"(?:&#[xX][0-9a-fA-F]{1,6};?|&#[0-9]{1,7};?|&[A-Za-z][A-Za-z0-9]{1,31};)+"
@@ -154,13 +155,21 @@ def _canonicalize(text: str, *, strip_markup: bool = False) -> tuple[str, list[t
     chars: list[str] = []
     spans: list[tuple[int, int]] = []
     for index, char in enumerate(decoded):
-        if char in _ALL_INVISIBLE or char.isspace():
+        if (
+            char in _ALL_INVISIBLE
+            or char.isspace()
+            or unicodedata.category(char) in {"Mn", "Me", "Cf"}
+        ):
             continue
         if char == "\\":
             char = "/"
         normalized = unicodedata.normalize("NFKC", char).lower()
         for item in normalized:
-            if item in _ALL_INVISIBLE or item.isspace():
+            if (
+                item in _ALL_INVISIBLE
+                or item.isspace()
+                or unicodedata.category(item) in {"Mn", "Me", "Cf"}
+            ):
                 continue
             chars.append(item)
             spans.append(decoded_spans[index])

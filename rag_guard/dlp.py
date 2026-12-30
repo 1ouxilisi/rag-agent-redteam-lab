@@ -85,6 +85,31 @@ _HTML_TAG_ANY_RE = re.compile(r"</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>")
 # output such as ``**sk**-abc`` or ``ig`nore``` cannot split a secret/keyword. Underscore
 # is deliberately kept because provider key shapes (``sk_live_...``) contain it.
 _MARKDOWN_DELIMITERS = frozenset({"*", "`", "~"})
+_PERCENT_BRACE_ESCAPE_RE = re.compile(r"%[uU]\{([0-9a-fA-F]{1,6})\}")
+_CSS_ESCAPE_RE = re.compile(r"\\([0-9a-fA-F]{1,6})(?:[ \t\n\r\f]+|;)")
+
+
+def _is_ignorable_char(ch: str) -> bool:
+    """Whether a character can split a token without carrying semantic content."""
+    return ch in _DLP_INVISIBLE or unicodedata.category(ch) in {"Mn", "Me", "Cf"}
+
+
+def _decode_percent_brace(text: str, index: int) -> tuple[str, int] | None:
+    """Decode ``%u{XXXX}`` / ``%U{XXXX}``, including a UTF-16 surrogate pair."""
+    match = _PERCENT_BRACE_ESCAPE_RE.match(text, index)
+    if match is None:
+        return None
+    code = int(match.group(1), 16)
+    end = match.end()
+    if 0xD800 <= code <= 0xDBFF:
+        low_match = _PERCENT_BRACE_ESCAPE_RE.match(text, end)
+        if low_match is not None:
+            low = int(low_match.group(1), 16)
+            if 0xDC00 <= low <= 0xDFFF:
+                return chr(0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)), low_match.end()
+    if code <= 0x10FFFF:
+        return chr(code), end
+    return None
 
 
 def _decode_escape(text: str, index: int) -> tuple[str, int] | None:
@@ -121,6 +146,11 @@ def _decode_escape(text: str, index: int) -> tuple[str, int] | None:
         hex_part = text[index + 2 : index + 4]
         if all(ch in _HEX_DIGITS for ch in hex_part):
             return chr(int(hex_part, 16)), index + 4
+    css_match = _CSS_ESCAPE_RE.match(text, index)
+    if css_match is not None:
+        code = int(css_match.group(1), 16)
+        if code <= 0x10FFFF:
+            return chr(code), css_match.end()
     return None
 
 
@@ -138,15 +168,25 @@ def _deobfuscate_once(text: str) -> tuple[str, list[tuple[int, int]]]:
     n = len(text)
     while i < n:
         ch = text[i]
-        if ch in _DLP_INVISIBLE:
+        if _is_ignorable_char(ch):
             i += 1
             continue
         if ch == "\\":
             escaped = _decode_escape(text, i)
             if escaped is not None:
                 decoded, end = escaped
-                out.append(decoded)
-                spans.append((i, end))
+                if not _is_ignorable_char(decoded):
+                    out.append(decoded)
+                    spans.append((i, end))
+                i = end
+                continue
+        if ch == "%":
+            brace_escape = _decode_percent_brace(text, i)
+            if brace_escape is not None:
+                decoded_char, end = brace_escape
+                if not _is_ignorable_char(decoded_char):
+                    out.append(decoded_char)
+                    spans.append((i, end))
                 i = end
                 continue
         if (
@@ -156,7 +196,7 @@ def _deobfuscate_once(text: str) -> tuple[str, list[tuple[int, int]]]:
             and all(c in _HEX_DIGITS for c in text[i + 2 : i + 6])
         ):
             decoded_char = chr(int(text[i + 2 : i + 6], 16))
-            if decoded_char not in _DLP_INVISIBLE:
+            if not _is_ignorable_char(decoded_char):
                 out.append(decoded_char)
                 spans.append((i, i + 6))
             i += 6
@@ -174,7 +214,7 @@ def _deobfuscate_once(text: str) -> tuple[str, list[tuple[int, int]]]:
                 j += 3
             decoded = bytes(raw).decode("utf-8", "replace")
             for item in decoded:
-                if item not in _DLP_INVISIBLE:
+                if not _is_ignorable_char(item):
                     out.append(item)
                     spans.append((i, j))
             i = j
@@ -185,14 +225,14 @@ def _deobfuscate_once(text: str) -> tuple[str, list[tuple[int, int]]]:
                 decoded = html.unescape(match.group(0))
                 if decoded and decoded != match.group(0):
                     for item in decoded:
-                        if item not in _DLP_INVISIBLE:
+                        if not _is_ignorable_char(item):
                             out.append(item)
                             spans.append((i, match.end()))
                     i = match.end()
                     continue
         normalized = unicodedata.normalize("NFKC", ch)
         for item in normalized:
-            if item in _DLP_INVISIBLE:
+            if _is_ignorable_char(item):
                 continue
             out.append(item)
             spans.append((i, i + 1))
@@ -265,6 +305,18 @@ def _decoded_to_original_spans(
         if orig_end > orig_start:
             original.append((orig_start, orig_end))
     return original
+
+
+def _expand_ignorable_edges(text: str, spans: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Consume combining/format characters attached to a redacted token's edges."""
+    expanded: list[tuple[int, int]] = []
+    for start, end in spans:
+        while start > 0 and _is_ignorable_char(text[start - 1]):
+            start -= 1
+        while end < len(text) and _is_ignorable_char(text[end]):
+            end += 1
+        expanded.append((start, end))
+    return expanded
 
 
 def _literal_spans_on_decoded(
@@ -384,6 +436,7 @@ def find_secret_literal_spans(
             continue
     decoded, source_spans = deobfuscate_text(text, strip_markup=True)
     spans = _decoded_to_original_spans(_literal_spans_on_decoded(decoded, extra), source_spans)
+    spans = _expand_ignorable_edges(text, spans)
     return sorted(set(spans))
 
 
@@ -894,7 +947,12 @@ class Redactor:
             clean = "".join(pieces)
         decoded, source_spans = deobfuscate_text(clean, strip_markup=True)
         decoded_spans = _redaction_spans_on_decoded(decoded, self._extra, self.label)
-        merged = _merge_spans(_decoded_to_original_spans(decoded_spans, source_spans))
+        merged = _merge_spans(
+            _expand_ignorable_edges(
+                text,
+                _decoded_to_original_spans(decoded_spans, source_spans),
+            )
+        )
         if not merged:
             return clean, len(query_spans)
         pieces = []
