@@ -550,6 +550,7 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertIsNone(default.mcp.allowed_roots)
         self.assertIsNone(default.mcp.allowed_elicitation_urls)
         self.assertIsNone(default.mcp.allowed_icon_urls)
+        self.assertIsNone(default.mcp.blocked_mime_types)
         self.assertEqual(
             default.to_dict()["mcp"],
             {
@@ -558,6 +559,7 @@ class TestPolicyAndDLP(unittest.TestCase):
                 "allowed_roots": None,
                 "allowed_elicitation_urls": None,
                 "allowed_icon_urls": None,
+                "blocked_mime_types": None,
             },
         )
         data = copy.deepcopy(DEFAULT_POLICY_DICT)
@@ -577,6 +579,11 @@ class TestPolicyAndDLP(unittest.TestCase):
                 "https://icons.example.test/*",
                 "https://icons.example.test/*",
             ],
+            "blocked_mime_types": [
+                "TEXT/HTML; charset=utf-8",
+                "image/svg+xml",
+                "Text/HTML",
+            ],
         }
         parsed = GuardPolicy.from_dict(data)
         self.assertEqual(
@@ -592,6 +599,9 @@ class TestPolicyAndDLP(unittest.TestCase):
             parsed.mcp.allowed_icon_urls, ("https://icons.example.test/*",)
         )
         self.assertEqual(
+            parsed.mcp.blocked_mime_types, ("image/svg+xml", "text/html")
+        )
+        self.assertEqual(
             parsed.to_dict()["mcp"],
             {
                 "allowed_resources": ["file:///safe/*", "memo://insights"],
@@ -599,6 +609,7 @@ class TestPolicyAndDLP(unittest.TestCase):
                 "allowed_roots": ["file:///workspace/*"],
                 "allowed_elicitation_urls": ["https://auth.example.test/*"],
                 "allowed_icon_urls": ["https://icons.example.test/*"],
+                "blocked_mime_types": ["image/svg+xml", "text/html"],
             },
         )
         data = copy.deepcopy(DEFAULT_POLICY_DICT)
@@ -609,6 +620,7 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertIsNone(parsed.mcp.allowed_roots)
         self.assertIsNone(parsed.mcp.allowed_elicitation_urls)
         self.assertIsNone(parsed.mcp.allowed_icon_urls)
+        self.assertIsNone(parsed.mcp.blocked_mime_types)
         bad_values = [
             "not-an-object",
             {"unknown": True},
@@ -629,6 +641,14 @@ class TestPolicyAndDLP(unittest.TestCase):
             {"allowed_icon_urls": ["not-a-uri"]},
             {"allowed_icon_urls": ["https://icons.example.test/* with space"]},
             {"allowed_icon_urls": ["https://icons.example.test/*/x"]},
+            {"blocked_mime_types": "text/html"},
+            {"blocked_mime_types": [""]},
+            {"blocked_mime_types": ["text/*"]},
+            {"blocked_mime_types": ["text/html extra"]},
+            {"blocked_mime_types": ["no-slash"]},
+            {"blocked_mime_types": ["text/html/x"]},
+            {"blocked_mime_types": ["/html"]},
+            {"blocked_mime_types": ["text/"]},
         ]
         for bad in bad_values:
             with self.subTest(bad=bad):
@@ -3574,6 +3594,251 @@ class TestGuardedMCPClient(unittest.TestCase):
         ]
         redacted = [e for e in events if e["event"] == "dlp_redaction"]
         self.assertEqual({e["tool"] for e in redacted}, {"mcp_resource", "http_get"})
+
+    def test_guarded_mcp_client_blocks_blocked_mime_types(self):
+        data = copy.deepcopy(_policy_dict(self.tmp))
+        data["mcp"]["blocked_mime_types"] = [
+            "TEXT/HTML; charset=utf-8",
+            "image/svg+xml",
+        ]
+        mime_audit = self.tmp / "mime-audit.jsonl"
+        guard = Guard(
+            policy=GuardPolicy.from_dict(data, base_dir=self.tmp),
+            audit_path=mime_audit,
+            base_dir=self.tmp,
+        )
+        session = _FakeMCPSession()
+        client = GuardedMCPClient(session, guard, server="mcp-mime")
+        png = {"src": "https://icons.example.test/app.png", "mimeType": "image/png"}
+        svg = {"src": "https://icons.example.test/app.svg", "mimeType": "image/svg+xml"}
+
+        session.init_result["serverInfo"]["icons"] = [png, svg]
+        init = asyncio.run(client.initialize(trace_id="t-mime-init"))
+        self.assertEqual(_to_plain(init)["serverInfo"]["icons"], [png])
+
+        session.tools = [
+            {"name": "http_get", "description": "Fetch a URL.", "icons": [png, svg]}
+        ]
+        tools = asyncio.run(client.list_tools(trace_id="t-mime-tools"))
+        self.assertEqual(tools[0]["icons"], [png])
+
+        session.resources = [
+            {
+                "uri": "file:///workspace/a.md",
+                "name": "A",
+                "mimeType": "text/markdown",
+                "icons": [png, svg],
+            },
+            {
+                "uri": "file:///workspace/b.html",
+                "name": "B",
+                "mimeType": "text/html; charset=utf-8",
+            },
+        ]
+        res = asyncio.run(client.list_resources(trace_id="t-mime-res"))
+        self.assertEqual(len(res["resources"]), 1)
+        self.assertEqual(res["resources"][0]["uri"], "file:///workspace/a.md")
+        self.assertEqual(res["resources"][0]["icons"], [png])
+
+        session.resource_templates = [
+            {
+                "uriTemplate": "file:///workspace/*.md",
+                "name": "T",
+                "mimeType": "text/markdown",
+                "icons": [svg, png],
+            },
+            {
+                "uriTemplate": "file:///workspace/*.svg",
+                "name": "S",
+                "mimeType": "image/svg+xml",
+            },
+        ]
+        templates = asyncio.run(client.list_resource_templates(trace_id="t-mime-tpl"))
+        self.assertEqual(len(templates["resourceTemplates"]), 1)
+        self.assertEqual(
+            templates["resourceTemplates"][0]["uriTemplate"],
+            "file:///workspace/*.md",
+        )
+        self.assertEqual(templates["resourceTemplates"][0]["icons"], [png])
+
+        session.prompts = [
+            {"name": "mcp-demo", "description": "D", "icons": [svg, png]}
+        ]
+        prompts = asyncio.run(client.list_prompts(trace_id="t-mime-prompts"))
+        self.assertEqual(prompts["prompts"][0]["icons"], [png])
+
+        session.resource_result = {
+            "contents": [
+                {
+                    "uri": "file:///workspace/a.md",
+                    "text": "ok",
+                    "mimeType": "text/markdown",
+                },
+                {
+                    "uri": "file:///workspace/a.md",
+                    "text": "<h1>x</h1>",
+                    "mimeType": "TEXT/HTML; charset=utf-8",
+                },
+            ]
+        }
+        with self.assertRaises(GuardDenied) as ctx:
+            asyncio.run(
+                client.read_resource("file:///workspace/a.md", trace_id="t-mime-read")
+            )
+        self.assertEqual(ctx.exception.decision.code, "mime_type_blocked")
+        self.assertEqual(ctx.exception.decision.tool, "mcp_mime_type")
+
+        session.resource_result = {
+            "contents": [
+                {
+                    "uri": "file:///workspace/a.md",
+                    "text": "ok",
+                    "mimeType": "text/markdown",
+                },
+                {"uri": "file:///workspace/a.md", "text": "plain without mime"},
+            ]
+        }
+        reading = asyncio.run(
+            client.read_resource("file:///workspace/a.md", trace_id="t-mime-read-ok")
+        )
+        self.assertEqual(len(reading["contents"]), 2)
+
+        session.tool_result = {
+            "content": [
+                {
+                    "type": "resource_link",
+                    "name": "L",
+                    "uri": "file:///workspace/a.md",
+                    "mimeType": "text/markdown",
+                    "icons": [svg, png],
+                }
+            ],
+            "structuredContent": {
+                "type": "image",
+                "mimeType": "image/svg+xml",
+                "data": "PHN2Zz4=",
+            },
+            "isError": False,
+        }
+        call = asyncio.run(
+            client.call_tool(
+                "http_get",
+                {"url": "https://api.example.com/v1/x"},
+                trace_id="t-mime-call-safe",
+            )
+        )
+        self.assertEqual(call["content"][0]["icons"], [png])
+        self.assertEqual(
+            call["structuredContent"]["mimeType"], "image/svg+xml"
+        )
+
+        blocked_results = {
+            "t-mime-call-html": {
+                "content": [
+                    {
+                        "type": "resource",
+                        "resource": {
+                            "uri": "file:///workspace/a.md",
+                            "text": "<h1>x</h1>",
+                            "mimeType": "text/html",
+                        },
+                    }
+                ],
+                "isError": False,
+            },
+            "t-mime-call-svg-link": {
+                "content": [
+                    {
+                        "type": "resource_link",
+                        "name": "L",
+                        "uri": "file:///workspace/a.md",
+                        "mimeType": "image/svg+xml",
+                    }
+                ],
+                "isError": False,
+            },
+            "t-mime-call-svg-image": {
+                "content": [
+                    {
+                        "type": "image",
+                        "data": "PHN2Zz4=",
+                        "mimeType": "image/svg+xml",
+                    }
+                ],
+                "isError": False,
+            },
+        }
+        for trace_id, result in blocked_results.items():
+            with self.subTest(trace_id=trace_id):
+                session.tool_result = result
+                with self.assertRaises(GuardDenied) as ctx:
+                    asyncio.run(
+                        client.call_tool(
+                            "http_get",
+                            {"url": "https://api.example.com/v1/x"},
+                            trace_id=trace_id,
+                        )
+                    )
+                self.assertEqual(ctx.exception.decision.code, "mime_type_blocked")
+
+        session.prompt_result = {
+            "messages": [
+                {
+                    "role": "assistant",
+                    "content": {
+                        "type": "resource_link",
+                        "name": "L",
+                        "uri": "file:///workspace/a.md",
+                        "mimeType": "text/markdown",
+                        "icons": [svg, png],
+                    },
+                }
+            ]
+        }
+        prompt = asyncio.run(
+            client.get_prompt("mcp-demo", trace_id="t-mime-prompt-safe")
+        )
+        self.assertEqual(prompt["messages"][0]["content"]["icons"], [png])
+
+        session.prompt_result = {
+            "messages": [
+                {
+                    "role": "assistant",
+                    "content": {
+                        "type": "resource",
+                        "resource": {
+                            "uri": "file:///workspace/a.md",
+                            "text": "<h1>x</h1>",
+                            "mimeType": "text/html",
+                        },
+                    },
+                }
+            ]
+        }
+        with self.assertRaises(GuardDenied) as ctx:
+            asyncio.run(
+                client.get_prompt("mcp-demo", trace_id="t-mime-prompt-html")
+            )
+        self.assertEqual(ctx.exception.decision.code, "mime_type_blocked")
+
+        raw_audit = mime_audit.read_text(encoding="utf-8")
+        events = [json.loads(line) for line in raw_audit.splitlines() if line.strip()]
+        denied = [e for e in events if e["event"] == "mcp_access_denied"]
+        self.assertEqual(len(denied), 5)
+        self.assertEqual({e["kind"] for e in denied}, {"mime_type"})
+        self.assertEqual({e["code"] for e in denied}, {"mime_type_blocked"})
+        self.assertEqual(
+            {e["trace_id"] for e in denied},
+            {
+                "t-mime-read",
+                "t-mime-call-html",
+                "t-mime-call-svg-link",
+                "t-mime-call-svg-image",
+                "t-mime-prompt-html",
+            },
+        )
+        self.assertNotIn("text/html", raw_audit.lower())
+        self.assertNotIn("image/svg+xml", raw_audit.lower())
 
     def test_guarded_mcp_client_wraps_progress_callback(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"

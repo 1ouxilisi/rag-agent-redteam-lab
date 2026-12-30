@@ -88,6 +88,9 @@ class MCPPolicy:
     prefix wildcard, e.g. ``memo://insights`` or ``file:///safe/*``.
     ``allowed_icon_urls`` filters server-provided icon ``src`` URLs before host UI
     rendering; ``allowed_elicitation_urls`` restricts URL-mode elicitation targets.
+    ``blocked_mime_types`` optionally blocks active MCP content MIME types (base
+    type compared case-insensitively with parameters ignored) across resource
+    metadata, read results, icons and tool/prompt content blocks.
     """
 
     allowed_resources: tuple[str, ...] | None = None
@@ -95,6 +98,7 @@ class MCPPolicy:
     allowed_roots: tuple[str, ...] | None = None
     allowed_elicitation_urls: tuple[str, ...] | None = None
     allowed_icon_urls: tuple[str, ...] | None = None
+    blocked_mime_types: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -242,6 +246,11 @@ class GuardPolicy:
                     if self.mcp.allowed_icon_urls is not None
                     else None
                 ),
+                "blocked_mime_types": (
+                    list(self.mcp.blocked_mime_types)
+                    if self.mcp.blocked_mime_types is not None
+                    else None
+                ),
             },
             "input": {
                 "scan_injection": self.input.scan_injection,
@@ -308,6 +317,7 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         "allowed_roots": None,
         "allowed_elicitation_urls": None,
         "allowed_icon_urls": None,
+        "blocked_mime_types": None,
     },
     "input": {"scan_injection": True, "block_injection": True},
     "dlp": {
@@ -513,6 +523,7 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         "allowed_roots",
         "allowed_elicitation_urls",
         "allowed_icon_urls",
+        "blocked_mime_types",
     }
     if unknown:
         raise PolicyError(f"unknown mcp keys: {sorted(unknown)}")
@@ -539,12 +550,33 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
                 raise PolicyError(f"mcp.{key} entries do not support wildcards: {item!r}")
         return tuple(sorted(set(items)))
 
+    def parse_mime_types(key: str) -> tuple[str, ...] | None:
+        if key not in raw or raw[key] is None:
+            return None
+        items = _require_str_list(raw[key], f"mcp.{key}")
+        normalized_items: list[str] = []
+        for item in items:
+            base = item.split(";", 1)[0].strip().lower()
+            if not base:
+                raise PolicyError(f"mcp.{key} entries must be non-empty MIME types")
+            if any(ord(ch) < 32 or ch.isspace() or ch == "*" for ch in base):
+                raise PolicyError(
+                    f"mcp.{key} entries must be exact MIME types without whitespace or wildcards: {item!r}"
+                )
+            if base.count("/") != 1 or base.startswith("/") or base.endswith("/"):
+                raise PolicyError(
+                    f"mcp.{key} entries must be type/subtype MIME types: {item!r}"
+                )
+            normalized_items.append(base)
+        return tuple(sorted(set(normalized_items)))
+
     return MCPPolicy(
         allowed_resources=parse_targets("allowed_resources", resource=True),
         allowed_prompts=parse_targets("allowed_prompts", resource=False),
         allowed_roots=parse_targets("allowed_roots", resource=True),
         allowed_elicitation_urls=parse_targets("allowed_elicitation_urls", resource=True),
         allowed_icon_urls=parse_targets("allowed_icon_urls", resource=True),
+        blocked_mime_types=parse_mime_types("blocked_mime_types"),
     )
 
 

@@ -656,7 +656,7 @@ class GuardedMCPClient:
         self.guard.enforce_tool_manifest(tools, server=self.server, trace_id=trace_id)
         return [
             self._filter_icon_entries(tool) for tool in tools
-        ] if self.guard.policy.mcp.allowed_icon_urls is not None else tools
+        ] if self._metadata_filter_active() else tools
 
     async def call_tool(
         self,
@@ -687,41 +687,61 @@ class GuardedMCPClient:
         )
         plain = self._filter_resource_link_icons(_to_plain(raw))
         self._enforce_embedded_resource_uris(plain, trace_id=decision.trace_id)
+        self._enforce_result_mime_types(plain, prompt=False, trace_id=decision.trace_id)
         return self.guard.sanitize_tool_result(
             plain, tool=name, trace_id=decision.trace_id
         )
 
+    def _metadata_filter_active(self) -> bool:
+        return (
+            self.guard.policy.mcp.allowed_icon_urls is not None
+            or self.guard.policy.mcp.blocked_mime_types is not None
+        )
+
     def _filter_icon_entries(self, item: Any) -> Any:
-        """Drop server-supplied ``icons`` entries outside ``mcp.allowed_icon_urls``.
+        """Drop server-supplied ``icons`` entries disallowed by metadata policy.
 
         Icons are optional presentation metadata that host UIs may fetch
-        automatically.  When the allowlist is configured, only icon mappings
-        with a string ``src`` matching the allowlist survive; a malformed
-        ``icons`` value is removed fail-closed.  Without an allowlist the item
-        is returned unchanged.
+        automatically.  When ``mcp.allowed_icon_urls`` is configured, only icon
+        mappings with a string ``src`` matching the allowlist survive; when
+        ``mcp.blocked_mime_types`` is configured, icons whose ``mimeType`` is
+        blocked are dropped too.  A malformed non-list ``icons`` value is removed
+        fail-closed whenever either metadata policy is active.
         """
         if not isinstance(item, Mapping) or "icons" not in item:
             return item
-        patterns = self.guard.policy.mcp.allowed_icon_urls
-        if patterns is None:
+        url_patterns = self.guard.policy.mcp.allowed_icon_urls
+        mime_patterns = self.guard.policy.mcp.blocked_mime_types
+        if url_patterns is None and mime_patterns is None:
             return item
         result = dict(item)
         icons = item.get("icons")
         if not isinstance(icons, list):
             result.pop("icons", None)
             return result
-        result["icons"] = [
-            icon
-            for icon in icons
-            if isinstance(icon, Mapping)
-            and isinstance(icon.get("src"), str)
-            and self.guard.mcp_target_allowed("icon_url", icon["src"])
-        ]
+        kept: list[Any] = []
+        for icon in icons:
+            if not isinstance(icon, Mapping):
+                continue
+            if url_patterns is not None:
+                src = icon.get("src")
+                if not isinstance(src, str) or not self.guard.mcp_target_allowed(
+                    "icon_url", src
+                ):
+                    continue
+            if mime_patterns is not None:
+                mime_type = icon.get("mimeType")
+                if isinstance(mime_type, str) and not self.guard.mcp_mime_type_allowed(
+                    mime_type
+                ):
+                    continue
+            kept.append(icon)
+        result["icons"] = kept
         return result
 
     def _filter_listing_icons(self, plain: Any, *, key: str) -> Any:
         if (
-            self.guard.policy.mcp.allowed_icon_urls is None
+            not self._metadata_filter_active()
             or not isinstance(plain, Mapping)
             or not isinstance(plain.get(key), list)
         ):
@@ -730,9 +750,30 @@ class GuardedMCPClient:
         result[key] = [self._filter_icon_entries(item) for item in plain[key]]
         return result
 
+    def _filter_listing_mime_types(self, plain: Any, *, key: str) -> Any:
+        """Drop resource/resource-template metadata items with blocked MIME types."""
+        if (
+            self.guard.policy.mcp.blocked_mime_types is None
+            or not isinstance(plain, Mapping)
+            or not isinstance(plain.get(key), list)
+        ):
+            return plain
+        filtered: list[Any] = []
+        for item in plain[key]:
+            if isinstance(item, Mapping):
+                mime_type = item.get("mimeType")
+                if isinstance(mime_type, str) and not self.guard.mcp_mime_type_allowed(
+                    mime_type
+                ):
+                    continue
+            filtered.append(item)
+        result = dict(plain)
+        result[key] = filtered
+        return result
+
     def _filter_server_info_icons(self, plain: Any) -> Any:
         if (
-            self.guard.policy.mcp.allowed_icon_urls is None
+            not self._metadata_filter_active()
             or not isinstance(plain, Mapping)
             or not isinstance(plain.get("serverInfo"), Mapping)
         ):
@@ -743,7 +784,7 @@ class GuardedMCPClient:
 
     def _filter_resource_link_icons(self, value: Any) -> Any:
         """Drop disallowed ``icons`` on MCP ResourceLink content blocks recursively."""
-        if self.guard.policy.mcp.allowed_icon_urls is None:
+        if not self._metadata_filter_active():
             return value
         if isinstance(value, Mapping):
             result = dict(value)
@@ -756,6 +797,75 @@ class GuardedMCPClient:
         if isinstance(value, (list, tuple)):
             return [self._filter_resource_link_icons(child) for child in value]
         return value
+
+    @classmethod
+    def _content_mime_types(cls, value: Any) -> list[str]:
+        """Collect MIME types from MCP content blocks inside a content payload."""
+        mimes: list[str] = []
+        if isinstance(value, Mapping):
+            block_type = value.get("type")
+            if block_type in {"image", "audio", "resource_link"}:
+                mime_type = value.get("mimeType")
+                if isinstance(mime_type, str) and mime_type.strip():
+                    mimes.append(mime_type)
+            elif block_type == "resource":
+                resource = value.get("resource")
+                if isinstance(resource, Mapping):
+                    mime_type = resource.get("mimeType")
+                    if isinstance(mime_type, str) and mime_type.strip():
+                        mimes.append(mime_type)
+            for child in value.values():
+                if isinstance(child, (Mapping, list, tuple)):
+                    mimes.extend(cls._content_mime_types(child))
+        elif isinstance(value, (list, tuple)):
+            for child in value:
+                mimes.extend(cls._content_mime_types(child))
+        return mimes
+
+    def _enforce_content_mime_types(
+        self,
+        plain: Any,
+        *,
+        requested_uri: str | None = None,
+        trace_id: str | None,
+    ) -> None:
+        """Fail closed if read_resource contents carry a blocked MIME type."""
+        if self.guard.policy.mcp.blocked_mime_types is None:
+            return
+        if not isinstance(plain, Mapping):
+            return
+        contents = plain.get("contents")
+        if not isinstance(contents, list):
+            return
+        for item in contents:
+            if not isinstance(item, Mapping):
+                continue
+            mime_type = item.get("mimeType")
+            if isinstance(mime_type, str) and mime_type.strip():
+                self.guard.enforce_mcp_mime_type(
+                    mime_type, server=self.server, trace_id=trace_id
+                )
+
+    def _enforce_result_mime_types(
+        self, plain: Any, *, prompt: bool, trace_id: str | None
+    ) -> None:
+        """Fail closed if tool/prompt result content blocks carry a blocked MIME type."""
+        if self.guard.policy.mcp.blocked_mime_types is None or not isinstance(plain, Mapping):
+            return
+        payloads: list[Any] = []
+        if prompt:
+            messages = plain.get("messages")
+            if isinstance(messages, list):
+                for message in messages:
+                    if isinstance(message, Mapping):
+                        payloads.append(message.get("content"))
+        else:
+            payloads.append(plain.get("content"))
+        for payload in payloads:
+            for mime_type in self._content_mime_types(payload):
+                self.guard.enforce_mcp_mime_type(
+                    mime_type, server=self.server, trace_id=trace_id
+                )
 
     def _filter_listing(
         self,
@@ -802,6 +912,7 @@ class GuardedMCPClient:
         plain = self._filter_listing(
             plain, kind="resource", key="resources", field="uri"
         )
+        plain = self._filter_listing_mime_types(plain, key="resources")
         plain = self._filter_listing_icons(plain, key="resources")
         return self.guard.sanitize_tool_result(
             plain, tool="mcp_resource", trace_id=trace_id
@@ -896,6 +1007,7 @@ class GuardedMCPClient:
         self._enforce_content_resource_uris(
             plain, requested_uri=uri, trace_id=decision.trace_id
         )
+        self._enforce_content_mime_types(plain, trace_id=decision.trace_id)
         return self.guard.sanitize_tool_result(
             plain, tool="mcp_resource", trace_id=decision.trace_id
         )
@@ -949,6 +1061,7 @@ class GuardedMCPClient:
             key="resourceTemplates",
             field="uriTemplate",
         )
+        plain = self._filter_listing_mime_types(plain, key="resourceTemplates")
         plain = self._filter_listing_icons(plain, key="resourceTemplates")
         return self.guard.sanitize_tool_result(
             plain, tool="mcp_resource", trace_id=trace_id
@@ -995,6 +1108,7 @@ class GuardedMCPClient:
         )
         plain = self._filter_resource_link_icons(_to_plain(raw))
         self._enforce_embedded_resource_uris(plain, trace_id=decision.trace_id)
+        self._enforce_result_mime_types(plain, prompt=True, trace_id=decision.trace_id)
         return self.guard.sanitize_tool_result(
             plain, tool="mcp_prompt", trace_id=decision.trace_id
         )

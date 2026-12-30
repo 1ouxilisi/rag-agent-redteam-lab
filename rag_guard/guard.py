@@ -836,6 +836,82 @@ class Guard:
             "MCP access kind must be 'resource', 'prompt', 'root', 'elicitation_url', or 'icon_url'"
         )
 
+    @staticmethod
+    def _mcp_normalize_mime_type(value: str) -> str:
+        """Lower-case the MIME base type and ignore parameters."""
+        return value.split(";", 1)[0].strip().lower()
+
+    def mcp_mime_type_allowed(self, mime_type: Any) -> bool:
+        """Return whether an MCP content MIME type is allowed by policy.
+
+        ``mcp.blocked_mime_types`` matches normalized base types case-insensitively
+        with parameters ignored.  Missing or non-string values are not blocked.
+        """
+        patterns = self.policy.mcp.blocked_mime_types
+        if patterns is None:
+            return True
+        if not isinstance(mime_type, str) or not mime_type.strip():
+            return True
+        return self._mcp_normalize_mime_type(mime_type) not in patterns
+
+    def enforce_mcp_mime_type(
+        self,
+        mime_type: str,
+        *,
+        server: str = "mcp",
+        trace_id: str | None = None,
+    ) -> GuardDecision:
+        """Block active MCP content MIME types and audit without logging raw values."""
+        if not isinstance(mime_type, str) or not mime_type.strip():
+            raise ValueError("MCP mime type must be a non-empty string")
+        trace = trace_id or uuid.uuid4().hex
+        if self.mcp_mime_type_allowed(mime_type):
+            self.metrics.scan(
+                source="mcp_access", result="clean", rule="mime_type", duration_seconds=0.0
+            )
+            if self.policy.audit_log_allowed:
+                self.log_event(
+                    {
+                        "event": "mcp_access",
+                        "trace_id": trace,
+                        "server": server,
+                        "kind": "mime_type",
+                        "decision": "allow",
+                        "code": "ok",
+                        "reason": "allowed by MCP policy",
+                    }
+                )
+            return GuardDecision(
+                allowed=True,
+                code="ok",
+                reason="allowed by MCP policy",
+                tool="mcp_mime_type",
+                trace_id=trace,
+            )
+        code = "mime_type_blocked"
+        reason = "MCP content MIME type is blocked by policy"
+        self.metrics.scan(source="mcp_access", result="block", rule=code, duration_seconds=0.0)
+        self.log_event(
+            {
+                "event": "mcp_access_denied",
+                "trace_id": trace,
+                "server": server,
+                "kind": "mime_type",
+                "code": code,
+                "reason": reason,
+                "action": "block",
+            }
+        )
+        raise GuardDenied(
+            GuardDecision(
+                allowed=False,
+                code=code,
+                reason=reason,
+                tool="mcp_mime_type",
+                trace_id=trace,
+            )
+        )
+
     def enforce_mcp_access(
         self,
         kind: str,

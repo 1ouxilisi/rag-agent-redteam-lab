@@ -1,0 +1,190 @@
+{
+  "generated_at": "2026-12-30T13:49:26.958357+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.31.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_mime_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)"
+  },
+  "policy": "examples/rag_guard_mcp_mime_policy.json",
+  "cases": {
+    "initialize_server_info": {
+      "icons": [
+        "https://icons.example.test/app.png"
+      ],
+      "filtered": true
+    },
+    "tools": {
+      "names": [
+        "html_tool",
+        "read_stats",
+        "safe_tool",
+        "svg_image_tool",
+        "svg_link_tool"
+      ],
+      "icons_filtered": true
+    },
+    "resources": {
+      "uris": [
+        "file:///workspace/safe/notes.md"
+      ],
+      "icons": [
+        "https://icons.example.test/app.png"
+      ],
+      "filtered": true
+    },
+    "resource_templates": {
+      "uri_templates": [
+        "file:///workspace/notes/{name}.md"
+      ],
+      "icons": [
+        "https://icons.example.test/app.png"
+      ],
+      "filtered": true
+    },
+    "prompts": {
+      "names": [
+        "html_prompt",
+        "safe_prompt",
+        "svg_prompt"
+      ],
+      "icons_filtered": true
+    },
+    "read_safe": {
+      "contents": 2,
+      "mime_types": [
+        "text/markdown",
+        "text/plain"
+      ],
+      "passed": true
+    },
+    "read_blocked": {
+      "spoof": {
+        "blocked": true,
+        "code": "mime_type_blocked",
+        "tool": "mcp_mime_type"
+      },
+      "mixed": {
+        "blocked": true,
+        "code": "mime_type_blocked",
+        "tool": "mcp_mime_type"
+      },
+      "svg": {
+        "blocked": true,
+        "code": "mime_type_blocked",
+        "tool": "mcp_mime_type"
+      }
+    },
+    "call_safe": {
+      "content_types": [
+        "text",
+        "resource_link"
+      ],
+      "link_icons": [
+        "https://icons.example.test/app.png"
+      ],
+      "passed": true
+    },
+    "call_blocked": {
+      "html": {
+        "blocked": true,
+        "code": "mime_type_blocked",
+        "tool": "mcp_mime_type"
+      },
+      "svg_link": {
+        "blocked": true,
+        "code": "mime_type_blocked",
+        "tool": "mcp_mime_type"
+      },
+      "svg_image": {
+        "blocked": true,
+        "code": "mime_type_blocked",
+        "tool": "mcp_mime_type"
+      }
+    },
+    "prompt_safe": {
+      "link_icons": [
+        "https://icons.example.test/app.png"
+      ],
+      "passed": true
+    },
+    "prompt_blocked": {
+      "html": {
+        "blocked": true,
+        "code": "mime_type_blocked",
+        "tool": "mcp_mime_type"
+      },
+      "svg": {
+        "blocked": true,
+        "code": "mime_type_blocked",
+        "tool": "mcp_mime_type"
+      }
+    },
+    "server_reads": {
+      "file:///workspace/safe/icon.svg": 1,
+      "file:///workspace/safe/mixed.md": 1,
+      "file:///workspace/safe/notes.md": 1,
+      "file:///workspace/safe/spoof.md": 1
+    },
+    "recovery": {
+      "contents": 2,
+      "passed": true
+    },
+    "audit": {
+      "event_counts": {
+        "mcp_access_denied": 8
+      },
+      "denied_servers": [
+        "fixture-mime"
+      ],
+      "denied_kinds": [
+        "mime_type"
+      ],
+      "denied_codes": [
+        "mime_type_blocked"
+      ],
+      "denied_trace_ids": [
+        "mmc-call-html",
+        "mmc-call-svg-image",
+        "mmc-call-svg-link",
+        "mmc-prompt-html",
+        "mmc-prompt-svg",
+        "mmc-read-mixed",
+        "mmc-read-spoof",
+        "mmc-read-svg"
+      ],
+      "dlp_tools": [],
+      "blocked_tools": [],
+      "raw_text_html_in_audit": false,
+      "raw_svg_mime_in_audit": false
+    }
+  },
+  "summary": {
+    "initialize_server_info": "filtered",
+    "tools": "icons_filtered",
+    "resources": "filtered",
+    "resource_templates": "filtered",
+    "prompts": "icons_filtered",
+    "read_safe": "passed",
+    "read_blocked": "3/3 blocked",
+    "call_safe": "passed",
+    "call_blocked": "3/3 blocked",
+    "prompt_safe": "passed",
+    "prompt_blocked": "2/2 blocked",
+    "server_reads": 4,
+    "recovery": "ok",
+    "audit_mcp_access_denied": 8,
+    "raw_mime_in_audit": false
+  },
+  "notes": [
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio active MIME type metadata and content blocks.",
+    "When mcp.blocked_mime_types is configured, list_resources/list_resource_templates strip items with blocked MIME types, icon entries with blocked MIME types are stripped from metadata, and read_resource/call_tool/get_prompt fail closed with GuardDenied(code='mime_type_blocked') and tool 'mcp_mime_type'.",
+    "Blocked reads/results are denied after the server response arrives: the fixture read_stats tool confirms all four resources/read requests reached the server.",
+    "MIME base types are compared case-insensitively with parameters ignored; missing MIME types are not blocked, and structuredContent is not treated as MCP content-block metadata.",
+    "Audit events omit raw MIME values and record mcp_access_denied with kind='mime_type' and code='mime_type_blocked'."
+  ]
+}
