@@ -24,8 +24,12 @@ through the same guard (bounded by ``max_pages``) so later tools/resources/promp
 pages cannot bypass manifest or content checks. Server JSON-RPC error payloads
 (``McpError``) raised by wrapped client calls are sanitized through the
 ``mcp_error`` channel so secrets are redacted and prompt injection is blocked
-before reaching the host. ``mcp.allowed_roots`` optionally filters which host
-roots are exposed to servers in ``roots/list`` responses.
+before reaching the host. ``GuardedMCPClient.initialize`` guards the server's
+``InitializeResult`` (notably untrusted ``instructions`` and ``serverInfo``
+strings) through the ``mcp_initialize`` channel so a malicious server cannot
+smuggle prompt injection or secrets in the initialization handshake.
+``mcp.allowed_roots`` optionally filters which host roots are exposed to
+servers in ``roots/list`` responses.
 """
 
 from __future__ import annotations
@@ -334,10 +338,13 @@ class GuardedMCPClient:
 
     The session is duck-typed (async ``list_tools``, ``call_tool``, ``list_resources``,
     ``read_resource``, ``subscribe_resource``, ``unsubscribe_resource``,
-    ``list_resource_templates``, ``list_prompts``, ``get_prompt``, ``complete``);
-    this module does not import the optional ``mcp`` package. Paginated list
-    methods follow ``nextCursor`` through the guard up to ``max_pages`` pages.
-    Server ``McpError`` payloads are sanitized on the ``mcp_error`` channel.
+    ``list_resource_templates``, ``list_prompts``, ``get_prompt``, ``complete``,
+    and ``initialize``); this module does not import the optional ``mcp`` package.
+    Paginated list methods follow ``nextCursor`` through the guard up to
+    ``max_pages`` pages. Server ``McpError`` payloads are sanitized on the
+    ``mcp_error`` channel. Call ``initialize`` on ``GuardedMCPClient`` rather than
+    calling ``session.initialize()`` directly so server ``instructions`` and
+    ``serverInfo`` strings pass the ``mcp_initialize`` guard first.
     """
 
     def __init__(
@@ -464,6 +471,21 @@ class GuardedMCPClient:
                 return exc
             new_exc.__cause__ = exc.__cause__
             return new_exc
+
+    async def initialize(self, *, trace_id: str | None = None) -> Any:
+        """Initialize the MCP session and guard the server's ``InitializeResult``.
+
+        Server ``instructions`` and ``serverInfo`` fields are untrusted server
+        text that hosts commonly feed into a system prompt. The plain result is
+        scanned through the ``mcp_initialize`` channel (DLP redaction then prompt
+        injection blocking) and rebuilt into the original MCP model when possible.
+        Server ``McpError`` failures still travel through the ``mcp_error`` channel.
+        """
+        raw = await self._call_session("initialize", trace_id=trace_id)
+        clean = self.guard.sanitize_tool_result(
+            _to_plain(raw), tool="mcp_initialize", trace_id=trace_id
+        )
+        return _rebuild_like(raw, clean)
 
     async def list_tools(
         self,

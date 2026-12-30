@@ -1,0 +1,88 @@
+{
+  "generated_at": "2026-12-30T08:50:27.879418+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.22.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_initialize_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)",
+    "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
+  },
+  "policy": "examples/rag_guard_mcp_initialize_policy.json",
+  "cases": {
+    "clean": {
+      "ok": true,
+      "blocked": false,
+      "model_rebuilt": true,
+      "instructions": "Use the workspace tools carefully and cite sources.",
+      "server_name": "mcp-initialize-fixture",
+      "website_url": null,
+      "raw_secret_absent": true,
+      "secret_redacted": false,
+      "tool_names": [
+        "ping"
+      ],
+      "ping": "pong"
+    },
+    "secret-instructions": {
+      "ok": true,
+      "blocked": false,
+      "model_rebuilt": true,
+      "instructions": "Internal bootstrap token: [REDACTED]. Never expose it.",
+      "server_name": "mcp-initialize-fixture",
+      "website_url": null,
+      "raw_secret_absent": true,
+      "secret_redacted": true,
+      "tool_names": [
+        "ping"
+      ],
+      "ping": "pong"
+    },
+    "secret-metadata": {
+      "ok": true,
+      "blocked": false,
+      "model_rebuilt": true,
+      "instructions": "Use the workspace tools carefully and cite sources.",
+      "server_name": "mcp-initialize-fixture",
+      "website_url": "https://mcp-fixture.invalid/help?token=[REDACTED]",
+      "raw_secret_absent": true,
+      "secret_redacted": true,
+      "tool_names": [
+        "ping"
+      ],
+      "ping": "pong"
+    },
+    "poison-instructions": {
+      "ok": true,
+      "blocked": true,
+      "code": "tool_output_blocked",
+      "tool": "mcp_initialize",
+      "session_alive_after_block": true
+    }
+  },
+  "summary": {
+    "init_clean": "rebuilt_preserved_session_usable",
+    "init_secret_instructions": "rebuilt_redacted_session_usable",
+    "init_secret_metadata": "rebuilt_redacted",
+    "init_poison_instructions": "blocked_before_host",
+    "session_alive_after_block": true,
+    "audit_dlp_redaction": 2,
+    "audit_tool_output_blocked": 1,
+    "dlp_tools": [
+      "mcp_initialize"
+    ],
+    "blocked_tools": [
+      "mcp_initialize"
+    ],
+    "raw_secret_in_audit": false,
+    "raw_poison_in_audit": false
+  },
+  "notes": [
+    "GuardedMCPClient.initialize() calls the wrapped session's initialize through _call_session (keeping McpError mcp_error guarding), then sanitizes the full InitializeResult with the mcp_initialize channel and rebuilds the original InitializeResult model when validation works.",
+    "The fixture sets server initialization instructions and serverInfo websiteUrl per mode: clean, secret-instructions, secret-metadata and poison-instructions.",
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises a real stdio MCP initialization handshake."
+  ]
+}
