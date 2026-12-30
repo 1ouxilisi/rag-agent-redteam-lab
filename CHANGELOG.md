@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-30 — rag-guard 1.6.0（MCP 工具清单 CLI 检查与固定指纹工作流）
+
+- 新增 CLI 子命令 `rag-guard check-manifest`：读取 `tools/list` JSON 快照（工具数组或 ListToolsResult 的 `{"tools": [...]}`，文件或 stdin），调用 `Guard.enforce_tool_manifest` 执行内容扫描与策略固定指纹校验；支持 `--server`、`--pin`、`--policy`、`--trace-id`、`--audit-log`、`--base-dir` 与 `--audit-chain`。`--pin` 只接受 64 位小写 sha256，并覆盖合并到策略 `tool_manifest.pinned_sha256[server]`；未传时沿用策略内的固定值。
+- 输出结构化 JSON：`allowed`、`blocked`、`scan_blocked`、`server`、`manifest_sha256`、`tool_count`、`pin_configured`、`pin_match`、`findings`，拒绝时附 `code`（`tool_manifest_blocked` / `tool_manifest_changed`）、`reason`、`trace_id` 与 `pinned_sha256`。退出码 `0` 允许、`2` 清单投毒或指纹漂移、`1` 参数/JSON/策略错误；格式错误的输入（非工具数组、无 `tools` 数组的对象、非法 JSON、非法 `--pin`）明确报错退出 `1`。
+- 审计与策略行为复用既有边界：内容投毒写 `tool_manifest_blocked`，摘要漂移写 `tool_manifest_changed`（仅 `server`/`expected_sha256`/`actual_sha256`/`action`，不写工具描述原文），`--audit-chain` 可写入哈希链；`block_injection=false` / `block_changes=false` 仍按策略降级为 flag 并返回退出码 `0`。
+- 文档同步：`docs/rag_guard.md` 新增 `check-manifest` CLI 用法与退出码说明，`docs/MCP_TOOL_MANIFEST_CASE.md` 增加 CI/发布前 CLI 检查与固定指纹示例，版本升至 `1.6.0`。
+- 测试与验证：`tests/test_rag_guard.py` 新增 `test_check_manifest_cli_scan_and_pin_workflow`，覆盖已固定清单正常通过、stdin 投毒阻断与规则/审计哈希链、指纹漂移 `tool_manifest_changed` 与 expected/actual 指纹、非法 `--pin`/JSON/结构错误退出码；rag-guard 单测 241 条（`test_rag_guard.py` 239 + `wsgi_errors` 2），全仓离线单测 339 条；`ruff`/`selfcheck` 通过；全仓门禁 `check passed: 41/41 steps in 404.9s`，`Ran 339 tests in 87.558s`。
+
 ## 2026-12-30 — rag-guard 1.5.0（审计日志防篡改哈希链与批量导出）
 
 - 新增可选审计哈希链：`AuditLogger(hash_chain=True)` / `Guard(..., audit_chain=True)` 为每条 JSONL 记录追加 `seq`（从 1 连续递增）、`prev_hash`（上一条 `hash`，创世为 64 个 `0`）与 `hash`（对不含 `hash` 字段的记录做键排序规范 JSON 的 SHA-256）。链跨轮转、重启、多个 `AuditLogger` 实例共享同一文件保持连续：写入前比对文件大小，其他写入者追加过就从文件尾部重新同步链状态。

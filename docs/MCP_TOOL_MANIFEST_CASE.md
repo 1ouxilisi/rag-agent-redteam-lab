@@ -32,6 +32,13 @@ register_tools(raw_tools)
 # 注册之后，调用与返回值继续走已有的工具调用/工具结果边界
 ```
 
+已有 `tools/list` JSON 快照时，也可以在 CI / 发布前直接用 CLI 检查与固定指纹：
+
+```bash
+rag-guard check-manifest --file tools.json --server mcp-fetch
+rag-guard check-manifest --file tools.json --server mcp-fetch --pin <首次审核得到的 manifest_sha256>
+```
+
 - **扫描时机**：`enforce_tool_manifest` 在 `tools/list` 返回后、工具定义交给模型前调用。`tools/list` 的工具名、描述、`title`、`inputSchema` 与嵌套属性描述都在扫描范围内；`description`/`title` 文本单独拼接扫描，用于捕获跨工具描述与 schema 属性描述拆分的载荷。
 - **阻断策略**：默认 `tool_manifest.scan_injection=true`、`block_injection=true`，命中 `scan.block_severity`（默认 `high`）抛 `GuardDenied(code="tool_manifest_blocked")`，审计事件 `tool_manifest_blocked` 只记录 `server`、`count`、`rules`、`action` 与 `trace_id`，不写工具描述原文或密钥；`block_injection=false` 降级为 `tool_manifest_injection_detected` 后放行，`scan_injection=false` 关闭内容扫描。
 - **摘要固定**：`tool_manifest.pinned_sha256` 是 `{server: <64位小写sha256>}` 映射，`server` 必须由接入方传入且在重连/升级前后保持一致；`Guard.tool_manifest_fingerprint(tools)` 对规范化后的工具清单（忽略对象键顺序与工具顺序）计算稳定指纹。配置固定值后，若内容扫描通过但指纹不一致，默认抛 `GuardDenied(code="tool_manifest_changed")`，审计事件 `tool_manifest_changed` 只记录 `server`、`expected_sha256`、`actual_sha256`、`action`、`trace_id`，不写工具描述原文；`block_changes=false` 改为记录 `action="flag"` 后放行。

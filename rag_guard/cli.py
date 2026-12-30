@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -19,7 +21,7 @@ from .audit import (
     verify_audit_chain,
 )
 from .dlp import Redactor
-from .guard import Guard
+from .guard import Guard, GuardDenied
 from .policy import DEFAULT_POLICY_DICT, PolicyError, load_policy
 from .scanner import ScanResult, results_to_sarif, scan_paths, scan_text, summarize_results
 
@@ -226,6 +228,102 @@ def _cmd_check_input(args: argparse.Namespace) -> int:
     return EXIT_BLOCKED if payload["blocked"] and policy.input.block_injection else EXIT_OK
 
 
+def _cmd_check_manifest(args: argparse.Namespace) -> int:
+    policy = _read_policy(args.policy)
+    if policy is None:
+        return EXIT_ERROR
+    server = args.server.strip() if isinstance(args.server, str) else ""
+    if not server:
+        print("rag-guard: --server must be a non-empty string", file=sys.stderr)
+        return EXIT_ERROR
+    if args.pin is not None and re.fullmatch(r"[0-9a-f]{64}", args.pin) is None:
+        print(
+            "rag-guard: --pin must be a lowercase 64-character sha256 hex digest",
+            file=sys.stderr,
+        )
+        return EXIT_ERROR
+    if args.file and args.file != "-":
+        try:
+            text = Path(args.file).read_text(encoding="utf-8")
+        except OSError as exc:
+            print(f"rag-guard: cannot read manifest: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+    else:
+        text = sys.stdin.read()
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError as exc:
+        print(f"rag-guard: invalid manifest JSON: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    if isinstance(parsed, dict) and isinstance(parsed.get("tools"), list):
+        tools = parsed["tools"]
+    elif isinstance(parsed, list):
+        tools = parsed
+    else:
+        print(
+            "rag-guard: manifest must be a JSON array of tools or an object with a 'tools' array",
+            file=sys.stderr,
+        )
+        return EXIT_ERROR
+
+    if args.pin is not None:
+        pins = dict(policy.tool_manifest.pinned_sha256)
+        pins[server] = args.pin
+        policy = replace(
+            policy,
+            tool_manifest=replace(
+                policy.tool_manifest, pinned_sha256=tuple(sorted(pins.items()))
+            ),
+        )
+    expected_pin = dict(policy.tool_manifest.pinned_sha256).get(server)
+    guard = Guard(
+        policy=policy,
+        audit_path=args.audit_log,
+        base_dir=args.base_dir,
+        audit_chain=bool(getattr(args, "audit_chain", False)),
+    )
+    manifest_sha256 = guard.tool_manifest_fingerprint(tools)
+    denied = None
+    scan_result = None
+    try:
+        scan_result = guard.enforce_tool_manifest(
+            tools, server=server, trace_id=args.trace_id
+        )
+    except GuardDenied as exc:
+        denied = exc.decision
+
+    if scan_result is None:
+        inspect_guard = Guard(policy=policy, base_dir=args.base_dir)
+        inspected = inspect_guard.scan_tool_manifest(
+            tools, server=server, trace_id=args.trace_id
+        )
+        findings = [finding.to_dict() for finding in inspected.findings]
+        scan_blocked = inspected.blocked
+    else:
+        findings = [finding.to_dict() for finding in scan_result.findings]
+        scan_blocked = scan_result.blocked
+
+    payload: dict[str, Any] = {
+        "allowed": denied is None,
+        "blocked": denied is not None,
+        "scan_blocked": scan_blocked,
+        "server": server,
+        "manifest_sha256": manifest_sha256,
+        "tool_count": len(tools),
+        "pin_configured": expected_pin is not None,
+        "pin_match": None if expected_pin is None else expected_pin == manifest_sha256,
+        "findings": findings,
+    }
+    if expected_pin is not None:
+        payload["pinned_sha256"] = expected_pin
+    if denied is not None:
+        payload["code"] = denied.code
+        payload["reason"] = denied.reason
+        payload["trace_id"] = denied.trace_id
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    return EXIT_OK if denied is None else EXIT_BLOCKED
+
+
 def _cmd_audit_export(args: argparse.Namespace) -> int:
     filters = {
         "event": args.event or None,
@@ -350,6 +448,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="write tamper-evident audit records (seq/prev_hash/hash)",
     )
     input_p.set_defaults(func=_cmd_check_input)
+
+    manifest_p = sub.add_parser(
+        "check-manifest",
+        help="scan a tools/list JSON manifest and verify its pinned fingerprint",
+    )
+    manifest_p.add_argument("--file", help="manifest JSON file ('-' or omitted = stdin)")
+    manifest_p.add_argument("--server", default="mcp", help="server id used for pin lookup and audit")
+    manifest_p.add_argument("--pin", help="expected lowercase 64-char sha256 fingerprint")
+    manifest_p.add_argument("--policy", help="policy JSON path")
+    manifest_p.add_argument("--trace-id")
+    manifest_p.add_argument("--audit-log", help="append JSONL audit events to this file")
+    manifest_p.add_argument("--base-dir", help="base directory for policy-relative paths")
+    manifest_p.add_argument(
+        "--audit-chain",
+        action="store_true",
+        help="write tamper-evident audit records (seq/prev_hash/hash)",
+    )
+    manifest_p.set_defaults(func=_cmd_check_manifest)
 
     audit_p = sub.add_parser("audit", help="export or verify JSONL audit logs")
     audit_sub = audit_p.add_subparsers(dest="audit_command", required=True)
