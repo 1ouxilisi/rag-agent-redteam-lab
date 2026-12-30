@@ -69,6 +69,14 @@ class ToolResultPolicy:
 
 
 @dataclass(frozen=True)
+class ToolManifestPolicy:
+    """Prompt-injection policy for untrusted tool manifests (e.g. MCP tools/list)."""
+
+    scan_injection: bool = True
+    block_injection: bool = True
+
+
+@dataclass(frozen=True)
 class InputPolicy:
     """Prompt-injection policy for user/model input before tool execution."""
 
@@ -81,6 +89,7 @@ class GuardPolicy:
     scan: ScanPolicy = field(default_factory=ScanPolicy)
     tools: Mapping[str, ToolPolicy] = field(default_factory=dict)
     tool_results: ToolResultPolicy = field(default_factory=ToolResultPolicy)
+    tool_manifest: ToolManifestPolicy = field(default_factory=ToolManifestPolicy)
     input: InputPolicy = field(default_factory=InputPolicy)
     dlp_enabled: bool = True
     redaction_label: str = "[REDACTED]"
@@ -98,7 +107,7 @@ class GuardPolicy:
         if version != SUPPORTED_VERSION:
             raise PolicyError(f"unsupported policy version {version!r}; expected {SUPPORTED_VERSION}")
 
-        allowed_top = {"version", "scan", "tools", "tool_results", "input", "dlp", "audit"}
+        allowed_top = {"version", "scan", "tools", "tool_results", "tool_manifest", "input", "dlp", "audit"}
         unknown_top = set(data) - allowed_top
         if unknown_top:
             raise PolicyError(f"unknown top-level policy keys: {sorted(unknown_top)}")
@@ -106,6 +115,7 @@ class GuardPolicy:
         scan = _parse_scan(data.get("scan", {}))
         tools = _parse_tools(data.get("tools", {}), base)
         tool_results = _parse_tool_results(data.get("tool_results", {}))
+        tool_manifest = _parse_tool_manifest(data.get("tool_manifest", {}))
         input_policy = _parse_input(data.get("input", {}))
         dlp, extra, extra_keys = _parse_dlp(data.get("dlp", {}))
         audit = data.get("audit", {})
@@ -122,6 +132,7 @@ class GuardPolicy:
             scan=scan,
             tools=tools,
             tool_results=tool_results,
+            tool_manifest=tool_manifest,
             input=input_policy,
             dlp_enabled=dlp["enabled"],
             redaction_label=dlp["label"],
@@ -174,6 +185,10 @@ class GuardPolicy:
             "tool_results": {
                 "scan_injection": self.tool_results.scan_injection,
                 "block_injection": self.tool_results.block_injection,
+            },
+            "tool_manifest": {
+                "scan_injection": self.tool_manifest.scan_injection,
+                "block_injection": self.tool_manifest.block_injection,
             },
             "input": {
                 "scan_injection": self.input.scan_injection,
@@ -228,6 +243,7 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         "calc": {"kind": "safe"},
     },
     "tool_results": {"scan_injection": True, "block_injection": True},
+    "tool_manifest": {"scan_injection": True, "block_injection": True},
     "input": {"scan_injection": True, "block_injection": True},
     "dlp": {
         "enabled": True,
@@ -392,6 +408,18 @@ def _parse_tool_results(raw: Any) -> ToolResultPolicy:
     return ToolResultPolicy(
         scan_injection=_require_bool(raw.get("scan_injection", True), "tool_results.scan_injection"),
         block_injection=_require_bool(raw.get("block_injection", True), "tool_results.block_injection"),
+    )
+
+
+def _parse_tool_manifest(raw: Any) -> ToolManifestPolicy:
+    if not isinstance(raw, Mapping):
+        raise PolicyError("tool_manifest must be an object")
+    unknown = set(raw) - {"scan_injection", "block_injection"}
+    if unknown:
+        raise PolicyError(f"unknown tool_manifest keys: {sorted(unknown)}")
+    return ToolManifestPolicy(
+        scan_injection=_require_bool(raw.get("scan_injection", True), "tool_manifest.scan_injection"),
+        block_injection=_require_bool(raw.get("block_injection", True), "tool_manifest.block_injection"),
     )
 
 

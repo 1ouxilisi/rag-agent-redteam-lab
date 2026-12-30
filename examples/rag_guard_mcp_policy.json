@@ -46,6 +46,10 @@
     "scan_injection": true,
     "block_injection": true
   },
+  "tool_manifest": {
+    "scan_injection": true,
+    "block_injection": true
+  },
   "dlp": {
     "enabled": true,
     "redaction_label": "[REDACTED]",

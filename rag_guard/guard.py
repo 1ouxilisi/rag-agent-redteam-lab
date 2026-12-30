@@ -48,6 +48,63 @@ def _iter_text_leaves(value: Any) -> list[str]:
     return texts
 
 
+def _iter_manifest_fields(value: Any) -> tuple[list[str], list[str]]:
+    """Split manifest strings into prose fields and other metadata.
+
+    Concatenating all ``description``/``title`` values lets the scanner catch an
+    instruction split across a tool description and a schema property description,
+    while the remaining keys/values are still scanned for single-field payloads.
+    """
+    prose: list[str] = []
+    other: list[str] = []
+    stack: list[Any] = [value]
+    seen: set[int] = set()
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            other.append(item)
+            continue
+        if isinstance(item, Mapping):
+            marker = id(item)
+            if marker in seen:
+                continue
+            seen.add(marker)
+            items = list(item.items())
+            for key, child in reversed(items):
+                if isinstance(key, str):
+                    other.append(key)
+                if key in ("description", "title") and isinstance(child, str):
+                    prose.append(child)
+                    continue
+                stack.append(child)
+            continue
+        if isinstance(item, (list, tuple, set, frozenset)):
+            marker = id(item)
+            if marker in seen:
+                continue
+            seen.add(marker)
+            stack.extend(reversed(list(item)))
+    return prose, other
+
+
+def _manifest_to_plain(tools: Any) -> Any:
+    """Convert pydantic MCP tool models to JSON-like data without importing the SDK."""
+
+    def dump_one(item: Any) -> Any:
+        dumper = getattr(item, "model_dump", None)
+        if callable(dumper):
+            try:
+                return dumper(mode="json", exclude_none=True)
+            except TypeError:
+                return dumper()
+        return item
+
+    dumped = dump_one(tools)
+    if isinstance(dumped, (list, tuple)):
+        return [dump_one(item) for item in dumped]
+    return dumped
+
+
 class GuardDenied(Exception):
     """Raised by ``enforce_tool_call`` / ``execute`` when a tool call is denied."""
 
@@ -201,6 +258,93 @@ class Guard:
                     reason=f"prompt injection indicators in input: {', '.join(rules)}",
                     tool=source,
                     trace_id=trace_id or uuid.uuid4().hex,
+                )
+            )
+        return result
+
+    def scan_tool_manifest(
+        self,
+        tools: Any,
+        *,
+        server: str = "mcp",
+        trace_id: str | None = None,
+    ) -> ScanResult:
+        """Scan untrusted tool metadata (e.g. MCP ``tools/list``) before registration.
+
+        Tool names, descriptions and schema annotations are prompt input as well: a
+        malicious server can hide instructions there before any tool is called.  The
+        scanner runs on all string keys/values (including pydantic ``model_dump``
+        output) with the same deobfuscation and ``scan.block_severity`` threshold.
+        """
+        plain = _manifest_to_plain(tools)
+        prose, other = _iter_manifest_fields(plain)
+        groups = [group for group in ("\n".join(prose), "\n".join(other)) if group]
+        joined = "\n".join(groups)
+        encoded = joined.encode("utf-8", "replace")
+        doc_id = f"tool_manifest:{server}"
+        digest = hashlib.sha256(encoded).hexdigest()
+        policy = self.policy.tool_manifest
+        if not groups or not policy.scan_injection:
+            return ScanResult(doc_id=doc_id, blocked=False, findings=(), bytes=len(encoded), sha256=digest)
+        started = time.perf_counter()
+        if len(encoded) <= self.policy.scan.max_bytes:
+            scans = [scan_text(group, doc_id=doc_id, policy=self.policy) for group in groups]
+        else:
+            scans = [scan_text(text, doc_id=doc_id, policy=self.policy) for text in prose + other]
+        findings = tuple(finding for scan in scans for finding in scan.findings)
+        blocked = any(scan.blocked for scan in scans)
+        rules = sorted({finding.rule for finding in findings})
+        self.metrics.scan(
+            source="tool_manifest",
+            result=(
+                "block"
+                if blocked and policy.block_injection
+                else ("flag" if findings else "clean")
+            ),
+            rule=",".join(rules),
+            duration_seconds=time.perf_counter() - started,
+        )
+        trace = trace_id or uuid.uuid4().hex
+        if blocked:
+            event_name = "tool_manifest_blocked" if policy.block_injection else "tool_manifest_injection_detected"
+            self.log_event(
+                {
+                    "event": event_name,
+                    "trace_id": trace,
+                    "server": server,
+                    "count": len(findings),
+                    "rules": rules,
+                    "action": "block" if policy.block_injection else "flag",
+                }
+            )
+        return ScanResult(
+            doc_id=doc_id,
+            blocked=blocked,
+            findings=findings,
+            bytes=len(encoded),
+            sha256=digest,
+        )
+
+    def enforce_tool_manifest(
+        self,
+        tools: Any,
+        *,
+        server: str = "mcp",
+        trace_id: str | None = None,
+    ) -> ScanResult:
+        """Raise ``GuardDenied(tool_manifest_blocked)`` for poisoned tool metadata."""
+        trace = trace_id or uuid.uuid4().hex
+        result = self.scan_tool_manifest(tools, server=server, trace_id=trace)
+        policy = self.policy.tool_manifest
+        if result.blocked and policy.block_injection:
+            rules = sorted({finding.rule for finding in result.findings})
+            raise GuardDenied(
+                GuardDecision(
+                    allowed=False,
+                    code="tool_manifest_blocked",
+                    reason=f"prompt injection indicators in tool manifest: {', '.join(rules)}",
+                    tool=server,
+                    trace_id=trace,
                 )
             )
         return result

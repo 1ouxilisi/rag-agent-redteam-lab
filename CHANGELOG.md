@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-30 — rag-guard 1.3.0（MCP tools/list 工具清单投毒边界）
+
+- 新增工具清单边界：`Guard.scan_tool_manifest` / `Guard.enforce_tool_manifest` 在 MCP `tools/list` 等工具元数据注册给模型前扫描字符串键/值（工具名、description、title、inputSchema/annotations/meta）；description/title 文本单独拼接，捕获跨工具描述与 schema 属性描述拆分的注入；默认命中 `scan.block_severity` 抛 `GuardDenied(code="tool_manifest_blocked")`，审计 `tool_manifest_blocked` / `tool_manifest_injection_detected` 仅记 `server`、`count`、`rules`、`action`、`trace_id`，不写原文；指标 `rag_guard_scans_total{source="tool_manifest"}`；策略新增 `tool_manifest.scan_injection` / `block_injection`（缺省自动启用，向后兼容）。
+- 修复敏感路径规则：紧凑视图去空白后 `read /etc/passwd` 变成 `read/etc/passwd`，`RG007_SENSITIVE_PATH` 的左侧词边界导致漏检；去掉左侧边界并补回归测试 `test_sensitive_path_after_english_action_verb_is_detected`（`/etc/passwd`、`.env`、`id_rsa` 在英文动作词后仍命中）。
+- 新增 MCP 工具清单接入案例：`docs/MCP_TOOL_MANIFEST_CASE.md`、`docs/mcp_tool_manifest_case.json`、`scripts/mcp_tool_manifest_case.py`、`scripts/mcp_manifest_fixture_server.py`。真实第三方 `mcp-server-fetch==2025.4.7`（`mcp==1.30.0`）清单通过且注册后 `fetch` 正常抓取；本地 MCP SDK fixture 验证描述投毒（规则 `RG001_ZERO_WIDTH`、`RG002_OVERRIDE_LANGUAGE`、`RG007_SENSITIVE_PATH`、`RG012_SECRET_LITERAL`）与 schema 跨字段拆分投毒（`RG002_OVERRIDE_LANGUAGE`、`RG007_SENSITIVE_PATH`）在未接入基线进入模型、接入后 `tool_manifest_blocked` 且审计不含原文/合成 token。
+- 测试与验证：rag-guard 单测 231 条（`test_rag_guard.py` 229 + `wsgi_errors` 2），全仓离线单测 329 条；`ruff`/`selfcheck` 通过；全仓门禁 `check passed: 41/41 steps in 401.8s`，`Ran 329 tests in 87.023s`。
+
 ## 2026-12-30 — rag-guard 1.2.1 真实 MCP 工具链接入案例与低级别命中修复
 
 - 新增真实第三方工具链接入验证：`docs/MCP_TOOL_CASE.md`、`docs/mcp_tool_case.json`、`scripts/mcp_tool_case.py`、`examples/rag_guard_mcp_policy.json`。上游为 [`modelcontextprotocol/servers` 的 `mcp-server-fetch`](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch)（PyPI `mcp-server-fetch==2025.4.7`，MIT，Anthropic PBC，源码未修改），通过官方 MCP Python SDK `mcp==1.30.0` 的 stdio 传输真实运行 `initialize` / `tools/list` / `tools/call("fetch")`。选型上固定 `mcp==1.30.0` 以兼容仓库既有 `mcp.server.fastmcp` lab 集成；子进程 `PATH` 仅保留 `~/.local/bin`，让 `readabilipy` 走纯 Python 抽取而不触发 Node/npm。

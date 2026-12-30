@@ -62,7 +62,7 @@ except GuardDenied as exc:
 
 ## 已知边界与不声称
 
-- **只证明客户端侧工具结果边界**：本案例覆盖 URL 白名单检查、工具结果 DLP、工具结果提示注入检测与审计；不覆盖 MCP 服务器身份认证/OAuth、传输加密配置，也不声称阻断 MCP `tools/list` 工具描述投毒（服务端工具元数据污染是另一条边界）。
+- **只证明客户端侧工具结果边界**：本案例覆盖 URL 白名单检查、工具结果 DLP、工具结果提示注入检测与审计；MCP `tools/list` 工具描述投毒由单独的工具清单边界处理，见 [`MCP_TOOL_MANIFEST_CASE.md`](MCP_TOOL_MANIFEST_CASE.md)；不覆盖 MCP 服务器身份认证/OAuth、传输加密配置。
 - **URL 策略不等于 SSRF 加固**：`fetch` 的实际网络请求由第三方 MCP 服务器执行；`Guard.check_tool_call` 的 host/scheme 白名单在客户端拦截，HTTP 连接层的 SSRF/DNS rebinding 加固仍由 `SafeToolkit.http_get` 负责，不能假设任意 MCP 服务器都实现同等 SSRF 防护。
 - **mock 页面**：本地页面是可控测试夹具，合成 token `sk-abcdefghijklmnopqrstuvwx` 不是真实凭据；规则扫描是确定性基线，不是语义分类器。
 - **上游依赖可选**：`mcp` 与 `mcp-server-fetch` 是本次接入案例的可选依赖，不是 `rag-guard` 的零依赖运行时；CI 离线单测不依赖它们。
