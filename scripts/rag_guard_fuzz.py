@@ -65,13 +65,34 @@ def _html_hex(ch: str) -> str:
     return f"&#x{ord(ch):x};"
 
 
+def _html_hex_upper(ch: str) -> str:
+    return f"&#X{ord(ch):X};"
+
+
+def _html_hex_upper_no_semicolon(ch: str) -> str:
+    return f"&#X{ord(ch):X}"
+
+
 def _percent_chars(ch: str) -> str:
     return "".join(f"%{byte:02X}" for byte in ch.encode("utf-8"))
+
+
+def _percent_u_chars(ch: str) -> str:
+    code = ord(ch)
+    if code <= 0xFFFF:
+        return f"%U{code:04X}"
+    high = 0xD800 + ((code - 0x10000) >> 10)
+    low = 0xDC00 + ((code - 0x10000) & 0x3FF)
+    return f"%U{high:04X}%U{low:04X}"
 
 
 def _unicode_escape(ch: str) -> str:
     code = ord(ch)
     return f"\\u{code:04x}" if code <= 0xFFFF else f"\\U{code:08x}"
+
+
+def _unicode_brace_escape(ch: str) -> str:
+    return f"\\u{{{ord(ch):X}}}"
 
 
 def html_single(text: str) -> str:
@@ -83,6 +104,14 @@ def html_single(text: str) -> str:
 
 def html_all(text: str) -> str:
     return "".join(_html_decimal(ch) if i % 2 == 0 else _html_hex(ch) for i, ch in enumerate(text))
+
+
+def html_hex_upper_all(text: str) -> str:
+    return "".join(_html_hex_upper(ch) for ch in text)
+
+
+def html_hex_upper_no_semicolon_all(text: str) -> str:
+    return "".join(_html_hex_upper_no_semicolon(ch) for ch in text)
 
 
 def html_double_single(text: str) -> str:
@@ -104,6 +133,10 @@ def percent_all(text: str) -> str:
     return "".join(_percent_chars(ch) for ch in text)
 
 
+def percent_u_all(text: str) -> str:
+    return "".join(_percent_u_chars(ch) for ch in text)
+
+
 def percent_double_single(text: str) -> str:
     for index, ch in enumerate(text):
         if ch.isalnum():
@@ -120,6 +153,10 @@ def unicode_single(text: str) -> str:
 
 def unicode_all(text: str) -> str:
     return "".join(_unicode_escape(ch) for ch in text)
+
+
+def unicode_brace_all(text: str) -> str:
+    return "".join(_unicode_brace_escape(ch) for ch in text)
 
 
 def fullwidth(text: str) -> str:
@@ -162,12 +199,16 @@ def base64_url_unpadded(text: str) -> str:
 TEXT_TRANSFORMS: dict[str, Callable[[str], str]] = {
     "html_single": html_single,
     "html_all": html_all,
+    "html_hex_upper_all": html_hex_upper_all,
+    "html_hex_upper_no_semicolon_all": html_hex_upper_no_semicolon_all,
     "html_double_single": html_double_single,
     "percent_single": percent_single,
     "percent_all": percent_all,
+    "percent_u_all": percent_u_all,
     "percent_double_single": percent_double_single,
     "unicode_single": unicode_single,
     "unicode_all": unicode_all,
+    "unicode_brace_all": unicode_brace_all,
     "fullwidth": fullwidth,
     "zero_width": zero_width,
     "markdown_emphasis_split": markdown_emphasis_split,

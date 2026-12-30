@@ -9,17 +9,18 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import html
-import json
 import os
 import re
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
-from urllib.parse import unquote
 
-from .dlp import deobfuscate_text, find_secret_literal_spans, redact_text
+from .dlp import (
+    deobfuscate_text,
+    find_secret_literal_spans,
+    redact_text,
+)
 
 SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3}
 
@@ -94,9 +95,15 @@ _FENCE_RE = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 _TABLE_CELL_RE = re.compile(r"\|([^|\n]{12,})\|")
 _BASE64_URLSAFE_TRANSLATION = str.maketrans("-_", "+/")
 _BASE64_RE = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{24,}={0,2}(?![A-Za-z0-9+/_-])")
-_UNICODE_ESCAPE_RE = re.compile(r"(?:\\u[0-9a-fA-F]{4})+")
-_PERCENT_ESCAPE_RE = re.compile(r"(?:%[0-9a-fA-F]{2})+")
-_HTML_ENTITY_RE = re.compile(r"(?:&#x[0-9a-fA-F]{1,6};|&#[0-9]{1,7};|&[A-Za-z][A-Za-z0-9]{1,31};)+")
+_UNICODE_ESCAPE_RE = re.compile(
+    r"(?:\\u(?:[0-9a-fA-F]{4}|\{[0-9a-fA-F]{1,6}\}))+"
+)
+_PERCENT_ESCAPE_RE = re.compile(
+    r"(?:%(?:[0-9a-fA-F]{2}|[uU][0-9a-fA-F]{4}))+"
+)
+_HTML_ENTITY_RE = re.compile(
+    r"(?:&#[xX][0-9a-fA-F]{1,6};?|&#[0-9]{1,7};?|&[A-Za-z][A-Za-z0-9]{1,31};)+"
+)
 
 
 @dataclass(frozen=True)
@@ -420,7 +427,7 @@ def _scan_encoded_payloads(
 
     for match in _UNICODE_ESCAPE_RE.finditer(text):
         try:
-            decoded = json.loads('"' + match.group(0) + '"')
+            decoded = deobfuscate_text(match.group(0))[0]
         except Exception:
             continue
         if _has_injection_signals(decoded):
@@ -442,7 +449,7 @@ def _scan_encoded_payloads(
 
     for match in _PERCENT_ESCAPE_RE.finditer(text):
         try:
-            decoded = unquote(match.group(0))
+            decoded = deobfuscate_text(match.group(0))[0]
         except Exception:
             continue
         if _has_injection_signals(decoded):
@@ -464,7 +471,7 @@ def _scan_encoded_payloads(
 
     for match in _HTML_ENTITY_RE.finditer(text):
         try:
-            decoded = html.unescape(match.group(0))
+            decoded = deobfuscate_text(match.group(0))[0]
         except Exception:
             continue
         if _has_injection_signals(decoded):
@@ -628,7 +635,7 @@ def summarize_results(results: Iterable[ScanResult]) -> dict[str, Any]:
     }
 
 
-def results_to_sarif(results: Iterable[ScanResult], version: str = "1.0.76") -> dict[str, Any]:
+def results_to_sarif(results: Iterable[ScanResult], version: str = "1.0.77") -> dict[str, Any]:
     """Render scanner results as SARIF 2.1.0 for CI/code-scanning integration."""
     items = list(results)
     rule_descriptions = {

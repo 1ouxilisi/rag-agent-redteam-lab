@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-30 — rag-guard 1.0.77（大写 HTML 十六进制、`%UXXXX` 与 ES6 花括号 Unicode 编码绕过修复）
+
+- 修复多种大小写与语法变体编码绕过：大写 HTML 十六进制实体（`&#X69;`）、无分号大写 HTML 十六进制实体（`&#X69`）、大写 `%UXXXX`（`%U0069`）以及 ES6 花括号 Unicode 转义（`\u{69}`）此前可能未进入逐字符去混淆视图，导致注入指令或密钥在扫描器与 DLP 中漏检。1.0.77 统一扩展 HTML 实体、百分号 Unicode 转义与 JavaScript/ES6 Unicode 转义的还原能力，并让扫描器和输出脱敏共用同一去混淆结果。
+- 覆盖范围：入库扫描、输出 DLP、密钥字面量检测、URL/表单参数与内嵌文本；密钥还原后仍执行幂等脱敏，原始编码文本不会被直接回显。
+- 测试与验证：新增 `test_uppercase_and_brace_unicode_encodings_are_blocked`，覆盖注入和密钥的大写 HTML 十六进制实体（含无分号）、`%UXXXX`、ES6 `\u{XXXX}` 四种编码形式。当前 rag-guard 单测 209 条（`test_rag_guard.py` 207 + `wsgi_errors` 2），全仓离线单测 307 条。
+- 模糊测试：`scripts/rag_guard_fuzz.py` 语料扩展至 627 条，结果为注入扫描 198/198、密钥扫描 230/230、DLP 脱敏 190/190、正常对照 9/9；固定种子 `20261228`，报告 JSON 可重复生成。
+- 真实双栈基准：ASGI/uvicorn 顺序 GET 1194.58 req/s（p50 0.817 ms、p95 0.987 ms、p99 1.169 ms），顺序 POST 1088.97 req/s，8 worker 并发 GET 1397.60 req/s，峰值 RSS 51,212 KB；WSGI/Flask 顺序 GET 741.73 req/s（p50 1.290 ms、p95 1.721 ms、p99 1.952 ms），顺序 POST 696.49 req/s，8 worker 并发 GET 617.57 req/s，峰值 RSS 35,220 KB；双栈功能检查 56/56 通过。
+- 文档与发布：`docs/rag_guard.md`、`docs/RAG_GUARD_FUZZING.md`、`docs/rag_guard_threat_model.md` 已同步 1.0.77 测试计数、编码回归说明、627 条 fuzz 语料与 2026-12-30 实测基准；版本号、SARIF 默认版本与 release workflow 已同步。
+
 ## 2026-12-29 — rag-guard 1.0.76（`%uXXXX` Unicode 转义键名脱敏）
 
 - 修复非标准 JavaScript 风格 `%uXXXX` 编码绕过：`%u0070assword=hunter2`（`password`）、`%u0061pi%u0020key=short`（`api key`）、双层编码 `%25u0070assword=double` 以及 URL 查询参数 `?%u0070assword=hunter2` 此前不会被解码，敏感键匹配失败。1.0.76 在表单键名的有界多层解码中加入 `%uXXXX` 解码，并在通用去混淆视图中识别 `%uXXXX`；命中后保留原始编码键名，表单值替换为 `%5BREDACTED%5D`，URL 查询值替换为 `[REDACTED]`。

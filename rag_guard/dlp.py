@@ -74,7 +74,7 @@ _DLP_INVISIBLE = frozenset(
     }
 )
 _HTML_ENTITY_ANY_RE = re.compile(
-    r"&(?:#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|[A-Za-z][A-Za-z0-9]{1,31});"
+    r"&(?:#[xX][0-9a-fA-F]{1,6};?|#[0-9]{1,7};?|[A-Za-z][A-Za-z0-9]{1,31};)"
 )
 _HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
 _HTML_TAG_ANY_RE = re.compile(r"</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>")
@@ -99,6 +99,14 @@ def _decode_escape(text: str, index: int) -> tuple[str, int] | None:
                     if 0xDC00 <= low <= 0xDFFF:
                         return chr(0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)), end + 6
             return chr(code), end
+    if text.startswith("\\u{", index):
+        end = index + 3
+        while end < n and text[end] in _HEX_DIGITS:
+            end += 1
+        if end < n and text[end] == "}" and 4 <= end - index <= 9:
+            code = int(text[index + 3 : end], 16)
+            if code <= 0x10FFFF:
+                return chr(code), end + 1
     if text.startswith("\\U", index) and index + 10 <= n:
         hex_part = text[index + 2 : index + 10]
         if all(ch in _HEX_DIGITS for ch in hex_part):
@@ -141,7 +149,7 @@ def _deobfuscate_once(text: str) -> tuple[str, list[tuple[int, int]]]:
         if (
             ch == "%"
             and i + 5 < n
-            and text[i + 1] == "u"
+            and text[i + 1].lower() == "u"
             and all(c in _HEX_DIGITS for c in text[i + 2 : i + 6])
         ):
             decoded_char = chr(int(text[i + 2 : i + 6], 16))
@@ -328,7 +336,7 @@ def _normalize_key_name(key: str) -> str:
     return "".join(char for char in normalized if char.isalnum())
 
 
-_UNICODE_PERCENT_ESCAPE_RE = re.compile(r"%u([0-9a-fA-F]{4})")
+_UNICODE_PERCENT_ESCAPE_RE = re.compile(r"%[uU]([0-9a-fA-F]{4})")
 
 
 def _decode_unicode_percent_escapes(text: str) -> str:
