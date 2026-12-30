@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-30 — rag-guard 1.11.0（MCP 资源模板元数据与补全通道守卫）
+
+- 补齐 `GuardedMCPClient` 的 MCP 协议剩余客户端内容通道：新增异步 `list_resource_templates()` 与 `complete(ref, argument, context_arguments=None)`（零运行时依赖、duck-typed，不 `import mcp`）。`list_resource_templates` 读取 `resources/templates/list`，启用 `mcp.allowed_resources` 时按 `uriTemplate` 做相同前缀通配/精确匹配过滤，再以 `mcp_resource` 审计标签走 `Guard.sanitize_tool_result`（DLP 后提示注入扫描，默认 `tool_output_blocked`）。
+- `complete` 接受 MCP SDK `PromptReference` / `ResourceTemplateReference` 或等价映射：`ref.type="ref/prompt"` 按 `ref.name` 走 `allowed_prompts`，`ref.type="ref/resource"` 按 `ref.uri` 走 `allowed_resources`；非法引用类型、空白目标、非对象 `argument`/`context_arguments` 在 I/O 前抛 `ValueError`；白名单外引用在调用 session 前抛 `GuardDenied(code="prompt_not_allowed" | "resource_not_allowed")` 并写 `mcp_access_denied`（不写原始 URI/名称）。返回的补全建议值以固定审计标签 `mcp_completion` 走 `Guard.sanitize_tool_result`（DLP 脱敏与注入阻断）。
+- 新增协议级案例：`scripts/mcp_template_completion_fixture_server.py`（官方 MCP Python SDK 低层 `Server` 构建的本地受控 fixture，走真实 MCP stdio；`mcp-server-sqlite` 不声明 templates/completions 能力）、`scripts/mcp_template_completion_case.py`、`examples/rag_guard_mcp_template_completion_policy.json`、`docs/MCP_TEMPLATE_COMPLETION_CASE.md`、`docs/mcp_template_completion_case.json`。结果 `result=PASS`：模板白名单过滤只保留 `memo://notes/{id}` / `file:///safe/{path}`；白名单外 `secret-prompt` / `file:///secret/{path}` 补全在 session I/O 前拒绝（计数 `2 -> 2`）；模板元数据与补全值注入均 `tool_output_blocked`（审计标签 `mcp_resource` / `mcp_completion`，规则 `RG002_OVERRIDE_LANGUAGE`、`RG007_SENSITIVE_PATH`）；模板与补全中的合成 token 均脱敏为 `[REDACTED]`；审计 `tool_output_blocked=2`、`dlp_redaction=2`、`mcp_access_denied=2`，无原始密钥/注入原文/拒绝目标。
+- 文档与报告同步：`docs/rag_guard.md` 3.2 节补齐六条 MCP 通道、1.11.0 模板与补全语义及边界；`docs/rag_guard_threat_model.md`、`README.md` 增加 1.11.0 边界与案例链接；`docs/MCP_RESOURCE_PROMPT_CASE.md` 与 `docs/mcp_resource_prompt_case.json` 用 1.11.0 复跑更新；版本升至 `1.11.0`（`pyproject.toml`、`rag_guard/__init__.py`、SARIF 默认版本、release workflow 默认标签与文档）。
+- 测试与验证：`tests/test_rag_guard.py` 新增 2 条测试（`GuardedMCPClient` 资源模板元数据/补全值正常路径、注入阻断、DLP 脱敏、静态审计标签与非法引用参数；允许/拒绝模板与补全引用的白名单过滤、I/O 前拒绝计数不变、审计不写拒绝目标）；rag-guard 单测 267 条（`test_rag_guard.py` 265 + `wsgi_errors` 2），全仓离线单测 365 条；`ruff`/`selfcheck` 通过；全仓门禁 `check passed: 41/41 steps in 410.7s`，`Ran 365 tests in 89.881s`，functional checks `56/56`，rag-guard fuzz `705/705`（日志 `/tmp/rag-guard-check-111.log`）。协议案例 `python scripts/mcp_template_completion_case.py` 结果 `PASS`。
+
 ## 2026-12-30 — rag-guard 1.10.0（SSO / OIDC 单点登录网关）
 
 - 新增 `rag_guard/sso.py`（零运行时依赖）：`OIDCVerifier` 本地校验 OpenID Connect ID Token（JWT），支持 RS256/RS384/RS512（静态 JWKS 或 `JWKSClient` 在线拉取）与 HS256/HS384/HS512（共享密钥，至少 32 字节）；只接受构造时显式允许的算法（默认按信任材料选 RS256/HS256），拒绝 `alg: none`、算法降级、`crit` 头、重复 JSON 键与弱 RSA 密钥；校验 `iss`、`aud`/`azp`（多 audience 必须带合法 `azp`）、`exp`/`nbf`/`iat`、非空 `sub`、可选 `nonce` 与 `required_claims`，`leeway` 只作用于时间声明；失败抛稳定错误码的 `OIDCError`。
@@ -8,6 +16,7 @@
 - CLI 与策略文件未变（SSO 为代码级中间件配置），`rag_guard/__init__.py` 导出 `OIDCVerifier`、`JWKSClient`、`SSOGate`、`SSOGateMiddleware`、`SSOGateWSGIMiddleware`、`AuthDecision`、`parse_jwks`、`OIDCError` 与身份头常量。
 - 文档同步：`docs/rag_guard.md` 新增第 9 节「SSO / OIDC 单点登录网关（1.10.0）」；版本升至 `1.10.0`（`pyproject.toml`、`rag_guard/__init__.py`、SARIF 默认版本、release workflow 默认标签与文档）。
 - 测试与验证：`tests/test_rag_guard.py` 新增 `TestSSOOIDC` 11 条（RS/HS 校验与算法策略、篡改/协议/弱密钥拒绝、claims 与时钟窗口、aud/azp/nonce/required_claims、配置校验与 `parse_jwks`、本地 HTTP JWKS 拉取/缓存/轮换/限频/超时/重定向/坏 JSON/超限/TTL、ASGI 鉴权/组限制/身份头防伪/路径边界/非 HTTP scope 透传、审计哈希链与 503 降级、WSGI 鉴权/剥离/审计、SSOGate 配置与头值清洗）；rag-guard 单测 265 条（`test_rag_guard.py` 263 + `wsgi_errors` 2），全仓离线单测 363 条；`ruff`/`selfcheck` 通过；全仓门禁 `check passed: 41/41 steps in 364.8s`，`Ran 363 tests in 84.154s`（日志 `/tmp/rag-guard-check-1100.log`）。
+
 
 ## 2026-12-30 — rag-guard 1.8.0（等保 2.0 三级产品侧映射模板与证据报告）
 

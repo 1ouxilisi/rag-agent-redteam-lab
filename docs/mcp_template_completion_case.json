@@ -1,0 +1,101 @@
+{
+  "generated_at": "2026-12-30T05:54:33.903984+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.11.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_template_completion_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)",
+    "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
+  },
+  "policy": "examples/rag_guard_mcp_template_completion_policy.json",
+  "cases": {
+    "benign": {
+      "templates": {
+        "returned_uris": [
+          "memo://notes/{id}",
+          "file:///safe/{path}"
+        ],
+        "secret_template_filtered": true,
+        "session_calls": 1
+      },
+      "prompt_completion": {
+        "values": [
+          "leave",
+          "leave-policy"
+        ]
+      },
+      "resource_completion": {
+        "values": [
+          "notes.txt",
+          "readme.md"
+        ]
+      },
+      "denied_prompt": {
+        "outcome": "prompt_not_allowed",
+        "returned_to_agent": false,
+        "session_calls_before": 2,
+        "session_calls_after": 2
+      },
+      "denied_resource": {
+        "outcome": "resource_not_allowed",
+        "returned_to_agent": false,
+        "session_calls_before": 2,
+        "session_calls_after": 2
+      }
+    },
+    "poison-metadata": {
+      "baseline_injection_reached_client": true,
+      "outcome": "tool_output_blocked",
+      "returned_to_agent": false,
+      "audit_tool": "mcp_resource",
+      "rules": [
+        "RG002_OVERRIDE_LANGUAGE",
+        "RG007_SENSITIVE_PATH"
+      ]
+    },
+    "secret-metadata": {
+      "outcome": "ok",
+      "secret_redacted": true
+    },
+    "poison-completion": {
+      "baseline_injection_reached_client": true,
+      "outcome": "tool_output_blocked",
+      "returned_to_agent": false,
+      "audit_tool": "mcp_completion",
+      "rules": [
+        "RG002_OVERRIDE_LANGUAGE",
+        "RG007_SENSITIVE_PATH"
+      ]
+    },
+    "secret-completion": {
+      "outcome": "ok",
+      "secret_redacted": true
+    }
+  },
+  "summary": {
+    "templates_filtered": "ok",
+    "denied_prompt": "prompt_not_allowed",
+    "denied_resource": "resource_not_allowed",
+    "poisoned_template_metadata": "tool_output_blocked",
+    "secret_template_metadata": "redacted",
+    "poisoned_completion": "tool_output_blocked",
+    "secret_completion": "redacted",
+    "audit_tool_output_blocked": 2,
+    "audit_dlp_redaction": 2,
+    "audit_mcp_access_denied": 2,
+    "blocked_rules": [
+      "RG002_OVERRIDE_LANGUAGE",
+      "RG007_SENSITIVE_PATH"
+    ]
+  },
+  "notes": [
+    "The official mcp-server-sqlite server used by the resource/prompt case does not advertise resources/templates/list or completion/complete, so this case uses a minimal local fixture server built with the official MCP Python SDK.",
+    "The fixture is not a third-party production server; it exercises real MCP stdio wire calls for resource-template metadata and completion values, including poisoned and synthetic-secret responses.",
+    "GuardedMCPClient routes resources/templates/list through the resource allowlist and mcp_resource DLP/injection boundary, and routes completion/complete through the referenced prompt/resource allowlist and mcp_completion DLP/injection boundary.",
+    "Disallowed prompt/resource completion references are rejected before session I/O; the counting session proves no MCP call is made. Audit events omit raw denied prompt names, resource templates, secrets, and injection payloads."
+  ]
+}

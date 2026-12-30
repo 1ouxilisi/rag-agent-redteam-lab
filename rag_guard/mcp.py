@@ -1,12 +1,15 @@
 """Duck-typed guarded wrapper around MCP client sessions (zero runtime MCP dependency).
 
-MCP servers can send untrusted prompt context through four channels: tool manifests
+MCP servers can send untrusted prompt context through six channels: tool manifests
 (``tools/list``), tool results (``tools/call``), resource metadata/content
-(``resources/list`` / ``resources/read``), and prompt metadata/content
-(``prompts/list`` / ``prompts/get``).  ``GuardedMCPClient`` routes each channel through
-the matching deterministic guard boundary before data is returned to the agent.
-Optional ``GuardPolicy.mcp`` allowlists additionally gate resource reads and prompt
-fetches before server I/O and filter ``resources/list`` / ``prompts/list`` metadata.
+(``resources/list`` / ``resources/read``), resource template metadata
+(``resources/templates/list``), prompt metadata/content (``prompts/list`` /
+``prompts/get``), and completion suggestions (``completion/complete``).
+``GuardedMCPClient`` routes each channel through the matching deterministic guard
+boundary before data is returned to the agent. Optional ``GuardPolicy.mcp``
+allowlists additionally gate resource reads, prompt fetches, and completions before
+server I/O and filter ``resources/list``, ``resources/templates/list``, and
+``prompts/list`` metadata.
 """
 
 from __future__ import annotations
@@ -41,8 +44,8 @@ class GuardedMCPClient:
     """Wrap an initialized MCP ``ClientSession`` with rag-guard boundaries.
 
     The session is duck-typed (async ``list_tools``, ``call_tool``, ``list_resources``,
-    ``read_resource``, ``list_prompts``, ``get_prompt``); this module does not import
-    the optional ``mcp`` package.
+    ``read_resource``, ``list_resource_templates``, ``list_prompts``, ``get_prompt``,
+    ``complete``); this module does not import the optional ``mcp`` package.
     """
 
     def __init__(self, session: Any, guard: Guard, *, server: str = "mcp") -> None:
@@ -127,6 +130,19 @@ class GuardedMCPClient:
             _to_plain(raw), tool="mcp_resource", trace_id=decision.trace_id
         )
 
+    async def list_resource_templates(self, *, trace_id: str | None = None) -> Any:
+        """Fetch ``resources/templates/list``; filter by allowlist then guard metadata."""
+        raw = await self.session.list_resource_templates()
+        plain = self._filter_listing(
+            _to_plain(raw),
+            kind="resource",
+            key="resourceTemplates",
+            field="uriTemplate",
+        )
+        return self.guard.sanitize_tool_result(
+            plain, tool="mcp_resource", trace_id=trace_id
+        )
+
     async def list_prompts(self, *, trace_id: str | None = None) -> Any:
         """Fetch ``prompts/list``; filter by allowlist then guard untrusted metadata."""
         raw = await self.session.list_prompts()
@@ -154,4 +170,52 @@ class GuardedMCPClient:
         )
         return self.guard.sanitize_tool_result(
             _to_plain(raw), tool="mcp_prompt", trace_id=decision.trace_id
+        )
+
+    async def complete(
+        self,
+        ref: Any,
+        argument: Mapping[str, Any],
+        context_arguments: Mapping[str, Any] | None = None,
+        *,
+        trace_id: str | None = None,
+    ) -> Any:
+        """Check the referenced prompt/resource allowlist, then guard completion values.
+
+        ``ref`` may be an MCP SDK ``PromptReference`` / ``ResourceTemplateReference`` or a
+        plain mapping with the same fields. ``argument`` is the MCP completion argument
+        mapping (``name`` / ``value``); ``context_arguments`` is optional context.
+        """
+        plain_ref = _to_plain(ref)
+        if not isinstance(plain_ref, Mapping):
+            raise ValueError("MCP completion ref must be an object")
+        ref_type = plain_ref.get("type")
+        if ref_type == "ref/prompt":
+            kind, target = "prompt", plain_ref.get("name")
+        elif ref_type == "ref/resource":
+            kind, target = "resource", plain_ref.get("uri")
+        else:
+            raise ValueError(
+                "MCP completion ref.type must be 'ref/prompt' or 'ref/resource'"
+            )
+        _require_non_empty(target, f"MCP completion {kind} target")
+        plain_argument = _to_plain(argument)
+        if not isinstance(plain_argument, Mapping):
+            raise ValueError("MCP completion argument must be an object")
+        plain_context = (
+            _to_plain(context_arguments) if context_arguments is not None else None
+        )
+        if plain_context is not None and not isinstance(plain_context, Mapping):
+            raise ValueError("MCP completion context_arguments must be an object")
+        decision = self.guard.enforce_mcp_access(
+            kind, target, server=self.server, trace_id=trace_id
+        )
+        if plain_context is None:
+            raw = await self.session.complete(ref, dict(plain_argument))
+        else:
+            raw = await self.session.complete(
+                ref, dict(plain_argument), dict(plain_context)
+            )
+        return self.guard.sanitize_tool_result(
+            _to_plain(raw), tool="mcp_completion", trace_id=decision.trace_id
         )

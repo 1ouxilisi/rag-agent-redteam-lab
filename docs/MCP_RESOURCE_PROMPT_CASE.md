@@ -1,10 +1,10 @@
-# MCP 资源与提示词通道内容投毒接入案例：`resources/read` + `prompts/get` + rag-guard 1.9.0
+# MCP 资源与提示词通道内容投毒接入案例：`resources/read` + `prompts/get` + rag-guard 1.11.0
 
-MCP 服务器返回给客户端的内容不止 `tools/call` 的工具结果：`tools/list` 工具清单、`resources/list` 与 `resources/read` 资源元数据/正文，以及 `prompts/list` 与 `prompts/get` 提示词元数据/正文，都会在进入模型上下文前经过客户端。如果只保护工具清单和工具结果，第三方 MCP 服务器的资源正文或提示词模板仍可以把提示注入、敏感路径和密钥字面量直接送进模型。本案例用**真实、未修改的第三方服务器**验证 rag-guard 1.9.0 的 `GuardedMCPClient` 把这四条不可信内容通道统一接到已有的内容扫描/DLP 边界上，并验证 1.9.0 新增的 MCP 资源/提示词访问白名单在服务器 I/O 之前拒绝白名单外目标、且审计不记录原始 URI 或提示词名。
+MCP 服务器返回给客户端的内容不止 `tools/call` 的工具结果：`tools/list` 工具清单、`resources/list` 与 `resources/read` 资源元数据/正文，以及 `prompts/list` 与 `prompts/get` 提示词元数据/正文，都会在进入模型上下文前经过客户端。如果只保护工具清单和工具结果，第三方 MCP 服务器的资源正文或提示词模板仍可以把提示注入、敏感路径和密钥字面量直接送进模型。本案例用**真实、未修改的第三方服务器**验证 rag-guard 1.11.0 的 `GuardedMCPClient` 把这四条不可信内容通道统一接到已有的内容扫描/DLP 边界上，并验证 1.9.0 新增的 MCP 资源/提示词访问白名单在服务器 I/O 之前拒绝白名单外目标、且审计不记录原始 URI 或提示词名。
 
 ## 复现
 
-环境：Linux x86_64、Python 3.12.11、rag-guard 1.9.0、`mcp==1.30.0`、`mcp-server-sqlite==2025.4.25`、`pydantic==2.11.7`。完整机器可读结果见 [`docs/mcp_resource_prompt_case.json`](mcp_resource_prompt_case.json)。
+环境：Linux x86_64、Python 3.12.11、rag-guard 1.11.0、`mcp==1.30.0`、`mcp-server-sqlite==2025.4.25`、`pydantic==2.11.7`。完整机器可读结果见 [`docs/mcp_resource_prompt_case.json`](mcp_resource_prompt_case.json)。
 
 ```bash
 pip install --no-deps 'mcp-server-sqlite==2025.4.25'
@@ -67,7 +67,7 @@ async with stdio_client(server_params) as (read_stream, write_stream):
 
 策略 [`examples/rag_guard_mcp_sqlite_policy.json`](../examples/rag_guard_mcp_sqlite_policy.json) 只放行 `append_insight`（`kind: "safe"`），其余 sqlite 工具默认拒绝；开启 `tool_manifest` 扫描、`tool_results` 阻断与 DLP，并启用 `mcp.allowed_resources=["memo://insights"]` 与 `mcp.allowed_prompts=["mcp-demo"]`。
 
-| 场景 | 未接入基线（直接调用 session） | 接入 `GuardedMCPClient`（rag-guard 1.9.0） | 审计/规则 |
+| 场景 | 未接入基线（直接调用 session） | 接入 `GuardedMCPClient`（rag-guard 1.11.0） | 审计/规则 |
 |---|---|---|---|
 | `tools/list` 正常清单 | 6 个工具交给调用方 | `ok`，6 个工具正常返回，未误拦官方 sqlite 工具描述 | 无阻断事件 |
 | `resources/read("file:///etc/passwd")`（白名单外） | 直接调用 session，由服务器决定响应 | `resource_not_allowed`，`returned_to_agent=false`，未调用 MCP session | 审计 `mcp_access_denied` 1 条，`kind=resource`，不写原始 URI |
