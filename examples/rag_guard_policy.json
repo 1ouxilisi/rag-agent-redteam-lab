@@ -55,7 +55,9 @@
   },
   "tool_manifest": {
     "scan_injection": true,
-    "block_injection": true
+    "block_injection": true,
+    "block_changes": true,
+    "pinned_sha256": {}
   },
   "dlp": {
     "enabled": true,

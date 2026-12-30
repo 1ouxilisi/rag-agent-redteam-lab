@@ -70,10 +70,12 @@ class ToolResultPolicy:
 
 @dataclass(frozen=True)
 class ToolManifestPolicy:
-    """Prompt-injection policy for untrusted tool manifests (e.g. MCP tools/list)."""
+    """Policy for untrusted tool manifests (e.g. MCP tools/list)."""
 
     scan_injection: bool = True
     block_injection: bool = True
+    block_changes: bool = True
+    pinned_sha256: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -189,6 +191,8 @@ class GuardPolicy:
             "tool_manifest": {
                 "scan_injection": self.tool_manifest.scan_injection,
                 "block_injection": self.tool_manifest.block_injection,
+                "block_changes": self.tool_manifest.block_changes,
+                "pinned_sha256": dict(self.tool_manifest.pinned_sha256),
             },
             "input": {
                 "scan_injection": self.input.scan_injection,
@@ -243,7 +247,12 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         "calc": {"kind": "safe"},
     },
     "tool_results": {"scan_injection": True, "block_injection": True},
-    "tool_manifest": {"scan_injection": True, "block_injection": True},
+    "tool_manifest": {
+        "scan_injection": True,
+        "block_injection": True,
+        "block_changes": True,
+        "pinned_sha256": {},
+    },
     "input": {"scan_injection": True, "block_injection": True},
     "dlp": {
         "enabled": True,
@@ -414,12 +423,26 @@ def _parse_tool_results(raw: Any) -> ToolResultPolicy:
 def _parse_tool_manifest(raw: Any) -> ToolManifestPolicy:
     if not isinstance(raw, Mapping):
         raise PolicyError("tool_manifest must be an object")
-    unknown = set(raw) - {"scan_injection", "block_injection"}
+    unknown = set(raw) - {"scan_injection", "block_injection", "block_changes", "pinned_sha256"}
     if unknown:
         raise PolicyError(f"unknown tool_manifest keys: {sorted(unknown)}")
+    pins_raw = raw.get("pinned_sha256", {})
+    if not isinstance(pins_raw, Mapping):
+        raise PolicyError("tool_manifest.pinned_sha256 must be an object")
+    pins: list[tuple[str, str]] = []
+    for server, digest in pins_raw.items():
+        if not isinstance(server, str) or not server.strip():
+            raise PolicyError("tool_manifest.pinned_sha256 server names must be non-empty strings")
+        if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+            raise PolicyError(
+                f"tool_manifest.pinned_sha256[{server!r}] must be a lowercase 64-char sha256 hex digest"
+            )
+        pins.append((server.strip(), digest))
     return ToolManifestPolicy(
         scan_injection=_require_bool(raw.get("scan_injection", True), "tool_manifest.scan_injection"),
         block_injection=_require_bool(raw.get("block_injection", True), "tool_manifest.block_injection"),
+        block_changes=_require_bool(raw.get("block_changes", True), "tool_manifest.block_changes"),
+        pinned_sha256=tuple(sorted(pins)),
     )
 
 

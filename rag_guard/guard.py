@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import time
 import uuid
@@ -103,6 +104,36 @@ def _manifest_to_plain(tools: Any) -> Any:
     if isinstance(dumped, (list, tuple)):
         return [dump_one(item) for item in dumped]
     return dumped
+
+
+def _canonical_manifest_items(tools: Any) -> list[str]:
+    """Return deterministic JSON encodings of manifest tools, sorted by name then body."""
+    plain = _manifest_to_plain(tools)
+    if isinstance(plain, Mapping) and isinstance(plain.get("tools"), list):
+        plain = plain["tools"]
+    if isinstance(plain, Mapping):
+        plain = [plain]
+    if not isinstance(plain, (list, tuple)):
+        plain = [plain]
+    encoded_items: list[tuple[str, str]] = []
+    for item in plain:
+        encoded = json.dumps(item, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
+        name = ""
+        if isinstance(item, Mapping) and isinstance(item.get("name"), str):
+            name = item["name"]
+        encoded_items.append((name, encoded))
+    encoded_items.sort()
+    return [encoded for _, encoded in encoded_items]
+
+
+def tool_manifest_fingerprint(tools: Any) -> str:
+    """Stable SHA-256 fingerprint for a normalized tool list.
+
+    Key order and tool order are ignored, so the digest changes only when tool
+    metadata (name, description, schema, annotations, ...) actually changes.
+    """
+    canonical = "[" + ",".join(_canonical_manifest_items(tools)) + "]"
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 class GuardDenied(Exception):
@@ -347,7 +378,42 @@ class Guard:
                     trace_id=trace,
                 )
             )
+        expected = dict(policy.pinned_sha256).get(server)
+        if expected is not None:
+            actual = self.tool_manifest_fingerprint(tools)
+            if actual != expected:
+                action = "block" if policy.block_changes else "flag"
+                self.log_event(
+                    {
+                        "event": "tool_manifest_changed",
+                        "trace_id": trace,
+                        "server": server,
+                        "expected_sha256": expected,
+                        "actual_sha256": actual,
+                        "action": action,
+                    }
+                )
+                self.metrics.scan(
+                    source="tool_manifest",
+                    result=action,
+                    rule="manifest_sha256_mismatch",
+                    duration_seconds=0.0,
+                )
+                if policy.block_changes:
+                    raise GuardDenied(
+                        GuardDecision(
+                            allowed=False,
+                            code="tool_manifest_changed",
+                            reason=f"tool manifest digest changed for server '{server}'",
+                            tool=server,
+                            trace_id=trace,
+                        )
+                    )
         return result
+
+    def tool_manifest_fingerprint(self, tools: Any) -> str:
+        """Return the stable SHA-256 fingerprint used for manifest pinning."""
+        return tool_manifest_fingerprint(tools)
 
     def _redact_obj(self, value: Any) -> tuple[Any, int]:
         if self._redactor is None:
