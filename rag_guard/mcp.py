@@ -17,8 +17,10 @@ and ``notifications/message`` log notifications are guarded by the callback wrap
 MCP ``ClientSession`` constructor by the host. Generic server notifications delivered
 to ``message_handler`` (progress, resource updates, list-changed notices, logging, and
 other ``notifications/*`` methods) are guarded by ``guarded_message_handler``.
-``mcp.allowed_roots`` optionally filters which host roots are exposed to servers in
-``roots/list`` responses.
+``GuardedMCPClient.subscribe_resource`` / ``unsubscribe_resource`` enforce the
+``mcp.allowed_resources`` allowlist before sending ``resources/subscribe`` and
+``resources/unsubscribe`` requests. ``mcp.allowed_roots`` optionally filters which
+host roots are exposed to servers in ``roots/list`` responses.
 """
 
 from __future__ import annotations
@@ -396,6 +398,32 @@ class GuardedMCPClient:
             "resource", uri, server=self.server, trace_id=trace_id
         )
         raw = await self.session.read_resource(uri)
+        return self.guard.sanitize_tool_result(
+            _to_plain(raw), tool="mcp_resource", trace_id=decision.trace_id
+        )
+
+    async def subscribe_resource(
+        self, uri: str, *, trace_id: str | None = None
+    ) -> Any:
+        """Check the resource allowlist, subscribe, then guard the server result."""
+        _require_non_empty(uri, "resource uri")
+        decision = self.guard.enforce_mcp_access(
+            "resource", uri, server=self.server, trace_id=trace_id
+        )
+        raw = await self.session.subscribe_resource(uri)
+        return self.guard.sanitize_tool_result(
+            _to_plain(raw), tool="mcp_resource", trace_id=decision.trace_id
+        )
+
+    async def unsubscribe_resource(
+        self, uri: str, *, trace_id: str | None = None
+    ) -> Any:
+        """Check the resource allowlist, unsubscribe, then guard the server result."""
+        _require_non_empty(uri, "resource uri")
+        decision = self.guard.enforce_mcp_access(
+            "resource", uri, server=self.server, trace_id=trace_id
+        )
+        raw = await self.session.unsubscribe_resource(uri)
         return self.guard.sanitize_tool_result(
             _to_plain(raw), tool="mcp_resource", trace_id=decision.trace_id
         )

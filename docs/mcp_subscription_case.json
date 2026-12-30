@@ -1,0 +1,99 @@
+{
+  "generated_at": "2026-12-30T08:09:32.428479+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.19.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_subscription_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)"
+  },
+  "policy": "examples/rag_guard_mcp_subscription_policy.json",
+  "cases": {
+    "baseline_state": {
+      "active": [],
+      "subscribe_calls": 0,
+      "unsubscribe_calls": 0
+    },
+    "allowed_subscribe": {
+      "result": {},
+      "handler_called": true,
+      "rebuilt_model": true,
+      "method": "notifications/resources/updated",
+      "uri": "file:///workspace/safe/notes.md",
+      "state": {
+        "active": [
+          "file:///workspace/safe/notes.md"
+        ],
+        "subscribe_calls": 1,
+        "unsubscribe_calls": 0
+      }
+    },
+    "denied_subscribe": {
+      "code": "resource_not_allowed",
+      "handler_called": false,
+      "state": {
+        "active": [
+          "file:///workspace/safe/notes.md"
+        ],
+        "subscribe_calls": 1,
+        "unsubscribe_calls": 0
+      },
+      "audit_server": "fixture-subscription",
+      "audit_kind": "resource",
+      "audit_code": "resource_not_allowed"
+    },
+    "denied_unsubscribe": {
+      "code": "resource_not_allowed",
+      "state": {
+        "active": [
+          "file:///workspace/safe/notes.md"
+        ],
+        "subscribe_calls": 1,
+        "unsubscribe_calls": 0
+      }
+    },
+    "allowed_unsubscribe": {
+      "result": {},
+      "state": {
+        "active": [],
+        "subscribe_calls": 1,
+        "unsubscribe_calls": 1
+      }
+    },
+    "recovery_subscribe": {
+      "result": {},
+      "handler_called": true,
+      "method": "notifications/resources/updated",
+      "uri": "file:///workspace/safe/notes.md",
+      "state": {
+        "active": [
+          "file:///workspace/safe/notes.md"
+        ],
+        "subscribe_calls": 2,
+        "unsubscribe_calls": 1
+      }
+    }
+  },
+  "summary": {
+    "subscription_allowed": "active_notification_delivered",
+    "subscription_denied": "blocked_before_server_io",
+    "subscription_unsubscribe_denied": "blocked_before_server_io",
+    "subscription_unsubscribe_allowed": "unsubscribed",
+    "subscription_recovery": "ok",
+    "audit_mcp_access_denied": 2,
+    "denied_codes": [
+      "resource_not_allowed"
+    ],
+    "server_subscribe_calls": 2,
+    "server_unsubscribe_calls": 1
+  },
+  "notes": [
+    "MCP resources/subscribe and resources/unsubscribe are now exposed through GuardedMCPClient, which enforces mcp.allowed_resources before any server I/O.",
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio resources/list, subscribe, unsubscribe and resource-updated notifications.",
+    "Denied subscribe/unsubscribe requests raise GuardDenied with code resource_not_allowed and write mcp_access_denied without logging the raw target URI or reaching the server.",
+    "Resource-updated notifications still pass through guarded_message_handler and preserve the URI for allowed resources."
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generator": "scripts/rag_guard_fuzz.py",
-  "rag_guard_version": "1.18.0",
+  "rag_guard_version": "1.19.0",
   "seed": 20261228,
   "scope": "deterministic corpus-based mutation fuzzing (offline, stdlib-only)",
   "summary": {

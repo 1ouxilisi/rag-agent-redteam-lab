@@ -34,6 +34,7 @@
 - MCP 根目录回调通道边界（1.16.0）：`guarded_roots_callback` 对服务器发起的 `roots/list` 请求 `_meta` 做 DLP 脱敏与注入扫描（审计标签 `mcp_roots_request`），对宿主回调返回的根列表先按 `mcp.allowed_roots` 过滤（精确 URI 或尾部 `*` 前缀，空数组不暴露任何根），再对 `ListRootsResult` 做脱敏与注入阻断（`mcp_roots`）；入站/出站注入在回调或响应发送前抛 `GuardDenied`，入站 `meta` 脱敏重建失败 fail-closed。白名单只做 URI 字符串匹配，不做路径规范化，不替代宿主根目录配置与操作系统权限。本地官方 MCP SDK fixture 协议案例见 [`MCP_ROOTS_CASE.md`](MCP_ROOTS_CASE.md)。
 - 告警通知边界（1.17.0）：`AlertManager` 按事件、前缀、决策、来源、工具和规则匹配，在滑动窗口内聚合阈值并按指纹冷却；状态文件原子持久化，Webhook 带时间戳与 HMAC-SHA256 签名，可重试可配置退避，最终投递失败时回滚阈值/冷却快照。告警样本只保留安全字段，不包含原始提示词、工具参数或响应正文；告警接收端、密钥管理、重放防护、并发锁和高可用消息队列不在范围内。
 - MCP 通用服务端通知边界（1.18.0）：`guarded_message_handler` 对经 `ClientSession.message_handler` 交付的 `notifications/*` 通知（进度、资源更新、清单变化、日志、取消等）做 DLP 脱敏与提示注入扫描（审计标签 `mcp_notification`）；注入通知静默丢弃（不调用宿主回调、不向接收循环抛异常），DLP 命中时重建脱敏后的通知模型，非通知消息原样透传。`notifications/progress` 的 `progressToken` 作为 MCP 关联 ID 保留（仅对其值做密钥形状/注入扫描），避免正常进度关联被误脱敏。本地官方 MCP SDK fixture 协议案例见 [`MCP_NOTIFICATION_CASE.md`](MCP_NOTIFICATION_CASE.md)。
+- MCP 资源订阅边界（1.19.0）：`GuardedMCPClient.subscribe_resource` / `unsubscribe_resource` 在发送 `resources/subscribe` / `resources/unsubscribe` 前应用 `mcp.allowed_resources` 白名单（精确 URI 或尾部 `*` 前缀，scheme 大小写不敏感）；空白目标抛 `ValueError`，白名单外目标在 MCP I/O 前抛 `GuardDenied(resource_not_allowed)` 并写 `mcp_access_denied`（不记录原始 URI），返回结果经 `mcp_resource` 标签做 DLP/注入守卫。订阅后的 `notifications/resources/updated` 由 1.18.0 `guarded_message_handler` 按通知载荷守卫；直接绕过 `GuardedMCPClient` 调用原始 session 订阅、以及服务器自身访问控制不在覆盖范围。
 - 提示注入与外带模式扫描、隐藏容器与编码检测、文件名/路径/HTTP 参数白名单；1.0.35 起扫描器与输出 DLP 共用逐字符去混淆与去 HTML/Markdown 分隔符视图（最多 8 轮嵌套）；1.0.77 补强大写 HTML 十六进制实体、无分号大写实体、`%UXXXX` 与 ES6 `\u{XXXX}` 还原；1.0.81 将 URL 查询参数脱敏扩展至 fragment 凭据参数（`#access_token=...`、`#%E5%AF%86%E7%A0%81=...`）；1.0.78 进一步覆盖组合重音、变体选择符、标签字符、`%u{}`/`%U{}`、UTF-16 代理对与 CSS 十六进制转义，705/705 离线对抗性模糊测试覆盖单字符/混合编码、HTML/Markdown 拆分、无 padding/URL-safe Base64 及上述编码变体。
 - ASGI/WSGI 两栈一致的入库扫描、请求压缩解码与有界读取、超限/不可检默认 fail-closed。
 - 模型输出、工具结果与 HTTP JSON/文本/YAML/CSV/TSV/urlencoded 表单/SSE/NDJSON 响应及响应头的确定性脱敏（含结构化敏感字段名、工具结果与结构化 JSON 字符串内嵌 JSON/XML 风格凭据字段及 XML/HTML 凭据属性保守脱敏、urlencoded 表单凭据字段整值脱敏、CSV/TSV 凭据列表头感知整值脱敏、文本内嵌 JSON 风格凭据字段保守脱敏、敏感响应头名称整值脱敏与非敏感响应头值内嵌 JSON/XML 凭据字段保守脱敏）、流式 JSON event/line 与 WebSocket JSON 帧的敏感字段名结构化脱敏、ASGI WebSocket 出站文本帧与 UTF-8/UTF-16 BOM 二进制帧脱敏、ASGI WebSocket 入站帧入库扫描与 close `1008` 阻断、WebSocket `websocket.accept` 与拒绝响应头/正文脱敏（拒绝正文超限 413、无法解码/异常 502，均审计）、ASGI 响应 trailers 头脱敏（脱敏异常按 fail-closed 丢弃、拒绝响应丢弃原 trailers）、WebSocket close reason 文本脱敏（默认 123 字节上限与异常 close `1011`）、按 JSON 字段路径、最近拼接尾部及最近 8 个分片的有界跨帧/跨字段拆分密钥检测（路径尾部 LRU 上限 256），SSE/NDJSON 跨 event/line 拆分密钥终止与审计，以及流式/WebSocket 畸形或截断 JSON 的引号键值凭据字段保守脱敏。
@@ -72,6 +73,7 @@
 - MCP 服务端用户输入回调通道接入：`docs/MCP_ELICITATION_CASE.md`、`docs/mcp_elicitation_case.json`
 - MCP 服务端根目录回调通道接入：`docs/MCP_ROOTS_CASE.md`、`docs/mcp_roots_case.json`
 - MCP 服务端通用通知通道接入：`docs/MCP_NOTIFICATION_CASE.md`、`docs/mcp_notification_case.json`
+- MCP 资源订阅通道接入：`docs/MCP_SUBSCRIPTION_CASE.md`、`docs/mcp_subscription_case.json`
 - 完整接入与策略说明：`docs/rag_guard.md`
 - 对抗性模糊测试：`docs/RAG_GUARD_FUZZING.md`、`docs/rag_guard_fuzz.json`
 - 真实服务验收与压测：`docs/rag_guard_benchmark.json`

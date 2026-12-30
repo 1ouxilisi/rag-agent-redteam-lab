@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "scan": {
+    "block_severity": "high",
+    "disabled_rules": [],
+    "max_bytes": 2000000,
+    "include_extensions": [
+      ".md",
+      ".markdown",
+      ".txt",
+      ".html",
+      ".htm",
+      ".json",
+      ".jsonl",
+      ".yaml",
+      ".yml",
+      ".csv",
+      ".xml",
+      ".rst"
+    ]
+  },
+  "tools": {
+    "subscription_state": {
+      "kind": "safe"
+    }
+  },
+  "tool_results": {
+    "scan_injection": true,
+    "block_injection": true
+  },
+  "tool_manifest": {
+    "scan_injection": true,
+    "block_injection": true,
+    "block_changes": true,
+    "pinned_sha256": {}
+  },
+  "mcp": {
+    "allowed_resources": [
+      "file:///workspace/safe/*"
+    ],
+    "allowed_prompts": [],
+    "allowed_roots": null
+  },
+  "dlp": {
+    "enabled": true,
+    "redaction_label": "[REDACTED]",
+    "extra_patterns": [],
+    "extra_sensitive_keys": []
+  },
+  "audit": {
+    "log_allowed": false
+  }
+}

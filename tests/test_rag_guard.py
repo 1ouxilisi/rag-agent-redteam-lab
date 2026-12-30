@@ -2672,6 +2672,8 @@ class _FakeMCPSession:
         self.prompt_result = {"messages": []}
         self.tool_calls = []
         self.resource_calls = []
+        self.subscribe_calls = []
+        self.unsubscribe_calls = []
         self.template_calls = 0
         self.prompt_calls = []
         self.completion_calls = []
@@ -2689,6 +2691,14 @@ class _FakeMCPSession:
     async def read_resource(self, uri):
         self.resource_calls.append(str(uri))
         return _ModelResult(self.resource_result)
+
+    async def subscribe_resource(self, uri):
+        self.subscribe_calls.append(str(uri))
+        return _ModelResult({})
+
+    async def unsubscribe_resource(self, uri):
+        self.unsubscribe_calls.append(str(uri))
+        return _ModelResult({})
 
     async def list_resource_templates(self):
         self.template_calls += 1
@@ -3547,6 +3557,63 @@ class TestGuardedMCPClient(unittest.TestCase):
         )
         self.assertNotIn("secret-prompt", raw_audit)
         self.assertNotIn("file:///secret/{path}", raw_audit)
+
+    def test_guarded_mcp_client_guards_resource_subscriptions(self):
+        data = _policy_dict(self.tmp)
+        data["mcp"] = {
+            "allowed_resources": ["file:///safe/*"],
+            "allowed_prompts": [],
+            "allowed_roots": None,
+        }
+        policy = GuardPolicy.from_dict(data, base_dir=self.tmp)
+        audit = self.tmp / "subscription-audit.jsonl"
+        guard = Guard(policy=policy, audit_path=audit, base_dir=self.tmp)
+        client = GuardedMCPClient(self.session, guard, server="mcp-subscribe")
+
+        result = asyncio.run(
+            client.subscribe_resource("file:///safe/notes.md", trace_id="t-sub-ok")
+        )
+        self.assertEqual(result, {})
+        self.assertEqual(self.session.subscribe_calls, ["file:///safe/notes.md"])
+
+        with self.assertRaises(GuardDenied) as ctx:
+            asyncio.run(
+                client.subscribe_resource("file:///private/secret.txt", trace_id="t-sub-deny")
+            )
+        self.assertEqual(ctx.exception.decision.code, "resource_not_allowed")
+        self.assertEqual(self.session.subscribe_calls, ["file:///safe/notes.md"])
+
+        result = asyncio.run(
+            client.unsubscribe_resource("file:///safe/notes.md", trace_id="t-unsub-ok")
+        )
+        self.assertEqual(result, {})
+        self.assertEqual(self.session.unsubscribe_calls, ["file:///safe/notes.md"])
+
+        with self.assertRaises(GuardDenied) as ctx:
+            asyncio.run(
+                client.unsubscribe_resource("file:///private/secret.txt", trace_id="t-unsub-deny")
+            )
+        self.assertEqual(ctx.exception.decision.code, "resource_not_allowed")
+        self.assertEqual(self.session.unsubscribe_calls, ["file:///safe/notes.md"])
+
+        with self.assertRaises(ValueError):
+            asyncio.run(client.subscribe_resource(" "))
+        with self.assertRaises(ValueError):
+            asyncio.run(client.unsubscribe_resource(" "))
+        self.assertEqual(self.session.subscribe_calls, ["file:///safe/notes.md"])
+        self.assertEqual(self.session.unsubscribe_calls, ["file:///safe/notes.md"])
+
+        raw_audit = audit.read_text(encoding="utf-8")
+        events = [json.loads(line) for line in raw_audit.splitlines()]
+        denied = [event for event in events if event.get("event") == "mcp_access_denied"]
+        self.assertEqual(len(denied), 2)
+        self.assertTrue(all(event.get("kind") == "resource" for event in denied))
+        self.assertTrue(
+            all(event.get("code") == "resource_not_allowed" for event in denied)
+        )
+        self.assertTrue(all(event.get("server") == "mcp-subscribe" for event in denied))
+        self.assertNotIn("file:///private/secret.txt", raw_audit)
+
 
 
 class TestCLI(unittest.TestCase):
