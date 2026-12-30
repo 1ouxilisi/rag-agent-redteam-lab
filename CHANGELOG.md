@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-30 — rag-guard 1.10.0（SSO / OIDC 单点登录网关）
+
+- 新增 `rag_guard/sso.py`（零运行时依赖）：`OIDCVerifier` 本地校验 OpenID Connect ID Token（JWT），支持 RS256/RS384/RS512（静态 JWKS 或 `JWKSClient` 在线拉取）与 HS256/HS384/HS512（共享密钥，至少 32 字节）；只接受构造时显式允许的算法（默认按信任材料选 RS256/HS256），拒绝 `alg: none`、算法降级、`crit` 头、重复 JSON 键与弱 RSA 密钥；校验 `iss`、`aud`/`azp`（多 audience 必须带合法 `azp`）、`exp`/`nbf`/`iat`、非空 `sub`、可选 `nonce` 与 `required_claims`，`leeway` 只作用于时间声明；失败抛稳定错误码的 `OIDCError`。
+- 新增 `JWKSClient`：`urllib` 禁止重定向、HTTPS 默认（内网/测试可 `jwks_allow_insecure_http=True`）、响应大小上限、`cache_ttl` 缓存、未知 `kid` 强制刷新但受 `min_refresh_interval` 限频，失败抛 `jwks_unavailable`/`invalid_jwks` 供网关 fail-closed。
+- 新增 SSO 网关：`SSOGateMiddleware`（ASGI）与 `SSOGateWSGIMiddleware`（WSGI）共用 `SSOGate` 鉴权逻辑，按路径段边界匹配 `protected_prefixes`/`public_prefixes`，支持 `allowed_groups`/`group_claim` 组限制；透传前剥离客户端伪造的 `X-Rag-Guard-*` 头并注入 `X-Rag-Guard-Subject`/`-Email`/`-Groups`（剔除控制字符、截断）及 `scope/environ["rag_guard.sso"]`；401/403/503（JWKS 不可用）JSON 响应带 `WWW-Authenticate` 与 `Cache-Control: no-store`；受保护路径的放行/拒绝写 `sso_auth` 审计（不记令牌原文，支持 `audit_chain=True`）。
+- CLI 与策略文件未变（SSO 为代码级中间件配置），`rag_guard/__init__.py` 导出 `OIDCVerifier`、`JWKSClient`、`SSOGate`、`SSOGateMiddleware`、`SSOGateWSGIMiddleware`、`AuthDecision`、`parse_jwks`、`OIDCError` 与身份头常量。
+- 文档同步：`docs/rag_guard.md` 新增第 9 节「SSO / OIDC 单点登录网关（1.10.0）」；版本升至 `1.10.0`（`pyproject.toml`、`rag_guard/__init__.py`、SARIF 默认版本、release workflow 默认标签与文档）。
+- 测试与验证：`tests/test_rag_guard.py` 新增 `TestSSOOIDC` 11 条（RS/HS 校验与算法策略、篡改/协议/弱密钥拒绝、claims 与时钟窗口、aud/azp/nonce/required_claims、配置校验与 `parse_jwks`、本地 HTTP JWKS 拉取/缓存/轮换/限频/超时/重定向/坏 JSON/超限/TTL、ASGI 鉴权/组限制/身份头防伪/路径边界/非 HTTP scope 透传、审计哈希链与 503 降级、WSGI 鉴权/剥离/审计、SSOGate 配置与头值清洗）；rag-guard 单测 265 条（`test_rag_guard.py` 263 + `wsgi_errors` 2），全仓离线单测 363 条；`ruff`/`selfcheck` 通过；全仓门禁 `check passed: 41/41 steps in 364.8s`，`Ran 363 tests in 84.154s`（日志 `/tmp/rag-guard-check-1100.log`）。
+
 ## 2026-12-30 — rag-guard 1.8.0（等保 2.0 三级产品侧映射模板与证据报告）
 
 - 新增 `rag_guard/compliance.py` 与 `rag-guard compliance` 子命令：内置 GB/T 22239-2019 第三级 12 条产品侧映射（`8.1.3.3` 入侵防范 a/b、d，`8.1.3.5` 安全审计 b/c，`8.1.4.3` 安全审计 a–d，`8.1.4.4` 入侵防范 d、f，`8.1.4.7` 数据完整性 b，`8.1.4.8` 数据保密性 b，`8.1.4.11` 个人信息保护 b），把 rag-guard 能力（入库/输入/工具结果/工具清单扫描、工具调用策略、DLP、审计与哈希链、工具清单指纹固定）对应到条款，并逐项输出证据、缺口与部署方动作。

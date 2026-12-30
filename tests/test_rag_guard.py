@@ -9,6 +9,8 @@ import contextlib
 import copy
 import csv
 import gzip
+import hashlib
+import hmac
 import io
 import json
 import os
@@ -65,6 +67,15 @@ from rag_guard import (  # noqa: E402
     read_audit_events,
     render_compliance_markdown,
     verify_audit_chain,
+)
+from rag_guard.sso import (  # noqa: E402
+    JWKSClient,
+    OIDCError,
+    OIDCVerifier,
+    SSOGate,
+    SSOGateMiddleware,
+    SSOGateWSGIMiddleware,
+    parse_jwks,
 )
 from rag_guard import cli as cli_module  # noqa: E402
 from rag_guard.audit import AUDIT_CSV_COLUMNS, _record_digest  # noqa: E402
@@ -8636,6 +8647,786 @@ class TestComplianceTemplateAndReport(unittest.TestCase):
         code, _, err = self._run_cli(["compliance", "--policy", str(bad_policy)])
         self.assertEqual(code, 1)
         self.assertIn("policy error", err)
+
+
+# -- SSO / OIDC gate -----------------------------------------------------------
+
+_SSO_RSA_N = "58YCP5MVM5GZthhzNfqhoKYFWMZwI4Y_Hgf8Kyolg2dZPBRrIc68MwE3fEZmZ1p7e7KaAVEs1Ucq-S9wrDWD-YtOD7r4pGoU4O0ArfuZg6Ni3Ln4IeE035VrqNvRqoM23Bwv_ew-c7kHEmlHojG8xOQ8QS7Z3awYw-CxeRG__pStQczlxxHb8ggQGPMxt-T_5Rsq-5Wml3-iPGQbg7PO1xuNY1wJtpdaV4_1BM02ibvobJ_AIilZsDXrVE9PKr4gVIjL5z3D4qXZ_zIA8EofeWoI7XmjDbA4z1PfHTTxWyEUub9gXSIeBpAD6gvM1emY5HGrXk4FYVyiHQFUgzYxRQ"
+_SSO_RSA_E = "AQAB"
+_SSO_RSA_D = "JV23MZQvJBn6b9DXzDFMuvdhH8uYOyXyyY7sgPIBy8JO8OBy2Ce6EDgHP74i1tFP3KSx7vntEjJv024qSl0zWnkyu9b_LJScqpmTFTmdqYsfDmpd_mpOKaivi3DrB8QxRUG3HAcpF2OSaA24moXNwulv7GtW_QW4lWXFfvkVXL_BdzHTurnKWYUQNIp-GW48t0cwOO0XLA7OLpuAC5LCTHhMuv2urfm4P2KMo4831RIl42nd1cYbGn18VdYqe9r0sUBZja72vyASTtReyF9p_XUaV2bKhBd1LSnFcSWQy6e74cEhDbdYTGzgAM7zj2TEYpJf_iDwi4HNMKRiwbYkYQ"
+_SSO_RSA_PREFIX = {
+    "RS256": ("sha256", "3031300d060960864801650304020105000420"),
+    "RS384": ("sha384", "3041300d060960864801650304020205000430"),
+    "RS512": ("sha512", "3051300d060960864801650304020305000440"),
+}
+_SSO_HMAC_HASH = {"HS256": "sha256", "HS384": "sha384", "HS512": "sha512"}
+_SSO_SECRET = b"sso-test-shared-secret-32-bytes!!"
+
+
+def _sso_b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _sso_rsa_int(encoded: str) -> int:
+    return int.from_bytes(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)), "big")
+
+
+def _sso_rsa_sign(alg: str, data: bytes) -> bytes:
+    hash_name, prefix_hex = _SSO_RSA_PREFIX[alg]
+    tail = bytes.fromhex(prefix_hex) + hashlib.new(hash_name, data).digest()
+    n = _sso_rsa_int(_SSO_RSA_N)
+    d = _sso_rsa_int(_SSO_RSA_D)
+    key_len = (n.bit_length() + 7) // 8
+    em = b"\x00\x01" + b"\xff" * (key_len - len(tail) - 3) + b"\x00" + tail
+    return pow(int.from_bytes(em, "big"), d, n).to_bytes(key_len, "big")
+
+
+def _sso_jwks(*, kid: str | None = "test-key-1", extra: dict | None = None) -> dict:
+    jwk = {"kty": "RSA", "use": "sig", "n": _SSO_RSA_N, "e": _SSO_RSA_E}
+    if kid is not None:
+        jwk["kid"] = kid
+    if extra:
+        jwk.update(extra)
+    return {"keys": [jwk]}
+
+
+def _sso_token(
+    claims: dict,
+    *,
+    alg: str = "RS256",
+    kid: str | None = "test-key-1",
+    secret: bytes = _SSO_SECRET,
+    header_extra: dict | None = None,
+) -> str:
+    header = {"typ": "JWT", "alg": alg}
+    if kid is not None:
+        header["kid"] = kid
+    if header_extra:
+        header.update(header_extra)
+    header_b64 = _sso_b64url(json.dumps(header, separators=(",", ":")).encode("utf-8"))
+    payload_b64 = _sso_b64url(json.dumps(claims, separators=(",", ":")).encode("utf-8"))
+    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
+    if alg.startswith("RS"):
+        signature = _sso_rsa_sign(alg, signing_input)
+    else:
+        signature = hmac.new(secret, signing_input, _SSO_HMAC_HASH[alg]).digest()
+    return f"{header_b64}.{payload_b64}.{_sso_b64url(signature)}"
+
+
+def _sso_claims(**overrides) -> dict:
+    now = time.time()
+    claims = {
+        "iss": "https://idp.example.com",
+        "sub": "alice",
+        "aud": "rag-guard",
+        "exp": now + 300,
+        "iat": now - 10,
+        "email": "alice@example.com",
+        "groups": ["ops", "rag-users"],
+    }
+    claims.update(overrides)
+    return claims
+
+
+class _LocalJWKSServer:
+    def __init__(self, responder):
+        self.requests = 0
+        self._responder = responder
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802 - http.server API
+                outer.requests += 1
+                status, headers, body = outer._responder(self.path, outer.requests)
+                self.send_response(status)
+                for key, value in headers.items():
+                    self.send_header(key, value)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format, *args):  # noqa: A002 - http.server API
+                pass
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.httpd.server_address[1]
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/.well-known/jwks.json"
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.thread.join(timeout=3)
+
+
+class TestSSOOIDC(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="rag-guard-sso-"))
+        self.addCleanup(__import__("shutil").rmtree, self.tmp, ignore_errors=True)
+
+    def _verifier(self, **kwargs):
+        options = {
+            "issuer": "https://idp.example.com",
+            "audience": "rag-guard",
+            "jwks": _sso_jwks(),
+            "leeway": 5.0,
+        }
+        options.update(kwargs)
+        return OIDCVerifier(**options)
+
+    def _assert_code(self, code, func, *args, **kwargs):
+        with self.assertRaises(OIDCError) as ctx:
+            func(*args, **kwargs)
+        self.assertEqual(ctx.exception.code, code, str(ctx.exception))
+
+    def test_oidc_verifier_accepts_rs_and_hs_tokens(self):
+        for alg in ("RS256", "RS384", "RS512"):
+            with self.subTest(alg=alg):
+                verifier = self._verifier(algorithms=[alg])
+                claims = verifier.verify(_sso_token(_sso_claims(), alg=alg))
+                self.assertEqual(claims["sub"], "alice")
+                self.assertEqual(claims["iss"], "https://idp.example.com")
+        for alg in ("HS256", "HS384", "HS512"):
+            with self.subTest(alg=alg):
+                verifier = OIDCVerifier(
+                    issuer="https://idp.example.com",
+                    audience="rag-guard",
+                    hmac_secret=_SSO_SECRET,
+                    algorithms=[alg],
+                    leeway=5.0,
+                )
+                claims = verifier.verify(_sso_token(_sso_claims(), alg=alg))
+                self.assertEqual(claims["groups"], ["ops", "rag-users"])
+                bad = _sso_token(_sso_claims(), alg=alg, secret=b"another-secret-that-is-32-bytes!")
+                self._assert_code("invalid_signature", verifier.verify, bad)
+        # default algorithm policy follows the configured trust material
+        rs_default = self._verifier()
+        self.assertEqual(rs_default.algorithms, ("RS256",))
+        self._assert_code(
+            "unsupported_algorithm",
+            rs_default.verify,
+            _sso_token(_sso_claims(), alg="HS256"),
+        )
+        hs_default = OIDCVerifier(
+            issuer="https://idp.example.com", audience="rag-guard", hmac_secret=_SSO_SECRET
+        )
+        self.assertEqual(hs_default.algorithms, ("HS256",))
+        self._assert_code(
+            "unsupported_algorithm",
+            hs_default.verify,
+            _sso_token(_sso_claims(), alg="RS256"),
+        )
+
+    def test_oidc_verifier_rejects_bad_signatures_algorithms_and_headers(self):
+        verifier = self._verifier()
+        valid = _sso_token(_sso_claims())
+        head, payload, sig = valid.split(".")
+        tampered_payload = _sso_b64url(json.dumps(_sso_claims(sub="mallory")).encode())
+        self._assert_code("invalid_signature", verifier.verify, f"{head}.{tampered_payload}.{sig}")
+        raw_sig = bytearray(base64.urlsafe_b64decode(sig + "=" * (-len(sig) % 4)))
+        raw_sig[0] ^= 1
+        bad_sig = _sso_b64url(bytes(raw_sig))
+        self._assert_code("invalid_signature", verifier.verify, f"{head}.{payload}.{bad_sig}")
+        none_header = _sso_b64url(b'{"alg":"none"}')
+        none_token = f"{none_header}.{payload}."
+        self._assert_code("unsupported_algorithm", verifier.verify, none_token)
+        crit = _sso_token(_sso_claims(), header_extra={"crit": ["exp"]})
+        self._assert_code("unsupported_header", verifier.verify, crit)
+        self._assert_code("malformed_token", verifier.verify, "only.two")
+        self._assert_code("malformed_token", verifier.verify, "")
+        self._assert_code("malformed_token", verifier.verify, "not*base64.e30.c2ln")
+        odd_kid = _sso_token(_sso_claims(), kid=123)
+        self._assert_code("malformed_token", verifier.verify, odd_kid)
+        self._assert_code("unknown_kid", verifier.verify, _sso_token(_sso_claims(), kid="other-key"))
+        self.assertEqual(verifier.verify(_sso_token(_sso_claims(), kid=None, alg="RS256"))["sub"], "alice")
+        duplicate_header = (
+            _sso_b64url(b'{"alg":"RS256","alg":"HS256"}') + "." + payload + "." + sig
+        )
+        self._assert_code("malformed_token", verifier.verify, duplicate_header)
+        # JWK with a pinned alg that does not match the token alg is ignored
+        mismatched = self._verifier(jwks=_sso_jwks(extra={"alg": "RS512"}))
+        self._assert_code("unknown_kid", mismatched.verify, valid)
+        # tiny/weak RSA keys and non-signing keys are ignored
+        weak_n = base64.urlsafe_b64encode(b"\x80" * 64).rstrip(b"=").decode()
+        weak = {"keys": [{"kty": "RSA", "kid": "test-key-1", "n": weak_n, "e": "AQAB"}]}
+        self._assert_code("unknown_kid", self._verifier(jwks=weak).verify, valid)
+        encrypt_only = {"keys": [{"kty": "RSA", "use": "enc", "kid": "test-key-1", "n": _SSO_RSA_N, "e": _SSO_RSA_E}]}
+        self._assert_code("unknown_kid", self._verifier(jwks=encrypt_only).verify, valid)
+
+    def test_oidc_verifier_checks_claims_time_window_and_leeway(self):
+        verifier = self._verifier()
+        now = time.time()
+        self._assert_code("token_expired", verifier.verify, _sso_token(_sso_claims(exp=now - 60)))
+        self.assertEqual(
+            verifier.verify(_sso_token(_sso_claims(exp=now - 3, nbf=now - 30)))["sub"], "alice"
+        )
+        self._assert_code("token_not_yet_valid", verifier.verify, _sso_token(_sso_claims(nbf=now + 120)))
+        self._assert_code("invalid_claims", verifier.verify, _sso_token(_sso_claims(iat=now + 300)))
+        self._assert_code(
+            "invalid_issuer", verifier.verify, _sso_token(_sso_claims(iss="https://evil.example"))
+        )
+        self._assert_code(
+            "invalid_audience", verifier.verify, _sso_token(_sso_claims(aud="another-client"))
+        )
+        for bad_aud in ([], ["rag-guard", 1], 123, None):
+            with self.subTest(bad_aud=bad_aud):
+                self._assert_code("invalid_audience", verifier.verify, _sso_token(_sso_claims(aud=bad_aud)))
+        self._assert_code("invalid_audience", verifier.verify, _sso_token(_sso_claims(aud=["rag-guard", "other"])))
+        self._assert_code("invalid_audience", verifier.verify, _sso_token(_sso_claims(azp="other-client")))
+        missing_exp = _sso_claims()
+        missing_exp.pop("exp")
+        self._assert_code("invalid_claims", verifier.verify, _sso_token(missing_exp))
+        for bad_claim in ({"exp": "soon"}, {"exp": True}, {"nbf": "later"}, {"iat": []}):
+            with self.subTest(bad_claim=bad_claim):
+                self._assert_code("invalid_claims", verifier.verify, _sso_token(_sso_claims(**bad_claim)))
+        for bad_sub in ("", None, 7):
+            with self.subTest(bad_sub=bad_sub):
+                self._assert_code("invalid_claims", verifier.verify, _sso_token(_sso_claims(sub=bad_sub)))
+        fixed_now = now
+        self.assertEqual(
+            verifier.verify(_sso_token(_sso_claims()), now=fixed_now)["sub"], "alice"
+        )
+        self._assert_code(
+            "token_expired", verifier.verify, _sso_token(_sso_claims()), now=now + 10_000
+        )
+
+    def test_oidc_verifier_audience_list_azp_nonce_and_required_claims(self):
+        verifier = self._verifier(audience=("rag-guard", "rag-web"))
+        multi = _sso_token(_sso_claims(aud=["rag-guard", "rag-web"]))
+        self._assert_code("invalid_audience", verifier.verify, multi)
+        ok = _sso_token(_sso_claims(aud=["rag-guard", "rag-web"], azp="rag-guard"))
+        self.assertEqual(verifier.verify(ok)["azp"], "rag-guard")
+        self._assert_code(
+            "invalid_audience",
+            verifier.verify,
+            _sso_token(_sso_claims(aud=["rag-guard", "rag-web"], azp="other-client")),
+        )
+        single = self._verifier()
+        self.assertEqual(
+            single.verify(_sso_token(_sso_claims(azp="rag-guard")))["aud"], "rag-guard"
+        )
+        self._assert_code(
+            "invalid_audience", single.verify, _sso_token(_sso_claims(azp="other-client"))
+        )
+        nonce_verifier = self._verifier()
+        token_with_nonce = _sso_token(_sso_claims(nonce="n-12345"))
+        self.assertEqual(nonce_verifier.verify(token_with_nonce, nonce="n-12345")["nonce"], "n-12345")
+        self._assert_code("invalid_nonce", nonce_verifier.verify, token_with_nonce, nonce="other")
+        self._assert_code("invalid_nonce", nonce_verifier.verify, _sso_token(_sso_claims()), nonce="n-12345")
+        required = self._verifier(required_claims=("tenant", "roles"))
+        self._assert_code("invalid_claims", required.verify, _sso_token(_sso_claims(tenant="acme")))
+        self._assert_code(
+            "invalid_claims",
+            required.verify,
+            _sso_token(_sso_claims(tenant="acme", roles=[])),
+        )
+        claims = required.verify(_sso_token(_sso_claims(tenant="acme", roles=["reader"])))
+        self.assertEqual(claims["tenant"], "acme")
+
+    def test_oidc_verifier_configuration_validation(self):
+        base = {"issuer": "https://idp.example.com", "audience": "rag-guard"}
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base)
+        with self.assertRaises(ValueError):
+            OIDCVerifier(issuer="", audience="rag-guard", jwks=_sso_jwks())
+        with self.assertRaises(ValueError):
+            OIDCVerifier(issuer="https://idp.example.com", audience="")
+        with self.assertRaises(ValueError):
+            OIDCVerifier(issuer="https://idp.example.com", audience="rag-guard", hmac_secret="short")
+        with self.assertRaises(ValueError):
+            OIDCVerifier(issuer="https://idp.example.com", audience="rag-guard", hmac_secret=12345)
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, jwks=_sso_jwks(), hmac_secret=_SSO_SECRET, algorithms=["RS256", "HS256", "RS256"])
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, jwks=_sso_jwks(), algorithms=["ES256"])
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, jwks=_sso_jwks(), algorithms=["HS256"])
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, hmac_secret=_SSO_SECRET, algorithms=["RS256"])
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, jwks=_sso_jwks(), algorithms="RS256")
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, jwks=_sso_jwks(), leeway=-1)
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, jwks=_sso_jwks(), leeway=True)
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, jwks=_sso_jwks(), required_claims="tenant")
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, jwks=_sso_jwks(), required_claims=[""])
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, jwks=_sso_jwks(), jwks_uri="https://idp.example.com/jwks")
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, jwks_uri="https://idp.example.com/jwks", jwks_client=JWKSClient("https://idp.example.com/jwks"))
+        with self.assertRaises(TypeError):
+            OIDCVerifier(**base, jwks_client=object())
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, jwks_uri="http://idp.example.com/jwks")
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, jwks_uri="ftp://idp.example.com/jwks")
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, jwks_uri="https://user:pass@idp.example.com/jwks")
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, jwks_uri="https://idp.example.com/jwks#frag")
+        with self.assertRaises(ValueError):
+            OIDCVerifier(**base, jwks_uri="https://idp.example.com/jwks", jwks_timeout=0)
+        with self.assertRaises(ValueError):
+            JWKSClient("https://idp.example.com/jwks", max_bytes=0)
+        with self.assertRaises(ValueError):
+            JWKSClient("https://idp.example.com/jwks", cache_ttl=-1)
+        for bad_doc in ({"nope": []}, {"keys": "abc"}, {"keys": list(range(300))}, 42):
+            with self.subTest(bad_doc=str(bad_doc)[:30]):
+                self._assert_code("invalid_jwks", parse_jwks, bad_doc)
+        as_list = parse_jwks([{"kty": "RSA", "kid": "k1"}, "ignored", {"kid": "k2"}])
+        self.assertEqual([item["kid"] for item in as_list], ["k1", "k2"])
+        self.assertEqual(len(parse_jwks(_sso_jwks())), 1)
+
+    def test_jwks_client_http_fetch_cache_rotation_ttl_and_failures(self):
+        state = {"mode": "ok", "kid": "key-1"}
+
+        def responder(path, count):
+            if path != "/.well-known/jwks.json":
+                return 404, {}, b""
+            mode = state["mode"]
+            if mode == "500":
+                return 500, {"Content-Type": "application/json"}, b'{"error":"down"}'
+            if mode == "redirect":
+                return 302, {"Location": "http://127.0.0.1:9/jwks"}, b""
+            if mode == "badjson":
+                return 200, {"Content-Type": "application/json"}, b"not-json"
+            if mode == "invalidjwks":
+                return 200, {"Content-Type": "application/json"}, b'{"nope": 1}'
+            document = {
+                "keys": [
+                    {"kty": "RSA", "use": "sig", "kid": state["kid"], "n": _SSO_RSA_N, "e": _SSO_RSA_E}
+                ]
+            }
+            return 200, {"Content-Type": "application/json"}, json.dumps(document).encode()
+
+        with _LocalJWKSServer(responder) as server:
+            verifier = OIDCVerifier(
+                issuer="https://idp.example.com",
+                audience="rag-guard",
+                jwks_uri=server.url,
+                jwks_allow_insecure_http=True,
+                jwks_cache_ttl=60.0,
+                jwks_min_refresh_interval=0.5,
+                leeway=5.0,
+            )
+            token1 = _sso_token(_sso_claims(), kid="key-1")
+            self.assertEqual(verifier.verify(token1)["sub"], "alice")
+            self.assertEqual(server.requests, 1)
+            self.assertEqual(verifier.verify(token1)["sub"], "alice")
+            self.assertEqual(server.requests, 1)
+            state["kid"] = "key-2"
+            token2 = _sso_token(_sso_claims(), kid="key-2")
+            time.sleep(0.6)
+            self.assertEqual(verifier.verify(token2)["sub"], "alice")
+            self.assertEqual(server.requests, 2)
+            self._assert_code(
+                "unknown_kid",
+                verifier.verify,
+                _sso_token(_sso_claims(), kid="key-3"),
+            )
+            self.assertEqual(server.requests, 2)
+
+            for mode, expected in (
+                ("500", "jwks_unavailable"),
+                ("redirect", "jwks_unavailable"),
+                ("badjson", "jwks_unavailable"),
+                ("invalidjwks", "invalid_jwks"),
+            ):
+                with self.subTest(mode=mode):
+                    state["mode"] = mode
+                    fresh = OIDCVerifier(
+                        issuer="https://idp.example.com",
+                        audience="rag-guard",
+                        jwks_uri=server.url,
+                        jwks_allow_insecure_http=True,
+                        jwks_timeout=2.0,
+                    )
+                    self._assert_code(expected, fresh.verify, token1)
+            state["mode"] = "ok"
+            tiny = JWKSClient(server.url, max_bytes=32, require_https=False)
+            self._assert_code("jwks_unavailable", tiny.fetch)
+            short_ttl = JWKSClient(server.url, require_https=False, cache_ttl=0.05)
+            before = server.requests
+            self.assertEqual(len(short_ttl.get_keys()), 1)
+            self.assertEqual(server.requests, before + 1)
+            self.assertEqual(len(short_ttl.get_keys()), 1)
+            self.assertEqual(server.requests, before + 1)
+            time.sleep(0.09)
+            self.assertEqual(len(short_ttl.get_keys()), 1)
+            self.assertEqual(server.requests, before + 2)
+
+    def _fastapi_app(self, verifier=None, **gate_kwargs):
+        app = FastAPI()
+        gate_kwargs.setdefault("protected_prefixes", ("/private", "/other"))
+        gate_kwargs.setdefault("public_prefixes", ("/health",))
+        gate_kwargs.setdefault("allowed_groups", ())
+        app.add_middleware(
+            SSOGateMiddleware,
+            verifier=verifier or self._verifier(),
+            **gate_kwargs,
+        )
+
+        @app.get("/private")
+        @app.get("/private/sub")
+        @app.get("/health")
+        @app.get("/health/db")
+        @app.get("/other")
+        @app.get("/privateer")
+        def endpoint(request: Request):
+            return {
+                "path": request.url.path,
+                "subject": request.headers.get("x-rag-guard-subject"),
+                "email": request.headers.get("x-rag-guard-email"),
+                "groups": request.headers.get("x-rag-guard-groups"),
+                "extra_identity": sorted(
+                    key for key in request.headers.keys() if key.lower().startswith("x-rag-guard-")
+                ),
+                "sso": (request.scope.get("rag_guard.sso") or {}).get("subject"),
+            }
+
+        return app
+
+    def test_sso_asgi_gate_auth_groups_headers_and_paths(self):
+        app = self._fastapi_app(allowed_groups=("rag-users",))
+        client = TestClient(app)
+        response = client.get("/private")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["error"], "missing_token")
+        self.assertEqual(response.headers["www-authenticate"], 'Bearer realm="rag-guard"')
+        self.assertEqual(response.headers["cache-control"], "no-store")
+
+        response = client.get("/private", headers={"Authorization": "Basic dXNlcjpwYXNz"})
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["error"], "invalid_scheme")
+        response = client.get("/private", headers={"Authorization": "Bearer"})
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["error"], "invalid_scheme")
+        response = client.get("/private", headers={"Authorization": "Bearer not-a-jwt"})
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["error"], "malformed_token")
+        self.assertIn("invalid_token", response.headers["www-authenticate"])
+
+        expired = _sso_token(_sso_claims(exp=time.time() - 300))
+        response = client.get("/private", headers={"Authorization": f"Bearer {expired}"})
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["error"], "token_expired")
+
+        token = _sso_token(_sso_claims())
+        response = client.get(
+            "/private/sub",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "X-Rag-Guard-Subject": "spoofed",
+                "X-Rag-Guard-Email": "spoofed@evil.test",
+                "X-Rag-Guard-Groups": "admin",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["path"], "/private/sub")
+        self.assertEqual(data["subject"], "alice")
+        self.assertEqual(data["email"], "alice@example.com")
+        self.assertEqual(data["groups"], "ops,rag-users")
+        self.assertEqual(data["sso"], "alice")
+        self.assertEqual(
+            data["extra_identity"],
+            ["x-rag-guard-email", "x-rag-guard-groups", "x-rag-guard-subject"],
+        )
+
+        outsider = _sso_token(_sso_claims(sub="bob", groups=["ops"]))
+        response = client.get(
+            "/other",
+            headers={"Authorization": f"Bearer {outsider}", "X-Rag-Guard-Subject": "spoofed"},
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["error"], "group_forbidden")
+        self.assertIn("insufficient_scope", response.headers["www-authenticate"])
+
+        response = client.get("/health", headers={"X-Rag-Guard-Subject": "spoofed"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()["subject"])
+        self.assertIsNone(response.json()["sso"])
+        response = client.get("/health/db")
+        self.assertEqual(response.status_code, 200)
+        response = client.get("/privateer")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["path"], "/privateer")
+
+        # multiple Authorization headers are rejected
+        gate = SSOGate(self._verifier(), protected_prefixes=("/private",))
+        decision = gate.authenticate(
+            "/private",
+            [("authorization", f"Bearer {token}"), ("authorization", f"Bearer {token}")],
+        )
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.code, "invalid_scheme")
+
+    def test_sso_asgi_gate_passes_through_non_http_scopes(self):
+        called = {}
+
+        async def app(scope, receive, send):
+            called["scope"] = scope
+            await send({"type": "passed"})
+
+        middleware = SSOGateMiddleware(app, self._verifier())
+
+        async def run(scope):
+            sent = []
+
+            async def receive():
+                return {"type": "lifespan.startup"}
+
+            async def send(message):
+                sent.append(message)
+
+            await middleware(scope, receive, send)
+            return sent
+
+        for scope in ({"type": "lifespan"}, {"type": "websocket", "path": "/private", "headers": []}):
+            with self.subTest(scope=scope["type"]):
+                called.clear()
+                sent = asyncio.run(run(scope))
+                self.assertEqual(sent, [{"type": "passed"}])
+                self.assertEqual(called["scope"]["type"], scope["type"])
+
+    def test_sso_gate_audit_chain_and_jwks_outage_503(self):
+        audit_path = self.tmp / "sso-audit.jsonl"
+        app = self._fastapi_app(audit_path=audit_path, audit_chain=True)
+        client = TestClient(app)
+        token = _sso_token(_sso_claims())
+        ok = client.get(
+            "/private",
+            headers={"Authorization": f"Bearer {token}", "X-Trace-Id": "trace-sso-1"},
+        )
+        self.assertEqual(ok.status_code, 200)
+        denied = client.get("/private")
+        self.assertEqual(denied.status_code, 401)
+        wrong = client.get("/private", headers={"Authorization": "Bearer bad.token.value"})
+        self.assertEqual(wrong.status_code, 401)
+
+        raw_log = audit_path.read_text(encoding="utf-8")
+        self.assertNotIn(token.split(".")[2], raw_log)
+        events = [event for event in read_audit_events(audit_path) if event.get("event") == "sso_auth"]
+        self.assertEqual([event["decision"] for event in events], ["allow", "deny", "deny"])
+        self.assertEqual(events[0]["code"], "ok")
+        self.assertEqual(events[0]["subject"], "alice")
+        self.assertEqual(events[0]["path"], "/private")
+        self.assertEqual(events[0]["trace_id"], "trace-sso-1")
+        self.assertEqual(events[1]["code"], "missing_token")
+        self.assertEqual(events[2]["code"], "malformed_token")
+        self.assertNotIn("subject", events[1])
+        verification = verify_audit_chain(audit_path)
+        self.assertTrue(verification["ok"])
+        self.assertEqual(verification["records"], 3)
+
+        state = {"mode": "500"}
+
+        def responder(path, count):
+            if state["mode"] == "500":
+                return 500, {"Content-Type": "application/json"}, b"{}"
+            document = {
+                "keys": [
+                    {"kty": "RSA", "use": "sig", "kid": "test-key-1", "n": _SSO_RSA_N, "e": _SSO_RSA_E}
+                ]
+            }
+            return 200, {"Content-Type": "application/json"}, json.dumps(document).encode()
+
+        with _LocalJWKSServer(responder) as server:
+            verifier = OIDCVerifier(
+                issuer="https://idp.example.com",
+                audience="rag-guard",
+                jwks_uri=server.url,
+                jwks_allow_insecure_http=True,
+                jwks_timeout=2.0,
+            )
+            outage_app = self._fastapi_app(verifier=verifier, audit_path=self.tmp / "outage.jsonl")
+            outage = TestClient(outage_app).get(
+                "/private", headers={"Authorization": f"Bearer {token}"}
+            )
+            self.assertEqual(outage.status_code, 503)
+            self.assertEqual(outage.json()["error"], "jwks_unavailable")
+            outage_events = read_audit_events(self.tmp / "outage.jsonl")
+            self.assertEqual(outage_events[-1]["decision"], "deny")
+            self.assertEqual(outage_events[-1]["code"], "jwks_unavailable")
+
+    def _wsgi_request(self, middleware, path, headers=None):
+        environ = {
+            "PATH_INFO": path,
+            "REQUEST_METHOD": "GET",
+            "wsgi.url_scheme": "http",
+            "HTTP_HOST": "testserver",
+        }
+        for name, value in (headers or {}).items():
+            environ["HTTP_" + name.upper().replace("-", "_")] = value
+        seen = {}
+
+        def start_response(status, response_headers, exc_info=None):
+            seen["status"] = status
+            seen["headers"] = dict(response_headers)
+
+        body = b"".join(middleware(environ, start_response))
+        return seen["status"], seen["headers"], body, environ
+
+    def test_sso_wsgi_gate_auth_headers_stripping_and_audit(self):
+        received = {}
+
+        def wsgi_app(environ, start_response):
+            received.clear()
+            received.update(environ)
+            body = json.dumps(
+                {
+                    "subject": environ.get("HTTP_X_RAG_GUARD_SUBJECT"),
+                    "email": environ.get("HTTP_X_RAG_GUARD_EMAIL"),
+                    "groups": environ.get("HTTP_X_RAG_GUARD_GROUPS"),
+                    "sso": (environ.get("rag_guard.sso") or {}).get("subject"),
+                    "path": environ.get("PATH_INFO"),
+                }
+            ).encode("utf-8")
+            start_response("200 OK", [("Content-Type", "application/json")])
+            return [body]
+
+        audit_path = self.tmp / "wsgi-sso.jsonl"
+        middleware = SSOGateWSGIMiddleware(
+            wsgi_app,
+            self._verifier(),
+            protected_prefixes=("/private",),
+            public_prefixes=("/health",),
+            allowed_groups=("rag-users",),
+            audit_path=audit_path,
+        )
+        received.clear()
+        status, headers, body, environ = self._wsgi_request(middleware, "/private")
+        self.assertEqual(status, "401 Unauthorized")
+        self.assertEqual(json.loads(body)["error"], "missing_token")
+        self.assertIn("Bearer realm=", headers["WWW-Authenticate"])
+        self.assertEqual(received, {})
+
+        token = _sso_token(_sso_claims())
+        status, headers, body, environ = self._wsgi_request(
+            middleware,
+            "/private",
+            {
+                "Authorization": f"Bearer {token}",
+                "X-Rag-Guard-Subject": "spoofed",
+                "X-Trace-Id": "trace-wsgi-1",
+            },
+        )
+        self.assertEqual(status, "200 OK")
+        data = json.loads(body)
+        self.assertEqual(data["subject"], "alice")
+        self.assertEqual(data["email"], "alice@example.com")
+        self.assertEqual(data["groups"], "ops,rag-users")
+        self.assertEqual(data["sso"], "alice")
+        self.assertEqual(environ["HTTP_X_RAG_GUARD_SUBJECT"], "alice")
+        self.assertEqual(environ["rag_guard.sso"]["subject"], "alice")
+        self.assertEqual(environ["rag_guard.sso"]["groups"], ["ops", "rag-users"])
+
+        outsider = _sso_token(_sso_claims(sub="bob", groups=["ops"]))
+        received.clear()
+        status, _, body, environ = self._wsgi_request(
+            middleware,
+            "/private",
+            {"Authorization": f"Bearer {outsider}", "X-Rag-Guard-Subject": "spoofed"},
+        )
+        self.assertEqual(status, "403 Forbidden")
+        self.assertEqual(json.loads(body)["error"], "group_forbidden")
+        self.assertEqual(received, {})
+
+        status, _, body, environ = self._wsgi_request(
+            middleware, "/health", {"X-Rag-Guard-Subject": "spoofed"}
+        )
+        self.assertEqual(status, "200 OK")
+        self.assertIsNone(json.loads(body)["subject"])
+        self.assertIsNone(json.loads(body)["sso"])
+        self.assertNotIn("HTTP_X_RAG_GUARD_SUBJECT", environ)
+        self.assertNotIn("rag_guard.sso", environ)
+
+        status, _, body, _ = self._wsgi_request(
+            middleware, "/private", {"Authorization": "Bearer nope.nope.nope"}
+        )
+        self.assertEqual(status, "401 Unauthorized")
+        self.assertEqual(json.loads(body)["error"], "malformed_token")
+
+        events = read_audit_events(audit_path)
+        self.assertEqual([event["decision"] for event in events], ["deny", "allow", "deny", "deny"])
+        self.assertEqual(events[1]["trace_id"], "trace-wsgi-1")
+        self.assertEqual(events[1]["code"], "ok")
+
+    def test_sso_gate_config_validation_prefixes_groups_and_sanitization(self):
+        verifier = self._verifier()
+        with self.assertRaises(TypeError):
+            SSOGate(object())
+        with self.assertRaises(ValueError):
+            SSOGate(verifier, protected_prefixes=())
+        with self.assertRaises(ValueError):
+            SSOGate(verifier, protected_prefixes=("private",))
+        with self.assertRaises(ValueError):
+            SSOGate(verifier, protected_prefixes=(123,))
+        with self.assertRaises(ValueError):
+            SSOGate(verifier, public_prefixes=("health",))
+        with self.assertRaises(ValueError):
+            SSOGate(verifier, allowed_groups=("rag-users", 7))
+        with self.assertRaises(ValueError):
+            SSOGate(verifier, group_claim=" ")
+        with self.assertRaises(ValueError):
+            SSOGate(verifier, nonce="")
+        gate = SSOGate(verifier, protected_prefixes="/api", public_prefixes=("/api/health",))
+        self.assertEqual(gate.protected_prefixes, ("/api",))
+        self.assertTrue(gate.is_protected("/api"))
+        self.assertTrue(gate.is_protected("/api/v1/chat"))
+        self.assertFalse(gate.is_protected("/api/health"))
+        self.assertFalse(gate.is_protected("/api/health/db"))
+        self.assertTrue(gate.is_protected("/api/healthz"))
+        self.assertFalse(gate.is_protected("/apix"))
+        self.assertEqual(gate.groups_from_claims({"groups": "admins"}), ("admins",))
+        self.assertEqual(gate.groups_from_claims({"groups": ["a", 3, "b"]}), ("a", "b"))
+        self.assertEqual(gate.groups_from_claims({"groups": None}), ())
+        self.assertEqual(gate.groups_from_claims({"roles": ["x"]}), ())
+
+        group_gate = SSOGate(verifier, allowed_groups=("rag-users",))
+        allow = group_gate.authenticate(
+            "/private",
+            [("authorization", f"Bearer {_sso_token(_sso_claims(groups='rag-users'))}")],
+        )
+        self.assertTrue(allow.allowed)
+        self.assertEqual(allow.code, "ok")
+        self.assertEqual(dict(allow.identity_headers)["X-Rag-Guard-Groups"], "rag-users")
+        missing = group_gate.authenticate(
+            "/private",
+            [("authorization", f"Bearer {_sso_token(_sso_claims(sub='nogroups', groups=None))}")],
+        )
+        self.assertFalse(missing.allowed)
+        self.assertEqual(missing.status, 403)
+        self.assertEqual(missing.code, "group_forbidden")
+
+        weird = _sso_token(_sso_claims(sub="alice\r\nX-Evil: 1", email=123, groups=["ops", "x\r\nY"]))
+        decision = gate.authenticate("/api/chat", [("authorization", f"Bearer {weird}")])
+        self.assertTrue(decision.allowed)
+        headers = dict(decision.identity_headers)
+        self.assertEqual(headers["X-Rag-Guard-Subject"], "aliceX-Evil: 1")
+        self.assertNotIn("\n", headers["X-Rag-Guard-Subject"])
+        self.assertNotIn("X-Rag-Guard-Email", headers)
+        self.assertNotIn("\n", headers["X-Rag-Guard-Groups"])
+        deny_403 = group_gate.authenticate(
+            "/private",
+            [("authorization", f"Bearer {_sso_token(_sso_claims(groups=['ops']))}")],
+        )
+        challenge = dict(group_gate.deny_headers(deny_403))
+        self.assertIn("insufficient_scope", challenge["WWW-Authenticate"])
+        public = gate.authenticate("/api/health", [])
+        self.assertTrue(public.allowed)
+        self.assertEqual(public.code, "public")
+        self.assertEqual(public.identity_headers, ())
 
 
 if __name__ == "__main__":

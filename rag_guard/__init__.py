@@ -11,11 +11,12 @@ Public surface:
 - dlp: ``Redactor`` / ``redact_text``
 - audit: ``AuditLogger`` (rotation, failure isolation, optional hash chain), ``verify_audit_chain``, ``read_audit_events``, ``filter_audit_events``, ``export_audit_csv``, ``build_audit_export``
 - compliance: ``assess_compliance`` / ``render_compliance_markdown`` / ``evidence_template`` (Dengbao 2.0 Level 3 product-side mapping template)
+- sso: ``OIDCVerifier`` / ``JWKSClient`` / ``SSOGateMiddleware`` (ASGI) / ``SSOGateWSGIMiddleware`` (WSGI) / ``SSOGate``
 """
 
 from __future__ import annotations
 
-__version__ = "1.9.0"
+__version__ = "1.10.0"
 
 from .audit import (
     AUDIT_GENESIS_HASH,
@@ -46,6 +47,19 @@ from .mcp import GuardedMCPClient
 from .middleware import GuardMiddleware, RAGGuardMiddleware
 from .policy import GuardPolicy, MCPPolicy, PolicyError, default_policy, load_policy
 from .scanner import Finding, ScanResult, results_to_sarif, scan_file, scan_paths, scan_text
+from .sso import (
+    JWKSClient,
+    OIDCError,
+    OIDCVerifier,
+    SSO_EMAIL_HEADER,
+    SSO_GROUPS_HEADER,
+    SSO_SUBJECT_HEADER,
+    AuthDecision,
+    SSOGate,
+    SSOGateMiddleware,
+    SSOGateWSGIMiddleware,
+    parse_jwks,
+)
 from .tools import SafeToolError, SafeToolkit
 from .wsgi import GuardWSGIMiddleware, RAGGuardWSGIMiddleware
 
@@ -86,6 +100,17 @@ __all__ = [
     "Redactor",
     "SafeToolError",
     "SafeToolkit",
+    "AuthDecision",
+    "JWKSClient",
+    "OIDCError",
+    "OIDCVerifier",
+    "SSO_EMAIL_HEADER",
+    "SSO_GROUPS_HEADER",
+    "SSO_SUBJECT_HEADER",
+    "SSOGate",
+    "SSOGateMiddleware",
+    "SSOGateWSGIMiddleware",
+    "parse_jwks",
     "ScanResult",
     "default_policy",
     "load_policy",
