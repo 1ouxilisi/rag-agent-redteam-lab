@@ -49,6 +49,6 @@ session = ClientSession(
 **边界与限制**
 
 - 本地 fixture 只用于可复现的协议级回归，不等同于第三方生产服务器接入。
-- 回调守卫只保护 `roots/list` 的 `_meta` 入站与根列表出站边界，不替代宿主对根目录清单本身的配置、操作系统文件权限、MCP 身份认证/授权；`notifications/roots/list_changed` 通知由服务器主动推送根变化，不属于本回调守卫覆盖范围。
+- 回调守卫只保护 `roots/list` 的 `_meta` 入站与根列表出站边界，不替代宿主对根目录清单本身的配置、操作系统文件权限、MCP 身份认证/授权；`notifications/roots/list_changed` 通知由服务器主动推送根变化，不属于本回调守卫覆盖范围，其载荷可由 1.18.0 的 `guarded_message_handler`（见 [`MCP_NOTIFICATION_CASE.md`](MCP_NOTIFICATION_CASE.md)）按通用通知边界处理。
 - `allowed_roots` 采用 URI 字符串匹配（精确或尾部 `*` 前缀），不做路径规范化（如 `..`、符号链接、URL 编码）解析；宿主应使用规范化后的根 URI 配置白名单。
 - 出站注入阻断会把包含提示注入文本的根条目整条响应转为 JSON-RPC 错误；如果业务需要暴露含安全研究文本的根名称，应按 `tool_results.scan_injection` 或 `disabled_rules` 调整策略并评估风险。

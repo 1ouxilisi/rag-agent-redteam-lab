@@ -7,7 +7,7 @@ Public surface:
 - middleware: ``RAGGuardMiddleware`` / ``GuardMiddleware`` (ASGI)
 - wsgi: ``RAGGuardWSGIMiddleware`` / ``GuardWSGIMiddleware`` (Flask/Django WSGI)
 - tools: ``SafeToolkit`` / ``SafeToolError`` (hardened read_file/list_dir/http_get)
-- mcp: ``GuardedMCPClient`` (guarded MCP tools/resources/templates/prompts/completions adapter) and ``guarded_sampling_callback`` / ``guarded_elicitation_callback`` / ``guarded_roots_callback`` / ``guarded_logging_callback`` (server-initiated callback wrappers)
+- mcp: ``GuardedMCPClient`` (guarded MCP tools/resources/templates/prompts/completions adapter) and ``guarded_sampling_callback`` / ``guarded_elicitation_callback`` / ``guarded_roots_callback`` / ``guarded_logging_callback`` / ``guarded_message_handler`` (server-initiated callback and notification wrappers)
 - dlp: ``Redactor`` / ``redact_text``
 - audit: ``AuditLogger`` (rotation, failure isolation, optional hash chain), ``verify_audit_chain``, ``read_audit_events``, ``filter_audit_events``, ``export_audit_csv``, ``build_audit_export``
 - compliance: ``assess_compliance`` / ``render_compliance_markdown`` / ``evidence_template`` (Dengbao 2.0 Level 3 product-side mapping template)
@@ -21,7 +21,7 @@ Public surface:
 
 from __future__ import annotations
 
-__version__ = "1.17.0"
+__version__ = "1.18.0"
 
 from .alerts import (
     AlertError,
@@ -73,6 +73,7 @@ from .mcp import (
     GuardedMCPClient,
     guarded_elicitation_callback,
     guarded_logging_callback,
+    guarded_message_handler,
     guarded_roots_callback,
     guarded_sampling_callback,
 )
@@ -136,6 +137,7 @@ __all__ = [
     "GuardedMCPClient",
     "guarded_elicitation_callback",
     "guarded_logging_callback",
+    "guarded_message_handler",
     "guarded_roots_callback",
     "guarded_sampling_callback",
     "GuardMiddleware",

@@ -14,8 +14,11 @@ server I/O and filter ``resources/list``, ``resources/templates/list``, and
 and ``notifications/message`` log notifications are guarded by the callback wrappers
 ``guarded_sampling_callback``, ``guarded_elicitation_callback``,
 ``guarded_roots_callback``, and ``guarded_logging_callback``, which are passed to the
-MCP ``ClientSession`` constructor by the host. ``mcp.allowed_roots`` optionally
-filters which host roots are exposed to servers in ``roots/list`` responses.
+MCP ``ClientSession`` constructor by the host. Generic server notifications delivered
+to ``message_handler`` (progress, resource updates, list-changed notices, logging, and
+other ``notifications/*`` methods) are guarded by ``guarded_message_handler``.
+``mcp.allowed_roots`` optionally filters which host roots are exposed to servers in
+``roots/list`` responses.
 """
 
 from __future__ import annotations
@@ -234,6 +237,75 @@ def guarded_logging_callback(
             return None
         safe_params = _rebuild_like(params, clean)
         return await callback(safe_params)
+
+    return wrapped
+
+
+def guarded_message_handler(
+    callback: Callable[..., Any],
+    guard: Guard,
+    *,
+    trace_id: str | None = None,
+) -> Callable[..., Any]:
+    """Wrap an MCP ``message_handler`` to sanitize server notifications.
+
+    ``ClientSession`` forwards incoming server messages to ``message_handler``.
+    Server notifications (serialized payloads whose ``method`` starts with
+    ``notifications/`` such as progress, resource updates, list-changed notices
+    and logging) are untrusted content: they are DLP-redacted and prompt-injection
+    scanned with the fixed audit label ``mcp_notification`` before the host
+    handler sees them. A blocked notification is dropped silently (the inner
+    handler is not called and no exception escapes into the receive loop);
+    DLP-redacted notifications are passed as a rebuilt model when possible, or
+    as sanitized plain data otherwise. Non-notification messages (responders,
+    exceptions, etc.) pass through unchanged.
+    """
+    if not callable(callback):
+        raise TypeError("message handler must be callable")
+
+    @wraps(callback)
+    async def wrapped(message: Any) -> Any:
+        plain = _to_plain(message)
+        method = plain.get("method") if isinstance(plain, Mapping) else None
+        if not (isinstance(method, str) and method.startswith("notifications/")):
+            return await callback(message)
+        token = None
+        has_token = False
+        if (
+            method == "notifications/progress"
+            and isinstance(plain, Mapping)
+            and isinstance(plain.get("params"), Mapping)
+            and "progressToken" in plain["params"]
+        ):
+            # progressToken is an MCP correlation id, not a credential, but its
+            # name ends with "token". Keep it out of key-name DLP and sanitize
+            # its value only for secret shapes/injection below.
+            has_token = True
+            token = plain["params"]["progressToken"]
+            params = dict(plain["params"])
+            params.pop("progressToken", None)
+            plain = dict(plain)
+            plain["params"] = params
+        try:
+            clean = guard.sanitize_tool_result(
+                plain, tool="mcp_notification", trace_id=trace_id
+            )
+            if has_token:
+                safe_token = token
+                if isinstance(token, str):
+                    safe_token = guard.sanitize_tool_result(
+                        token, tool="mcp_notification", trace_id=trace_id
+                    )
+        except GuardDenied:
+            return None
+        if has_token and isinstance(clean, Mapping):
+            params = clean.get("params")
+            if isinstance(params, Mapping):
+                restored = dict(params)
+                restored["progressToken"] = safe_token
+                clean = dict(clean)
+                clean["params"] = restored
+        return await callback(_rebuild_like(message, clean))
 
     return wrapped
 

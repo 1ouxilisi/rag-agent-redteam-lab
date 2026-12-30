@@ -52,5 +52,5 @@ session = ClientSession(
 **边界与限制**
 
 - 本地 fixture 只用于可复现的协议级回归，不等同于第三方生产服务器接入。
-- 回调守卫只保护服务器发起的 sampling 请求/结果与 logging 通知内容，不替代宿主模型自身的系统提示、工具调用审批或 MCP 身份认证/授权；`elicitation/create`、`roots/list`、资源订阅通知等其它回调通道仍需按需单独包裹。
+- 回调守卫只保护服务器发起的 sampling 请求/结果与 logging 通知内容，不替代宿主模型自身的系统提示、工具调用审批或 MCP 身份认证/授权；`elicitation/create`、`roots/list` 等其它回调通道已由后续版本的专门包装器覆盖，资源订阅/进度/清单变化等通用通知可由 1.18.0 的 `guarded_message_handler` 覆盖（见 [`MCP_NOTIFICATION_CASE.md`](MCP_NOTIFICATION_CASE.md)）。
 - 日志通知投毒被丢弃后不向调用方返回显式错误（与 MCP 通知语义一致），审计日志中保留 `tool_output_blocked` 事件用于追踪。
