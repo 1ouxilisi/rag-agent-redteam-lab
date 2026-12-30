@@ -16,7 +16,9 @@ and ``notifications/message`` log notifications are guarded by the callback wrap
 ``guarded_roots_callback``, and ``guarded_logging_callback``, which are passed to the
 MCP ``ClientSession`` constructor by the host. Generic server notifications delivered
 to ``message_handler`` (progress, resource updates, list-changed notices, logging, and
-other ``notifications/*`` methods) are guarded by ``guarded_message_handler``.
+other ``notifications/*`` methods) are guarded by ``guarded_message_handler``;
+``notifications/resources/updated`` URIs are also checked against
+``mcp.allowed_resources`` before the host callback sees them.
 ``GuardedMCPClient.subscribe_resource`` / ``unsubscribe_resource`` enforce the
 ``mcp.allowed_resources`` allowlist before sending ``resources/subscribe`` and
 ``resources/unsubscribe`` requests. Paginated list methods follow ``nextCursor``
@@ -38,6 +40,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import uuid
 from functools import wraps
 from typing import Any, Callable, Mapping
 
@@ -259,6 +262,7 @@ def guarded_message_handler(
     guard: Guard,
     *,
     trace_id: str | None = None,
+    server: str = "mcp",
 ) -> Callable[..., Any]:
     """Wrap an MCP ``message_handler`` to sanitize server notifications.
 
@@ -267,14 +271,18 @@ def guarded_message_handler(
     ``notifications/`` such as progress, resource updates, list-changed notices
     and logging) are untrusted content: they are DLP-redacted and prompt-injection
     scanned with the fixed audit label ``mcp_notification`` before the host
-    handler sees them. A blocked notification is dropped silently (the inner
-    handler is not called and no exception escapes into the receive loop);
-    DLP-redacted notifications are passed as a rebuilt model when possible, or
-    as sanitized plain data otherwise. Non-notification messages (responders,
-    exceptions, etc.) pass through unchanged.
+    handler sees them. When ``mcp.allowed_resources`` is configured,
+    ``notifications/resources/updated`` notifications must carry a URI allowed by
+    that policy (or they are dropped before the handler and audited as
+    ``mcp_access_denied`` without the raw URI). A blocked notification is dropped
+    silently (the inner handler is not called and no exception escapes into the
+    receive loop); DLP-redacted notifications are passed as a rebuilt model when
+    possible, or as sanitized plain data otherwise. Non-notification messages
+    (responders, exceptions, etc.) pass through unchanged.
     """
     if not callable(callback):
         raise TypeError("message handler must be callable")
+    server = _require_non_empty(server, "server")
 
     @wraps(callback)
     async def wrapped(message: Any) -> Any:
@@ -282,6 +290,31 @@ def guarded_message_handler(
         method = plain.get("method") if isinstance(plain, Mapping) else None
         if not (isinstance(method, str) and method.startswith("notifications/")):
             return await callback(message)
+        if (
+            method == "notifications/resources/updated"
+            and guard.policy.mcp.allowed_resources is not None
+        ):
+            params = plain.get("params") if isinstance(plain, Mapping) else None
+            uri = params.get("uri") if isinstance(params, Mapping) else None
+            if not isinstance(uri, str) or not uri.strip():
+                guard.log_event(
+                    {
+                        "event": "mcp_access_denied",
+                        "trace_id": trace_id or uuid.uuid4().hex,
+                        "server": server,
+                        "kind": "resource",
+                        "code": "resource_not_allowed",
+                        "reason": "MCP resource update notification has no usable uri",
+                        "action": "block",
+                    }
+                )
+                return None
+            try:
+                guard.enforce_mcp_access(
+                    "resource", uri, server=server, trace_id=trace_id
+                )
+            except GuardDenied:
+                return None
         token = None
         has_token = False
         if (

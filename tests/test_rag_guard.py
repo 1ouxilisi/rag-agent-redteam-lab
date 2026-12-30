@@ -3194,6 +3194,69 @@ class TestGuardedMCPCallbacks(unittest.TestCase):
         self.assertEqual([e["tool"] for e in blocked], ["mcp_notification"])
         self.assertEqual([e["tool"] for e in redacted], ["mcp_notification", "mcp_notification"])
 
+    def test_guarded_message_handler_enforces_resource_update_allowlist(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        policy_data = _policy_dict(self.tmp)
+        policy_data["mcp"]["allowed_resources"] = ["file:///workspace/safe/*"]
+        guard = Guard(
+            policy=GuardPolicy.from_dict(policy_data, base_dir=self.tmp),
+            audit_path=self.audit,
+            base_dir=self.tmp,
+        )
+        seen = []
+
+        async def handler(message):
+            seen.append(message)
+            return "handled"
+
+        wrapped = guarded_message_handler(
+            handler, guard, trace_id="t-msg-allow", server="fixture-update"
+        )
+
+        def update(uri):
+            payload = {"method": "notifications/resources/updated", "params": {}}
+            if uri is not None:
+                payload["params"]["uri"] = uri
+            return payload
+
+        allowed = update("file:///workspace/safe/notes.md")
+        self.assertEqual(asyncio.run(wrapped(allowed)), "handled")
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[-1]["params"]["uri"], "file:///workspace/safe/notes.md")
+
+        allowed_secret = update(f"file:///workspace/safe/{secret}.md")
+        self.assertEqual(asyncio.run(wrapped(allowed_secret)), "handled")
+        seen_uri = seen[-1]["params"]["uri"]
+        self.assertIn("[REDACTED]", seen_uri)
+        self.assertNotIn(secret, seen_uri)
+
+        before = len(seen)
+        self.assertIsNone(
+            asyncio.run(wrapped(update("file:///private/secret.txt")))
+        )
+        self.assertIsNone(
+            asyncio.run(wrapped(update(f"file:///private/{secret}.txt")))
+        )
+        self.assertIsNone(asyncio.run(wrapped(update(None))))
+        self.assertEqual(len(seen), before)
+
+        with self.assertRaises(ValueError):
+            guarded_message_handler(handler, guard, server="  ")
+
+        events = self._events()
+        denied = [e for e in events if e["event"] == "mcp_access_denied"]
+        self.assertEqual(len(denied), 3)
+        self.assertEqual({e["server"] for e in denied}, {"fixture-update"})
+        self.assertEqual({e["kind"] for e in denied}, {"resource"})
+        self.assertEqual({e["code"] for e in denied}, {"resource_not_allowed"})
+        self.assertEqual({e["trace_id"] for e in denied}, {"t-msg-allow"})
+        redacted = [e for e in events if e["event"] == "dlp_redaction"]
+        self.assertEqual(len(redacted), 1)
+        self.assertEqual(redacted[0]["tool"], "mcp_notification")
+        raw_audit = self.audit.read_text(encoding="utf-8")
+        self.assertNotIn(secret, raw_audit)
+        self.assertNotIn("file:///private", raw_audit)
+
 
 class TestGuardedMCPClient(unittest.TestCase):
     def setUp(self):

@@ -48,6 +48,6 @@ session = ClientSession(
 **边界与限制**
 
 - 本地 fixture 只用于可复现的协议级回归，不等同于第三方生产服务器接入。
-- 包装器只保护经 `message_handler` 交付的通知载荷内容；不判断通知语义是否合理（例如是否真的收到 `tools/list_changed` 后刷新清单）、不替代宿主对刷新频率、资源订阅权限或 MCP 身份认证/授权。`notifications/message` 若同时注册了 `guarded_logging_callback` 与 `guarded_message_handler`，两条路径会分别按 `mcp_log` 与 `mcp_notification` 审计，宿主应按需选择或在指标中区分。
+- 包装器只保护经 `message_handler` 交付的通知载荷内容；不判断通知语义是否合理（例如是否真的收到 `tools/list_changed` 后刷新清单）、不替代宿主对刷新频率或 MCP 身份认证/授权。1.26.0 起若策略配置 `mcp.allowed_resources`，`notifications/resources/updated` 的 URI 会先做白名单校验，见 [`MCP_RESOURCE_UPDATE_CASE.md`](MCP_RESOURCE_UPDATE_CASE.md)。`notifications/message` 若同时注册了 `guarded_logging_callback` 与 `guarded_message_handler`，两条路径会分别按 `mcp_log` 与 `mcp_notification` 审计，宿主应按需选择或在指标中区分。
 - 通知投毒被丢弃后不向服务器返回显式错误（与 MCP 通知语义一致），审计日志中保留 `tool_output_blocked` 事件用于追踪；如需只标记不丢弃，可按 `tool_results.scan_injection` / `block_injection` 调整策略并评估风险。
 - 包装器不拦截客户端主动发送给服务器的请求参数、`_meta` 或进度回调（`call_tool(..., progress_callback=...)`）的返回值；它保护的是服务器推送给 `message_handler` 的通知载荷。资源订阅请求目标（`resources/subscribe` / `resources/unsubscribe`）由 1.19.0 的 `GuardedMCPClient` 在 I/O 前按 `mcp.allowed_resources` 校验，见 [`MCP_SUBSCRIPTION_CASE.md`](MCP_SUBSCRIPTION_CASE.md)。

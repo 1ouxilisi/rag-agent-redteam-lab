@@ -21,7 +21,7 @@ Public surface:
 
 from __future__ import annotations
 
-__version__ = "1.25.0"
+__version__ = "1.26.0"
 
 from .alerts import (
     AlertError,
