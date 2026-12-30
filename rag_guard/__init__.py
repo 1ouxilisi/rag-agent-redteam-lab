@@ -7,7 +7,7 @@ Public surface:
 - middleware: ``RAGGuardMiddleware`` / ``GuardMiddleware`` (ASGI)
 - wsgi: ``RAGGuardWSGIMiddleware`` / ``GuardWSGIMiddleware`` (Flask/Django WSGI)
 - tools: ``SafeToolkit`` / ``SafeToolError`` (hardened read_file/list_dir/http_get)
-- mcp: ``GuardedMCPClient`` (guarded MCP tools/resources/prompts adapter)
+- mcp: ``GuardedMCPClient`` (guarded MCP tools/resources/templates/prompts/completions adapter) and ``guarded_sampling_callback`` / ``guarded_logging_callback`` (server-initiated callback wrappers)
 - dlp: ``Redactor`` / ``redact_text``
 - audit: ``AuditLogger`` (rotation, failure isolation, optional hash chain), ``verify_audit_chain``, ``read_audit_events``, ``filter_audit_events``, ``export_audit_csv``, ``build_audit_export``
 - compliance: ``assess_compliance`` / ``render_compliance_markdown`` / ``evidence_template`` (Dengbao 2.0 Level 3 product-side mapping template)
@@ -16,7 +16,7 @@ Public surface:
 
 from __future__ import annotations
 
-__version__ = "1.11.0"
+__version__ = "1.12.0"
 
 from .audit import (
     AUDIT_GENESIS_HASH,
@@ -43,7 +43,11 @@ from .compliance import (
 from .dlp import Redactor, redact_text
 from .guard import Guard, GuardDecision, GuardDenied
 from .metrics import GuardMetrics, MetricsRegistry
-from .mcp import GuardedMCPClient
+from .mcp import (
+    GuardedMCPClient,
+    guarded_logging_callback,
+    guarded_sampling_callback,
+)
 from .middleware import GuardMiddleware, RAGGuardMiddleware
 from .policy import GuardPolicy, MCPPolicy, PolicyError, default_policy, load_policy
 from .scanner import Finding, ScanResult, results_to_sarif, scan_file, scan_paths, scan_text
@@ -88,6 +92,8 @@ __all__ = [
     "GuardDecision",
     "GuardDenied",
     "GuardedMCPClient",
+    "guarded_logging_callback",
+    "guarded_sampling_callback",
     "GuardMiddleware",
     "GuardWSGIMiddleware",
     "GuardPolicy",

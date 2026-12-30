@@ -9,14 +9,18 @@ MCP servers can send untrusted prompt context through six channels: tool manifes
 boundary before data is returned to the agent. Optional ``GuardPolicy.mcp``
 allowlists additionally gate resource reads, prompt fetches, and completions before
 server I/O and filter ``resources/list``, ``resources/templates/list``, and
-``prompts/list`` metadata.
+``prompts/list`` metadata. Server-initiated ``sampling/createMessage`` requests and
+``notifications/message`` log notifications are guarded by the callback wrappers
+``guarded_sampling_callback`` and ``guarded_logging_callback``, which are passed to
+the MCP ``ClientSession`` constructor by the host.
 """
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from functools import wraps
+from typing import Any, Callable, Mapping
 
-from .guard import Guard
+from .guard import Guard, GuardDenied
 
 
 def _to_plain(value: Any) -> Any:
@@ -38,6 +42,85 @@ def _require_non_empty(value: Any, label: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{label} must be a non-empty string")
     return value
+
+
+def _rebuild_like(original: Any, clean: Any) -> Any:
+    """Rebuild a pydantic-like model from sanitized plain data, never returning raw.
+
+    The MCP SDK validates callback return values; when the original value is a
+    pydantic model, reconstruct it so secrets removed by DLP are not reintroduced.
+    If validation is unavailable or fails, return the sanitized plain structure.
+    """
+    validator = getattr(type(original), "model_validate", None)
+    if callable(validator):
+        try:
+            return validator(clean)
+        except Exception:  # noqa: BLE001 - sanitized plain data is the safe fallback
+            return clean
+    return clean
+
+
+def guarded_sampling_callback(
+    callback: Callable[..., Any],
+    guard: Guard,
+    *,
+    trace_id: str | None = None,
+) -> Callable[..., Any]:
+    """Wrap an MCP ``sampling_callback`` with inbound and outbound guardrails.
+
+    Incoming ``sampling/createMessage`` request params from the server are treated
+    as untrusted context: DLP-redacted, then scanned for prompt injection before the
+    inner callback (and the host model) sees them. The model result returned to the
+    server is likewise DLP-redacted and scanned with the fixed audit label
+    ``mcp_sampling_result``. Injection blocks raise ``GuardDenied`` before the
+    callback or response is sent.
+    """
+    if not callable(callback):
+        raise TypeError("sampling callback must be callable")
+
+    @wraps(callback)
+    async def wrapped(context: Any, params: Any) -> Any:
+        clean_params = guard.sanitize_tool_result(
+            _to_plain(params), tool="mcp_sampling", trace_id=trace_id
+        )
+        safe_params = _rebuild_like(params, clean_params)
+        raw_result = await callback(context, safe_params)
+        clean_result = guard.sanitize_tool_result(
+            _to_plain(raw_result), tool="mcp_sampling_result", trace_id=trace_id
+        )
+        return _rebuild_like(raw_result, clean_result)
+
+    return wrapped
+
+
+def guarded_logging_callback(
+    callback: Callable[..., Any],
+    guard: Guard,
+    *,
+    trace_id: str | None = None,
+) -> Callable[..., Any]:
+    """Wrap an MCP ``logging_callback`` to redact secrets and drop injection logs.
+
+    Server ``notifications/message`` payloads are sanitized with the fixed audit
+    label ``mcp_log``. A blocked log is dropped (the inner callback is not called)
+    rather than raising inside the session notification loop; DLP-redacted log
+    params are passed to the inner callback as a rebuilt model/plain structure.
+    """
+    if not callable(callback):
+        raise TypeError("logging callback must be callable")
+
+    @wraps(callback)
+    async def wrapped(params: Any) -> Any:
+        try:
+            clean = guard.sanitize_tool_result(
+                _to_plain(params), tool="mcp_log", trace_id=trace_id
+            )
+        except GuardDenied:
+            return None
+        safe_params = _rebuild_like(params, clean)
+        return await callback(safe_params)
+
+    return wrapped
 
 
 class GuardedMCPClient:

@@ -458,7 +458,7 @@
         <div>
           <p class="kicker">00 / Production guardrail</p>
           <h2>AI 安全网关：<code>rag-guard</code></h2>
-          <p class="section-sub" style="margin-top:12px">面向 RAG / Agent 的确定性 AI 安全网关：在知识入库、工具调用、MCP 工具清单、模型与 HTTP 响应四条边界做阻断、脱敏与 fail-closed 审计；v1.11.0 新增 MCP 资源模板元数据与补全通道守卫（<code>list_resource_templates</code> / <code>complete</code>，统一访问白名单、DLP 脱敏与提示注入阻断），并保留 v1.10.0 SSO/OIDC 单点登录网关（ASGI/WSGI 中间件、本地校验 ID Token、JWKS 缓存与 fail-closed）、v1.9.0 MCP 资源/提示词访问白名单、v1.8.0 <code>rag-guard compliance</code> 等保 2.0 三级产品侧映射证据报告、v1.7.0 <code>GuardedMCPClient</code>、v1.6.0 <code>check-manifest</code> CLI、v1.5.0 审计防篡改哈希链，以及 v1.4.0 MCP <code>tools/list</code> 工具清单投毒扫描与已审核清单指纹固定（语义漂移阻断）。零运行时依赖、默认离线自包含（SSO 可选在线拉取 JWKS）、不调模型；不是通用安全大平台，边界与限制见威胁模型。</p>
+          <p class="section-sub" style="margin-top:12px">面向 RAG / Agent 的确定性 AI 安全网关：在知识入库、工具调用、MCP 工具清单、模型与 HTTP 响应四条边界做阻断、脱敏与 fail-closed 审计；v1.12.0 新增 MCP 服务端 sampling/logging 回调通道守卫（<code>guarded_sampling_callback</code> / <code>guarded_logging_callback</code>，入站/出站 DLP 脱敏与提示注入阻断、日志通知丢弃与会话恢复），并保留 v1.11.0 MCP 资源模板元数据与补全通道守卫（<code>list_resource_templates</code> / <code>complete</code>，统一访问白名单、DLP 脱敏与提示注入阻断）、v1.10.0 SSO/OIDC 单点登录网关（ASGI/WSGI 中间件、本地校验 ID Token、JWKS 缓存与 fail-closed）、v1.9.0 MCP 资源/提示词访问白名单、v1.8.0 <code>rag-guard compliance</code> 等保 2.0 三级产品侧映射证据报告、v1.7.0 <code>GuardedMCPClient</code>、v1.6.0 <code>check-manifest</code> CLI、v1.5.0 审计防篡改哈希链，以及 v1.4.0 MCP <code>tools/list</code> 工具清单投毒扫描与已审核清单指纹固定（语义漂移阻断）。零运行时依赖、默认离线自包含（SSO 可选在线拉取 JWKS）、不调模型；不是通用安全大平台，边界与限制见威胁模型。</p>
         </div>
         <a class="section-link" href="https://github.com/1ouxilisi/rag-agent-redteam-lab/blob/main/docs/rag_guard.md" target="_blank" rel="noopener">完整接入文档 ↗</a>
       </div>

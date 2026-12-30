@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-30 — rag-guard 1.12.0（MCP 服务端 sampling 与 logging 回调通道守卫）
+
+- 新增服务端主动回调守卫（`rag_guard/mcp.py`，零运行时依赖、不 `import mcp`，从 `rag_guard` 导出）：
+  - `guarded_sampling_callback(callback, guard, *, trace_id=None)`：包装 MCP `ClientSession` 的 `sampling_callback`。入站 `sampling/createMessage` 请求参数以静态标签 `mcp_sampling` 走 `Guard.sanitize_tool_result`（DLP 脱敏后提示注入扫描），脱敏后的参数用 `model_validate` 重建为原始 pydantic 模型交给内层回调；内层返回的 `CreateMessageResult` 再以 `mcp_sampling_result` 标签走同一套边界后回传服务器。入站注入在模型回调前抛 `GuardDenied`，出站注入在响应发出前抛 `GuardDenied`（MCP 会话向服务器回传 JSON-RPC 错误且保持可用）；模型重建失败只回退到已脱敏 plain 数据，不回退原始对象。
+  - `guarded_logging_callback(callback, guard, *, trace_id=None)`：包装 `logging_callback`，`notifications/message` 参数以 `mcp_log` 标签走 `Guard.sanitize_tool_result`；注入命中时静默丢弃该通知（不调用内层回调、不向通知循环抛异常），DLP 命中时把脱敏后重建的参数模型交给内层回调。
+- 新增协议级案例：`scripts/mcp_sampling_logging_fixture_server.py`（官方 MCP Python SDK 低层 `Server` 构建的本地受控 fixture，走真实 MCP stdio，提供 `sample` / `emit_log` 两个工具）、`scripts/mcp_sampling_logging_case.py`、`examples/rag_guard_mcp_sampling_logging_policy.json`、`docs/MCP_SAMPLING_LOGGING_CASE.md`、`docs/mcp_sampling_logging_case.json`。结果 `result=PASS`：正常 sampling/logging 通过；入站 sampling 密钥在回调前脱敏（审计 `mcp_sampling`）、入站 sampling 注入在回调前阻断（回调计数不变，服务器收到 `McpError`）；出站 sampling 密钥在回传前脱敏（审计 `mcp_sampling_result`）、出站 sampling 注入在响应前阻断；logging 密钥脱敏（审计 `mcp_log`）、logging 注入静默丢弃且会话存活；阻断后 sampling 与 logging 均恢复正常。审计 `tool_output_blocked=3`、`dlp_redaction=3`，`blocked_tools` / `dlp_tools` 均覆盖 `mcp_log`、`mcp_sampling`、`mcp_sampling_result`，无原始密钥/注入原文。
+- 文档与报告同步：`docs/rag_guard.md` 新增 3.3 节「MCP 服务端回调通道守卫」；`docs/rag_guard_threat_model.md`、`README.md` 增加 1.12.0 边界与案例链接；版本升至 `1.12.0`（`pyproject.toml`、`rag_guard/__init__.py`、SARIF 默认版本、release workflow 默认标签与文档）。
+- 测试与验证：`tests/test_rag_guard.py` 新增 `TestGuardedMCPCallbacks` 2 条（sampling 入站/出站密钥脱敏与注入阻断、模型重建计数、回调前阻断与审计标签；logging 密钥脱敏、注入丢弃、会话恢复、非 callable 拒绝）；rag-guard 单测 269 条（`test_rag_guard.py` 267 + `wsgi_errors` 2），全仓离线单测 367 条；`ruff`/`selfcheck` 通过；全仓门禁 `check passed: 41/41 steps in 416.7s`，`Ran 367 tests in 91.646s`，functional checks `56/56`，rag-guard fuzz `705/705`（日志 `/tmp/rag-guard-check-112.log`）。协议案例 `python scripts/mcp_sampling_logging_case.py` 结果 `PASS`。
+
 ## 2026-12-30 — rag-guard 1.11.0（MCP 资源模板元数据与补全通道守卫）
 
 - 补齐 `GuardedMCPClient` 的 MCP 协议剩余客户端内容通道：新增异步 `list_resource_templates()` 与 `complete(ref, argument, context_arguments=None)`（零运行时依赖、duck-typed，不 `import mcp`）。`list_resource_templates` 读取 `resources/templates/list`，启用 `mcp.allowed_resources` 时按 `uriTemplate` 做相同前缀通配/精确匹配过滤，再以 `mcp_resource` 审计标签走 `Guard.sanitize_tool_result`（DLP 后提示注入扫描，默认 `tool_output_blocked`）。

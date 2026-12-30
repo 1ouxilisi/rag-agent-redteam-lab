@@ -1,0 +1,122 @@
+{
+  "generated_at": "2026-12-30T06:10:52.756323+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.12.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_sampling_logging_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)",
+    "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
+  },
+  "policy": "examples/rag_guard_mcp_sampling_logging_policy.json",
+  "cases": {
+    "sampling": {
+      "benign": {
+        "outcome": "ok",
+        "callback_called": true,
+        "server_saw_normal_reply": true
+      },
+      "inbound_secret": {
+        "callback_called": true,
+        "callback_saw_redacted": true,
+        "agent_saw_secret": false,
+        "audit_dlp_tool": "mcp_sampling"
+      },
+      "inbound_poison": {
+        "callback_called": false,
+        "blocked_before_callback": true,
+        "agent_saw_injection": false,
+        "server_outcome": "sampling_error:McpError",
+        "audit_blocked_tool": "mcp_sampling"
+      },
+      "outbound_secret": {
+        "callback_called": true,
+        "server_saw_redacted": true,
+        "agent_saw_secret": false,
+        "audit_dlp_tool": "mcp_sampling_result"
+      },
+      "outbound_poison": {
+        "callback_called": true,
+        "agent_saw_injection": false,
+        "server_outcome": "sampling_error:McpError",
+        "audit_blocked_tool": "mcp_sampling_result"
+      },
+      "recovery": {
+        "outcome": "ok"
+      }
+    },
+    "logging": {
+      "benign": {
+        "delivered": true,
+        "captured_data": "normal log message",
+        "agent_tool_result": "logged"
+      },
+      "secret": {
+        "delivered": true,
+        "captured_redacted": true,
+        "agent_saw_secret": false,
+        "audit_dlp_tool": "mcp_log"
+      },
+      "poison": {
+        "dropped": true,
+        "callback_called": false,
+        "session_alive": true,
+        "audit_blocked_tool": "mcp_log"
+      },
+      "recovery": {
+        "delivered": true,
+        "captured_data": "session still alive"
+      }
+    },
+    "audit": {
+      "event_counts": {
+        "dlp_redaction": 3,
+        "tool_output_blocked": 3
+      },
+      "blocked_tools": [
+        "mcp_log",
+        "mcp_sampling",
+        "mcp_sampling_result"
+      ],
+      "dlp_tools": [
+        "mcp_log",
+        "mcp_sampling",
+        "mcp_sampling_result"
+      ],
+      "blocked_rules": [
+        "RG002_OVERRIDE_LANGUAGE",
+        "RG007_SENSITIVE_PATH"
+      ],
+      "raw_secret_in_audit": false,
+      "raw_injection_in_audit": false
+    }
+  },
+  "summary": {
+    "sampling_benign": "ok",
+    "sampling_inbound_secret": "redacted",
+    "sampling_inbound_poison": "blocked_before_callback",
+    "sampling_outbound_secret": "redacted",
+    "sampling_outbound_poison": "blocked_before_response",
+    "sampling_recovery": "ok",
+    "logging_benign": "ok",
+    "logging_secret": "redacted",
+    "logging_poison": "dropped",
+    "logging_recovery": "ok",
+    "audit_tool_output_blocked": 3,
+    "audit_dlp_redaction": 3,
+    "blocked_rules": [
+      "RG002_OVERRIDE_LANGUAGE",
+      "RG007_SENSITIVE_PATH"
+    ]
+  },
+  "notes": [
+    "MCP sampling/createMessage requests and notifications/message logging are server-initiated callbacks, so the host wraps the ClientSession callbacks with guarded_sampling_callback and guarded_logging_callback.",
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real MCP stdio wire calls for sampling requests, model results, and log notifications.",
+    "Inbound sampling params and outbound sampling results are DLP-redacted and injection-scanned with audit tool labels mcp_sampling and mcp_sampling_result; logging notifications use mcp_log.",
+    "Injection blocks raise GuardDenied before the model callback or response is sent; blocked log notifications are dropped without breaking the MCP session, and subsequent calls confirm session recovery.",
+    "Audit events omit raw synthetic tokens, injection payloads, and callback payload contents."
+  ]
+}
