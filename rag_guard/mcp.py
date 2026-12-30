@@ -18,7 +18,10 @@ MCP ``ClientSession`` constructor by the host. Generic server notifications deli
 to ``message_handler`` (progress, resource updates, list-changed notices, logging, and
 other ``notifications/*`` methods) are guarded by ``guarded_message_handler``;
 ``notifications/resources/updated`` URIs are also checked against
-``mcp.allowed_resources`` before the host callback sees them.
+``mcp.allowed_resources`` before the host callback sees them. Per-request MCP
+``progress_callback`` functions receive progress messages before the message
+handler, so ``guarded_progress_callback`` (and ``GuardedMCPClient.call_tool``'s
+optional ``progress_callback``) sanitize that channel too.
 ``GuardedMCPClient.subscribe_resource`` / ``unsubscribe_resource`` enforce the
 ``mcp.allowed_resources`` allowlist before sending ``resources/subscribe`` and
 ``resources/unsubscribe`` requests. Paginated list methods follow ``nextCursor``
@@ -257,6 +260,44 @@ def guarded_logging_callback(
     return wrapped
 
 
+def guarded_progress_callback(
+    callback: Callable[..., Any],
+    guard: Guard,
+    *,
+    trace_id: str | None = None,
+) -> Callable[..., Any]:
+    """Wrap an MCP per-request ``progress_callback`` to sanitize progress messages.
+
+    MCP's ``ClientSession.call_tool(..., progress_callback=cb)`` invokes
+    ``cb(progress, total, message)`` straight from the receive loop, before the
+    ordinary ``message_handler`` dispatch. A malicious server can therefore put a
+    secret or prompt injection in the progress ``message`` and reach host code
+    that never installed a guarded ``message_handler``. The wrapper sanitizes
+    ``message`` through the ``mcp_progress`` channel (DLP redaction, then prompt
+    injection blocking). A blocked message is dropped silently (inner callback is
+    not called and no exception escapes into the receive loop); numeric
+    ``progress``/``total`` values are preserved.
+    """
+    if not callable(callback):
+        raise TypeError("progress callback must be callable")
+
+    @wraps(callback)
+    async def wrapped(
+        progress: float, total: float | None = None, message: str | None = None
+    ) -> Any:
+        if message is None:
+            return await callback(progress, total, message)
+        try:
+            clean_message = guard.sanitize_tool_result(
+                message, tool="mcp_progress", trace_id=trace_id
+            )
+        except GuardDenied:
+            return None
+        return await callback(progress, total, clean_message)
+
+    return wrapped
+
+
 def guarded_message_handler(
     callback: Callable[..., Any],
     guard: Guard,
@@ -461,9 +502,11 @@ class GuardedMCPClient:
         base.pop("next_cursor", None)
         return base
 
-    async def _call_session(self, method: str, *args: Any, trace_id: str | None = None) -> Any:
+    async def _call_session(
+        self, method: str, *args: Any, trace_id: str | None = None, **kwargs: Any
+    ) -> Any:
         try:
-            return await getattr(self.session, method)(*args)
+            return await getattr(self.session, method)(*args, **kwargs)
         except Exception as exc:
             if not _is_mcp_error(exc):
                 raise
@@ -561,12 +604,27 @@ class GuardedMCPClient:
         name: str,
         arguments: Mapping[str, Any] | None = None,
         *,
+        progress_callback: Callable[..., Any] | None = None,
         trace_id: str | None = None,
     ) -> Any:
-        """Check a tool call policy, execute it, and sanitize its result."""
+        """Check a tool call policy, execute it, and sanitize its result.
+
+        ``progress_callback`` is forwarded to ``ClientSession.call_tool`` after
+        wrapping with :func:`guarded_progress_callback` so server progress
+        messages cannot bypass DLP/injection guards through that channel.
+        """
         decision = self.guard.enforce_tool_call(name, arguments or {}, trace_id=trace_id)
+        kwargs: dict[str, Any] = {}
+        if progress_callback is not None:
+            kwargs["progress_callback"] = guarded_progress_callback(
+                progress_callback, self.guard, trace_id=decision.trace_id
+            )
         raw = await self._call_session(
-            "call_tool", name, decision.sanitized_args, trace_id=decision.trace_id
+            "call_tool",
+            name,
+            decision.sanitized_args,
+            trace_id=decision.trace_id,
+            **kwargs,
         )
         plain = _to_plain(raw)
         self._enforce_embedded_resource_uris(plain, trace_id=decision.trace_id)

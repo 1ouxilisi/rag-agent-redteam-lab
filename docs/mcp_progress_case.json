@@ -1,0 +1,44 @@
+{
+  "generated_at": "2026-12-30T12:55:39.354512+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.27.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_progress_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)",
+    "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
+  },
+  "policy": "examples/rag_guard_mcp_progress_policy.json",
+  "cases": {
+    "normal": {
+      "delivered": true
+    },
+    "secret": {
+      "redacted": true
+    },
+    "poison": {
+      "dropped_before_callback": true
+    },
+    "recovery": {
+      "delivered": true
+    }
+  },
+  "summary": {
+    "normal": "delivered",
+    "secret": "redacted",
+    "poison": "dropped_before_callback",
+    "recovery": "ok",
+    "audit_dlp_redaction": 1,
+    "audit_tool_output_blocked": 1
+  },
+  "notes": [
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio notifications tied to the call_tool progress token.",
+    "ClientSession invokes a per-request progress_callback straight from the receive loop before message_handler dispatch, so GuardedMCPClient.call_tool wraps it with guarded_progress_callback.",
+    "Progress messages are sanitized with audit label mcp_progress: secrets are redacted, injection messages are dropped silently without calling host code, and numeric progress/total values are preserved.",
+    "The fourth progress notification proves the session remains alive after the poisoned callback message is dropped.",
+    "Audit events omit the raw synthetic token and the raw injection payload."
+  ]
+}

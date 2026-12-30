@@ -21,7 +21,7 @@ Public surface:
 
 from __future__ import annotations
 
-__version__ = "1.26.0"
+__version__ = "1.27.0"
 
 from .alerts import (
     AlertError,
@@ -74,6 +74,7 @@ from .mcp import (
     guarded_elicitation_callback,
     guarded_logging_callback,
     guarded_message_handler,
+    guarded_progress_callback,
     guarded_roots_callback,
     guarded_sampling_callback,
 )
@@ -138,6 +139,7 @@ __all__ = [
     "guarded_elicitation_callback",
     "guarded_logging_callback",
     "guarded_message_handler",
+    "guarded_progress_callback",
     "guarded_roots_callback",
     "guarded_sampling_callback",
     "GuardMiddleware",
