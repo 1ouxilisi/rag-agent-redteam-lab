@@ -173,7 +173,7 @@ def _format_labels(labels: Sequence[tuple[str, str]]) -> str:
 
 
 def _format_number(value: float) -> str:
-    if value.is_integer():
+    if isinstance(value, int) or value.is_integer():
         return str(int(value))
     return repr(value)
 
