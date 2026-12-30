@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-30 — rag-guard 1.1.0（工具结果提示注入边界）
+
+- 新增独立安全边界：`Guard.execute` / `SafeToolkit` 的工具返回值是继知识库入库之后的另一条不可信输入进入模型通道（`http_get` 外部页面、文件读取结果、第三方工具结果）。1.1.0 在结果 DLP 脱敏之后，用与入库相同的去混淆扫描器检查字符串键/值（支持跨字段拼接、零宽/HTML 实体/编码载荷、隐藏容器等），命中 `scan.block_severity` 时默认抛 `GuardDenied`（`decision.code=tool_output_blocked`），结果不会交给模型；写 `tool_output_blocked` 审计事件（`tool`、`count`、`rules`、`action`，不含原文）。
+- 策略新增 `tool_results`：`scan_injection`（默认 `true`）控制是否扫描，`block_injection`（默认 `true`）控制阻断或仅记录 `tool_output_injection_detected`；复用 `scan.block_severity` 与 `scan.disabled_rules`，缺省策略向后兼容并自动启用。
+- 测试与验证：新增 5 条测试（默认阻断与 DLP 先于扫描、跨字段/HTML 实体编码、flag 与关闭策略、SafeToolkit 文件/HTTP 返回、策略默认值/非法配置），rag-guard 单测 218 条（`test_rag_guard.py` 216 + `wsgi_errors` 2），全仓 316 条。
+- 验证：fuzz 705/705、benchmark 56/56、quickstart 7/7、`ruff`/`selfcheck` 通过；全仓门禁 `check passed: 41/41 steps in 393.9s`，离线单测 `Ran 316 tests in 87.304s`（日志 `/tmp/rag-guard-check-110.log`）。
+
 ## 2026-12-30 — rag-guard 1.0.80（组合字符与 CSS / 花括号编码归一化）
 
 - 去混淆扩展：`_is_ignorable_char` 将组合标记（Mn/Me）、格式字符（Cf）与不可见字符从 token 视图剔除，阻止在关键词/密钥中插入组合重音与变体选择符绕过匹配；新增 CSS 十六进制转义（`\XX` 带空白或分号终止）、`%u{XXXX}`/`%U{XXXX}` 花括号百分号转义与 UTF-16 代理对解码。

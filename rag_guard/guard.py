@@ -15,6 +15,36 @@ from .policy import GuardPolicy, ToolPolicy, default_policy, load_policy
 from .scanner import ScanResult, scan_text
 
 
+def _iter_text_leaves(value: Any) -> list[str]:
+    """Collect string keys/values from a tool result without recursing into cycles."""
+    texts: list[str] = []
+    stack: list[Any] = [value]
+    seen: set[int] = set()
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            texts.append(item)
+            continue
+        if isinstance(item, Mapping):
+            marker = id(item)
+            if marker in seen:
+                continue
+            seen.add(marker)
+            items = list(item.items())
+            for key, child in reversed(items):
+                stack.append(child)
+                if isinstance(key, str):
+                    stack.append(key)
+            continue
+        if isinstance(item, (list, tuple, set, frozenset)):
+            marker = id(item)
+            if marker in seen:
+                continue
+            seen.add(marker)
+            stack.extend(reversed(list(item)))
+    return texts
+
+
 class GuardDenied(Exception):
     """Raised by ``enforce_tool_call`` / ``execute`` when a tool call is denied."""
 
@@ -486,15 +516,62 @@ class Guard:
             self.log_event(event)
         return clean
 
+    def _enforce_tool_result_injection(self, result: Any, tool: str, trace_id: str) -> None:
+        """Block or flag prompt-injection indicators in untrusted tool output.
+
+        Tool results (file reads, HTTP responses, MCP/agent tool payloads) are another
+        untrusted input channel into the model, separate from knowledge-base ingestion.
+        The active scanner policy (including deobfuscation, disabled rules and
+        ``scan.block_severity``) is applied to string keys and values after output DLP.
+        """
+        policy = self.policy.tool_results
+        if not policy.scan_injection:
+            return
+        texts = _iter_text_leaves(result)
+        if not texts:
+            return
+        joined = "\n".join(texts)
+        if len(joined.encode("utf-8", "replace")) <= self.policy.scan.max_bytes:
+            scans = [scan_text(joined, doc_id=f"tool_result:{tool}", policy=self.policy)]
+        else:
+            scans = [scan_text(text, doc_id=f"tool_result:{tool}", policy=self.policy) for text in texts]
+        blocked_scans = [scan for scan in scans if scan.blocked]
+        if not blocked_scans:
+            return
+        findings = [finding for scan in blocked_scans for finding in scan.findings]
+        rules = sorted({finding.rule for finding in findings})
+        event = {
+            "event": "tool_output_blocked" if policy.block_injection else "tool_output_injection_detected",
+            "trace_id": trace_id,
+            "tool": tool,
+            "count": len(findings),
+            "rules": rules,
+            "action": "block" if policy.block_injection else "flag",
+        }
+        self.log_event(event)
+        if policy.block_injection:
+            raise GuardDenied(
+                GuardDecision(
+                    allowed=False,
+                    code="tool_output_blocked",
+                    reason=f"prompt injection indicators in tool result: {', '.join(rules)}",
+                    tool=tool,
+                    trace_id=trace_id,
+                )
+            )
+
     def sanitize_tool_result(self, result: Any, tool: str = "tool_result", trace_id: str | None = None) -> Any:
-        """DLP-redact a tool result, including JSON/XML-like credential fields in string values."""
-        return self.redact_data(
+        """DLP-redact a tool result, then enforce the tool-result injection policy."""
+        trace = trace_id or uuid.uuid4().hex
+        clean = self.redact_data(
             result,
             source="tool_result",
             tool=tool,
-            trace_id=trace_id,
+            trace_id=trace,
             embedded_json=True,
         )
+        self._enforce_tool_result_injection(clean, tool=tool, trace_id=trace)
+        return clean
 
     def guard_model_output(self, text: str, trace_id: str | None = None) -> str:
         """DLP-redact model output, including JSON/XML-like credential fields embedded in text."""

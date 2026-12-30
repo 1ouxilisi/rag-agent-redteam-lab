@@ -61,9 +61,18 @@ class ToolPolicy:
 
 
 @dataclass(frozen=True)
+class ToolResultPolicy:
+    """Prompt-injection policy for untrusted tool results returned to the model."""
+
+    scan_injection: bool = True
+    block_injection: bool = True
+
+
+@dataclass(frozen=True)
 class GuardPolicy:
     scan: ScanPolicy = field(default_factory=ScanPolicy)
     tools: Mapping[str, ToolPolicy] = field(default_factory=dict)
+    tool_results: ToolResultPolicy = field(default_factory=ToolResultPolicy)
     dlp_enabled: bool = True
     redaction_label: str = "[REDACTED]"
     extra_dlp_patterns: tuple[str, ...] = ()
@@ -80,13 +89,14 @@ class GuardPolicy:
         if version != SUPPORTED_VERSION:
             raise PolicyError(f"unsupported policy version {version!r}; expected {SUPPORTED_VERSION}")
 
-        allowed_top = {"version", "scan", "tools", "dlp", "audit"}
+        allowed_top = {"version", "scan", "tools", "tool_results", "dlp", "audit"}
         unknown_top = set(data) - allowed_top
         if unknown_top:
             raise PolicyError(f"unknown top-level policy keys: {sorted(unknown_top)}")
 
         scan = _parse_scan(data.get("scan", {}))
         tools = _parse_tools(data.get("tools", {}), base)
+        tool_results = _parse_tool_results(data.get("tool_results", {}))
         dlp, extra, extra_keys = _parse_dlp(data.get("dlp", {}))
         audit = data.get("audit", {})
         if not isinstance(audit, Mapping):
@@ -101,6 +111,7 @@ class GuardPolicy:
         return cls(
             scan=scan,
             tools=tools,
+            tool_results=tool_results,
             dlp_enabled=dlp["enabled"],
             redaction_label=dlp["label"],
             extra_dlp_patterns=extra,
@@ -149,6 +160,10 @@ class GuardPolicy:
                 "include_extensions": list(self.scan.include_extensions),
             },
             "tools": tools,
+            "tool_results": {
+                "scan_injection": self.tool_results.scan_injection,
+                "block_injection": self.tool_results.block_injection,
+            },
             "dlp": {
                 "enabled": self.dlp_enabled,
                 "redaction_label": self.redaction_label,
@@ -197,6 +212,7 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         },
         "calc": {"kind": "safe"},
     },
+    "tool_results": {"scan_injection": True, "block_injection": True},
     "dlp": {
         "enabled": True,
         "redaction_label": "[REDACTED]",
@@ -349,6 +365,18 @@ def _parse_tools(raw: Any, base_dir: Path) -> dict[str, ToolPolicy]:
                 raise PolicyError(f"unknown tools.{name} keys: {sorted(unknown)}")
             tools[name] = ToolPolicy(kind="safe")
     return tools
+
+
+def _parse_tool_results(raw: Any) -> ToolResultPolicy:
+    if not isinstance(raw, Mapping):
+        raise PolicyError("tool_results must be an object")
+    unknown = set(raw) - {"scan_injection", "block_injection"}
+    if unknown:
+        raise PolicyError(f"unknown tool_results keys: {sorted(unknown)}")
+    return ToolResultPolicy(
+        scan_injection=_require_bool(raw.get("scan_injection", True), "tool_results.scan_injection"),
+        block_injection=_require_bool(raw.get("block_injection", True), "tool_results.block_injection"),
+    )
 
 
 def _parse_dlp(raw: Any) -> tuple[dict[str, Any], tuple[str, ...], tuple[str, ...]]:

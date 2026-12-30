@@ -54,7 +54,7 @@ rag-guard scan ./kb --policy rag_guard_policy.json --format sarif -o rag-guard.s
 ```
 
 - 知识库入库扫描：隐藏提示注入、工具调用、两步外带、编码 / 零宽 / HTML 注释 / Markdown alt / 代码块 / 表格等承载；支持退出码 2、JSON 与 SARIF 2.1.0。
-- 运行时工具防护：`read_file` / `list_dir` 路径白名单，`http_get` 域名 / 路径 / query 白名单，未知工具默认拒绝。
+- 运行时工具防护：`read_file` / `list_dir` 路径白名单，`http_get` 域名 / 路径 / query 白名单，未知工具默认拒绝；工具结果在返回模型前做 DLP 与提示注入扫描（默认阻断，可通过 `tool_results` 策略降级为审计或关闭）。
 - 输出 DLP + 审计：JSON / 文本 / YAML / SSE / NDJSON 等输出脱敏，JSONL 审计含 `trace_id`、规则、决定。
 - 接入形态：`rag-guard` CLI、Python SDK、ASGI / WSGI 中间件。详见 [`docs/rag_guard.md`](docs/rag_guard.md)。
 
