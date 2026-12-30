@@ -1,0 +1,85 @@
+{
+  "generated_at": "2026-12-30T14:59:05.935570+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.34.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_sampling_policy_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)"
+  },
+  "policy": "examples/rag_guard_mcp_sampling_policy.json",
+  "cases": {
+    "context_none": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 1
+    },
+    "omitted_context": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 2
+    },
+    "context_this_server_at_limit": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 3
+    },
+    "context_all_servers_blocked": {
+      "outcome": "sampling_error:McpError:-32602",
+      "callback_called": false,
+      "callback_count": 3
+    },
+    "tokens_over_limit_blocked": {
+      "outcome": "sampling_error:McpError:-32602",
+      "callback_called": false,
+      "callback_count": 3
+    },
+    "recovery": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 4
+    },
+    "callback_count": 4,
+    "audit": {
+      "event_counts": {
+        "mcp_access_denied": 2
+      },
+      "denied_servers": [
+        "fixture-sampling-policy"
+      ],
+      "denied_kinds": [
+        "sampling_context",
+        "sampling_tokens"
+      ],
+      "denied_codes": [
+        "sampling_context_blocked",
+        "sampling_tokens_blocked"
+      ],
+      "denied_trace_ids": [
+        "msp-sampling"
+      ],
+      "raw_context_in_audit": false,
+      "raw_messages_in_audit": false
+    }
+  },
+  "summary": {
+    "context_none": "ok",
+    "omitted_context": "ok",
+    "context_this_server_at_limit": "ok",
+    "context_all_servers_blocked": "blocked_before_callback",
+    "tokens_over_limit_blocked": "blocked_before_callback",
+    "recovery": "ok",
+    "callback_calls": 4,
+    "audit_mcp_access_denied": 2,
+    "raw_context_in_audit": false
+  },
+  "notes": [
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio server-initiated sampling/createMessage requests.",
+    "mcp.allowed_sampling_context permits only none and thisServer; omitted includeContext is treated as none, and allServers is denied before the host sampling callback with GuardDenied(code='sampling_context_blocked').",
+    "mcp.max_sampling_tokens=64 permits maxTokens at or below the cap and denies oversized values before the host sampling callback with GuardDenied(code='sampling_tokens_blocked').",
+    "Denials audit mcp_access_denied with kind sampling_context/sampling_tokens, server 'fixture-sampling-policy' and no raw request payload; the MCP session remains usable for a recovery sampling request."
+  ]
+}

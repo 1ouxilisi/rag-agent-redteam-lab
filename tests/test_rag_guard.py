@@ -551,6 +551,8 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertIsNone(default.mcp.allowed_elicitation_urls)
         self.assertIsNone(default.mcp.allowed_icon_urls)
         self.assertIsNone(default.mcp.blocked_mime_types)
+        self.assertIsNone(default.mcp.allowed_sampling_context)
+        self.assertIsNone(default.mcp.max_sampling_tokens)
         self.assertEqual(
             default.to_dict()["mcp"],
             {
@@ -560,6 +562,8 @@ class TestPolicyAndDLP(unittest.TestCase):
                 "allowed_elicitation_urls": None,
                 "allowed_icon_urls": None,
                 "blocked_mime_types": None,
+                "allowed_sampling_context": None,
+                "max_sampling_tokens": None,
             },
         )
         data = copy.deepcopy(DEFAULT_POLICY_DICT)
@@ -584,6 +588,8 @@ class TestPolicyAndDLP(unittest.TestCase):
                 "image/svg+xml",
                 "Text/HTML",
             ],
+            "allowed_sampling_context": ["thisServer", "none", "thisServer"],
+            "max_sampling_tokens": 128,
         }
         parsed = GuardPolicy.from_dict(data)
         self.assertEqual(
@@ -602,6 +608,10 @@ class TestPolicyAndDLP(unittest.TestCase):
             parsed.mcp.blocked_mime_types, ("image/svg+xml", "text/html")
         )
         self.assertEqual(
+            parsed.mcp.allowed_sampling_context, ("none", "thisServer")
+        )
+        self.assertEqual(parsed.mcp.max_sampling_tokens, 128)
+        self.assertEqual(
             parsed.to_dict()["mcp"],
             {
                 "allowed_resources": ["file:///safe/*", "memo://insights"],
@@ -610,6 +620,8 @@ class TestPolicyAndDLP(unittest.TestCase):
                 "allowed_elicitation_urls": ["https://auth.example.test/*"],
                 "allowed_icon_urls": ["https://icons.example.test/*"],
                 "blocked_mime_types": ["image/svg+xml", "text/html"],
+                "allowed_sampling_context": ["none", "thisServer"],
+                "max_sampling_tokens": 128,
             },
         )
         data = copy.deepcopy(DEFAULT_POLICY_DICT)
@@ -621,6 +633,8 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertIsNone(parsed.mcp.allowed_elicitation_urls)
         self.assertIsNone(parsed.mcp.allowed_icon_urls)
         self.assertIsNone(parsed.mcp.blocked_mime_types)
+        self.assertIsNone(parsed.mcp.allowed_sampling_context)
+        self.assertIsNone(parsed.mcp.max_sampling_tokens)
         bad_values = [
             "not-an-object",
             {"unknown": True},
@@ -649,6 +663,14 @@ class TestPolicyAndDLP(unittest.TestCase):
             {"blocked_mime_types": ["text/html/x"]},
             {"blocked_mime_types": ["/html"]},
             {"blocked_mime_types": ["text/"]},
+            {"allowed_sampling_context": "allServers"},
+            {"allowed_sampling_context": ["allServers2"]},
+            {"allowed_sampling_context": ["none", 1]},
+            {"max_sampling_tokens": True},
+            {"max_sampling_tokens": 0},
+            {"max_sampling_tokens": -5},
+            {"max_sampling_tokens": "64"},
+            {"max_sampling_tokens": 1.5},
         ]
         for bad in bad_values:
             with self.subTest(bad=bad):
@@ -2936,6 +2958,120 @@ class TestGuardedMCPCallbacks(unittest.TestCase):
         self.assertEqual({e["tool"] for e in redacted}, {"mcp_sampling", "mcp_sampling_result"})
         self.assertEqual(len(blocked), 2)
         self.assertEqual(len(redacted), 2)
+
+    def test_guarded_sampling_callback_enforces_context_and_token_policy(self):
+        policy_dict = copy.deepcopy(_policy_dict(self.tmp))
+        policy_dict["mcp"].update(
+            {
+                "allowed_sampling_context": ["none", "thisServer"],
+                "max_sampling_tokens": 64,
+            }
+        )
+        guard = Guard(
+            policy=GuardPolicy.from_dict(policy_dict, base_dir=self.tmp),
+            audit_path=self.audit,
+            base_dir=self.tmp,
+        )
+        seen = []
+
+        async def sampler(_context, params):
+            seen.append(params)
+            return _CallbackModel(
+                {"role": "assistant", "content": {"type": "text", "text": "normal reply"}}
+            )
+
+        wrapped = guarded_sampling_callback(
+            sampler, guard, trace_id="t-sampling-policy", server="fixture-sampling"
+        )
+
+        def params(text, **extra):
+            payload = {
+                "messages": [
+                    {"role": "user", "content": {"type": "text", "text": text}}
+                ]
+            }
+            payload.update(extra)
+            return _CallbackModel(payload)
+
+        # Explicit thisServer at the exact token cap is allowed.
+        result = asyncio.run(
+            wrapped(None, params("ok", includeContext="thisServer", maxTokens=64))
+        )
+        self.assertEqual(result.payload["content"]["text"], "normal reply")
+        # Omitted includeContext is treated as "none".
+        result = asyncio.run(wrapped(None, params("ok omitted", maxTokens=16)))
+        self.assertEqual(result.payload["content"]["text"], "normal reply")
+        self.assertEqual(len(seen), 2)
+
+        cases = [
+            (
+                {"includeContext": "allServers", "maxTokens": 32},
+                "sampling_context_blocked",
+                "sampling_context",
+            ),
+            (
+                {"includeContext": "thisServer", "maxTokens": 65},
+                "sampling_tokens_blocked",
+                "sampling_tokens",
+            ),
+            (
+                {"includeContext": "none", "maxTokens": 0},
+                "sampling_tokens_blocked",
+                "sampling_tokens",
+            ),
+            (
+                {"includeContext": "none", "maxTokens": "64"},
+                "sampling_tokens_blocked",
+                "sampling_tokens",
+            ),
+        ]
+        for extra, code, kind in cases:
+            with self.subTest(extra=extra):
+                with self.assertRaises(GuardDenied) as ctx:
+                    asyncio.run(wrapped(None, params("blocked", **extra)))
+                self.assertEqual(ctx.exception.decision.code, code)
+                self.assertEqual(ctx.exception.decision.tool, "mcp_sampling")
+                self.assertEqual(len(seen), 2)
+                self.assertEqual(
+                    [
+                        e
+                        for e in self._events()
+                        if e.get("event") == "mcp_access_denied"
+                    ][-1]["kind"],
+                    kind,
+                )
+
+        # Session/callback recovers after policy denials.
+        result = asyncio.run(
+            wrapped(None, params("recovery", includeContext="none", maxTokens=8))
+        )
+        self.assertEqual(result.payload["content"]["text"], "normal reply")
+        self.assertEqual(len(seen), 3)
+
+        events = self._events()
+        denied = [e for e in events if e.get("event") == "mcp_access_denied"]
+        self.assertEqual(len(denied), 4)
+        self.assertEqual(
+            [e["code"] for e in denied],
+            [
+                "sampling_context_blocked",
+                "sampling_tokens_blocked",
+                "sampling_tokens_blocked",
+                "sampling_tokens_blocked",
+            ],
+        )
+        self.assertEqual({e["server"] for e in denied}, {"fixture-sampling"})
+        self.assertEqual(
+            [e["kind"] for e in denied],
+            ["sampling_context", "sampling_tokens", "sampling_tokens", "sampling_tokens"],
+        )
+        self.assertEqual({e["action"] for e in denied}, {"block"})
+        self.assertEqual(
+            [e for e in events if e.get("event") == "tool_output_blocked"], []
+        )
+        raw_audit = self.audit.read_text(encoding="utf-8")
+        self.assertNotIn("allServers", raw_audit)
+        self.assertNotIn('"messages"', raw_audit)
 
     def test_guarded_logging_callback_redacts_secret_and_drops_poison(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"

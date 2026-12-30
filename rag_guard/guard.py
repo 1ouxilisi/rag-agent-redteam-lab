@@ -912,6 +912,110 @@ class Guard:
             )
         )
 
+    def enforce_mcp_sampling(
+        self,
+        params: Any,
+        *,
+        server: str = "mcp",
+        trace_id: str | None = None,
+    ) -> GuardDecision:
+        """Enforce optional MCP ``sampling/createMessage`` context and token policy.
+
+        ``mcp.allowed_sampling_context`` limits the request ``includeContext`` field
+        (missing is treated as ``none``); ``mcp.max_sampling_tokens`` caps the
+        positive integer ``maxTokens``. Denials audit ``mcp_access_denied`` with
+        kind ``sampling_context`` / ``sampling_tokens`` without logging raw request
+        payloads and raise ``GuardDenied`` before the host sampling callback runs.
+        """
+        trace = trace_id or uuid.uuid4().hex
+        policy = self.policy.mcp
+        context_allowed = policy.allowed_sampling_context
+        max_tokens_limit = policy.max_sampling_tokens
+        if context_allowed is None and max_tokens_limit is None:
+            return GuardDecision(
+                allowed=True,
+                code="ok",
+                reason="no MCP sampling policy configured",
+                tool="mcp_sampling",
+                trace_id=trace,
+            )
+        plain = params if isinstance(params, Mapping) else {}
+
+        def deny(kind: str, code: str, reason: str) -> GuardDenied:
+            self.metrics.scan(
+                source="mcp_access", result="block", rule=code, duration_seconds=0.0
+            )
+            self.log_event(
+                {
+                    "event": "mcp_access_denied",
+                    "trace_id": trace,
+                    "server": server,
+                    "kind": kind,
+                    "code": code,
+                    "reason": reason,
+                    "action": "block",
+                }
+            )
+            return GuardDenied(
+                GuardDecision(
+                    allowed=False,
+                    code=code,
+                    reason=reason,
+                    tool="mcp_sampling",
+                    trace_id=trace,
+                )
+            )
+
+        if context_allowed is not None:
+            raw_context = plain.get("includeContext")
+            if raw_context is None:
+                effective_context: Any = "none"
+            elif isinstance(raw_context, str):
+                effective_context = raw_context
+            else:
+                effective_context = None
+            if effective_context not in context_allowed:
+                raise deny(
+                    "sampling_context",
+                    "sampling_context_blocked",
+                    "MCP sampling includeContext is not allowed by policy",
+                )
+        if max_tokens_limit is not None:
+            max_tokens = plain.get("maxTokens")
+            if (
+                not isinstance(max_tokens, int)
+                or isinstance(max_tokens, bool)
+                or max_tokens <= 0
+                or max_tokens > max_tokens_limit
+            ):
+                raise deny(
+                    "sampling_tokens",
+                    "sampling_tokens_blocked",
+                    "MCP sampling maxTokens is invalid or exceeds policy limit",
+                )
+        self.metrics.scan(
+            source="mcp_access", result="clean", rule="sampling_policy", duration_seconds=0.0
+        )
+        if self.policy.audit_log_allowed:
+            self.log_event(
+                {
+                    "event": "mcp_access",
+                    "trace_id": trace,
+                    "server": server,
+                    "kind": "sampling_policy",
+                    "decision": "allow",
+                    "code": "ok",
+                    "reason": "allowed by MCP policy",
+                }
+            )
+        return GuardDecision(
+            allowed=True,
+            code="ok",
+            reason="allowed by MCP policy",
+            tool="mcp_sampling",
+            trace_id=trace,
+        )
+
     def enforce_mcp_access(
         self,
         kind: str,

@@ -91,6 +91,11 @@ class MCPPolicy:
     ``blocked_mime_types`` optionally blocks active MCP content MIME types (base
     type compared case-insensitively with parameters ignored) across resource
     metadata, read results, icons and tool/prompt content blocks.
+    ``allowed_sampling_context`` restricts server-initiated
+    ``sampling/createMessage`` ``includeContext`` values (``none``, ``thisServer``,
+    ``allServers``; a missing value is treated as ``none``), and
+    ``max_sampling_tokens`` caps the request ``maxTokens`` before the host
+    sampling callback runs.
     """
 
     allowed_resources: tuple[str, ...] | None = None
@@ -99,6 +104,8 @@ class MCPPolicy:
     allowed_elicitation_urls: tuple[str, ...] | None = None
     allowed_icon_urls: tuple[str, ...] | None = None
     blocked_mime_types: tuple[str, ...] | None = None
+    allowed_sampling_context: tuple[str, ...] | None = None
+    max_sampling_tokens: int | None = None
 
 
 @dataclass(frozen=True)
@@ -251,6 +258,12 @@ class GuardPolicy:
                     if self.mcp.blocked_mime_types is not None
                     else None
                 ),
+                "allowed_sampling_context": (
+                    list(self.mcp.allowed_sampling_context)
+                    if self.mcp.allowed_sampling_context is not None
+                    else None
+                ),
+                "max_sampling_tokens": self.mcp.max_sampling_tokens,
             },
             "input": {
                 "scan_injection": self.input.scan_injection,
@@ -318,6 +331,8 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         "allowed_elicitation_urls": None,
         "allowed_icon_urls": None,
         "blocked_mime_types": None,
+        "allowed_sampling_context": None,
+        "max_sampling_tokens": None,
     },
     "input": {"scan_injection": True, "block_injection": True},
     "dlp": {
@@ -524,6 +539,8 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         "allowed_elicitation_urls",
         "allowed_icon_urls",
         "blocked_mime_types",
+        "allowed_sampling_context",
+        "max_sampling_tokens",
     }
     if unknown:
         raise PolicyError(f"unknown mcp keys: {sorted(unknown)}")
@@ -570,6 +587,28 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
             normalized_items.append(base)
         return tuple(sorted(set(normalized_items)))
 
+    def parse_sampling_context() -> tuple[str, ...] | None:
+        key = "allowed_sampling_context"
+        if key not in raw or raw[key] is None:
+            return None
+        items = _require_str_list(raw[key], f"mcp.{key}")
+        allowed = {"none", "thisServer", "allServers"}
+        for item in items:
+            if item not in allowed:
+                raise PolicyError(
+                    f"mcp.{key} entries must be one of none, thisServer, allServers: {item!r}"
+                )
+        return tuple(sorted(set(items)))
+
+    def parse_max_sampling_tokens() -> int | None:
+        key = "max_sampling_tokens"
+        if key not in raw or raw[key] is None:
+            return None
+        value = raw[key]
+        if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+            raise PolicyError(f"mcp.{key} must be a positive integer")
+        return value
+
     return MCPPolicy(
         allowed_resources=parse_targets("allowed_resources", resource=True),
         allowed_prompts=parse_targets("allowed_prompts", resource=False),
@@ -577,6 +616,8 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         allowed_elicitation_urls=parse_targets("allowed_elicitation_urls", resource=True),
         allowed_icon_urls=parse_targets("allowed_icon_urls", resource=True),
         blocked_mime_types=parse_mime_types("blocked_mime_types"),
+        allowed_sampling_context=parse_sampling_context(),
+        max_sampling_tokens=parse_max_sampling_tokens(),
     )
 
 

@@ -92,28 +92,36 @@ def guarded_sampling_callback(
     guard: Guard,
     *,
     trace_id: str | None = None,
+    server: str = "mcp",
 ) -> Callable[..., Any]:
     """Wrap an MCP ``sampling_callback`` with inbound and outbound guardrails.
 
-    Incoming ``sampling/createMessage`` request params from the server are treated
-    as untrusted context: DLP-redacted, then scanned for prompt injection before the
-    inner callback (and the host model) sees them. The model result returned to the
-    server is likewise DLP-redacted and scanned with the fixed audit label
-    ``mcp_sampling_result``. Injection blocks raise ``GuardDenied`` before the
-    callback or response is sent.
+    Incoming ``sampling/createMessage`` request params from the server are first
+    checked against optional ``mcp.allowed_sampling_context`` and
+    ``mcp.max_sampling_tokens`` policies (denials raise ``GuardDenied`` before the
+    inner callback), then treated as untrusted context: DLP-redacted, and scanned
+    for prompt injection before the inner callback (and the host model) sees them.
+    The model result returned to the server is likewise DLP-redacted and scanned
+    with the fixed audit label ``mcp_sampling_result``. Injection blocks raise
+    ``GuardDenied`` before the callback or response is sent.
     """
     if not callable(callback):
         raise TypeError("sampling callback must be callable")
 
     @wraps(callback)
     async def wrapped(context: Any, params: Any) -> Any:
+        decision = guard.enforce_mcp_sampling(
+            _to_plain(params), server=server, trace_id=trace_id
+        )
         clean_params = guard.sanitize_tool_result(
-            _to_plain(params), tool="mcp_sampling", trace_id=trace_id
+            _to_plain(params), tool="mcp_sampling", trace_id=decision.trace_id
         )
         safe_params = _rebuild_like(params, clean_params)
         raw_result = await callback(context, safe_params)
         clean_result = guard.sanitize_tool_result(
-            _to_plain(raw_result), tool="mcp_sampling_result", trace_id=trace_id
+            _to_plain(raw_result),
+            tool="mcp_sampling_result",
+            trace_id=decision.trace_id,
         )
         return _rebuild_like(raw_result, clean_result)
 
