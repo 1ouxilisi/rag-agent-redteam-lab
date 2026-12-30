@@ -9,6 +9,15 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from . import __version__
+from .audit import (
+    AuditLogError,
+    build_audit_export,
+    export_audit_csv,
+    filter_audit_events,
+    list_audit_files,
+    read_audit_events,
+    verify_audit_chain,
+)
 from .dlp import Redactor
 from .guard import Guard
 from .policy import DEFAULT_POLICY_DICT, PolicyError, load_policy
@@ -117,7 +126,12 @@ def _cmd_check_tool(args: argparse.Namespace) -> int:
     if not isinstance(parsed_args, dict):
         print("rag-guard: --args-json must be a JSON object", file=sys.stderr)
         return EXIT_ERROR
-    guard = Guard(policy=policy, audit_path=args.audit_log, base_dir=args.base_dir)
+    guard = Guard(
+        policy=policy,
+        audit_path=args.audit_log,
+        base_dir=args.base_dir,
+        audit_chain=bool(getattr(args, "audit_chain", False)),
+    )
     decision = guard.check_tool_call(args.tool, parsed_args, trace_id=args.trace_id)
     print(json.dumps(decision.to_dict(), ensure_ascii=False, indent=2))
     return EXIT_OK if decision.allowed else EXIT_BLOCKED
@@ -195,7 +209,12 @@ def _cmd_check_input(args: argparse.Namespace) -> int:
     except OSError as exc:
         print(f"rag-guard: cannot read input: {exc}", file=sys.stderr)
         return EXIT_ERROR
-    guard = Guard(policy=policy, audit_path=args.audit_log, base_dir=args.base_dir)
+    guard = Guard(
+        policy=policy,
+        audit_path=args.audit_log,
+        base_dir=args.base_dir,
+        audit_chain=bool(getattr(args, "audit_chain", False)),
+    )
     result = guard.scan_input(text, source=args.source, trace_id=args.trace_id)
     payload = {
         "allowed": not (result.blocked and policy.input.block_injection),
@@ -205,6 +224,74 @@ def _cmd_check_input(args: argparse.Namespace) -> int:
     }
     print(json.dumps(payload, ensure_ascii=False, indent=2))
     return EXIT_BLOCKED if payload["blocked"] and policy.input.block_injection else EXIT_OK
+
+
+def _cmd_audit_export(args: argparse.Namespace) -> int:
+    filters = {
+        "event": args.event or None,
+        "decision": args.decision,
+        "trace_id": args.trace_id,
+        "since": args.since,
+        "until": args.until,
+        "include_rotated": not args.current_only,
+    }
+    filters = {key: value for key, value in filters.items() if value not in (None, [], False)}
+    try:
+        files = list_audit_files(args.log, include_rotated=not args.current_only)
+        if not files:
+            print(f"rag-guard: audit error: audit log not found: {args.log}", file=sys.stderr)
+            return EXIT_ERROR
+        events = read_audit_events(
+            args.log,
+            include_rotated=not args.current_only,
+            strict=not args.skip_invalid,
+        )
+        selected = filter_audit_events(
+            events,
+            event=args.event,
+            decision=args.decision,
+            trace_id=args.trace_id,
+            since=args.since,
+            until=args.until,
+        )
+    except (AuditLogError, OSError, ValueError) as exc:
+        print(f"rag-guard: audit error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    if args.format == "json":
+        payload = build_audit_export(selected, filters=filters)
+        rendered = json.dumps(payload, ensure_ascii=False, indent=2)
+    else:
+        rendered = export_audit_csv(selected, sanitize_formulas=not args.raw_cells).rstrip("\n")
+    _write_output(rendered, args.output)
+    return EXIT_OK
+
+
+def _cmd_audit_verify(args: argparse.Namespace) -> int:
+    try:
+        report = verify_audit_chain(args.log, include_rotated=not args.current_only)
+    except (AuditLogError, OSError) as exc:
+        print(f"rag-guard: audit error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    elif report["ok"]:
+        print(
+            f"rag-guard audit verify: OK — {report['records']} record(s), "
+            f"{report['chained']} chained (seq {report['first_seq']}..{report['last_seq']}), "
+            f"{len(report['files'])} file(s)"
+        )
+    else:
+        print(
+            f"rag-guard audit verify: FAILED — {len(report['errors'])} problem(s) "
+            f"across {report['records']} record(s)"
+        )
+        for item in report["errors"]:
+            where = f"{item.get('file', '?')}:{item.get('line', '?')} " if item.get("line") else ""
+            detail = ""
+            if "expected_seq" in item:
+                detail = f" (expected seq {item['expected_seq']}, got {item['actual_seq']})"
+            print(f"  {where}{item['reason']}{detail}")
+    return EXIT_OK if report["ok"] else EXIT_BLOCKED
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -230,6 +317,11 @@ def build_parser() -> argparse.ArgumentParser:
     tool_p.add_argument("--trace-id")
     tool_p.add_argument("--audit-log", help="append JSONL audit events to this file")
     tool_p.add_argument("--base-dir", help="base directory for relative path arguments (default: cwd)")
+    tool_p.add_argument(
+        "--audit-chain",
+        action="store_true",
+        help="write tamper-evident audit records (seq/prev_hash/hash)",
+    )
     tool_p.set_defaults(func=_cmd_check_tool)
 
     redact_p = sub.add_parser("redact", help="redact API keys/tokens from text")
@@ -252,7 +344,39 @@ def build_parser() -> argparse.ArgumentParser:
     input_p.add_argument("--trace-id")
     input_p.add_argument("--audit-log", help="append JSONL audit events to this file")
     input_p.add_argument("--base-dir", help="base directory for policy-relative paths")
+    input_p.add_argument(
+        "--audit-chain",
+        action="store_true",
+        help="write tamper-evident audit records (seq/prev_hash/hash)",
+    )
     input_p.set_defaults(func=_cmd_check_input)
+
+    audit_p = sub.add_parser("audit", help="export or verify JSONL audit logs")
+    audit_sub = audit_p.add_subparsers(dest="audit_command", required=True)
+
+    export_p = audit_sub.add_parser("export", help="export audit events as CSV or JSON")
+    export_p.add_argument("--log", required=True, help="audit JSONL path (rotated .N backups included)")
+    export_p.add_argument("--format", choices=["csv", "json"], default="csv")
+    export_p.add_argument("--event", action="append", help="event name filter (repeatable or comma-separated)")
+    export_p.add_argument("--decision", help="filter by decision/outcome value")
+    export_p.add_argument("--trace-id", help="filter by trace_id")
+    export_p.add_argument("--since", help="inclusive ISO time lower bound (date-only = 00:00 UTC)")
+    export_p.add_argument("--until", help="inclusive ISO time upper bound (date-only = end of that UTC day)")
+    export_p.add_argument("--current-only", action="store_true", help="exclude rotated .1/.2/... backups")
+    export_p.add_argument("--skip-invalid", action="store_true", help="skip malformed JSON lines instead of failing")
+    export_p.add_argument(
+        "--raw-cells",
+        action="store_true",
+        help="do not prefix spreadsheet formula characters in CSV string cells",
+    )
+    export_p.add_argument("--output", "-o", help="write export to file instead of stdout")
+    export_p.set_defaults(func=_cmd_audit_export)
+
+    verify_p = audit_sub.add_parser("verify", help="verify the audit hash chain for tampering")
+    verify_p.add_argument("--log", required=True, help="audit JSONL path (rotated .N backups included)")
+    verify_p.add_argument("--current-only", action="store_true", help="exclude rotated .1/.2/... backups")
+    verify_p.add_argument("--json", action="store_true", help="print the full verification report as JSON")
+    verify_p.set_defaults(func=_cmd_audit_verify)
 
     init_p = sub.add_parser("init-policy", help="write a default policy JSON template")
     init_p.add_argument("output", nargs="?", default="rag_guard_policy.json")

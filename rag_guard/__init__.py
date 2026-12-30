@@ -8,14 +8,24 @@ Public surface:
 - wsgi: ``RAGGuardWSGIMiddleware`` / ``GuardWSGIMiddleware`` (Flask/Django WSGI)
 - tools: ``SafeToolkit`` / ``SafeToolError`` (hardened read_file/list_dir/http_get)
 - dlp: ``Redactor`` / ``redact_text``
-- audit: ``AuditLogger`` (rotation, failure isolation)
+- audit: ``AuditLogger`` (rotation, failure isolation, optional hash chain), ``verify_audit_chain``, ``read_audit_events``, ``filter_audit_events``, ``export_audit_csv``, ``build_audit_export``
 """
 
 from __future__ import annotations
 
-__version__ = "1.4.0"
+__version__ = "1.5.0"
 
-from .audit import AuditLogger
+from .audit import (
+    AUDIT_GENESIS_HASH,
+    AuditLogError,
+    AuditLogger,
+    build_audit_export,
+    export_audit_csv,
+    filter_audit_events,
+    list_audit_files,
+    read_audit_events,
+    verify_audit_chain,
+)
 from .dlp import Redactor, redact_text
 from .guard import Guard, GuardDecision, GuardDenied
 from .metrics import GuardMetrics, MetricsRegistry
@@ -27,7 +37,15 @@ from .wsgi import GuardWSGIMiddleware, RAGGuardWSGIMiddleware
 
 __all__ = [
     "__version__",
+    "AUDIT_GENESIS_HASH",
+    "AuditLogError",
     "AuditLogger",
+    "build_audit_export",
+    "export_audit_csv",
+    "filter_audit_events",
+    "list_audit_files",
+    "read_audit_events",
+    "verify_audit_chain",
     "Finding",
     "Guard",
     "GuardDecision",

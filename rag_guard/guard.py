@@ -181,6 +181,7 @@ class Guard:
         audit_backup_count: int = 3,
         audit_failure_policy: str = "drop",
         audit_on_error: Callable[[OSError], None] | None = None,
+        audit_chain: bool = False,
         metrics: GuardMetrics | MetricsRegistry | None = None,
     ) -> None:
         if isinstance(policy, (str, Path)):
@@ -195,6 +196,7 @@ class Guard:
             backup_count=audit_backup_count,
             failure_policy=audit_failure_policy,
             on_error=audit_on_error,
+            hash_chain=audit_chain,
         )
         self._audit_metrics_enabled = audit_path is not None or policy.audit_log_allowed
         # URL egress secret blocking is a policy check, not an output-DLP feature:

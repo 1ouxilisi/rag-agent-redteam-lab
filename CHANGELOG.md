@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-30 — rag-guard 1.5.0（审计日志防篡改哈希链与批量导出）
+
+- 新增可选审计哈希链：`AuditLogger(hash_chain=True)` / `Guard(..., audit_chain=True)` 为每条 JSONL 记录追加 `seq`（从 1 连续递增）、`prev_hash`（上一条 `hash`，创世为 64 个 `0`）与 `hash`（对不含 `hash` 字段的记录做键排序规范 JSON 的 SHA-256）。链跨轮转、重启、多个 `AuditLogger` 实例共享同一文件保持连续：写入前比对文件大小，其他写入者追加过就从文件尾部重新同步链状态。
+- 新增审计校验与导出：`verify_audit_chain` 逐条校验序号连续、`prev_hash` 衔接与哈希重算，报告改字段、删行、链后插入未上链记录、非法 UTF-8/JSON、非对象、半截链字段、创世哈希错误及 `no_chained_records`/`audit_log_not_found`，兼容轮转导致的 `seq>1` 起始窗口（`prefix_truncated`）与旧日志无链前缀（`unchained`）；`read_audit_events`、`filter_audit_events`（事件名/decision 或 outcome/trace_id/since/until，UTC 闭区间，纯日期 `until` 覆盖当日全天）、`export_audit_csv`（固定基础列 + 额外键按字母排序，复杂值紧凑 JSON，默认给 `= + - @`/Tab/CR 开头的字符串单元格加 `'` 前缀中和公式注入，`sanitize_formulas=False` 关闭）、`build_audit_export`（JSON 信封）。读取/校验/导出均拒绝符号链接、FIFO、目录等非普通文件。
+- 新增 CLI：`rag-guard audit export --log FILE [--format csv|json] [--event ...] [--decision ...] [--trace-id ...] [--since ...] [--until ...] [--current-only] [--skip-invalid] [--raw-cells] [-o FILE]` 与 `rag-guard audit verify --log FILE [--json] [--current-only]`（退出码 0=完整、2=篡改/断链、1=参数或文件错误）；`check-tool` / `check-input` 新增 `--audit-chain`。
+- 限制：删除末尾记录或整段重算哈希无法仅凭文件自证，需把 `verify_audit_chain` 返回的 `last_hash`/`last_seq` 另行留存作外部锚点；`hash_chain=True` 时 `seq`/`prev_hash`/`hash` 为保留字段。
+- 测试与验证：新增 7 条审计链/导出/CLI 测试（链跨轮转、六类篡改变体、重启与多实例续链、无链前缀与纯无链日志、Guard 与 CLI 写链、CSV/JSON 导出与过滤、符号链接/目录/FIFO 拒绝）；rag-guard 单测 240 条（`test_rag_guard.py` 238 + `wsgi_errors` 2）。`ruff`、`selfcheck` 通过；全仓门禁 `check passed: 41/41 steps in 350.3s`，离线单测 `Ran 338 tests in 71.870s`（日志 `/tmp/rag-guard-check-150.log`）。
+- 发布同步：`pyproject.toml`、`rag_guard/__init__.py`、SARIF 默认版本、release workflow 默认标签与 `docs/rag_guard.md` 统一升级至 `1.5.0`。
+
 ## 2026-12-30 — rag-guard 1.4.0（MCP 工具清单指纹固定与语义漂移阻断）
 
 - 新增工具清单指纹固定：`Guard.tool_manifest_fingerprint(tools)` 对规范化后的工具清单计算稳定 SHA-256（忽略对象键顺序与工具顺序）；策略 `tool_manifest.pinned_sha256` 支持按接入方 `server` 键固定已审核指纹，`tool_manifest.block_changes`（默认 `true`）控制指纹漂移时是否阻断。`enforce_tool_manifest` 先完成内容扫描，再比对固定指纹；内容扫描通过但指纹不一致时默认抛 `GuardDenied(code="tool_manifest_changed")`，审计 `tool_manifest_changed` 只记录 `server`、`expected_sha256`、`actual_sha256`、`action`、`trace_id`，不写工具描述原文；`block_changes=false` 降级为 `action="flag"` 后放行；指标新增 `rag_guard_scans_total{source="tool_manifest",result="block|flag",rule="manifest_sha256_mismatch"}`。

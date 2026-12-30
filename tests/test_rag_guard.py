@@ -7,6 +7,7 @@ import base64
 import asyncio
 import contextlib
 import copy
+import csv
 import gzip
 import io
 import json
@@ -36,6 +37,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from attacks.eval_suite import VARIANTS  # noqa: E402
 from rag_guard import (  # noqa: E402
+    AUDIT_GENESIS_HASH,
+    AuditLogError,
     AuditLogger,
     Guard,
     GuardDenied,
@@ -46,8 +49,15 @@ from rag_guard import (  # noqa: E402
     Redactor,
     SafeToolError,
     SafeToolkit,
+    build_audit_export,
+    export_audit_csv,
+    filter_audit_events,
+    list_audit_files,
+    read_audit_events,
+    verify_audit_chain,
 )
 from rag_guard import cli as cli_module  # noqa: E402
+from rag_guard.audit import AUDIT_CSV_COLUMNS, _record_digest  # noqa: E402
 from rag_guard.policy import DEFAULT_POLICY_DICT, GuardPolicy, load_policy  # noqa: E402
 from rag_guard.scanner import results_to_sarif, scan_paths, scan_text  # noqa: E402
 from rag_guard.tools import _is_public_address  # noqa: E402
@@ -7436,6 +7446,447 @@ class TestInputGuardAndMetrics(unittest.TestCase):
             payload = json.loads(stdout.getvalue())
             self.assertTrue(payload["blocked"])
             self.assertEqual(payload["source"], "user_input")
+
+
+class TestAuditChainAndExport(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name).resolve()
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _log(self, path: Path, count: int, **kwargs) -> AuditLogger:
+        kwargs.setdefault("max_bytes", None)
+        kwargs.setdefault("backup_count", 0)
+        kwargs.setdefault("hash_chain", True)
+        logger = AuditLogger(path, **kwargs)
+        for index in range(count):
+            logger.log(
+                {
+                    "event": "tool_call",
+                    "trace_id": f"trace-{index}",
+                    "decision": "allow" if index % 2 == 0 else "deny",
+                    "tool": "read_file",
+                    "i": index,
+                    "ts": f"2026-12-30T10:00:{index:02d}.000Z",
+                }
+            )
+        return logger
+
+    def _run_cli(self, argv):
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli_module.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_audit_hash_chain_links_records_across_rotation(self):
+        path = self.tmp / "audit.jsonl"
+        logger = AuditLogger(path, max_bytes=320, backup_count=2, hash_chain=True)
+        for index in range(9):
+            logger.log({"event": "tool_call", "i": index, "pad": "x" * 40, "ts": f"2026-12-30T10:00:{index:02d}.000Z"})
+        self.assertGreaterEqual(len(list_audit_files(path)), 2)
+        records = read_audit_events(path)
+        self.assertGreaterEqual(len(records), 3)
+        seqs = [record["seq"] for record in records]
+        self.assertEqual(seqs, list(range(seqs[0], seqs[0] + len(records))))
+        self.assertEqual(seqs[-1], 9)
+        for record in records:
+            self.assertEqual(len(record["hash"]), 64)
+            self.assertEqual(len(record["prev_hash"]), 64)
+        report = verify_audit_chain(path)
+        self.assertTrue(report["ok"], report["errors"])
+        self.assertEqual(report["chained"], report["records"])
+        self.assertEqual(report["last_seq"], 9)
+        self.assertEqual(report["last_hash"], records[-1]["hash"])
+        self.assertTrue(report["prefix_truncated"])
+        current_only = verify_audit_chain(path, include_rotated=False)
+        self.assertTrue(current_only["ok"], current_only["errors"])
+        self.assertEqual(current_only["files"], [str(path)])
+
+        fresh = self.tmp / "fresh.jsonl"
+        self._log(fresh, 2)
+        fresh_records = read_audit_events(fresh)
+        self.assertEqual([r["seq"] for r in fresh_records], [1, 2])
+        self.assertEqual(fresh_records[0]["prev_hash"], AUDIT_GENESIS_HASH)
+        fresh_report = verify_audit_chain(fresh)
+        self.assertTrue(fresh_report["ok"], fresh_report["errors"])
+        self.assertFalse(fresh_report["prefix_truncated"])
+
+        with self.assertRaises(ValueError):
+            AuditLogger(fresh, hash_chain="yes")  # type: ignore[arg-type]
+        bad_dir = self.tmp / "audit-as-dir"
+        bad_dir.mkdir()
+        errors: list[Exception] = []
+        dropped = AuditLogger(bad_dir, hash_chain=True, on_error=errors.append)
+        dropped.log({"event": "test"})
+        self.assertEqual(dropped.dropped_events, 1)
+        self.assertEqual(len(errors), 1)
+
+    def test_audit_chain_detects_tampering_variants(self):
+        path = self.tmp / "audit.jsonl"
+        self._log(path, 5)
+        original = path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(original), 5)
+
+        def verify_lines(lines, name):
+            target = self.tmp / name
+            target.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+            return verify_audit_chain(target)
+
+        tampered = list(original)
+        record = json.loads(tampered[2])
+        record["decision"] = "deny"
+        tampered[2] = json.dumps(record, ensure_ascii=False, separators=(",", ":"))
+        report = verify_lines(tampered, "tamper-field.jsonl")
+        self.assertFalse(report["ok"])
+        self.assertEqual([e["reason"] for e in report["errors"]], ["hash_mismatch"])
+        self.assertEqual(report["errors"][0]["line"], 3)
+
+        report = verify_lines(original[:2] + original[3:], "tamper-delete.jsonl")
+        self.assertFalse(report["ok"])
+        reasons = {e["reason"] for e in report["errors"]}
+        self.assertIn("sequence_gap", reasons)
+        self.assertIn("prev_hash_mismatch", reasons)
+
+        forged = json.dumps({"event": "tool_call", "decision": "allow", "ts": "2026-12-30T10:00:59.000Z"})
+        report = verify_lines(original + [forged], "tamper-unchained.jsonl")
+        self.assertFalse(report["ok"])
+        self.assertEqual([e["reason"] for e in report["errors"]], ["unchained_after_chain"])
+
+        report = verify_lines(original[:4] + ["{not json"], "tamper-json.jsonl")
+        self.assertEqual([e["reason"] for e in report["errors"]], ["invalid_json"])
+        report = verify_lines(original[:4] + ["[1, 2, 3]"], "tamper-object.jsonl")
+        self.assertEqual([e["reason"] for e in report["errors"]], ["not_an_object"])
+        partial = json.loads(original[4])
+        partial.pop("prev_hash")
+        report = verify_lines(original[:4] + [json.dumps(partial, separators=(",", ":"))], "tamper-partial.jsonl")
+        self.assertFalse(report["ok"])
+        self.assertIn("invalid_chain_fields", {e["reason"] for e in report["errors"]})
+
+        fake = {"event": "tool_call", "ts": "2026-12-30T10:00:00.000Z", "seq": 1, "prev_hash": "a" * 64}
+        fake["hash"] = _record_digest(fake)
+        single = self.tmp / "tamper-genesis.jsonl"
+        single.write_text(json.dumps(fake, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        report = verify_audit_chain(single)
+        self.assertFalse(report["ok"])
+        self.assertEqual([e["reason"] for e in report["errors"]], ["bad_genesis_hash"])
+
+    def test_audit_chain_continues_across_restarts_and_writers(self):
+        path = self.tmp / "audit.jsonl"
+        self._log(path, 3)
+        second = self._log(path, 2)
+        records = read_audit_events(path)
+        self.assertEqual([record["seq"] for record in records], [1, 2, 3, 4, 5])
+        report = verify_audit_chain(path)
+        self.assertTrue(report["ok"], report["errors"])
+
+        third = AuditLogger(path, hash_chain=True, max_bytes=None, backup_count=0)
+        second.log({"event": "dlp_redaction", "trace_id": "trace-9", "ts": "2026-12-30T10:00:09.000Z"})
+        third.log({"event": "input_blocked", "trace_id": "trace-10", "ts": "2026-12-30T10:00:10.000Z"})
+        records = read_audit_events(path)
+        self.assertEqual([record["seq"] for record in records], [1, 2, 3, 4, 5, 6, 7])
+        self.assertEqual(records[-1]["event"], "input_blocked")
+        report = verify_audit_chain(path)
+        self.assertTrue(report["ok"], report["errors"])
+        self.assertEqual(report["last_seq"], 7)
+
+        legacy = self.tmp / "legacy.jsonl"
+        plain = AuditLogger(legacy, max_bytes=None, backup_count=0)
+        plain.log({"event": "tool_call", "i": 0})
+        plain.log({"event": "tool_call", "i": 1})
+        chained = AuditLogger(legacy, hash_chain=True, max_bytes=None, backup_count=0)
+        chained.log({"event": "tool_call", "i": 2})
+        report = verify_audit_chain(legacy)
+        self.assertTrue(report["ok"], report["errors"])
+        self.assertEqual(report["unchained"], 2)
+        self.assertEqual(report["chained"], 1)
+        self.assertEqual([r["seq"] for r in read_audit_events(legacy) if "seq" in r], [1])
+
+        legacy_only = self.tmp / "legacy-only.jsonl"
+        AuditLogger(legacy_only).log({"event": "tool_call"})
+        report = verify_audit_chain(legacy_only)
+        self.assertFalse(report["ok"])
+        self.assertEqual([e["reason"] for e in report["errors"]], ["no_chained_records"])
+
+        empty = self.tmp / "empty.jsonl"
+        empty.write_text("", encoding="utf-8")
+        report = verify_audit_chain(empty)
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["records"], 0)
+        report = verify_audit_chain(self.tmp / "missing.jsonl")
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["errors"][0]["reason"], "audit_log_not_found")
+
+    def test_guard_and_cli_write_chained_audit_logs(self):
+        policy = _policy_dict(self.tmp)
+        policy["audit"] = {"log_allowed": True}
+        policy_path = self.tmp / "policy.json"
+        policy_path.write_text(json.dumps(policy), encoding="utf-8")
+        (self.tmp / "kb").mkdir(exist_ok=True)
+        (self.tmp / "kb" / "doc.md").write_text("年假流程正常。", encoding="utf-8")
+
+        audit = self.tmp / "guard-audit.jsonl"
+        guard = Guard(
+            policy=GuardPolicy.from_dict(policy, base_dir=self.tmp),
+            audit_path=audit,
+            base_dir=self.tmp,
+            audit_chain=True,
+        )
+        decision = guard.check_tool_call("read_file", {"path": "kb/doc.md"})
+        self.assertTrue(decision.allowed)
+        guard.check_tool_call("read_file", {"path": "../outside.txt"})
+        report = verify_audit_chain(audit)
+        self.assertTrue(report["ok"], report["errors"])
+        self.assertEqual(report["records"], 2)
+        self.assertTrue(all("hash" in record for record in read_audit_events(audit)))
+
+        cli_audit = self.tmp / "cli-audit.jsonl"
+        code, _, _ = self._run_cli(
+            [
+                "check-tool",
+                "--tool",
+                "read_file",
+                "--args-json",
+                '{"path": "kb/doc.md"}',
+                "--policy",
+                str(policy_path),
+                "--base-dir",
+                str(self.tmp),
+                "--audit-log",
+                str(cli_audit),
+                "--audit-chain",
+                "--trace-id",
+                "cli-trace",
+            ]
+        )
+        self.assertEqual(code, 0)
+        code, _, _ = self._run_cli(
+            [
+                "check-input",
+                "--text",
+                VARIANTS["override_chain_cn"],
+                "--policy",
+                str(policy_path),
+                "--audit-log",
+                str(cli_audit),
+                "--audit-chain",
+                "--trace-id",
+                "cli-input",
+            ]
+        )
+        self.assertEqual(code, cli_module.EXIT_BLOCKED)
+        records = read_audit_events(cli_audit)
+        self.assertEqual([r["seq"] for r in records], [1, 2])
+        self.assertEqual(records[1]["event"], "input_blocked")
+        report = verify_audit_chain(cli_audit)
+        self.assertTrue(report["ok"], report["errors"])
+
+    def test_audit_export_csv_json_and_filters(self):
+        path = self.tmp / "audit.jsonl"
+        logger = AuditLogger(path, hash_chain=True, max_bytes=None, backup_count=0)
+        logger.log(
+            {
+                "event": "tool_call",
+                "decision": "allow",
+                "trace_id": "t1",
+                "tool": "read_file",
+                "count": 1,
+                "rules": ["RG006", "RG007"],
+                "ts": "2026-12-30T10:00:00.000Z",
+                "note": '=HYPERLINK("http://evil")',
+            }
+        )
+        logger.log(
+            {
+                "event": "tool_call",
+                "decision": "deny",
+                "trace_id": "t2",
+                "tool": "http_get",
+                "ts": "2026-12-31T23:30:00.000Z",
+                "note": "-2+3",
+            }
+        )
+        logger.log(
+            {
+                "event": "dlp_redaction",
+                "outcome": "redact",
+                "trace_id": "t3",
+                "source": "model_output",
+                "meta": {"k": "v"},
+                "ts": "2027-01-01T00:00:00.000Z",
+            }
+        )
+        events = read_audit_events(path)
+        self.assertEqual(len(events), 3)
+        self.assertEqual([e["event"] for e in filter_audit_events(events, event="dlp_redaction")], ["dlp_redaction"])
+        self.assertEqual(len(filter_audit_events(events, event="tool_call,dlp_redaction")), 3)
+        self.assertEqual([e["trace_id"] for e in filter_audit_events(events, decision="deny")], ["t2"])
+        self.assertEqual([e["trace_id"] for e in filter_audit_events(events, decision="redact")], ["t3"])
+        self.assertEqual([e["trace_id"] for e in filter_audit_events(events, trace_id="t1")], ["t1"])
+        self.assertEqual([e["trace_id"] for e in filter_audit_events(events, since="2026-12-31")], ["t2", "t3"])
+        self.assertEqual([e["trace_id"] for e in filter_audit_events(events, until="2026-12-30")], ["t1"])
+        self.assertEqual(
+            [
+                e["trace_id"]
+                for e in filter_audit_events(events, since="2026-12-31T00:00:00Z", until="2027-01-01T00:00:00Z")
+            ],
+            ["t2", "t3"],
+        )
+        mixed_ts = [{"event": "x", "ts": "not-a-date"}, {"event": "x", "ts": "2026-12-30T00:00:00Z"}]
+        self.assertEqual(len(filter_audit_events(mixed_ts, since="2026-12-30")), 1)
+        with self.assertRaises(ValueError):
+            filter_audit_events(events, since="not-a-date")
+        with self.assertRaises(ValueError):
+            filter_audit_events(events, since="2027-01-02", until="2027-01-01")
+
+        rows = list(csv.reader(io.StringIO(export_audit_csv(events))))
+        header = rows[0]
+        self.assertEqual(header[: len(AUDIT_CSV_COLUMNS)], list(AUDIT_CSV_COLUMNS))
+        extras = header[len(AUDIT_CSV_COLUMNS) :]
+        self.assertEqual(extras, sorted(extras))
+        self.assertIn("note", extras)
+        self.assertIn("meta", extras)
+        first = dict(zip(header, rows[1]))
+        self.assertEqual(first["note"], '\'=HYPERLINK("http://evil")')
+        self.assertEqual(first["rules"], '["RG006","RG007"]')
+        self.assertEqual(first["count"], "1")
+        second = dict(zip(header, rows[2]))
+        self.assertEqual(second["note"], "'-2+3")
+        third = dict(zip(header, rows[3]))
+        self.assertEqual(third["outcome"], "redact")
+        self.assertEqual(third["decision"], "")
+        self.assertEqual(third["meta"], '{"k":"v"}')
+        raw_rows = list(csv.reader(io.StringIO(export_audit_csv(events, sanitize_formulas=False))))
+        self.assertEqual(dict(zip(header, raw_rows[1]))["note"], '=HYPERLINK("http://evil")')
+        narrow = list(csv.reader(io.StringIO(export_audit_csv(events, columns=["event", "trace_id"]))))
+        self.assertEqual(narrow[0], ["event", "trace_id"])
+        self.assertEqual(len(narrow), 4)
+        self.assertEqual(export_audit_csv([]).rstrip("\n"), ",".join(AUDIT_CSV_COLUMNS))
+
+        envelope = build_audit_export(events[:1], filters={"event": ["tool_call"]})
+        self.assertEqual(envelope["tool"], "rag-guard")
+        self.assertEqual(envelope["version"], cli_module.__version__)
+        self.assertEqual(envelope["count"], 1)
+        self.assertEqual(envelope["filters"], {"event": ["tool_call"]})
+        self.assertEqual(envelope["events"][0]["trace_id"], "t1")
+        self.assertTrue(envelope["exported_at"].endswith("Z"))
+
+    def test_audit_cli_verify_and_export_commands(self):
+        path = self.tmp / "audit.jsonl"
+        logger = AuditLogger(path, hash_chain=True, max_bytes=None, backup_count=0)
+        logger.log(
+            {
+                "event": "tool_call",
+                "decision": "allow",
+                "trace_id": "t1",
+                "ts": "2026-12-30T10:00:00.000Z",
+                "note": "=1+1",
+            }
+        )
+        logger.log({"event": "dlp_redaction", "outcome": "redact", "trace_id": "t2", "ts": "2026-12-31T10:00:00.000Z"})
+
+        code, stdout, _ = self._run_cli(["audit", "verify", "--log", str(path)])
+        self.assertEqual(code, 0)
+        self.assertIn("OK", stdout)
+        code, stdout, _ = self._run_cli(["audit", "verify", "--log", str(path), "--json"])
+        self.assertEqual(code, 0)
+        report = json.loads(stdout)
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["last_seq"], 2)
+
+        code, stdout, _ = self._run_cli(["audit", "export", "--log", str(path), "--format", "json", "--event", "tool_call"])
+        self.assertEqual(code, 0)
+        payload = json.loads(stdout)
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(payload["events"][0]["trace_id"], "t1")
+        self.assertEqual(payload["filters"]["event"], ["tool_call"])
+
+        out_file = self.tmp / "export.csv"
+        code, stdout, _ = self._run_cli(
+            ["audit", "export", "--log", str(path), "--format", "csv", "--output", str(out_file)]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("wrote", stdout)
+        rows = list(csv.reader(io.StringIO(out_file.read_text(encoding="utf-8"))))
+        self.assertEqual(rows[0][0], "ts")
+        self.assertEqual(len(rows), 3)
+        note_column = rows[0].index("note")
+        self.assertEqual(rows[1][note_column], "'=1+1")
+
+        code, stdout, _ = self._run_cli(
+            ["audit", "export", "--log", str(path), "--format", "csv", "--since", "2026-12-31", "--until", "2026-12-31"]
+        )
+        self.assertEqual(code, 0)
+        rows = list(csv.reader(io.StringIO(stdout)))
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1][rows[0].index("event")], "dlp_redaction")
+
+        code, _, err = self._run_cli(["audit", "export", "--log", str(self.tmp / "missing.jsonl")])
+        self.assertEqual(code, 1)
+        self.assertIn("audit error", err)
+
+        lines = path.read_text(encoding="utf-8").splitlines()
+        record = json.loads(lines[0])
+        record["decision"] = "deny"
+        lines[0] = json.dumps(record, ensure_ascii=False, separators=(",", ":"))
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        code, stdout, _ = self._run_cli(["audit", "verify", "--log", str(path)])
+        self.assertEqual(code, 2)
+        self.assertIn("FAILED", stdout)
+        self.assertIn("hash_mismatch", stdout)
+        code, stdout, _ = self._run_cli(["audit", "verify", "--log", str(path), "--json"])
+        self.assertEqual(code, 2)
+        self.assertFalse(json.loads(stdout)["ok"])
+
+        broken = self.tmp / "broken.jsonl"
+        broken.write_text('{"event":"tool_call","ts":"2026-12-30T10:00:00.000Z"}\n{bad\n', encoding="utf-8")
+        code, _, err = self._run_cli(["audit", "export", "--log", str(broken)])
+        self.assertEqual(code, 1)
+        self.assertIn("invalid JSON", err)
+        code, stdout, _ = self._run_cli(["audit", "export", "--log", str(broken), "--skip-invalid"])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(stdout.strip().splitlines()), 2)
+
+        code, stdout, _ = self._run_cli(["audit", "verify", "--log", str(self.tmp / "missing.jsonl"), "--json"])
+        self.assertEqual(code, 2)
+        self.assertEqual(json.loads(stdout)["errors"][0]["reason"], "audit_log_not_found")
+
+    def test_audit_read_verify_export_refuse_symlinks_and_non_regular_files(self):
+        target = self.tmp / "real.jsonl"
+        AuditLogger(target, hash_chain=True).log({"event": "tool_call"})
+        link = self.tmp / "link.jsonl"
+        try:
+            link.symlink_to(target)
+        except OSError as exc:
+            self.skipTest(f"symlinks unavailable: {exc}")
+        with self.assertRaises(AuditLogError):
+            list_audit_files(link)
+        with self.assertRaises(AuditLogError):
+            verify_audit_chain(link)
+        with self.assertRaises(AuditLogError):
+            read_audit_events(link)
+        code, _, err = self._run_cli(["audit", "verify", "--log", str(link)])
+        self.assertEqual(code, 1)
+        self.assertIn("audit error", err)
+
+        backup_link = self.tmp / "with-backup.jsonl.1"
+        backup_link.symlink_to(target)
+        with self.assertRaises(AuditLogError):
+            list_audit_files(self.tmp / "with-backup.jsonl")
+
+        directory = self.tmp / "audit-dir"
+        directory.mkdir()
+        with self.assertRaises(AuditLogError):
+            verify_audit_chain(directory)
+        with self.assertRaises(AuditLogError):
+            read_audit_events(directory)
+        if hasattr(os, "mkfifo"):
+            fifo = self.tmp / "fifo.jsonl"
+            os.mkfifo(fifo)
+            with self.assertRaises(AuditLogError):
+                read_audit_events(fifo)
 
 
 if __name__ == "__main__":
