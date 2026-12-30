@@ -15,7 +15,10 @@ from rag_guard.alerts import (
     AlertOutbox,
     AlertPolicy,
     MemorySink,
+    WebhookNonceCache,
     WebhookSink,
+    WebhookVerificationError,
+    WebhookVerifier,
     default_alert_policy,
 )
 from rag_guard.cli import main
@@ -326,9 +329,11 @@ class WebhookSinkTests(unittest.TestCase):
         request = urlopen.call_args.args[0]
         body = request.data
         timestamp = request.headers["X-rag-guard-timestamp"]
+        nonce = request.headers["X-rag-guard-nonce"]
+        self.assertEqual(request.headers["X-rag-guard-key-id"], "default")
         expected = hmac.new(
             b"top-secret",
-            f"{timestamp}.{body.decode()}".encode(),
+            f"{timestamp}.{nonce}.{body.decode()}".encode(),
             hashlib.sha256,
         ).hexdigest()
         self.assertEqual(request.headers["X-rag-guard-signature"], f"sha256={expected}")
@@ -337,6 +342,157 @@ class WebhookSinkTests(unittest.TestCase):
     def test_invalid_url_is_rejected(self):
         with self.assertRaises(ValueError):
             WebhookSink("ftp://example.test/hook")
+
+    def test_legacy_v1_signature_without_nonce(self):
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = b"ok"
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+        with patch("rag_guard.alerts.urllib.request.urlopen", return_value=response) as urlopen:
+            sink = WebhookSink(
+                "https://example.test/hook",
+                secret="top-secret",
+                signing_version="v1",
+                retries=0,
+                sleep=lambda _: None,
+            )
+            sink.send({"alert_id": "a1"})
+
+        request = urlopen.call_args.args[0]
+        timestamp = request.headers["X-rag-guard-timestamp"]
+        self.assertNotIn("X-rag-guard-nonce", request.headers)
+        expected = hmac.new(
+            b"top-secret",
+            f"{timestamp}.{request.data.decode()}".encode(),
+            hashlib.sha256,
+        ).hexdigest()
+        self.assertEqual(request.headers["X-rag-guard-signature"], f"sha256={expected}")
+
+
+def webhook_headers(
+    body: bytes,
+    secret: str,
+    *,
+    timestamp: str = "1000",
+    nonce: str | None = "nonce-1",
+    key_id: str = "default",
+    version: str = "v2",
+) -> dict[str, str]:
+    if version == "v2":
+        signed_content = f"{timestamp}.{nonce}.{body.decode()}"
+    else:
+        signed_content = f"{timestamp}.{body.decode()}"
+    digest = hmac.new(secret.encode(), signed_content.encode(), hashlib.sha256).hexdigest()
+    headers = {
+        "X-Rag-Guard-Timestamp": timestamp,
+        "X-Rag-Guard-Signature": f"sha256={digest}",
+        "X-Rag-Guard-Key-Id": key_id,
+    }
+    if nonce is not None:
+        headers["X-Rag-Guard-Nonce"] = nonce
+    return headers
+
+
+class WebhookVerifierTests(unittest.TestCase):
+    def setUp(self):
+        self.body = b'{"alert_id":"a1","rule_id":"test_rule"}'
+        self.verifier = WebhookVerifier(
+            "top-secret",
+            max_age=300,
+            clock=lambda: 1000.0,
+        )
+
+    def test_valid_v2_signature_and_nonce(self):
+        result = self.verifier.verify(
+            self.body,
+            webhook_headers(self.body, "top-secret"),
+        )
+        self.assertEqual(result["signature_version"], "v2")
+        self.assertEqual(result["nonce"], "nonce-1")
+        self.assertEqual(result["key_id"], "default")
+
+    def test_tampered_body_is_rejected(self):
+        headers = webhook_headers(self.body, "top-secret")
+        with self.assertRaises(WebhookVerificationError) as ctx:
+            self.verifier.verify(b'{"alert_id":"changed"}', headers)
+        self.assertEqual(ctx.exception.code, "invalid_signature")
+
+    def test_stale_timestamp_is_rejected(self):
+        verifier = WebhookVerifier("top-secret", max_age=300, clock=lambda: 1301.0)
+        with self.assertRaises(WebhookVerificationError) as ctx:
+            verifier.verify(self.body, webhook_headers(self.body, "top-secret"))
+        self.assertEqual(ctx.exception.code, "stale_timestamp")
+
+    def test_replayed_nonce_is_rejected(self):
+        headers = webhook_headers(self.body, "top-secret")
+        self.verifier.verify(self.body, headers)
+        with self.assertRaises(WebhookVerificationError) as ctx:
+            self.verifier.verify(self.body, headers)
+        self.assertEqual(ctx.exception.code, "replayed_nonce")
+
+    def test_missing_nonce_can_be_rejected_or_accepted_as_v1(self):
+        headers = webhook_headers(
+            self.body,
+            "top-secret",
+            nonce=None,
+            version="v1",
+        )
+        strict = WebhookVerifier(
+            "top-secret",
+            allow_legacy_v1=False,
+            clock=lambda: 1000.0,
+        )
+        with self.assertRaises(WebhookVerificationError) as ctx:
+            strict.verify(self.body, headers)
+        self.assertEqual(ctx.exception.code, "missing_nonce")
+
+        legacy = WebhookVerifier(
+            "top-secret",
+            allow_legacy_v1=True,
+            clock=lambda: 1000.0,
+        )
+        result = legacy.verify(self.body, headers)
+        self.assertEqual(result["signature_version"], "v1")
+
+    def test_key_rotation_selects_secret_by_key_id(self):
+        verifier = WebhookVerifier(
+            secrets={"old": "old-secret", "new": "new-secret"},
+            clock=lambda: 1000.0,
+        )
+        headers = webhook_headers(
+            self.body,
+            "new-secret",
+            key_id="new",
+        )
+        result = verifier.verify(self.body, headers)
+        self.assertEqual(result["key_id"], "new")
+
+        old_headers = webhook_headers(
+            self.body,
+            "old-secret",
+            key_id="old",
+            nonce="nonce-old",
+        )
+        self.assertEqual(verifier.verify(self.body, old_headers)["key_id"], "old")
+
+    def test_unknown_key_is_rejected(self):
+        headers = webhook_headers(
+            self.body,
+            "top-secret",
+            key_id="unknown",
+        )
+        with self.assertRaises(WebhookVerificationError) as ctx:
+            self.verifier.verify(self.body, headers)
+        self.assertEqual(ctx.exception.code, "unknown_key")
+
+    def test_nonce_cache_expires(self):
+        current = [1000.0]
+        cache = WebhookNonceCache(ttl=10, clock=lambda: current[0])
+        self.assertTrue(cache.seen("n1"))
+        self.assertFalse(cache.seen("n1"))
+        current[0] = 1011.0
+        self.assertTrue(cache.seen("n1"))
 
 
 class AlertCliTests(unittest.TestCase):

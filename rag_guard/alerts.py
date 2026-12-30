@@ -15,7 +15,10 @@ import hashlib
 import hmac
 import json
 import os
+import re
+import secrets
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -32,7 +35,10 @@ __all__ = [
     "AlertResult",
     "AlertRule",
     "MemorySink",
+    "WebhookNonceCache",
     "WebhookSink",
+    "WebhookVerificationError",
+    "WebhookVerifier",
     "DEFAULT_ALERT_POLICY",
     "default_alert_policy",
     "load_alert_policy",
@@ -148,6 +154,14 @@ DEFAULT_ALERT_POLICY: dict[str, Any] = {
 
 class AlertError(ValueError):
     """Alert policy, state or delivery failed."""
+
+
+class WebhookVerificationError(AlertError):
+    """Incoming webhook failed signature, timestamp or replay verification."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -1130,6 +1144,177 @@ class MemorySink:
         return {"ok": True, "status": 200, "sink": "memory"}
 
 
+class WebhookNonceCache:
+    """In-memory single-process nonce replay cache.
+
+    Multi-worker or multi-instance receivers should inject a shared cache that
+    implements the same ``seen(nonce, ttl)`` contract, for example Redis.
+    """
+
+    def __init__(self, ttl: float = 300.0, clock: Callable[[], float] = time.time) -> None:
+        if isinstance(ttl, bool) or not isinstance(ttl, int | float) or ttl <= 0:
+            raise AlertError("nonce cache ttl must be positive")
+        self.ttl = float(ttl)
+        self.clock = clock
+        self._seen: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def seen(self, nonce: str, ttl: float | None = None) -> bool:
+        """Return True for a new nonce and False for a replay."""
+        if not isinstance(nonce, str) or not nonce.strip():
+            raise WebhookVerificationError("invalid_nonce", "nonce must be a non-empty string")
+        if ttl is None:
+            ttl = self.ttl
+        if isinstance(ttl, bool) or not isinstance(ttl, int | float) or ttl <= 0:
+            raise AlertError("nonce ttl must be positive")
+        now = float(self.clock())
+        with self._lock:
+            self._prune_locked(now)
+            if nonce in self._seen:
+                return False
+            self._seen[nonce] = now + float(ttl)
+            return True
+
+    def _prune_locked(self, now: float) -> None:
+        expired = [key for key, expires_at in self._seen.items() if expires_at <= now]
+        for key in expired:
+            self._seen.pop(key, None)
+
+
+class WebhookVerifier:
+    """Verify signed alert webhooks, timestamp freshness and nonce replay."""
+
+    def __init__(
+        self,
+        secret: str | None = None,
+        *,
+        secrets: Mapping[str, str] | None = None,
+        key_id: str = "default",
+        max_age: float = 300.0,
+        nonce_ttl: float | None = None,
+        nonce_cache: WebhookNonceCache | None = None,
+        allow_legacy_v1: bool = True,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        if secret is not None:
+            if not isinstance(secret, str) or not secret:
+                raise AlertError("webhook secret must be a non-empty string")
+            resolved_secrets = {key_id: secret}
+        elif secrets is not None:
+            if not isinstance(secrets, Mapping) or not secrets:
+                raise AlertError("secrets must be a non-empty mapping")
+            resolved_secrets = {}
+            for kid, value in secrets.items():
+                if not isinstance(kid, str) or not kid.strip():
+                    raise AlertError("secret key id must be a non-empty string")
+                if not isinstance(value, str) or not value:
+                    raise AlertError(f"secret for key {kid!r} must be a non-empty string")
+                resolved_secrets[kid] = value
+        else:
+            raise AlertError("webhook verifier requires secret or secrets")
+        if isinstance(max_age, bool) or not isinstance(max_age, int | float) or max_age <= 0:
+            raise AlertError("max_age must be positive")
+        if nonce_ttl is not None and (
+            isinstance(nonce_ttl, bool) or not isinstance(nonce_ttl, int | float) or nonce_ttl <= 0
+        ):
+            raise AlertError("nonce_ttl must be positive")
+        if not isinstance(allow_legacy_v1, bool):
+            raise AlertError("allow_legacy_v1 must be a boolean")
+        self.secrets = resolved_secrets
+        self.max_age = float(max_age)
+        self.nonce_ttl = float(nonce_ttl if nonce_ttl is not None else max_age)
+        self.nonce_cache = nonce_cache or WebhookNonceCache(self.nonce_ttl, clock)
+        self.allow_legacy_v1 = allow_legacy_v1
+        self.clock = clock
+
+    @staticmethod
+    def _normalize_headers(headers: Mapping[str, Any] | Sequence[tuple[str, Any]]) -> dict[str, str]:
+        normalized: dict[str, str] = {}
+        if hasattr(headers, "items"):
+            items = headers.items()
+        else:
+            items = headers
+        for key, value in items:
+            if not isinstance(key, str) or not key:
+                raise WebhookVerificationError("invalid_header", "header name must be a non-empty string")
+            if not isinstance(value, str):
+                raise WebhookVerificationError("invalid_header", f"header {key!r} value must be a string")
+            lower_key = key.lower()
+            if lower_key in normalized:
+                raise WebhookVerificationError("duplicate_header", f"duplicate header {key!r}")
+            normalized[lower_key] = value
+        return normalized
+
+    @staticmethod
+    def _parse_signature(value: str) -> str:
+        match = re.search(r"(?:^|[,;]\s*)sha256=([A-Fa-f0-9]{64})(?:[,;]|$)", value)
+        if not match:
+            raise WebhookVerificationError("invalid_signature", "missing or malformed sha256 signature")
+        return match.group(1).lower()
+
+    def verify(
+        self,
+        body: bytes | str,
+        headers: Mapping[str, Any] | Sequence[tuple[str, Any]],
+    ) -> dict[str, Any]:
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        if not isinstance(body, bytes):
+            raise WebhookVerificationError("invalid_body", "body must be bytes or str")
+        normalized = self._normalize_headers(headers)
+        timestamp_value = normalized.get("x-rag-guard-timestamp")
+        if timestamp_value is None:
+            raise WebhookVerificationError("missing_timestamp", "X-Rag-Guard-Timestamp is required")
+        try:
+            timestamp = int(timestamp_value.strip())
+        except (AttributeError, ValueError) as exc:
+            raise WebhookVerificationError("invalid_timestamp", "timestamp must be an integer") from exc
+        if abs(float(self.clock()) - timestamp) > self.max_age:
+            raise WebhookVerificationError("stale_timestamp", "webhook timestamp is outside the allowed window")
+
+        key_id = normalized.get("x-rag-guard-key-id", "default")
+        secret = self.secrets.get(key_id)
+        if secret is None:
+            raise WebhookVerificationError("unknown_key", f"unknown webhook key id {key_id!r}")
+
+        signature_header = normalized.get("x-rag-guard-signature")
+        if signature_header is None:
+            raise WebhookVerificationError("missing_signature", "X-Rag-Guard-Signature is required")
+        expected_signature = self._parse_signature(signature_header)
+
+        nonce = normalized.get("x-rag-guard-nonce")
+        if nonce is not None:
+            version = "v2"
+            try:
+                body_text = body.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise WebhookVerificationError("invalid_body", "body must be valid UTF-8") from exc
+            signed_content = f"{timestamp}.{nonce}.{body_text}"
+        else:
+            if not self.allow_legacy_v1:
+                raise WebhookVerificationError("missing_nonce", "v2 webhook requires X-Rag-Guard-Nonce")
+            version = "v1"
+            try:
+                body_text = body.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise WebhookVerificationError("invalid_body", "body must be valid UTF-8") from exc
+            signed_content = f"{timestamp}.{body_text}"
+
+        digest = hmac.new(secret.encode("utf-8"), signed_content.encode("utf-8"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(digest, expected_signature):
+            raise WebhookVerificationError("invalid_signature", "webhook signature does not match")
+
+        if version == "v2" and not self.nonce_cache.seen(nonce, self.nonce_ttl):
+            raise WebhookVerificationError("replayed_nonce", "webhook nonce has already been used")
+
+        return {
+            "key_id": key_id,
+            "timestamp": timestamp,
+            "nonce": nonce,
+            "signature_version": version,
+        }
+
+
 class WebhookSink:
     """POST JSON alerts with optional HMAC-SHA256 signing and retries."""
 
@@ -1143,6 +1328,9 @@ class WebhookSink:
         retries: int = 2,
         retry_backoff: float = 0.2,
         sleep: Callable[[float], None] = time.sleep,
+        key_id: str = "default",
+        signing_version: str = "v2",
+        nonce_factory: Callable[[], str] | None = None,
     ) -> None:
         if not isinstance(url, str) or not url.lower().startswith(("http://", "https://")):
             raise AlertError("webhook url must start with http:// or https://")
@@ -1158,8 +1346,17 @@ class WebhookSink:
             raise AlertError("retry_backoff must be non-negative")
         if secret is not None and not isinstance(secret, str):
             raise AlertError("secret must be a string or None")
+        if not isinstance(key_id, str) or not key_id.strip() or any(ch in key_id for ch in "\r\n:"):
+            raise AlertError("key_id must be a non-empty string without CR/LF/colon")
+        if signing_version not in ("v1", "v2"):
+            raise AlertError("signing_version must be 'v1' or 'v2'")
+        if nonce_factory is not None and not callable(nonce_factory):
+            raise AlertError("nonce_factory must be callable")
         self.url = url
         self.secret = secret
+        self.key_id = key_id
+        self.signing_version = signing_version
+        self.nonce_factory = nonce_factory
         self.timeout = float(timeout)
         self.retries = retries
         self.retry_backoff = float(retry_backoff)
@@ -1172,15 +1369,23 @@ class WebhookSink:
                 raise AlertError("invalid HTTP header value")
             self.headers[key] = value
 
-    def _headers(self, body: bytes, timestamp: str) -> dict[str, str]:
+    def _headers(self, body: bytes, timestamp: str, nonce: str | None = None) -> dict[str, str]:
         headers = {
             "Content-Type": "application/json; charset=utf-8",
-            "User-Agent": "rag-guard-alerts/1.31.0",
+            "User-Agent": "rag-guard-alerts/1.32.0",
             "X-Rag-Guard-Timestamp": timestamp,
         }
         if self.secret:
+            headers["X-Rag-Guard-Key-Id"] = self.key_id
+            if self.signing_version == "v2":
+                if not nonce:
+                    raise AlertError("v2 webhook signature requires a nonce")
+                headers["X-Rag-Guard-Nonce"] = nonce
+                signed_content = f"{timestamp}.{nonce}.{body.decode('utf-8')}"
+            else:
+                signed_content = f"{timestamp}.{body.decode('utf-8')}"
             digest = hmac.new(
-                self.secret.encode("utf-8"), f"{timestamp}.{body.decode('utf-8')}".encode("utf-8"), hashlib.sha256
+                self.secret.encode("utf-8"), signed_content.encode("utf-8"), hashlib.sha256
             ).hexdigest()
             headers["X-Rag-Guard-Signature"] = f"sha256={digest}"
         headers.update(self.headers)
@@ -1191,10 +1396,15 @@ class WebhookSink:
         last_error = "alert_delivery_failed"
         for attempt in range(self.retries + 1):
             timestamp = str(int(time.time()))
+            nonce = None
+            if self.secret and self.signing_version == "v2":
+                nonce = self.nonce_factory() if self.nonce_factory else secrets.token_hex(16)
+                if not isinstance(nonce, str) or not nonce.strip():
+                    raise AlertError("nonce_factory must return a non-empty string")
             request = urllib.request.Request(
                 self.url,
                 data=body,
-                headers=self._headers(body, timestamp),
+                headers=self._headers(body, timestamp, nonce),
                 method="POST",
             )
             try:

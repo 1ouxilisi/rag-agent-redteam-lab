@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.32.0 — 2026-12-30 — Webhook v2 签名、时间戳窗口与 nonce 防重放
+
+- `WebhookSink` 默认使用 v2 签名：请求头新增 `X-Rag-Guard-Key-Id` 与 `X-Rag-Guard-Nonce`，签名内容改为 `timestamp.nonce.body`；每次重试生成新的时间戳和 nonce。`signing_version="v1"` 保留旧的 `timestamp.body` 签名格式。
+- 新增 `WebhookVerifier`：校验时间戳窗口、密钥 ID、HMAC-SHA256 签名、UTF-8 请求体和 nonce 重放；错误码包括 `missing_timestamp`、`invalid_timestamp`、`stale_timestamp`、`unknown_key`、`missing_signature`、`invalid_signature`、`missing_nonce`、`replayed_nonce`、`invalid_body` 等。
+- 新增 `WebhookNonceCache` 单进程内存缓存，支持 TTL 过期清理；多 worker 或多实例部署可注入实现相同 `seen(nonce, ttl)` 契约的共享缓存。
+- 支持通过 `secrets` 映射配置多把密钥并按 `X-Rag-Guard-Key-Id` 轮换；旧 v1 签名可通过 `allow_legacy_v1=True` 临时兼容，但不提供 nonce 防重放。
+- 新增零依赖示例接收端 `scripts/webhook_receiver_example.py`，使用标准库 HTTP Server 完成验签、JSON 解析和安全摘要日志，不记录原始请求体；头部归一化兼容 `http.server` 的 `EmailMessage`。
+- 文档与版本同步：`docs/rag_guard.md` 第 12 节更新 Webhook 签名、最小接入代码、示例服务启动命令与接收端验签说明，威胁模型、README、中英文落地页、fuzz 报告与发布元数据同步至 `1.32.0`。
+- 测试与验证：`tests/test_alerts.py` 从 20 条增至 29 条，覆盖 v2 签名、v1 兼容、篡改、过期时间戳、nonce 重放、缺失 nonce、密钥轮换、未知密钥和 nonce TTL；与已发布的 v1.31.0 MIME 阻断合并后，rag-guard 单测 `331` 条（`test_rag_guard.py` 282、`test_rag_guard_ops.py` 11、`test_rag_guard_rbac.py` 7、`test_alerts.py` 29、`wsgi_errors` 2），全仓离线测试 `429` 条全部通过（`91.274s`），fuzz `705/705`、功能检查 `56/56`、Ruff 与 selfcheck 通过；`scripts/check.py` 完整门禁 `41/41` 通过（`411.7s`）。真实 HTTP 冒烟确认合法请求返回 `200`、重放返回 `401 replayed_nonce`、篡改请求返回 `401 invalid_signature`。
+
 ## v1.31.0 — 2026-12-30 — MCP 有效内容 MIME 类型阻断
 
 - 策略扩展：`MCPPolicy` 新增 `blocked_mime_types`（默认 `None` 不启用；空数组不阻断任何 MIME），`rag_guard/policy.py` 的 `to_dict`、`DEFAULT_POLICY_DICT` 与 `_parse_mcp` 同步；`parse_mime_types` 逐项去 `;` 参数、去空白、转小写为 `type/subtype` 基础类型并去重排序，拒绝空串、空白/控制字符、通配符 `*` 与缺少/多出 `/` 的畸形值（`PolicyError`）。
@@ -8,6 +18,7 @@
 - 新增协议级案例：`scripts/mcp_mime_fixture_server.py`（官方 MCP Python SDK 低层 `Server` 构建的本地受控 fixture，真实 MCP stdio，`serverInfo` 图标、工具/资源/模板/提示词元数据、`resources/read` 内容、工具结果与提示词结果混入安全与有效内容 MIME）、`scripts/mcp_mime_case.py`、`examples/rag_guard_mcp_mime_policy.json`（`mcp.blocked_mime_types=["text/html","application/xhtml+xml","image/svg+xml","application/javascript","text/javascript"]`）、`docs/MCP_MIME_CASE.md`、`docs/mcp_mime_case.json`。结果 `result=PASS`：`serverInfo`/工具/提示词图标仅保留 `image/png`；资源与模板列表仅保留安全项；安全读取（`text/markdown` + `text/plain`）通过；`SPOOF`（`text/html; charset=utf-8`）、`MIXED`（含大写 `TEXT/HTML` 分块）与 `SVG`（`image/svg+xml`）3 次读取全部 `mime_type_blocked`；`safe_tool` / `safe_prompt` 通过且 `ResourceLink` 图标仅留 `image/png`，3 个工具与 2 个提示词的 `EmbeddedResource`/`ResourceLink`/`ImageContent` 有效内容全部阻断；阻断后恢复读取正常；`read_stats` 确认 4 次 `resources/read` 均到达服务器；审计 `mcp_access_denied=8`（`denied_servers=["fixture-mime"]`、`denied_kinds=["mime_type"]`、`denied_codes=["mime_type_blocked"]`），审计与输出不含原始 `text/html` 与 `image/svg+xml`。
 - 文档与版本同步：`docs/rag_guard.md` 3.2 节增加 MIME 阻断说明、策略示例增加 `blocked_mime_types` 并新增 3.17 节，更新测试计数（`test_rag_guard.py` 282 条、rag-guard 322 条、全仓 420 条）；`docs/rag_guard_threat_model.md`、`README.md`、中英文落地页与 fuzz 报告增加 1.31.0 边界/案例与版本；全部 MCP 协议案例 JSON 与 `docs/rag_guard_fuzz.json` 按 1.31.0 重跑；版本升至 `1.31.0`（`pyproject.toml`、`rag_guard/__init__.py`、SARIF 默认版本、Webhook User-Agent、release workflow 默认标签、`CITATION.cff`、`docs/openapi.json` 与文档）。
 - 测试与验证：`test_mcp_policy_defaults_roundtrip_and_validation` 扩展 `blocked_mime_types` 默认/往返/归一化与 8 类非法值覆盖，`TestGuardedMCPClient` 新增 `test_guarded_mcp_client_blocks_blocked_mime_types` 1 条（`serverInfo`/工具/资源/模板/提示词图标与列表过滤、安全读取放行、混合/大写/参数 MIME 阻断、三种工具结果内容块阻断、`structuredContent` 不误拦、安全提示词与两种提示词阻断、`read_resource`/`call_tool` 通过、审计 5 条 `mcp_access_denied` 且不落原始 MIME）；rag-guard 单测 322 条（`test_rag_guard.py` 282 + `test_rag_guard_ops.py` 11 + `test_rag_guard_rbac.py` 7 + `test_alerts.py` 20 + `wsgi_errors` 2），全仓离线单测 420 条；rag-guard fuzz `705/705`；新增 `mcp_mime_case.py` 与既有 MCP 协议案例均 `PASS`；`ruff`/`selfcheck` 通过；全仓门禁 `41/41 steps in 341.7s`，`Ran 420 tests in 81.075s`，functional checks `56/56`（日志 `/tmp/rag-guard-check-131.log`）。
+
 
 ## v1.30.0 — 2026-12-30 — MCP 服务端元数据图标 URL 白名单
 
