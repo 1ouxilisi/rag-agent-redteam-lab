@@ -43,7 +43,7 @@ session = ClientSession(
 
 - `guarded_elicitation_callback(callback, guard, *, trace_id=None)`：入站 `elicitation/create` 请求参数（`message`、表单 `requestedSchema` 元数据、URL 模式 `url`）先以静态标签 `mcp_elicitation` 走 `Guard.sanitize_tool_result`（DLP 脱敏后提示注入扫描），脱敏后的参数再用 `model_validate` 重建为原始 pydantic 模型交给内层回调；内层返回的 `ElicitResult`（或 `ErrorData`）再以 `mcp_elicitation_result` 标签走同一套 DLP/注入边界后送回服务器。
 - 入站注入在宿主用户界面回调前抛 `GuardDenied`（MCP 会话向服务器回传 JSON-RPC 错误且保持可用）；出站注入在响应发出前抛 `GuardDenied`。模型重建失败时只回退到已脱敏的 plain 数据，不回退原始对象；`trace_id` 可由宿主传入串联审计。
-- URL 模式请求中的 userinfo（`https://user:pass@host`）与敏感查询参数（如 `access_token`）会被 DLP 脱敏为 `[REDACTED]`；但包装器不判断 URL 是否可信、不自动打开浏览器，也不校验 `requestedSchema` 是否合理，这些仍由宿主 UI、URL 白名单与用户确认流程负责。
+- URL 模式请求中的 userinfo（`https://user:pass@host`）与敏感查询参数（如 `access_token`）会被 DLP 脱敏为 `[REDACTED]`；1.28.0 起可配置 `mcp.allowed_elicitation_urls` 在 URL 模式请求到达宿主前按站点白名单拒绝越界请求（见 [`MCP_ELICITATION_URL_CASE.md`](MCP_ELICITATION_URL_CASE.md)）；包装器不自动打开浏览器，也不校验 `requestedSchema` 是否合理，用户确认、表单校验与 MCP 身份认证/授权仍由宿主负责。
 - 本案例的合成 token `sk-abcdefghijklmnopqrstuvwx` 不是真实凭据；fixture 通过真实 MCP 协议发起表单与 URL 模式 elicitation 请求，未修改任何第三方源码。
 
 **边界与限制**

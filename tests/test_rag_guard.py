@@ -548,9 +548,15 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertIsNone(default.mcp.allowed_resources)
         self.assertIsNone(default.mcp.allowed_prompts)
         self.assertIsNone(default.mcp.allowed_roots)
+        self.assertIsNone(default.mcp.allowed_elicitation_urls)
         self.assertEqual(
             default.to_dict()["mcp"],
-            {"allowed_resources": None, "allowed_prompts": None, "allowed_roots": None},
+            {
+                "allowed_resources": None,
+                "allowed_prompts": None,
+                "allowed_roots": None,
+                "allowed_elicitation_urls": None,
+            },
         )
         data = copy.deepcopy(DEFAULT_POLICY_DICT)
         data["mcp"] = {
@@ -561,6 +567,10 @@ class TestPolicyAndDLP(unittest.TestCase):
             ],
             "allowed_prompts": ["mcp-demo"],
             "allowed_roots": ["file:///workspace/*", "file:///workspace/*"],
+            "allowed_elicitation_urls": [
+                "https://auth.example.test/*",
+                "https://auth.example.test/*",
+            ],
         }
         parsed = GuardPolicy.from_dict(data)
         self.assertEqual(
@@ -570,11 +580,15 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertEqual(parsed.mcp.allowed_prompts, ("mcp-demo",))
         self.assertEqual(parsed.mcp.allowed_roots, ("file:///workspace/*",))
         self.assertEqual(
+            parsed.mcp.allowed_elicitation_urls, ("https://auth.example.test/*",)
+        )
+        self.assertEqual(
             parsed.to_dict()["mcp"],
             {
                 "allowed_resources": ["file:///safe/*", "memo://insights"],
                 "allowed_prompts": ["mcp-demo"],
                 "allowed_roots": ["file:///workspace/*"],
+                "allowed_elicitation_urls": ["https://auth.example.test/*"],
             },
         )
         data = copy.deepcopy(DEFAULT_POLICY_DICT)
@@ -583,6 +597,7 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertEqual(parsed.mcp.allowed_resources, ())
         self.assertIsNone(parsed.mcp.allowed_prompts)
         self.assertIsNone(parsed.mcp.allowed_roots)
+        self.assertIsNone(parsed.mcp.allowed_elicitation_urls)
         bad_values = [
             "not-an-object",
             {"unknown": True},
@@ -596,6 +611,9 @@ class TestPolicyAndDLP(unittest.TestCase):
             {"allowed_roots": ["file:///workspace/* with space"]},
             {"allowed_prompts": ["*"]},
             {"allowed_prompts": [""]},
+            {"allowed_elicitation_urls": "https://auth.example.test/*"},
+            {"allowed_elicitation_urls": ["not-a-uri"]},
+            {"allowed_elicitation_urls": ["https://auth.example.test/* with space"]},
         ]
         for bad in bad_values:
             with self.subTest(bad=bad):
@@ -2999,6 +3017,90 @@ class TestGuardedMCPCallbacks(unittest.TestCase):
         )
         self.assertEqual(len(blocked), 2)
         self.assertEqual(len(redacted), 2)
+
+    def test_guarded_elicitation_callback_enforces_url_allowlist(self):
+        secret = "sk-abcdefghijklmnopqrstuvwx"
+        data = _policy_dict(self.tmp)
+        data["mcp"]["allowed_elicitation_urls"] = ["https://auth.example.test/*"]
+        guard = Guard(
+            policy=GuardPolicy.from_dict(data, base_dir=self.tmp),
+            audit_path=self.audit,
+            base_dir=self.tmp,
+        )
+        seen = []
+
+        async def handler(_context, params):
+            seen.append(params)
+            return _CallbackModel({"action": "accept", "content": {"answer": "ok"}})
+
+        wrapped = guarded_elicitation_callback(
+            handler, guard, trace_id="t-elicit-url", server="fixture-elicit"
+        )
+
+        def url_params(url):
+            payload = {
+                "mode": "url",
+                "message": "open the consent page",
+                "elicitationId": "fixture-elicit-url",
+            }
+            if url is not None:
+                payload["url"] = url
+            return _CallbackModel(payload)
+
+        allowed = "https://auth.example.test/consent?state=ok"
+        result = asyncio.run(wrapped(None, url_params(allowed)))
+        self.assertEqual(result.payload["action"], "accept")
+        self.assertEqual(seen[-1].payload["url"], allowed)
+
+        asyncio.run(
+            wrapped(None, url_params(f"https://auth.example.test/consent?token={secret}"))
+        )
+        redacted_url = seen[-1].payload["url"]
+        self.assertIn("[REDACTED]", redacted_url)
+        self.assertNotIn(secret, redacted_url)
+
+        before = len(seen)
+        for bad_url in (
+            "https://evil.example.test/consent",
+            f"https://evil.example.test/{secret}",
+            None,
+        ):
+            with self.subTest(bad_url=bad_url):
+                with self.assertRaises(GuardDenied) as ctx:
+                    asyncio.run(wrapped(None, url_params(bad_url)))
+                self.assertEqual(ctx.exception.decision.code, "elicitation_url_not_allowed")
+                self.assertEqual(len(seen), before)
+
+        form = _CallbackModel(
+            {
+                "mode": "form",
+                "message": "question",
+                "requestedSchema": {"type": "object", "properties": {}},
+            }
+        )
+        result = asyncio.run(wrapped(None, form))
+        self.assertEqual(result.payload["action"], "accept")
+        self.assertEqual(len(seen), before + 1)
+
+        with self.assertRaises(ValueError):
+            guarded_elicitation_callback(handler, guard, server="  ")
+
+        events = self._events()
+        denied = [e for e in events if e["event"] == "mcp_access_denied"]
+        self.assertEqual(len(denied), 3)
+        self.assertEqual({e["server"] for e in denied}, {"fixture-elicit"})
+        self.assertEqual({e["kind"] for e in denied}, {"elicitation_url"})
+        self.assertEqual({e["code"] for e in denied}, {"elicitation_url_not_allowed"})
+        self.assertEqual({e["trace_id"] for e in denied}, {"t-elicit-url"})
+        self.assertIn(
+            "MCP URL elicitation has no usable url", {e["reason"] for e in denied}
+        )
+        redacted = [e for e in events if e["event"] == "dlp_redaction"]
+        self.assertEqual(len(redacted), 1)
+        self.assertEqual(redacted[0]["tool"], "mcp_elicitation")
+        raw_audit = self.audit.read_text(encoding="utf-8")
+        self.assertNotIn(secret, raw_audit)
+        self.assertNotIn("evil.example.test", raw_audit)
 
     def test_guarded_roots_callback_filters_redacts_and_blocks(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"

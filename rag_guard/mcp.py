@@ -47,7 +47,7 @@ import uuid
 from functools import wraps
 from typing import Any, Callable, Mapping
 
-from .guard import Guard, GuardDenied
+from .guard import Guard, GuardDecision, GuardDenied
 
 
 def _to_plain(value: Any) -> Any:
@@ -120,30 +120,86 @@ def guarded_sampling_callback(
     return wrapped
 
 
+def _deny_elicitation_url(
+    guard: Guard,
+    *,
+    server: str,
+    trace_id: str | None,
+    reason: str,
+) -> None:
+    """Audit and raise a fail-closed denial for a malformed URL elicitation."""
+    trace = trace_id or uuid.uuid4().hex
+    code = "elicitation_url_not_allowed"
+    guard.metrics.scan(
+        source="mcp_access", result="block", rule=code, duration_seconds=0.0
+    )
+    guard.log_event(
+        {
+            "event": "mcp_access_denied",
+            "trace_id": trace,
+            "server": server,
+            "kind": "elicitation_url",
+            "code": code,
+            "reason": reason,
+            "action": "block",
+        }
+    )
+    raise GuardDenied(
+        GuardDecision(
+            allowed=False,
+            code=code,
+            reason=reason,
+            tool="mcp_elicitation_url",
+            trace_id=trace,
+        )
+    )
+
+
 def guarded_elicitation_callback(
     callback: Callable[..., Any],
     guard: Guard,
     *,
     trace_id: str | None = None,
+    server: str = "mcp",
 ) -> Callable[..., Any]:
     """Wrap an MCP ``elicitation_callback`` with inbound and outbound guardrails.
 
     Server-initiated ``elicitation/create`` requests carry untrusted user-facing
     ``message`` text, form ``requestedSchema`` metadata, or a URL-mode ``url``.
     Incoming params are DLP-redacted and scanned for prompt injection with the fixed
-    audit label ``mcp_elicitation`` before the host displays them to the user. The
-    ``ElicitResult`` (or ``ErrorData``) returned to the server is then sanitized with
-    ``mcp_elicitation_result`` so user-entered secrets are redacted and injection
-    payloads are blocked before egress. Injection blocks raise ``GuardDenied``
-    before the callback or response is sent.
+    audit label ``mcp_elicitation`` before the host displays them to the user. When
+    ``mcp.allowed_elicitation_urls`` is configured, URL-mode requests must also
+    carry a URL allowed by that policy (or the request is denied before the host
+    callback). The ``ElicitResult`` (or ``ErrorData``) returned to the server is
+    then sanitized with ``mcp_elicitation_result`` so user-entered secrets are
+    redacted and injection payloads are blocked before egress. Injection and URL
+    allowlist blocks raise ``GuardDenied`` before the callback or response is sent.
     """
     if not callable(callback):
         raise TypeError("elicitation callback must be callable")
+    server = _require_non_empty(server, "server")
 
     @wraps(callback)
     async def wrapped(context: Any, params: Any) -> Any:
+        raw_plain = _to_plain(params)
+        if (
+            guard.policy.mcp.allowed_elicitation_urls is not None
+            and isinstance(raw_plain, Mapping)
+            and raw_plain.get("mode") == "url"
+        ):
+            url = raw_plain.get("url")
+            if not isinstance(url, str) or not url.strip():
+                _deny_elicitation_url(
+                    guard,
+                    server=server,
+                    trace_id=trace_id,
+                    reason="MCP URL elicitation has no usable url",
+                )
+            guard.enforce_mcp_access(
+                "elicitation_url", url, server=server, trace_id=trace_id
+            )
         clean_params = guard.sanitize_tool_result(
-            _to_plain(params), tool="mcp_elicitation", trace_id=trace_id
+            raw_plain, tool="mcp_elicitation", trace_id=trace_id
         )
         safe_params = _rebuild_like(params, clean_params)
         raw_result = await callback(context, safe_params)

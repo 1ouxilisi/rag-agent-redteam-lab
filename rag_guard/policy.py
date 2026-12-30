@@ -91,6 +91,7 @@ class MCPPolicy:
     allowed_resources: tuple[str, ...] | None = None
     allowed_prompts: tuple[str, ...] | None = None
     allowed_roots: tuple[str, ...] | None = None
+    allowed_elicitation_urls: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -228,6 +229,11 @@ class GuardPolicy:
                     if self.mcp.allowed_roots is not None
                     else None
                 ),
+                "allowed_elicitation_urls": (
+                    list(self.mcp.allowed_elicitation_urls)
+                    if self.mcp.allowed_elicitation_urls is not None
+                    else None
+                ),
             },
             "input": {
                 "scan_injection": self.input.scan_injection,
@@ -288,7 +294,12 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         "block_changes": True,
         "pinned_sha256": {},
     },
-    "mcp": {"allowed_resources": None, "allowed_prompts": None, "allowed_roots": None},
+    "mcp": {
+        "allowed_resources": None,
+        "allowed_prompts": None,
+        "allowed_roots": None,
+        "allowed_elicitation_urls": None,
+    },
     "input": {"scan_injection": True, "block_injection": True},
     "dlp": {
         "enabled": True,
@@ -487,7 +498,12 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         return MCPPolicy()
     if not isinstance(raw, Mapping):
         raise PolicyError("mcp must be an object")
-    unknown = set(raw) - {"allowed_resources", "allowed_prompts", "allowed_roots"}
+    unknown = set(raw) - {
+        "allowed_resources",
+        "allowed_prompts",
+        "allowed_roots",
+        "allowed_elicitation_urls",
+    }
     if unknown:
         raise PolicyError(f"unknown mcp keys: {sorted(unknown)}")
 
@@ -517,6 +533,7 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         allowed_resources=parse_targets("allowed_resources", resource=True),
         allowed_prompts=parse_targets("allowed_prompts", resource=False),
         allowed_roots=parse_targets("allowed_roots", resource=True),
+        allowed_elicitation_urls=parse_targets("allowed_elicitation_urls", resource=True),
     )
 
 

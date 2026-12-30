@@ -807,12 +807,13 @@ class Guard:
 
     def mcp_target_allowed(self, kind: str, target: str) -> bool:
         """Return whether an MCP resource URI, prompt name, or root URI is allowed."""
-        if kind in {"resource", "root"}:
-            patterns = (
-                self.policy.mcp.allowed_resources
-                if kind == "resource"
-                else self.policy.mcp.allowed_roots
-            )
+        if kind in {"resource", "root", "elicitation_url"}:
+            if kind == "resource":
+                patterns = self.policy.mcp.allowed_resources
+            elif kind == "root":
+                patterns = self.policy.mcp.allowed_roots
+            else:
+                patterns = self.policy.mcp.allowed_elicitation_urls
             if patterns is None:
                 return True
             normalized = self._mcp_normalize_uri(target)
@@ -829,7 +830,9 @@ class Guard:
             if patterns is None:
                 return True
             return target in patterns
-        raise ValueError("MCP access kind must be 'resource', 'prompt', or 'root'")
+        raise ValueError(
+            "MCP access kind must be 'resource', 'prompt', 'root', or 'elicitation_url'"
+        )
 
     def enforce_mcp_access(
         self,
@@ -839,13 +842,30 @@ class Guard:
         server: str = "mcp",
         trace_id: str | None = None,
     ) -> GuardDecision:
-        """Enforce optional MCP resource/prompt allowlists without logging raw targets."""
-        if kind not in {"resource", "prompt"}:
-            raise ValueError("MCP access kind must be 'resource' or 'prompt'")
+        """Enforce optional MCP resource/prompt/elicitation-URL allowlists without logging raw targets."""
+        if kind not in {"resource", "prompt", "elicitation_url"}:
+            raise ValueError(
+                "MCP access kind must be 'resource', 'prompt', or 'elicitation_url'"
+            )
         if not isinstance(target, str) or not target.strip():
             raise ValueError("MCP target must be a non-empty string")
         trace = trace_id or uuid.uuid4().hex
-        tool = "mcp_resource" if kind == "resource" else "mcp_prompt"
+        labels = {
+            "resource": "resource",
+            "prompt": "prompt",
+            "elicitation_url": "elicitation URL",
+        }
+        tools = {
+            "resource": "mcp_resource",
+            "prompt": "mcp_prompt",
+            "elicitation_url": "mcp_elicitation_url",
+        }
+        codes = {
+            "resource": "resource_not_allowed",
+            "prompt": "prompt_not_allowed",
+            "elicitation_url": "elicitation_url_not_allowed",
+        }
+        tool = tools[kind]
         if self.mcp_target_allowed(kind, target):
             self.metrics.scan(source="mcp_access", result="clean", rule=kind, duration_seconds=0.0)
             if self.policy.audit_log_allowed:
@@ -867,8 +887,8 @@ class Guard:
                 tool=tool,
                 trace_id=trace,
             )
-        code = "resource_not_allowed" if kind == "resource" else "prompt_not_allowed"
-        reason = f"MCP {kind} is not in the configured allowlist"
+        code = codes[kind]
+        reason = f"MCP {labels[kind]} is not in the configured allowlist"
         self.metrics.scan(source="mcp_access", result="block", rule=code, duration_seconds=0.0)
         self.log_event(
             {
