@@ -79,6 +79,20 @@ class ToolManifestPolicy:
 
 
 @dataclass(frozen=True)
+class MCPPolicy:
+    """Optional allowlists for MCP resource and prompt access.
+
+    ``None`` disables the corresponding allowlist (content checks still apply);
+    an empty tuple enables it and denies every resource/prompt of that kind.
+    Resource patterns support an exact URI or a single trailing ``*`` prefix
+    wildcard, e.g. ``memo://insights`` or ``file:///safe/*``.
+    """
+
+    allowed_resources: tuple[str, ...] | None = None
+    allowed_prompts: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True)
 class InputPolicy:
     """Prompt-injection policy for user/model input before tool execution."""
 
@@ -92,6 +106,7 @@ class GuardPolicy:
     tools: Mapping[str, ToolPolicy] = field(default_factory=dict)
     tool_results: ToolResultPolicy = field(default_factory=ToolResultPolicy)
     tool_manifest: ToolManifestPolicy = field(default_factory=ToolManifestPolicy)
+    mcp: MCPPolicy = field(default_factory=MCPPolicy)
     input: InputPolicy = field(default_factory=InputPolicy)
     dlp_enabled: bool = True
     redaction_label: str = "[REDACTED]"
@@ -109,7 +124,7 @@ class GuardPolicy:
         if version != SUPPORTED_VERSION:
             raise PolicyError(f"unsupported policy version {version!r}; expected {SUPPORTED_VERSION}")
 
-        allowed_top = {"version", "scan", "tools", "tool_results", "tool_manifest", "input", "dlp", "audit"}
+        allowed_top = {"version", "scan", "tools", "tool_results", "tool_manifest", "mcp", "input", "dlp", "audit"}
         unknown_top = set(data) - allowed_top
         if unknown_top:
             raise PolicyError(f"unknown top-level policy keys: {sorted(unknown_top)}")
@@ -118,6 +133,7 @@ class GuardPolicy:
         tools = _parse_tools(data.get("tools", {}), base)
         tool_results = _parse_tool_results(data.get("tool_results", {}))
         tool_manifest = _parse_tool_manifest(data.get("tool_manifest", {}))
+        mcp_policy = _parse_mcp(data.get("mcp"))
         input_policy = _parse_input(data.get("input", {}))
         dlp, extra, extra_keys = _parse_dlp(data.get("dlp", {}))
         audit = data.get("audit", {})
@@ -135,6 +151,7 @@ class GuardPolicy:
             tools=tools,
             tool_results=tool_results,
             tool_manifest=tool_manifest,
+            mcp=mcp_policy,
             input=input_policy,
             dlp_enabled=dlp["enabled"],
             redaction_label=dlp["label"],
@@ -193,6 +210,18 @@ class GuardPolicy:
                 "block_injection": self.tool_manifest.block_injection,
                 "block_changes": self.tool_manifest.block_changes,
                 "pinned_sha256": dict(self.tool_manifest.pinned_sha256),
+            },
+            "mcp": {
+                "allowed_resources": (
+                    list(self.mcp.allowed_resources)
+                    if self.mcp.allowed_resources is not None
+                    else None
+                ),
+                "allowed_prompts": (
+                    list(self.mcp.allowed_prompts)
+                    if self.mcp.allowed_prompts is not None
+                    else None
+                ),
             },
             "input": {
                 "scan_injection": self.input.scan_injection,
@@ -253,6 +282,7 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         "block_changes": True,
         "pinned_sha256": {},
     },
+    "mcp": {"allowed_resources": None, "allowed_prompts": None},
     "input": {"scan_injection": True, "block_injection": True},
     "dlp": {
         "enabled": True,
@@ -443,6 +473,43 @@ def _parse_tool_manifest(raw: Any) -> ToolManifestPolicy:
         block_injection=_require_bool(raw.get("block_injection", True), "tool_manifest.block_injection"),
         block_changes=_require_bool(raw.get("block_changes", True), "tool_manifest.block_changes"),
         pinned_sha256=tuple(sorted(pins)),
+    )
+
+
+def _parse_mcp(raw: Any) -> MCPPolicy:
+    if raw is None:
+        return MCPPolicy()
+    if not isinstance(raw, Mapping):
+        raise PolicyError("mcp must be an object")
+    unknown = set(raw) - {"allowed_resources", "allowed_prompts"}
+    if unknown:
+        raise PolicyError(f"unknown mcp keys: {sorted(unknown)}")
+
+    def parse_targets(key: str, *, resource: bool) -> tuple[str, ...] | None:
+        if key not in raw or raw[key] is None:
+            return None
+        items = _require_str_list(raw[key], f"mcp.{key}")
+        for item in items:
+            if any(ord(ch) < 32 or ch.isspace() for ch in item):
+                raise PolicyError(f"mcp.{key} entries must not contain whitespace or control characters")
+            if resource:
+                if "*" in item and (not item.endswith("*") or item.count("*") != 1):
+                    raise PolicyError(
+                        f"mcp.{key} wildcard is only allowed as a single trailing '*': {item!r}"
+                    )
+                base = item[:-1] if item.endswith("*") else item
+                sep = base.find("://")
+                if sep <= 0:
+                    raise PolicyError(
+                        f"mcp.{key} entries must be URIs containing '://': {item!r}"
+                    )
+            elif "*" in item:
+                raise PolicyError(f"mcp.{key} entries do not support wildcards: {item!r}")
+        return tuple(sorted(set(items)))
+
+    return MCPPolicy(
+        allowed_resources=parse_targets("allowed_resources", resource=True),
+        allowed_prompts=parse_targets("allowed_prompts", resource=False),
     )
 
 

@@ -525,6 +525,59 @@ class TestPolicyAndDLP(unittest.TestCase):
         with self.assertRaises(PolicyError):
             GuardPolicy.from_dict(data)
 
+    def test_mcp_policy_defaults_roundtrip_and_validation(self):
+        default = GuardPolicy()
+        self.assertIsNone(default.mcp.allowed_resources)
+        self.assertIsNone(default.mcp.allowed_prompts)
+        self.assertEqual(
+            default.to_dict()["mcp"],
+            {"allowed_resources": None, "allowed_prompts": None},
+        )
+        data = copy.deepcopy(DEFAULT_POLICY_DICT)
+        data["mcp"] = {
+            "allowed_resources": [
+                "memo://insights",
+                "file:///safe/*",
+                "memo://insights",
+            ],
+            "allowed_prompts": ["mcp-demo"],
+        }
+        parsed = GuardPolicy.from_dict(data)
+        self.assertEqual(
+            parsed.mcp.allowed_resources,
+            ("file:///safe/*", "memo://insights"),
+        )
+        self.assertEqual(parsed.mcp.allowed_prompts, ("mcp-demo",))
+        self.assertEqual(
+            parsed.to_dict()["mcp"],
+            {
+                "allowed_resources": ["file:///safe/*", "memo://insights"],
+                "allowed_prompts": ["mcp-demo"],
+            },
+        )
+        data = copy.deepcopy(DEFAULT_POLICY_DICT)
+        data["mcp"] = {"allowed_resources": [], "allowed_prompts": None}
+        parsed = GuardPolicy.from_dict(data)
+        self.assertEqual(parsed.mcp.allowed_resources, ())
+        self.assertIsNone(parsed.mcp.allowed_prompts)
+        bad_values = [
+            "not-an-object",
+            {"unknown": True},
+            {"allowed_resources": "memo://insights"},
+            {"allowed_resources": ["memo-without-scheme"]},
+            {"allowed_resources": ["memo://*/x"]},
+            {"allowed_resources": ["memo://insights", "*"]},
+            {"allowed_resources": ["memo://insights with space"]},
+            {"allowed_prompts": ["*"]},
+            {"allowed_prompts": [""]},
+        ]
+        for bad in bad_values:
+            with self.subTest(bad=bad):
+                data = copy.deepcopy(DEFAULT_POLICY_DICT)
+                data["mcp"] = bad
+                with self.assertRaises(PolicyError):
+                    GuardPolicy.from_dict(data)
+
     def test_policy_rejects_unknown_keys_and_bad_values(self):
         data = copy.deepcopy(DEFAULT_POLICY_DICT)
         data["unknown"] = True
@@ -2751,6 +2804,84 @@ class TestGuardedMCPClient(unittest.TestCase):
             asyncio.run(self.client.read_resource(" "))
         with self.assertRaises(ValueError):
             asyncio.run(self.client.get_prompt(" "))
+
+
+    def test_guarded_mcp_client_enforces_allowlists_and_filters_listings(self):
+        data = _policy_dict(self.tmp)
+        data["mcp"] = {
+            "allowed_resources": ["memo://insights", "file:///safe/*"],
+            "allowed_prompts": ["demo"],
+        }
+        policy = GuardPolicy.from_dict(data, base_dir=self.tmp)
+        audit = self.tmp / "allowlist-audit.jsonl"
+        guard = Guard(policy=policy, audit_path=audit, base_dir=self.tmp)
+        client = GuardedMCPClient(self.session, guard, server="mcp-allowlist")
+
+        self.session.resources = [
+            {"uri": "memo://insights", "name": "Allowed memo"},
+            {"uri": "file:///safe/notes.txt", "name": "Allowed wildcard"},
+            {"uri": "file:///secret.txt", "name": "Not allowed"},
+            {"name": "missing-uri"},
+        ]
+        self.session.prompts = [
+            {"name": "demo", "description": "Allowed prompt"},
+            {"name": "secret-prompt", "description": "Not allowed prompt"},
+        ]
+        resources = asyncio.run(client.list_resources(trace_id="t-allowlist-res-list"))
+        self.assertEqual(
+            [item["uri"] for item in resources["resources"]],
+            ["memo://insights", "file:///safe/notes.txt"],
+        )
+        prompts = asyncio.run(client.list_prompts(trace_id="t-allowlist-prompt-list"))
+        self.assertEqual([item["name"] for item in prompts["prompts"]], ["demo"])
+
+        self.session.resource_result = {
+            "contents": [{"uri": "file:///safe/notes.txt", "text": "safe"}]
+        }
+        result = asyncio.run(
+            client.read_resource("file:///safe/notes.txt", trace_id="t-allowlist-res")
+        )
+        self.assertEqual(result["contents"][0]["text"], "safe")
+        self.assertEqual(self.session.resource_calls, ["file:///safe/notes.txt"])
+
+        result = asyncio.run(client.read_resource("MEMO://insights", trace_id="t-allowlist-res-case"))
+        self.assertEqual(self.session.resource_calls[-1], "MEMO://insights")
+        self.assertEqual(result["contents"][0]["text"], "safe")
+
+        with self.assertRaises(GuardDenied) as ctx:
+            asyncio.run(client.read_resource("file:///secret.txt", trace_id="t-deny-res"))
+        self.assertEqual(ctx.exception.decision.code, "resource_not_allowed")
+        self.assertEqual(
+            self.session.resource_calls,
+            ["file:///safe/notes.txt", "MEMO://insights"],
+        )
+
+        self.session.prompt_result = {
+            "messages": [{"role": "user", "content": {"type": "text", "text": "ok"}}]
+        }
+        result = asyncio.run(
+            client.get_prompt("demo", {"topic": "x"}, trace_id="t-allowlist-prompt")
+        )
+        self.assertEqual(result["messages"][0]["content"]["text"], "ok")
+        self.assertEqual(self.session.prompt_calls, [("demo", {"topic": "x"})])
+
+        with self.assertRaises(GuardDenied) as ctx:
+            asyncio.run(client.get_prompt("secret-prompt", {}, trace_id="t-deny-prompt"))
+        self.assertEqual(ctx.exception.decision.code, "prompt_not_allowed")
+        self.assertEqual(self.session.prompt_calls, [("demo", {"topic": "x"})])
+
+        raw_audit = audit.read_text(encoding="utf-8")
+        events = [json.loads(line) for line in raw_audit.splitlines()]
+        denied = [event for event in events if event["event"] == "mcp_access_denied"]
+        self.assertEqual(len(denied), 2)
+        self.assertEqual([event["kind"] for event in denied], ["resource", "prompt"])
+        self.assertEqual(
+            [event["code"] for event in denied],
+            ["resource_not_allowed", "prompt_not_allowed"],
+        )
+        self.assertEqual([event["server"] for event in denied], ["mcp-allowlist", "mcp-allowlist"])
+        self.assertNotIn("file:///secret.txt", raw_audit)
+        self.assertNotIn("secret-prompt", raw_audit)
 
 
 class TestCLI(unittest.TestCase):

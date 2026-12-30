@@ -5,6 +5,8 @@ MCP servers can send untrusted prompt context through four channels: tool manife
 (``resources/list`` / ``resources/read``), and prompt metadata/content
 (``prompts/list`` / ``prompts/get``).  ``GuardedMCPClient`` routes each channel through
 the matching deterministic guard boundary before data is returned to the agent.
+Optional ``GuardPolicy.mcp`` allowlists additionally gate resource reads and prompt
+fetches before server I/O and filter ``resources/list`` / ``prompts/list`` metadata.
 """
 
 from __future__ import annotations
@@ -75,26 +77,64 @@ class GuardedMCPClient:
             _to_plain(raw), tool=name, trace_id=decision.trace_id
         )
 
+    def _filter_listing(
+        self,
+        plain: Any,
+        *,
+        kind: str,
+        key: str,
+        field: str,
+    ) -> Any:
+        patterns = (
+            self.guard.policy.mcp.allowed_resources
+            if kind == "resource"
+            else self.guard.policy.mcp.allowed_prompts
+        )
+        if (
+            patterns is None
+            or not isinstance(plain, Mapping)
+            or not isinstance(plain.get(key), list)
+        ):
+            return plain
+        filtered: list[Any] = []
+        for item in plain[key]:
+            if isinstance(item, Mapping):
+                target = item.get(field)
+                if isinstance(target, str) and self.guard.mcp_target_allowed(kind, target):
+                    filtered.append(item)
+        result = dict(plain)
+        result[key] = filtered
+        return result
+
     async def list_resources(self, *, trace_id: str | None = None) -> Any:
-        """Fetch ``resources/list`` metadata and pass it through the untrusted-content guard."""
+        """Fetch ``resources/list``; filter by allowlist then guard untrusted metadata."""
         raw = await self.session.list_resources()
+        plain = self._filter_listing(
+            _to_plain(raw), kind="resource", key="resources", field="uri"
+        )
         return self.guard.sanitize_tool_result(
-            _to_plain(raw), tool="mcp_resource", trace_id=trace_id
+            plain, tool="mcp_resource", trace_id=trace_id
         )
 
     async def read_resource(self, uri: str, *, trace_id: str | None = None) -> Any:
-        """Read an MCP resource and block/redact untrusted injected or secret content."""
+        """Check the resource allowlist, read, then block/redact untrusted content."""
         _require_non_empty(uri, "resource uri")
+        decision = self.guard.enforce_mcp_access(
+            "resource", uri, server=self.server, trace_id=trace_id
+        )
         raw = await self.session.read_resource(uri)
         return self.guard.sanitize_tool_result(
-            _to_plain(raw), tool="mcp_resource", trace_id=trace_id
+            _to_plain(raw), tool="mcp_resource", trace_id=decision.trace_id
         )
 
     async def list_prompts(self, *, trace_id: str | None = None) -> Any:
-        """Fetch ``prompts/list`` metadata and pass it through the untrusted-content guard."""
+        """Fetch ``prompts/list``; filter by allowlist then guard untrusted metadata."""
         raw = await self.session.list_prompts()
+        plain = self._filter_listing(
+            _to_plain(raw), kind="prompt", key="prompts", field="name"
+        )
         return self.guard.sanitize_tool_result(
-            _to_plain(raw), tool="mcp_prompt", trace_id=trace_id
+            plain, tool="mcp_prompt", trace_id=trace_id
         )
 
     async def get_prompt(
@@ -104,11 +144,14 @@ class GuardedMCPClient:
         *,
         trace_id: str | None = None,
     ) -> Any:
-        """Fetch an MCP prompt and block/redact untrusted injected or secret content."""
+        """Check the prompt allowlist, fetch, then block/redact untrusted content."""
         _require_non_empty(name, "prompt name")
+        decision = self.guard.enforce_mcp_access(
+            "prompt", name, server=self.server, trace_id=trace_id
+        )
         raw = await self.session.get_prompt(
             name, dict(arguments) if arguments is not None else None
         )
         return self.guard.sanitize_tool_result(
-            _to_plain(raw), tool="mcp_prompt", trace_id=trace_id
+            _to_plain(raw), tool="mcp_prompt", trace_id=decision.trace_id
         )

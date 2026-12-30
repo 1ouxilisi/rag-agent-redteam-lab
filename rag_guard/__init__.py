@@ -2,7 +2,7 @@
 
 Public surface:
 - scanner: ``scan_text`` / ``scan_file`` / ``scan_paths`` / ``results_to_sarif``
-- policy: ``GuardPolicy`` / ``load_policy`` / ``default_policy``
+- policy: ``GuardPolicy`` / ``MCPPolicy`` / ``load_policy`` / ``default_policy``
 - guard: ``Guard`` / ``GuardDecision`` / ``GuardDenied``
 - middleware: ``RAGGuardMiddleware`` / ``GuardMiddleware`` (ASGI)
 - wsgi: ``RAGGuardWSGIMiddleware`` / ``GuardWSGIMiddleware`` (Flask/Django WSGI)
@@ -15,7 +15,7 @@ Public surface:
 
 from __future__ import annotations
 
-__version__ = "1.8.0"
+__version__ = "1.9.0"
 
 from .audit import (
     AUDIT_GENESIS_HASH,
@@ -44,7 +44,7 @@ from .guard import Guard, GuardDecision, GuardDenied
 from .metrics import GuardMetrics, MetricsRegistry
 from .mcp import GuardedMCPClient
 from .middleware import GuardMiddleware, RAGGuardMiddleware
-from .policy import GuardPolicy, PolicyError, default_policy, load_policy
+from .policy import GuardPolicy, MCPPolicy, PolicyError, default_policy, load_policy
 from .scanner import Finding, ScanResult, results_to_sarif, scan_file, scan_paths, scan_text
 from .tools import SafeToolError, SafeToolkit
 from .wsgi import GuardWSGIMiddleware, RAGGuardWSGIMiddleware
@@ -77,6 +77,7 @@ __all__ = [
     "GuardMiddleware",
     "GuardWSGIMiddleware",
     "GuardPolicy",
+    "MCPPolicy",
     "GuardMetrics",
     "MetricsRegistry",
     "PolicyError",

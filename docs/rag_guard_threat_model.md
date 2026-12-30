@@ -26,6 +26,7 @@
 - 工具清单投毒边界（1.3.0）：`Guard.scan_tool_manifest` / `enforce_tool_manifest` 在 MCP `tools/list` 结果注册给模型前扫描工具名、description/title 与 inputSchema 描述（含跨 description 与属性 description 的拆分拼接），默认阻断并审计 `tool_manifest_blocked`，`tool_manifest.scan_injection` / `block_injection` 可降级或关闭；真实 `mcp-server-fetch` 正常清单回归与本地 MCP SDK 投毒 fixture 见 [`MCP_TOOL_MANIFEST_CASE.md`](MCP_TOOL_MANIFEST_CASE.md)。
 - 工具清单摘要漂移固定（1.4.0）：`Guard.tool_manifest_fingerprint` 对规范化清单计算稳定 SHA-256，`tool_manifest.pinned_sha256` 按接入方 `server` 键固定已审核指纹；内容扫描通过但指纹变化时默认抛 `GuardDenied(tool_manifest_changed)` 并审计 `tool_manifest_changed`（只记 `server`/`expected_sha256`/`actual_sha256`/`action`），`block_changes=false` 可降级为 flag；用于发现未命中静态规则的工具描述替换（rug pull），首次指纹仍需人工审核或带外确认。
 - MCP 资源与提示词通道内容边界（1.7.0）：`GuardedMCPClient` 把 `resources/list` / `resources/read` 与 `prompts/list` / `prompts/get` 统一交给 `Guard.sanitize_tool_result`（DLP 后提示注入扫描，默认 `tool_output_blocked` 阻断），审计固定标签 `mcp_resource` / `mcp_prompt`，不将原始 URI/提示词正文写入审计；真实 `mcp-server-sqlite` 案例见 [`MCP_RESOURCE_PROMPT_CASE.md`](MCP_RESOURCE_PROMPT_CASE.md)。
+- MCP 资源/提示词访问白名单（1.9.0）：策略 `mcp.allowed_resources` / `mcp.allowed_prompts` 可选启用 URI 与提示词名称白名单（资源支持精确 URI 或尾部 `*` 前缀通配，提示词精确名称；省略/`null` 不启用，空数组拒绝全部）。`read_resource` / `get_prompt` 在服务器 I/O 前拒绝白名单外目标并审计 `mcp_access_denied`（只记 `server`/`kind`/`code`/`reason`/`action`/`trace_id`，不写原始 URI/名称），`list_resources` / `list_prompts` 过滤白名单外元数据；该白名单是字符串匹配，不替代 MCP 服务端授权或认证。
 - 提示注入与外带模式扫描、隐藏容器与编码检测、文件名/路径/HTTP 参数白名单；1.0.35 起扫描器与输出 DLP 共用逐字符去混淆与去 HTML/Markdown 分隔符视图（最多 8 轮嵌套）；1.0.77 补强大写 HTML 十六进制实体、无分号大写实体、`%UXXXX` 与 ES6 `\u{XXXX}` 还原；1.0.81 将 URL 查询参数脱敏扩展至 fragment 凭据参数（`#access_token=...`、`#%E5%AF%86%E7%A0%81=...`）；1.0.78 进一步覆盖组合重音、变体选择符、标签字符、`%u{}`/`%U{}`、UTF-16 代理对与 CSS 十六进制转义，705/705 离线对抗性模糊测试覆盖单字符/混合编码、HTML/Markdown 拆分、无 padding/URL-safe Base64 及上述编码变体。
 - ASGI/WSGI 两栈一致的入库扫描、请求压缩解码与有界读取、超限/不可检默认 fail-closed。
 - 模型输出、工具结果与 HTTP JSON/文本/YAML/CSV/TSV/urlencoded 表单/SSE/NDJSON 响应及响应头的确定性脱敏（含结构化敏感字段名、工具结果与结构化 JSON 字符串内嵌 JSON/XML 风格凭据字段及 XML/HTML 凭据属性保守脱敏、urlencoded 表单凭据字段整值脱敏、CSV/TSV 凭据列表头感知整值脱敏、文本内嵌 JSON 风格凭据字段保守脱敏、敏感响应头名称整值脱敏与非敏感响应头值内嵌 JSON/XML 凭据字段保守脱敏）、流式 JSON event/line 与 WebSocket JSON 帧的敏感字段名结构化脱敏、ASGI WebSocket 出站文本帧与 UTF-8/UTF-16 BOM 二进制帧脱敏、ASGI WebSocket 入站帧入库扫描与 close `1008` 阻断、WebSocket `websocket.accept` 与拒绝响应头/正文脱敏（拒绝正文超限 413、无法解码/异常 502，均审计）、ASGI 响应 trailers 头脱敏（脱敏异常按 fail-closed 丢弃、拒绝响应丢弃原 trailers）、WebSocket close reason 文本脱敏（默认 123 字节上限与异常 close `1011`）、按 JSON 字段路径、最近拼接尾部及最近 8 个分片的有界跨帧/跨字段拆分密钥检测（路径尾部 LRU 上限 256），SSE/NDJSON 跨 event/line 拆分密钥终止与审计，以及流式/WebSocket 畸形或截断 JSON 的引号键值凭据字段保守脱敏。
@@ -47,7 +48,7 @@
 - 保持 `fail_closed_on_uninspectable*` / `fail_closed_on_oversize` 默认开启，关闭时必须有审计与告警闭环。
 - 用最小 allowlist 配置路径与 HTTP 白名单，并先用正常知识库与业务响应跑一遍误报评估。
 - 运行 `python scripts/quickstart_rag_guard.py` 与 `python scripts/integration_case.py` 做接入前后核对。
-- 监控审计事件：`ingest_blocked`、`ingest_not_inspected`、`response_not_inspected`、`dlp_redaction`、`tool_call`、`tool_output_blocked`、`tool_manifest_blocked`、`tool_manifest_changed`。
+- 监控审计事件：`ingest_blocked`、`ingest_not_inspected`、`response_not_inspected`、`dlp_redaction`、`tool_call`、`tool_output_blocked`、`tool_manifest_blocked`、`tool_manifest_changed`、`mcp_access_denied`。
 - 若使用外层压缩代理，优先把中间件放在压缩层内侧或关闭代理压缩；中间件已能增量检查 gzip/deflate 压缩 SSE/NDJSON，但外层代理再压缩会形成不支持的编码或不透明的二次压缩。
 - 与认证授权、最小权限运行、受限网络出口、模型侧提示词加固叠加使用。
 

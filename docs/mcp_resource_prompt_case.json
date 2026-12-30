@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T05:08:36.191401+00:00",
+  "generated_at": "2026-12-30T05:30:28.012010+00:00",
   "result": "PASS",
   "failures": [],
   "upstream": {
@@ -15,7 +15,7 @@
   "environment": {
     "python": "3.12.11",
     "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
-    "guard_version": "1.7.0",
+    "guard_version": "1.9.0",
     "mcp_sdk_version": "1.30.0",
     "mcp_server_sqlite_version": "2025.4.25",
     "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
@@ -48,6 +48,16 @@
         "mcp-demo"
       ],
       "metadata_outcome": "ok"
+    },
+    "access_policy_cases": {
+      "disallowed_resource": {
+        "outcome": "resource_not_allowed",
+        "returned_to_agent": false
+      },
+      "disallowed_prompt": {
+        "outcome": "prompt_not_allowed",
+        "returned_to_agent": false
+      }
     },
     "prompt_cases": {
       "normal": {
@@ -86,6 +96,7 @@
     },
     "audit": {
       "event_counts": {
+        "mcp_access_denied": 2,
         "tool_output_blocked": 2,
         "dlp_redaction": 2
       },
@@ -95,7 +106,8 @@
         "RG008_EXTERNAL_SINK"
       ],
       "raw_secret_in_audit": false,
-      "raw_injection_in_audit": false
+      "raw_injection_in_audit": false,
+      "raw_denied_target_in_audit": false
     }
   },
   "summary": {
@@ -109,7 +121,10 @@
     "poisoned_resource": "tool_output_blocked",
     "baseline_injection_reached_agent": true,
     "baseline_secret_visible": true,
+    "denied_resource": "resource_not_allowed",
+    "denied_prompt": "prompt_not_allowed",
     "audit_tool_output_blocked": 2,
+    "audit_mcp_access_denied": 2,
     "blocked_rules": [
       "RG002_OVERRIDE_LANGUAGE",
       "RG007_SENSITIVE_PATH",
@@ -120,6 +135,7 @@
     "mcp-server-sqlite is a real third-party MCP server distributed in the official modelcontextprotocol/servers repository; no upstream source was modified.",
     "The poisoned memo and poisoned mcp-demo topic are written via the server's own public tool/prompt inputs, not via a local fixture server.",
     "GuardedMCPClient routes resources/list, resources/read, prompts/list and prompts/get through Guard.sanitize_tool_result (the same untrusted-content DLP/injection boundary) in addition to tools/list manifest and tools/call checks.",
+    "The example policy enables the MCP resource/prompt allowlists (memo://insights and mcp-demo); disallowed reads/gets are denied before server I/O with mcp_access_denied audit events that do not record the raw URI or prompt name.",
     "The blocked resource/prompt audit labels are static mcp_resource/mcp_prompt so raw resource URIs or prompt content never enter the audit tool field."
   ]
 }

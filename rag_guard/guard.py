@@ -797,6 +797,96 @@ class Guard:
             raise GuardDenied(decision)
         return decision
 
+    @staticmethod
+    def _mcp_normalize_uri(value: str) -> str:
+        """Lower-case only the URI scheme; keep path/content case intact."""
+        sep = value.find("://")
+        if sep <= 0:
+            return value
+        return value[:sep].lower() + value[sep:]
+
+    def mcp_target_allowed(self, kind: str, target: str) -> bool:
+        """Return whether an MCP resource URI or prompt name passes configured allowlists."""
+        if kind == "resource":
+            patterns = self.policy.mcp.allowed_resources
+            if patterns is None:
+                return True
+            normalized = self._mcp_normalize_uri(target)
+            for pattern in patterns:
+                normalized_pattern = self._mcp_normalize_uri(pattern)
+                if normalized_pattern.endswith("*"):
+                    if normalized.startswith(normalized_pattern[:-1]):
+                        return True
+                elif normalized == normalized_pattern:
+                    return True
+            return False
+        if kind == "prompt":
+            patterns = self.policy.mcp.allowed_prompts
+            if patterns is None:
+                return True
+            return target in patterns
+        raise ValueError("MCP access kind must be 'resource' or 'prompt'")
+
+    def enforce_mcp_access(
+        self,
+        kind: str,
+        target: str,
+        *,
+        server: str = "mcp",
+        trace_id: str | None = None,
+    ) -> GuardDecision:
+        """Enforce optional MCP resource/prompt allowlists without logging raw targets."""
+        if kind not in {"resource", "prompt"}:
+            raise ValueError("MCP access kind must be 'resource' or 'prompt'")
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("MCP target must be a non-empty string")
+        trace = trace_id or uuid.uuid4().hex
+        tool = "mcp_resource" if kind == "resource" else "mcp_prompt"
+        if self.mcp_target_allowed(kind, target):
+            self.metrics.scan(source="mcp_access", result="clean", rule=kind, duration_seconds=0.0)
+            if self.policy.audit_log_allowed:
+                self.log_event(
+                    {
+                        "event": "mcp_access",
+                        "trace_id": trace,
+                        "server": server,
+                        "kind": kind,
+                        "decision": "allow",
+                        "code": "ok",
+                        "reason": "allowed by MCP policy",
+                    }
+                )
+            return GuardDecision(
+                allowed=True,
+                code="ok",
+                reason="allowed by MCP policy",
+                tool=tool,
+                trace_id=trace,
+            )
+        code = "resource_not_allowed" if kind == "resource" else "prompt_not_allowed"
+        reason = f"MCP {kind} is not in the configured allowlist"
+        self.metrics.scan(source="mcp_access", result="block", rule=code, duration_seconds=0.0)
+        self.log_event(
+            {
+                "event": "mcp_access_denied",
+                "trace_id": trace,
+                "server": server,
+                "kind": kind,
+                "code": code,
+                "reason": reason,
+                "action": "block",
+            }
+        )
+        raise GuardDenied(
+            GuardDecision(
+                allowed=False,
+                code=code,
+                reason=reason,
+                tool=tool,
+                trace_id=trace,
+            )
+        )
+
     def execute(
         self,
         tool: str,

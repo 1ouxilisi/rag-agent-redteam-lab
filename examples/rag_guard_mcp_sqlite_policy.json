@@ -34,6 +34,14 @@
     "block_changes": true,
     "pinned_sha256": {}
   },
+  "mcp": {
+    "allowed_resources": [
+      "memo://insights"
+    ],
+    "allowed_prompts": [
+      "mcp-demo"
+    ]
+  },
   "dlp": {
     "enabled": true,
     "redaction_label": "[REDACTED]",
