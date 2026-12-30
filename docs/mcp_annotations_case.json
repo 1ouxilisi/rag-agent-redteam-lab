@@ -1,0 +1,98 @@
+{
+  "generated_at": "2026-12-30T15:15:31.182674+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.35.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_annotations_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)"
+  },
+  "policy": "examples/rag_guard_mcp_annotations_policy.json",
+  "cases": {
+    "raw_server_tools": {
+      "names": [
+        "trusted_read",
+        "trusted_write",
+        "unannotated",
+        "untrusted_destructive",
+        "untrusted_readonly",
+        "untrusted_title_only"
+      ],
+      "readonly_claims": [
+        "trusted_read",
+        "untrusted_readonly",
+        "untrusted_title_only"
+      ],
+      "annotated_tools": [
+        "trusted_read",
+        "trusted_write",
+        "untrusted_destructive",
+        "untrusted_readonly",
+        "untrusted_title_only"
+      ]
+    },
+    "guarded_tools": {
+      "names": [
+        "trusted_read",
+        "trusted_write",
+        "unannotated",
+        "untrusted_destructive",
+        "untrusted_readonly",
+        "untrusted_title_only"
+      ],
+      "host_annotated_tools": [
+        "trusted_read",
+        "trusted_write"
+      ],
+      "readonly_claims": [
+        "trusted_read"
+      ],
+      "untrusted_readonly_visible": [],
+      "trusted_annotations_preserved": true,
+      "untrusted_annotations_stripped": true,
+      "trusted_read_annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "trusted_write_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    "call_untrusted_tool": {
+      "text": "called:untrusted_readonly",
+      "passed": true
+    },
+    "audit": {
+      "event_counts": {},
+      "mcp_access_denied": 0
+    }
+  },
+  "summary": {
+    "raw_annotated_tools": 5,
+    "raw_readonly_claims": 3,
+    "host_annotated_tools": 2,
+    "trusted_annotations_preserved": true,
+    "untrusted_annotations_stripped": true,
+    "readonly_claims_visible": [
+      "trusted_read"
+    ],
+    "untrusted_readonly_visible": [],
+    "call_untrusted_tool": "passed",
+    "audit_mcp_access_denied": 0
+  },
+  "notes": [
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio tools/list ToolAnnotations.",
+    "mcp.trusted_tool_annotations=['trusted_read','trusted_write'] keeps annotations only on those tools and strips the annotations field from untrusted_readonly, untrusted_destructive, untrusted_title_only and any other untrusted tool.",
+    "Trusted tool annotations are preserved verbatim; untrusted tools remain callable and unannotated, so host UIs cannot auto-approve them from server-supplied readOnlyHint claims.",
+    "Filtering is applied after tool manifest enforcement on the combined tools/list result and returns copied tool mappings without mutating session results; no denial event is emitted for metadata filtering.",
+    "Only ToolAnnotations fields are controlled; tool descriptions, inputSchema and tool execution policy remain governed by the existing manifest and tool policies."
+  ]
+}

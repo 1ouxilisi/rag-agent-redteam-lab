@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.35.0 — 2026-12-30 — MCP 工具注解信任白名单
+
+- 策略扩展：`MCPPolicy` 新增 `trusted_tool_annotations`（默认 `None` 不启用；空数组移除所有工具注解），按精确工具名匹配，拒绝空白/控制字符与 `*` 通配，解析时去重排序；`rag_guard/policy.py` 的 `to_dict`、`DEFAULT_POLICY_DICT` 与 `_parse_mcp` 同步。
+- 客户端过滤：`GuardedMCPClient.list_tools()` 在跨页合并并执行 `enforce_tool_manifest()` 之后调用 `_filter_tool_annotations()`；不在白名单中的工具（包括名称缺失/非字符串）复制映射并移除 `annotations` 字段（含字符串等畸形非映射值），白名单内工具原样保留服务器声明的 `ToolAnnotations`；不修改 session 返回的原始工具对象，不触发 `GuardDenied` 或审计事件；与图标 URL/MIME 过滤独立生效。
+- 新增协议级案例：`scripts/mcp_annotations_fixture_server.py`（官方 MCP Python SDK 本地受控 fixture，真实 MCP stdio，`tools/list` 混合受信任/未受信任的 `readOnlyHint`、`destructiveHint`、`openWorldHint`、`title` 注解）、`scripts/mcp_annotations_case.py`、`examples/rag_guard_mcp_annotations_policy.json`（`mcp.trusted_tool_annotations=["trusted_read","trusted_write"]`）、`docs/MCP_ANNOTATIONS_CASE.md`、`docs/mcp_annotations_case.json`。结果 `result=PASS`：服务器原始 5 个工具带注解、3 个声明 `readOnlyHint=true`；宿主侧仅 `trusted_read` / `trusted_write` 保留注解，`untrusted_readonly` / `untrusted_destructive` / `untrusted_title_only` 的 `annotations` 被剥离，可见 `readOnlyHint=true` 仅剩 `trusted_read`，未受信任工具零 `readOnlyHint` 泄漏；`call_tool("untrusted_readonly")` 仍返回 `called:untrusted_readonly`；`mcp_access_denied=0`。
+- 文档与版本同步：`docs/rag_guard.md` 3.2 节增加工具注解白名单说明、策略示例增加 `trusted_tool_annotations` 并新增 3.19 节，更新测试计数（`test_rag_guard.py` 284 条、rag-guard 340 条、全仓 438 条）；`docs/rag_guard_threat_model.md`、`README.md`、中英文落地页与 fuzz 报告增加 1.35.0 边界/案例与版本；全部 MCP 协议案例 JSON 与 `docs/rag_guard_fuzz.json` 按 1.35.0 重跑；版本升至 `1.35.0`（`pyproject.toml`、`rag_guard/__init__.py`、SARIF 默认版本、Webhook User-Agent、release workflow 默认标签、`CITATION.cff`、`docs/openapi.json` 与文档）。
+- 测试与验证：`test_mcp_policy_defaults_roundtrip_and_validation` 扩展 `trusted_tool_annotations` 默认/往返/归一化与 5 类非法值，新增 `TestGuardedMCPClientAnnotations.test_guarded_mcp_client_filters_untrusted_tool_annotations` 1 条（受信任工具注解保留、未受信任/畸形注解剥离且不改原始 session 对象、默认策略保持原行为、空白名单全剥离、无拒绝审计）；rag-guard 单测 340 条（`test_rag_guard.py` 284 + `test_rag_guard_ops.py` 11 + `test_rag_guard_rbac.py` 7 + `test_alerts.py` 36 + `wsgi_errors` 2），全仓离线单测 438 条；rag-guard fuzz `705/705`；新增 `mcp_annotations_case.py` 与既有 MCP 协议案例均 `PASS`；`ruff`/`selfcheck` 通过；全仓门禁 `41/41 steps in 359.2s`，`Ran 438 tests in 79.598s`，functional checks `56/56`（日志 `/tmp/rag-guard-check-135.log`）。
+
 ## v1.34.0 — 2026-12-30 — MCP sampling 上下文与 token 策略
 
 - 策略扩展：`MCPPolicy` 新增 `allowed_sampling_context`（默认 `None` 不启用；条目限 `none`/`thisServer`/`allServers`，去重排序）与 `max_sampling_tokens`（默认 `None`；正整数上限），`rag_guard/policy.py` 的 `to_dict`、`DEFAULT_POLICY_DICT` 与 `_parse_mcp` 同步并校验类型/取值。

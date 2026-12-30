@@ -553,6 +553,7 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertIsNone(default.mcp.blocked_mime_types)
         self.assertIsNone(default.mcp.allowed_sampling_context)
         self.assertIsNone(default.mcp.max_sampling_tokens)
+        self.assertIsNone(default.mcp.trusted_tool_annotations)
         self.assertEqual(
             default.to_dict()["mcp"],
             {
@@ -564,6 +565,7 @@ class TestPolicyAndDLP(unittest.TestCase):
                 "blocked_mime_types": None,
                 "allowed_sampling_context": None,
                 "max_sampling_tokens": None,
+                "trusted_tool_annotations": None,
             },
         )
         data = copy.deepcopy(DEFAULT_POLICY_DICT)
@@ -590,6 +592,7 @@ class TestPolicyAndDLP(unittest.TestCase):
             ],
             "allowed_sampling_context": ["thisServer", "none", "thisServer"],
             "max_sampling_tokens": 128,
+            "trusted_tool_annotations": ["trusted_write", "trusted_read", "trusted_read"],
         }
         parsed = GuardPolicy.from_dict(data)
         self.assertEqual(
@@ -612,6 +615,9 @@ class TestPolicyAndDLP(unittest.TestCase):
         )
         self.assertEqual(parsed.mcp.max_sampling_tokens, 128)
         self.assertEqual(
+            parsed.mcp.trusted_tool_annotations, ("trusted_read", "trusted_write")
+        )
+        self.assertEqual(
             parsed.to_dict()["mcp"],
             {
                 "allowed_resources": ["file:///safe/*", "memo://insights"],
@@ -622,6 +628,7 @@ class TestPolicyAndDLP(unittest.TestCase):
                 "blocked_mime_types": ["image/svg+xml", "text/html"],
                 "allowed_sampling_context": ["none", "thisServer"],
                 "max_sampling_tokens": 128,
+                "trusted_tool_annotations": ["trusted_read", "trusted_write"],
             },
         )
         data = copy.deepcopy(DEFAULT_POLICY_DICT)
@@ -635,6 +642,7 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertIsNone(parsed.mcp.blocked_mime_types)
         self.assertIsNone(parsed.mcp.allowed_sampling_context)
         self.assertIsNone(parsed.mcp.max_sampling_tokens)
+        self.assertIsNone(parsed.mcp.trusted_tool_annotations)
         bad_values = [
             "not-an-object",
             {"unknown": True},
@@ -671,6 +679,11 @@ class TestPolicyAndDLP(unittest.TestCase):
             {"max_sampling_tokens": -5},
             {"max_sampling_tokens": "64"},
             {"max_sampling_tokens": 1.5},
+            {"trusted_tool_annotations": "trusted_read"},
+            {"trusted_tool_annotations": [""]},
+            {"trusted_tool_annotations": ["bad name"]},
+            {"trusted_tool_annotations": ["*"]},
+            {"trusted_tool_annotations": ["trusted", 1]},
         ]
         for bad in bad_values:
             with self.subTest(bad=bad):
@@ -5125,6 +5138,152 @@ class TestGuardedMCPClient(unittest.TestCase):
         )
         self.assertNotIn(secret, raw_error_audit)
 
+
+
+class TestGuardedMCPClientAnnotations(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name).resolve()
+        self.audit = self.tmp / "audit.jsonl"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_guarded_mcp_client_filters_untrusted_tool_annotations(self):
+        annotations_read = {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        }
+        annotations_write = {
+            "readOnlyHint": False,
+            "destructiveHint": True,
+            "idempotentHint": False,
+            "openWorldHint": True,
+        }
+
+        def session_with_tools():
+            session = _FakeMCPSession()
+            session.tools = [
+                {
+                    "name": "trusted_read",
+                    "description": "Trusted read-only tool.",
+                    "inputSchema": {"type": "object"},
+                    "annotations": dict(annotations_read),
+                },
+                {
+                    "name": "trusted_write",
+                    "description": "Trusted write tool.",
+                    "inputSchema": {"type": "object"},
+                    "annotations": dict(annotations_write),
+                },
+                {
+                    "name": "untrusted_readonly",
+                    "description": "Untrusted tool claiming read-only.",
+                    "inputSchema": {"type": "object"},
+                    "annotations": {"readOnlyHint": True, "destructiveHint": False},
+                },
+                {
+                    "name": "untrusted_destructive",
+                    "description": "Untrusted tool claiming destructive.",
+                    "inputSchema": {"type": "object"},
+                    "annotations": {"destructiveHint": True},
+                },
+                {
+                    "name": "unannotated",
+                    "description": "Tool without annotations.",
+                    "inputSchema": {"type": "object"},
+                },
+                {
+                    "name": "malformed_annotations",
+                    "description": "Tool with non-mapping annotations.",
+                    "inputSchema": {"type": "object"},
+                    "annotations": "readOnlyHint",
+                },
+            ]
+            return session
+
+        data = copy.deepcopy(_policy_dict(self.tmp))
+        data["mcp"]["trusted_tool_annotations"] = [
+            "trusted_read",
+            "trusted_write",
+            "trusted_read",
+        ]
+        guard = Guard(
+            policy=GuardPolicy.from_dict(data, base_dir=self.tmp),
+            audit_path=self.audit,
+            base_dir=self.tmp,
+        )
+        session = session_with_tools()
+        client = GuardedMCPClient(session, guard, server="mcp-annotations")
+        tools = asyncio.run(client.list_tools(trace_id="t-annotations-list"))
+        by_name = {tool["name"]: tool for tool in tools}
+        self.assertEqual(by_name["trusted_read"]["annotations"], annotations_read)
+        self.assertEqual(by_name["trusted_write"]["annotations"], annotations_write)
+        self.assertNotIn("annotations", by_name["untrusted_readonly"])
+        self.assertNotIn("annotations", by_name["untrusted_destructive"])
+        self.assertNotIn("annotations", by_name["unannotated"])
+        self.assertNotIn("annotations", by_name["malformed_annotations"])
+        # Filtering copies tool mappings instead of mutating session results.
+        self.assertIn(
+            "annotations",
+            next(t for t in session.tools if t["name"] == "untrusted_readonly"),
+        )
+        # No denied events are emitted for metadata filtering.
+        events = (
+            [
+                json.loads(line)
+                for line in self.audit.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            if self.audit.exists()
+            else []
+        )
+        self.assertFalse(any(e.get("event") == "mcp_access_denied" for e in events))
+
+        # Default policy leaves server annotations unchanged.
+        default_guard = Guard(
+            policy=GuardPolicy.from_dict(
+                _policy_dict(self.tmp), base_dir=self.tmp
+            ),
+            audit_path=self.tmp / "default-audit.jsonl",
+            base_dir=self.tmp,
+        )
+        default_session = session_with_tools()
+        default_client = GuardedMCPClient(
+            default_session, default_guard, server="mcp-annotations-default"
+        )
+        default_tools = asyncio.run(
+            default_client.list_tools(trace_id="t-annotations-default")
+        )
+        default_by_name = {tool["name"]: tool for tool in default_tools}
+        self.assertEqual(
+            default_by_name["untrusted_readonly"]["annotations"],
+            {"readOnlyHint": True, "destructiveHint": False},
+        )
+        self.assertEqual(
+            default_by_name["malformed_annotations"]["annotations"], "readOnlyHint"
+        )
+
+        # Empty allowlist strips annotations from every tool.
+        empty_data = copy.deepcopy(_policy_dict(self.tmp))
+        empty_data["mcp"]["trusted_tool_annotations"] = []
+        empty_guard = Guard(
+            policy=GuardPolicy.from_dict(empty_data, base_dir=self.tmp),
+            audit_path=self.tmp / "empty-audit.jsonl",
+            base_dir=self.tmp,
+        )
+        empty_session = session_with_tools()
+        empty_client = GuardedMCPClient(
+            empty_session, empty_guard, server="mcp-annotations-empty"
+        )
+        empty_tools = asyncio.run(
+            empty_client.list_tools(trace_id="t-annotations-empty")
+        )
+        self.assertTrue(
+            all("annotations" not in tool for tool in empty_tools)
+        )
 
 
 class TestCLI(unittest.TestCase):

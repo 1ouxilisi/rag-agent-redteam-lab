@@ -662,9 +662,11 @@ class GuardedMCPClient:
             seen.add(next_cursor)
             cursor = next_cursor
         self.guard.enforce_tool_manifest(tools, server=self.server, trace_id=trace_id)
-        return [
-            self._filter_icon_entries(tool) for tool in tools
-        ] if self._metadata_filter_active() else tools
+        if self._metadata_filter_active():
+            tools = [self._filter_icon_entries(tool) for tool in tools]
+        if self.guard.policy.mcp.trusted_tool_annotations is not None:
+            tools = [self._filter_tool_annotations(tool) for tool in tools]
+        return tools
 
     async def call_tool(
         self,
@@ -705,6 +707,30 @@ class GuardedMCPClient:
             self.guard.policy.mcp.allowed_icon_urls is not None
             or self.guard.policy.mcp.blocked_mime_types is not None
         )
+
+    def _filter_tool_annotations(self, item: Any) -> Any:
+        """Keep ``ToolAnnotations`` only for policy-trusted MCP tool names.
+
+        ``ToolAnnotations`` are untrusted server claims (``readOnlyHint``,
+        ``destructiveHint``, ``idempotentHint``, ``openWorldHint``) that host UIs
+        may use for auto-approval.  When ``mcp.trusted_tool_annotations`` is
+        configured, any tool not named in that allowlist has its ``annotations``
+        field removed (including malformed non-mapping values); trusted tools are
+        returned unchanged.
+        """
+        trusted = self.guard.policy.mcp.trusted_tool_annotations
+        if (
+            trusted is None
+            or not isinstance(item, Mapping)
+            or "annotations" not in item
+        ):
+            return item
+        name = item.get("name")
+        if isinstance(name, str) and name in trusted:
+            return item
+        result = dict(item)
+        result.pop("annotations", None)
+        return result
 
     def _filter_icon_entries(self, item: Any) -> Any:
         """Drop server-supplied ``icons`` entries disallowed by metadata policy.

@@ -96,6 +96,10 @@ class MCPPolicy:
     ``allServers``; a missing value is treated as ``none``), and
     ``max_sampling_tokens`` caps the request ``maxTokens`` before the host
     sampling callback runs.
+    ``trusted_tool_annotations`` limits which MCP tool names may expose
+    server-provided ``ToolAnnotations`` (``readOnlyHint`` / ``destructiveHint``
+    / ``openWorldHint`` / ``idempotentHint``); other tools have their
+    ``annotations`` stripped before the host sees ``tools/list``.
     """
 
     allowed_resources: tuple[str, ...] | None = None
@@ -106,6 +110,7 @@ class MCPPolicy:
     blocked_mime_types: tuple[str, ...] | None = None
     allowed_sampling_context: tuple[str, ...] | None = None
     max_sampling_tokens: int | None = None
+    trusted_tool_annotations: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -264,6 +269,11 @@ class GuardPolicy:
                     else None
                 ),
                 "max_sampling_tokens": self.mcp.max_sampling_tokens,
+                "trusted_tool_annotations": (
+                    list(self.mcp.trusted_tool_annotations)
+                    if self.mcp.trusted_tool_annotations is not None
+                    else None
+                ),
             },
             "input": {
                 "scan_injection": self.input.scan_injection,
@@ -333,6 +343,7 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         "blocked_mime_types": None,
         "allowed_sampling_context": None,
         "max_sampling_tokens": None,
+        "trusted_tool_annotations": None,
     },
     "input": {"scan_injection": True, "block_injection": True},
     "dlp": {
@@ -541,6 +552,7 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         "blocked_mime_types",
         "allowed_sampling_context",
         "max_sampling_tokens",
+        "trusted_tool_annotations",
     }
     if unknown:
         raise PolicyError(f"unknown mcp keys: {sorted(unknown)}")
@@ -618,6 +630,9 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         blocked_mime_types=parse_mime_types("blocked_mime_types"),
         allowed_sampling_context=parse_sampling_context(),
         max_sampling_tokens=parse_max_sampling_tokens(),
+        trusted_tool_annotations=parse_targets(
+            "trusted_tool_annotations", resource=False
+        ),
     )
 
 
