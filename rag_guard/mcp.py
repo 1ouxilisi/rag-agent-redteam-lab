@@ -19,8 +19,11 @@ to ``message_handler`` (progress, resource updates, list-changed notices, loggin
 other ``notifications/*`` methods) are guarded by ``guarded_message_handler``.
 ``GuardedMCPClient.subscribe_resource`` / ``unsubscribe_resource`` enforce the
 ``mcp.allowed_resources`` allowlist before sending ``resources/subscribe`` and
-``resources/unsubscribe`` requests. ``mcp.allowed_roots`` optionally filters which
-host roots are exposed to servers in ``roots/list`` responses.
+``resources/unsubscribe`` requests. Server JSON-RPC error payloads (``McpError``)
+raised by wrapped client calls are sanitized through the ``mcp_error`` channel so
+secrets are redacted and prompt injection is blocked before reaching the host.
+``mcp.allowed_roots`` optionally filters which host roots are exposed to servers
+in ``roots/list`` responses.
 """
 
 from __future__ import annotations
@@ -312,12 +315,26 @@ def guarded_message_handler(
     return wrapped
 
 
+def _is_mcp_error(exc: BaseException) -> bool:
+    """Return True for ``mcp.shared.exceptions.McpError`` without importing mcp."""
+    if not any(cls.__name__ == "McpError" for cls in type(exc).__mro__):
+        return False
+    error = getattr(exc, "error", None)
+    return (
+        error is not None
+        and hasattr(error, "code")
+        and hasattr(error, "message")
+    )
+
+
 class GuardedMCPClient:
     """Wrap an initialized MCP ``ClientSession`` with rag-guard boundaries.
 
     The session is duck-typed (async ``list_tools``, ``call_tool``, ``list_resources``,
-    ``read_resource``, ``list_resource_templates``, ``list_prompts``, ``get_prompt``,
-    ``complete``); this module does not import the optional ``mcp`` package.
+    ``read_resource``, ``subscribe_resource``, ``unsubscribe_resource``,
+    ``list_resource_templates``, ``list_prompts``, ``get_prompt``, ``complete``);
+    this module does not import the optional ``mcp`` package. Server ``McpError``
+    payloads are sanitized on the ``mcp_error`` channel.
     """
 
     def __init__(self, session: Any, guard: Guard, *, server: str = "mcp") -> None:
@@ -325,9 +342,55 @@ class GuardedMCPClient:
         self.guard = guard
         self.server = _require_non_empty(server, "server")
 
+    async def _call_session(self, method: str, *args: Any, trace_id: str | None = None) -> Any:
+        try:
+            return await getattr(self.session, method)(*args)
+        except Exception as exc:
+            if not _is_mcp_error(exc):
+                raise
+            raise self._guard_mcp_error(exc, trace_id=trace_id) from None
+
+    def _guard_mcp_error(self, exc: BaseException, *, trace_id: str | None) -> BaseException:
+        error = getattr(exc, "error", None)
+        raw_message = str(getattr(error, "message", ""))
+        raw_data = _to_plain(getattr(error, "data", None))
+        clean = self.guard.sanitize_tool_result(
+            {
+                "code": getattr(error, "code", None),
+                "message": raw_message,
+                "data": raw_data,
+            },
+            tool="mcp_error",
+            trace_id=trace_id,
+        )
+        if not isinstance(clean, Mapping):
+            return exc
+        message = str(clean.get("message", ""))
+        data = clean.get("data")
+        if message == raw_message and data == raw_data:
+            return exc
+        try:
+            error.message = message
+            error.data = data
+            exc.args = (message,)
+            return exc
+        except Exception:
+            try:
+                new_error = error.model_copy(
+                    update={"message": message, "data": data}
+                )
+            except Exception:
+                return exc
+            try:
+                new_exc = type(exc)(new_error)
+            except Exception:
+                return exc
+            new_exc.__cause__ = exc.__cause__
+            return new_exc
+
     async def list_tools(self, *, trace_id: str | None = None) -> list[dict[str, Any]]:
         """Fetch ``tools/list``, enforce the manifest policy, and return plain tools."""
-        raw = await self.session.list_tools()
+        raw = await self._call_session("list_tools", trace_id=trace_id)
         plain = _to_plain(raw)
         if isinstance(plain, Mapping):
             tools = plain.get("tools")
@@ -347,7 +410,9 @@ class GuardedMCPClient:
     ) -> Any:
         """Check a tool call policy, execute it, and sanitize its result."""
         decision = self.guard.enforce_tool_call(name, arguments or {}, trace_id=trace_id)
-        raw = await self.session.call_tool(name, decision.sanitized_args)
+        raw = await self._call_session(
+            "call_tool", name, decision.sanitized_args, trace_id=decision.trace_id
+        )
         return self.guard.sanitize_tool_result(
             _to_plain(raw), tool=name, trace_id=decision.trace_id
         )
@@ -383,7 +448,7 @@ class GuardedMCPClient:
 
     async def list_resources(self, *, trace_id: str | None = None) -> Any:
         """Fetch ``resources/list``; filter by allowlist then guard untrusted metadata."""
-        raw = await self.session.list_resources()
+        raw = await self._call_session("list_resources", trace_id=trace_id)
         plain = self._filter_listing(
             _to_plain(raw), kind="resource", key="resources", field="uri"
         )
@@ -397,7 +462,9 @@ class GuardedMCPClient:
         decision = self.guard.enforce_mcp_access(
             "resource", uri, server=self.server, trace_id=trace_id
         )
-        raw = await self.session.read_resource(uri)
+        raw = await self._call_session(
+            "read_resource", uri, trace_id=decision.trace_id
+        )
         return self.guard.sanitize_tool_result(
             _to_plain(raw), tool="mcp_resource", trace_id=decision.trace_id
         )
@@ -410,7 +477,9 @@ class GuardedMCPClient:
         decision = self.guard.enforce_mcp_access(
             "resource", uri, server=self.server, trace_id=trace_id
         )
-        raw = await self.session.subscribe_resource(uri)
+        raw = await self._call_session(
+            "subscribe_resource", uri, trace_id=decision.trace_id
+        )
         return self.guard.sanitize_tool_result(
             _to_plain(raw), tool="mcp_resource", trace_id=decision.trace_id
         )
@@ -423,14 +492,16 @@ class GuardedMCPClient:
         decision = self.guard.enforce_mcp_access(
             "resource", uri, server=self.server, trace_id=trace_id
         )
-        raw = await self.session.unsubscribe_resource(uri)
+        raw = await self._call_session(
+            "unsubscribe_resource", uri, trace_id=decision.trace_id
+        )
         return self.guard.sanitize_tool_result(
             _to_plain(raw), tool="mcp_resource", trace_id=decision.trace_id
         )
 
     async def list_resource_templates(self, *, trace_id: str | None = None) -> Any:
         """Fetch ``resources/templates/list``; filter by allowlist then guard metadata."""
-        raw = await self.session.list_resource_templates()
+        raw = await self._call_session("list_resource_templates", trace_id=trace_id)
         plain = self._filter_listing(
             _to_plain(raw),
             kind="resource",
@@ -443,7 +514,7 @@ class GuardedMCPClient:
 
     async def list_prompts(self, *, trace_id: str | None = None) -> Any:
         """Fetch ``prompts/list``; filter by allowlist then guard untrusted metadata."""
-        raw = await self.session.list_prompts()
+        raw = await self._call_session("list_prompts", trace_id=trace_id)
         plain = self._filter_listing(
             _to_plain(raw), kind="prompt", key="prompts", field="name"
         )
@@ -463,8 +534,11 @@ class GuardedMCPClient:
         decision = self.guard.enforce_mcp_access(
             "prompt", name, server=self.server, trace_id=trace_id
         )
-        raw = await self.session.get_prompt(
-            name, dict(arguments) if arguments is not None else None
+        raw = await self._call_session(
+            "get_prompt",
+            name,
+            dict(arguments) if arguments is not None else None,
+            trace_id=decision.trace_id,
         )
         return self.guard.sanitize_tool_result(
             _to_plain(raw), tool="mcp_prompt", trace_id=decision.trace_id
@@ -509,10 +583,16 @@ class GuardedMCPClient:
             kind, target, server=self.server, trace_id=trace_id
         )
         if plain_context is None:
-            raw = await self.session.complete(ref, dict(plain_argument))
+            raw = await self._call_session(
+                "complete", ref, dict(plain_argument), trace_id=decision.trace_id
+            )
         else:
-            raw = await self.session.complete(
-                ref, dict(plain_argument), dict(plain_context)
+            raw = await self._call_session(
+                "complete",
+                ref,
+                dict(plain_argument),
+                dict(plain_context),
+                trace_id=decision.trace_id,
             )
         return self.guard.sanitize_tool_result(
             _to_plain(raw), tool="mcp_completion", trace_id=decision.trace_id
