@@ -9,10 +9,11 @@ MCP servers can send untrusted prompt context through six channels: tool manifes
 boundary before data is returned to the agent. Optional ``GuardPolicy.mcp``
 allowlists additionally gate resource reads, prompt fetches, and completions before
 server I/O and filter ``resources/list``, ``resources/templates/list``, and
-``prompts/list`` metadata. Server-initiated ``sampling/createMessage`` requests and
-``notifications/message`` log notifications are guarded by the callback wrappers
-``guarded_sampling_callback`` and ``guarded_logging_callback``, which are passed to
-the MCP ``ClientSession`` constructor by the host.
+``prompts/list`` metadata. Server-initiated ``sampling/createMessage`` requests,
+``elicitation/create`` user-input requests, and ``notifications/message`` log
+notifications are guarded by the callback wrappers ``guarded_sampling_callback``,
+``guarded_elicitation_callback``, and ``guarded_logging_callback``, which are passed
+to the MCP ``ClientSession`` constructor by the host.
 """
 
 from __future__ import annotations
@@ -87,6 +88,41 @@ def guarded_sampling_callback(
         raw_result = await callback(context, safe_params)
         clean_result = guard.sanitize_tool_result(
             _to_plain(raw_result), tool="mcp_sampling_result", trace_id=trace_id
+        )
+        return _rebuild_like(raw_result, clean_result)
+
+    return wrapped
+
+
+def guarded_elicitation_callback(
+    callback: Callable[..., Any],
+    guard: Guard,
+    *,
+    trace_id: str | None = None,
+) -> Callable[..., Any]:
+    """Wrap an MCP ``elicitation_callback`` with inbound and outbound guardrails.
+
+    Server-initiated ``elicitation/create`` requests carry untrusted user-facing
+    ``message`` text, form ``requestedSchema`` metadata, or a URL-mode ``url``.
+    Incoming params are DLP-redacted and scanned for prompt injection with the fixed
+    audit label ``mcp_elicitation`` before the host displays them to the user. The
+    ``ElicitResult`` (or ``ErrorData``) returned to the server is then sanitized with
+    ``mcp_elicitation_result`` so user-entered secrets are redacted and injection
+    payloads are blocked before egress. Injection blocks raise ``GuardDenied``
+    before the callback or response is sent.
+    """
+    if not callable(callback):
+        raise TypeError("elicitation callback must be callable")
+
+    @wraps(callback)
+    async def wrapped(context: Any, params: Any) -> Any:
+        clean_params = guard.sanitize_tool_result(
+            _to_plain(params), tool="mcp_elicitation", trace_id=trace_id
+        )
+        safe_params = _rebuild_like(params, clean_params)
+        raw_result = await callback(context, safe_params)
+        clean_result = guard.sanitize_tool_result(
+            _to_plain(raw_result), tool="mcp_elicitation_result", trace_id=trace_id
         )
         return _rebuild_like(raw_result, clean_result)
 
