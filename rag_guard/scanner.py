@@ -7,7 +7,6 @@ characters removed) so hidden or obfuscated variants are caught by the same rule
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import os
 import re
@@ -17,6 +16,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .dlp import (
+    _iter_base64_layers,
     deobfuscate_text,
     find_secret_literal_spans,
     redact_text,
@@ -407,32 +407,27 @@ def _scan_encoded_payloads(
         token = match.group(0)
         if not re.search(r"[A-Za-z]", token):
             continue
-        normalized = token.translate(_BASE64_URLSAFE_TRANSLATION)
-        if len(normalized) % 4 == 1:
-            continue
-        try:
-            raw = base64.b64decode(normalized + "=" * (-len(normalized) % 4), validate=True)
-        except Exception:
-            continue
-        if len(raw) < 8:
-            continue
-        try:
-            decoded = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            continue
-        printable = sum(1 for ch in decoded if ch.isprintable() or ch in "\r\n\t")
-        if printable / max(1, len(decoded)) < 0.85:
-            continue
-        if _has_injection_signals(decoded):
-            sink.add("RG011_ENCODED_PAYLOAD", "high", "Base64 解码后包含注入/工具调用指令", match.start(), match.end())
-        if has_secret(decoded):
-            sink.add(
-                "RG012_SECRET_LITERAL",
-                "high",
-                "Base64 编码载荷解码后包含密钥字面量",
-                match.start(),
-                match.end(),
-            )
+        for layer_index, raw in enumerate(_iter_base64_layers(token)):
+            try:
+                decoded = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            if _has_injection_signals(decoded):
+                sink.add(
+                    "RG011_ENCODED_PAYLOAD",
+                    "high",
+                    f"Base64 第 {layer_index + 1} 层解码后包含注入/工具调用指令",
+                    match.start(),
+                    match.end(),
+                )
+            if has_secret(decoded):
+                sink.add(
+                    "RG012_SECRET_LITERAL",
+                    "high",
+                    f"Base64 第 {layer_index + 1} 层解码后包含密钥字面量",
+                    match.start(),
+                    match.end(),
+                )
 
     for match in _UNICODE_ESCAPE_RE.finditer(text):
         try:

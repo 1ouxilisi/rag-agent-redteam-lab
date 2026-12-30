@@ -18,6 +18,7 @@ __version__ = "1.1.0"
 from .audit import AuditLogger
 from .dlp import Redactor, redact_text
 from .guard import Guard, GuardDecision, GuardDenied
+from .metrics import GuardMetrics, MetricsRegistry
 from .middleware import GuardMiddleware, RAGGuardMiddleware
 from .policy import GuardPolicy, PolicyError, default_policy, load_policy
 from .scanner import Finding, ScanResult, results_to_sarif, scan_file, scan_paths, scan_text
@@ -34,6 +35,8 @@ __all__ = [
     "GuardMiddleware",
     "GuardWSGIMiddleware",
     "GuardPolicy",
+    "GuardMetrics",
+    "MetricsRegistry",
     "PolicyError",
     "RAGGuardMiddleware",
     "RAGGuardWSGIMiddleware",

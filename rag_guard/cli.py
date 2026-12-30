@@ -178,6 +178,35 @@ def _cmd_init_policy(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_check_input(args: argparse.Namespace) -> int:
+    policy = _read_policy(args.policy)
+    if policy is None:
+        return EXIT_ERROR
+    if args.text is not None and args.file is not None:
+        print("rag-guard: use either --text or --file, not both", file=sys.stderr)
+        return EXIT_ERROR
+    try:
+        if args.text is not None:
+            text = args.text
+        elif args.file is not None:
+            text = Path(args.file).read_text(encoding="utf-8")
+        else:
+            text = sys.stdin.read()
+    except OSError as exc:
+        print(f"rag-guard: cannot read input: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    guard = Guard(policy=policy, audit_path=args.audit_log, base_dir=args.base_dir)
+    result = guard.scan_input(text, source=args.source, trace_id=args.trace_id)
+    payload = {
+        "allowed": not (result.blocked and policy.input.block_injection),
+        "blocked": result.blocked,
+        "source": args.source,
+        "findings": [finding.to_dict() for finding in result.findings],
+    }
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    return EXIT_BLOCKED if payload["blocked"] and policy.input.block_injection else EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="rag-guard",
@@ -214,6 +243,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="parse input as JSON and redact credential-named object fields as well as secret values",
     )
     redact_p.set_defaults(func=_cmd_redact)
+
+    input_p = sub.add_parser("check-input", help="scan user/model input before tool execution")
+    input_p.add_argument("--text")
+    input_p.add_argument("--file")
+    input_p.add_argument("--source", default="user_input")
+    input_p.add_argument("--policy", help="policy JSON path")
+    input_p.add_argument("--trace-id")
+    input_p.add_argument("--audit-log", help="append JSONL audit events to this file")
+    input_p.add_argument("--base-dir", help="base directory for policy-relative paths")
+    input_p.set_defaults(func=_cmd_check_input)
 
     init_p = sub.add_parser("init-policy", help="write a default policy JSON template")
     init_p.add_argument("output", nargs="?", default="rag_guard_policy.json")

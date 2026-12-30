@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import csv
 import html
 import io
@@ -87,11 +89,57 @@ _HTML_TAG_ANY_RE = re.compile(r"</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>")
 _MARKDOWN_DELIMITERS = frozenset({"*", "`", "~"})
 _PERCENT_BRACE_ESCAPE_RE = re.compile(r"%[uU]\{([0-9a-fA-F]{1,6})\}")
 _CSS_ESCAPE_RE = re.compile(r"\\([0-9a-fA-F]{1,6})(?:[ \t\n\r\f]+|;)")
+_BASE64_TOKEN_RE = re.compile(r"[A-Za-z0-9+/_-]{16,}={0,2}")
+_BASE64_URLSAFE_TRANSLATION = str.maketrans("-_", "+/")
+_BASE64_MAX_ROUNDS = 8
+_BASE64_MIN_BYTES = 8
 
 
 def _is_ignorable_char(ch: str) -> bool:
     """Whether a character can split a token without carrying semantic content."""
     return ch in _DLP_INVISIBLE or unicodedata.category(ch) in {"Mn", "Me", "Cf"}
+
+
+def _b64_decode_token(token: str) -> bytes | None:
+    """Decode one padded or unpadded standard/URL-safe Base64 token."""
+    normalized = token.translate(_BASE64_URLSAFE_TRANSLATION)
+    if len(normalized) % 4 == 1:
+        return None
+    try:
+        return base64.b64decode(
+            normalized + "=" * (-len(normalized) % 4), validate=True
+        )
+    except (binascii.Error, ValueError):
+        return None
+
+
+def _is_printable_utf8(data: bytes) -> bool:
+    try:
+        decoded = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    printable = sum(1 for ch in decoded if ch.isprintable() or ch in "\r\n\t")
+    return printable / max(1, len(decoded)) >= 0.85
+
+
+def _iter_base64_layers(token: str) -> Iterable[bytes]:
+    """Yield each valid, text-like Base64 layer, bounded by length and rounds."""
+    current = token
+    seen: set[str] = set()
+    for _ in range(_BASE64_MAX_ROUNDS):
+        if current in seen:
+            break
+        seen.add(current)
+        raw = _b64_decode_token(current)
+        if raw is None or len(raw) < _BASE64_MIN_BYTES or not _is_printable_utf8(raw):
+            break
+        yield raw
+        try:
+            current = raw.decode("utf-8").strip()
+        except UnicodeDecodeError:
+            break
+        if not _BASE64_TOKEN_RE.fullmatch(current):
+            break
 
 
 def _decode_percent_brace(text: str, index: int) -> tuple[str, int] | None:
@@ -334,6 +382,28 @@ def _literal_spans_on_decoded(
     return spans
 
 
+def _base64_secret_spans(
+    text: str, extra_patterns: Iterable[re.Pattern[str]]
+) -> list[tuple[int, int]]:
+    """Map secrets found at any Base64 layer back to the original encoded token."""
+    spans: list[tuple[int, int]] = []
+    for match in _BASE64_TOKEN_RE.finditer(text):
+        token = match.group(0)
+        if not re.search(r"[A-Za-z]", token):
+            continue
+        for layer in _iter_base64_layers(token):
+            decoded = layer.decode("utf-8")
+            layer_spans = _literal_spans_on_decoded(decoded, extra_patterns)
+            if not layer_spans:
+                continue
+            # The whole encoded token is the opaque carrier. Replacing only a
+            # substring would leave the secret recoverable from the remaining
+            # Base64 alphabet, so redact the complete token once.
+            spans.append(match.span())
+            break
+    return spans
+
+
 def _redaction_spans_on_decoded(
     text: str, extra_patterns: Iterable[re.Pattern[str]], label: str
 ) -> list[tuple[int, int]]:
@@ -436,6 +506,7 @@ def find_secret_literal_spans(
             continue
     decoded, source_spans = deobfuscate_text(text, strip_markup=True)
     spans = _decoded_to_original_spans(_literal_spans_on_decoded(decoded, extra), source_spans)
+    spans.extend(_base64_secret_spans(text, extra))
     spans = _expand_ignorable_edges(text, spans)
     return sorted(set(spans))
 
@@ -947,6 +1018,7 @@ class Redactor:
             clean = "".join(pieces)
         decoded, source_spans = deobfuscate_text(clean, strip_markup=True)
         decoded_spans = _redaction_spans_on_decoded(decoded, self._extra, self.label)
+        decoded_spans.extend(_base64_secret_spans(clean, self._extra))
         merged = _merge_spans(
             _expand_ignorable_edges(
                 text,
@@ -2137,6 +2209,7 @@ class Redactor:
             return []
         decoded, source_spans = deobfuscate_text(text, strip_markup=True)
         decoded_spans = _redaction_spans_on_decoded(decoded, self._extra, self.label)
+        decoded_spans.extend(_base64_secret_spans(text, self._extra))
         spans = set(_decoded_to_original_spans(decoded_spans, source_spans))
         spans.update(self._query_credential_spans(text))
         return sorted(spans)

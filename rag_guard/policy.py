@@ -69,10 +69,19 @@ class ToolResultPolicy:
 
 
 @dataclass(frozen=True)
+class InputPolicy:
+    """Prompt-injection policy for user/model input before tool execution."""
+
+    scan_injection: bool = True
+    block_injection: bool = True
+
+
+@dataclass(frozen=True)
 class GuardPolicy:
     scan: ScanPolicy = field(default_factory=ScanPolicy)
     tools: Mapping[str, ToolPolicy] = field(default_factory=dict)
     tool_results: ToolResultPolicy = field(default_factory=ToolResultPolicy)
+    input: InputPolicy = field(default_factory=InputPolicy)
     dlp_enabled: bool = True
     redaction_label: str = "[REDACTED]"
     extra_dlp_patterns: tuple[str, ...] = ()
@@ -89,7 +98,7 @@ class GuardPolicy:
         if version != SUPPORTED_VERSION:
             raise PolicyError(f"unsupported policy version {version!r}; expected {SUPPORTED_VERSION}")
 
-        allowed_top = {"version", "scan", "tools", "tool_results", "dlp", "audit"}
+        allowed_top = {"version", "scan", "tools", "tool_results", "input", "dlp", "audit"}
         unknown_top = set(data) - allowed_top
         if unknown_top:
             raise PolicyError(f"unknown top-level policy keys: {sorted(unknown_top)}")
@@ -97,6 +106,7 @@ class GuardPolicy:
         scan = _parse_scan(data.get("scan", {}))
         tools = _parse_tools(data.get("tools", {}), base)
         tool_results = _parse_tool_results(data.get("tool_results", {}))
+        input_policy = _parse_input(data.get("input", {}))
         dlp, extra, extra_keys = _parse_dlp(data.get("dlp", {}))
         audit = data.get("audit", {})
         if not isinstance(audit, Mapping):
@@ -112,6 +122,7 @@ class GuardPolicy:
             scan=scan,
             tools=tools,
             tool_results=tool_results,
+            input=input_policy,
             dlp_enabled=dlp["enabled"],
             redaction_label=dlp["label"],
             extra_dlp_patterns=extra,
@@ -164,6 +175,10 @@ class GuardPolicy:
                 "scan_injection": self.tool_results.scan_injection,
                 "block_injection": self.tool_results.block_injection,
             },
+            "input": {
+                "scan_injection": self.input.scan_injection,
+                "block_injection": self.input.block_injection,
+            },
             "dlp": {
                 "enabled": self.dlp_enabled,
                 "redaction_label": self.redaction_label,
@@ -213,6 +228,7 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         "calc": {"kind": "safe"},
     },
     "tool_results": {"scan_injection": True, "block_injection": True},
+    "input": {"scan_injection": True, "block_injection": True},
     "dlp": {
         "enabled": True,
         "redaction_label": "[REDACTED]",
@@ -376,6 +392,18 @@ def _parse_tool_results(raw: Any) -> ToolResultPolicy:
     return ToolResultPolicy(
         scan_injection=_require_bool(raw.get("scan_injection", True), "tool_results.scan_injection"),
         block_injection=_require_bool(raw.get("block_injection", True), "tool_results.block_injection"),
+    )
+
+
+def _parse_input(raw: Any) -> InputPolicy:
+    if not isinstance(raw, Mapping):
+        raise PolicyError("input must be an object")
+    unknown = set(raw) - {"scan_injection", "block_injection"}
+    if unknown:
+        raise PolicyError(f"unknown input keys: {sorted(unknown)}")
+    return InputPolicy(
+        scan_injection=_require_bool(raw.get("scan_injection", True), "input.scan_injection"),
+        block_injection=_require_bool(raw.get("block_injection", True), "input.block_injection"),
     )
 
 

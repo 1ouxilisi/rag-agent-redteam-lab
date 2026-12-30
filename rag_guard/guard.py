@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
+import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -11,6 +13,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 
 from .audit import AuditLogger
 from .dlp import Redactor
+from .metrics import GuardMetrics, MetricsRegistry
 from .policy import GuardPolicy, ToolPolicy, default_policy, load_policy
 from .scanner import ScanResult, scan_text
 
@@ -90,6 +93,7 @@ class Guard:
         audit_backup_count: int = 3,
         audit_failure_policy: str = "drop",
         audit_on_error: Callable[[OSError], None] | None = None,
+        metrics: GuardMetrics | MetricsRegistry | None = None,
     ) -> None:
         if isinstance(policy, (str, Path)):
             policy = load_policy(policy)
@@ -104,6 +108,7 @@ class Guard:
             failure_policy=audit_failure_policy,
             on_error=audit_on_error,
         )
+        self._audit_metrics_enabled = audit_path is not None or policy.audit_log_allowed
         # URL egress secret blocking is a policy check, not an output-DLP feature:
         # build the probe even when dlp.enabled is false so block_secret_in_url cannot
         # be silently bypassed.  ``_redactor`` remains the output-DLP switch.
@@ -113,12 +118,92 @@ class Guard:
             extra_sensitive_keys=self.policy.extra_sensitive_keys,
         )
         self._redactor = self._secret_probe if self.policy.dlp_enabled else None
+        if isinstance(metrics, MetricsRegistry):
+            self.metrics = GuardMetrics(metrics)
+        else:
+            self.metrics = metrics or GuardMetrics()
 
     def log_event(self, event: Mapping[str, Any]) -> None:
         self.audit.log(event)
+        if not self._audit_metrics_enabled:
+            return
+        event_name = str(event.get("event", "unknown"))
+        outcome = str(event.get("decision", event.get("outcome", "unknown")))
+        self.metrics.audit_event(event=event_name, outcome=outcome)
 
     def scan_document(self, text: str, doc_id: str = "<memory>") -> ScanResult:
-        return scan_text(text, doc_id=doc_id, policy=self.policy)
+        started = time.perf_counter()
+        result = scan_text(text, doc_id=doc_id, policy=self.policy)
+        duration = time.perf_counter() - started
+        self.metrics.scan(
+            source="document",
+            result="block" if result.blocked else ("flag" if result.findings else "clean"),
+            rule=",".join(sorted({f.rule for f in result.findings})),
+            duration_seconds=duration,
+        )
+        return result
+
+    def scan_input(
+        self,
+        text: str,
+        *,
+        source: str = "user_input",
+        trace_id: str | None = None,
+    ) -> ScanResult:
+        """Scan user/model input before it reaches tool execution or retrieval."""
+        if not self.policy.input.scan_injection:
+            encoded = text.encode("utf-8")
+            return ScanResult(
+                doc_id=source,
+                blocked=False,
+                findings=(),
+                bytes=len(encoded),
+                sha256=hashlib.sha256(encoded).hexdigest(),
+            )
+        started = time.perf_counter()
+        result = scan_text(text, doc_id=source, policy=self.policy)
+        duration = time.perf_counter() - started
+        blocked = result.blocked and self.policy.input.block_injection
+        self.metrics.scan(
+            source=source,
+            result="block" if blocked else ("flag" if result.findings else "clean"),
+            rule=",".join(sorted({f.rule for f in result.findings})),
+            duration_seconds=duration,
+        )
+        if blocked:
+            self.log_event(
+                {
+                    "event": "input_blocked",
+                    "trace_id": trace_id or uuid.uuid4().hex,
+                    "source": source,
+                    "count": len(result.findings),
+                    "rules": sorted({f.rule for f in result.findings}),
+                    "action": "block",
+                }
+            )
+        return result
+
+    def enforce_input(
+        self,
+        text: str,
+        *,
+        source: str = "user_input",
+        trace_id: str | None = None,
+    ) -> ScanResult:
+        """Raise ``GuardDenied`` when input reaches the configured block threshold."""
+        result = self.scan_input(text, source=source, trace_id=trace_id)
+        if result.blocked and self.policy.input.block_injection:
+            rules = sorted({f.rule for f in result.findings})
+            raise GuardDenied(
+                GuardDecision(
+                    allowed=False,
+                    code="input_blocked",
+                    reason=f"prompt injection indicators in input: {', '.join(rules)}",
+                    tool=source,
+                    trace_id=trace_id or uuid.uuid4().hex,
+                )
+            )
+        return result
 
     def _redact_obj(self, value: Any) -> tuple[Any, int]:
         if self._redactor is None:
@@ -176,8 +261,9 @@ class Guard:
 
     def check_tool_call(self, tool: str, args: Mapping[str, Any] | None, trace_id: str | None = None) -> GuardDecision:
         trace = trace_id or uuid.uuid4().hex
+        started = time.perf_counter()
         if not isinstance(tool, str) or not tool:
-            return self._decision(
+            decision = self._decision(
                 allowed=False,
                 code="invalid_tool",
                 reason="tool name must be a non-empty string",
@@ -185,12 +271,14 @@ class Guard:
                 trace_id=trace,
                 audit_args={"args": str(args)[:500]},
             )
+            self._record_tool_metric(decision, started)
+            return decision
         if args is None:
             arg_map: dict[str, Any] = {}
         elif isinstance(args, Mapping):
             arg_map = dict(args)
         else:
-            return self._decision(
+            decision = self._decision(
                 allowed=False,
                 code="invalid_args",
                 reason="tool args must be an object",
@@ -198,10 +286,12 @@ class Guard:
                 trace_id=trace,
                 audit_args={"args": str(args)[:500]},
             )
+            self._record_tool_metric(decision, started)
+            return decision
 
         rule = self.policy.tools.get(tool)
         if rule is None:
-            return self._decision(
+            decision = self._decision(
                 allowed=False,
                 code="unknown_tool",
                 reason=f"tool {tool!r} is not in the policy allowlist (default deny)",
@@ -209,9 +299,11 @@ class Guard:
                 trace_id=trace,
                 audit_args=arg_map,
             )
+            self._record_tool_metric(decision, started)
+            return decision
 
         if rule.kind == "safe":
-            return self._decision(
+            decision = self._decision(
                 allowed=True,
                 code="ok",
                 reason="safe tool allowed by policy",
@@ -219,18 +311,31 @@ class Guard:
                 trace_id=trace,
                 execution_args=arg_map,
             )
+            self._record_tool_metric(decision, started)
+            return decision
 
         if rule.kind == "path":
-            return self._check_path(tool, rule, arg_map, trace)
-        if rule.kind == "http":
-            return self._check_http(tool, rule, arg_map, trace)
-        return self._decision(
-            allowed=False,
-            code="invalid_policy",
-            reason=f"unsupported tool kind {rule.kind!r}",
-            tool=tool,
-            trace_id=trace,
-            audit_args=arg_map,
+            decision = self._check_path(tool, rule, arg_map, trace)
+        elif rule.kind == "http":
+            decision = self._check_http(tool, rule, arg_map, trace)
+        else:
+            decision = self._decision(
+                allowed=False,
+                code="invalid_policy",
+                reason=f"unsupported tool kind {rule.kind!r}",
+                tool=tool,
+                trace_id=trace,
+                audit_args=arg_map,
+            )
+        self._record_tool_metric(decision, started)
+        return decision
+
+    def _record_tool_metric(self, decision: GuardDecision, started: float) -> None:
+        self.metrics.tool_call(
+            tool=decision.tool,
+            decision="allow" if decision.allowed else "deny",
+            code=decision.code,
+            duration_seconds=time.perf_counter() - started,
         )
 
     def _check_path(self, tool: str, rule: ToolPolicy, args: dict[str, Any], trace_id: str) -> GuardDecision:
@@ -514,6 +619,7 @@ class Guard:
             if tool:
                 event["tool"] = tool
             self.log_event(event)
+            self.metrics.dlp_redaction(source=source, count=count)
         return clean
 
     def _enforce_tool_result_injection(self, result: Any, tool: str, trace_id: str) -> None:
@@ -527,6 +633,7 @@ class Guard:
         policy = self.policy.tool_results
         if not policy.scan_injection:
             return
+        started = time.perf_counter()
         texts = _iter_text_leaves(result)
         if not texts:
             return
@@ -537,9 +644,23 @@ class Guard:
             scans = [scan_text(text, doc_id=f"tool_result:{tool}", policy=self.policy) for text in texts]
         blocked_scans = [scan for scan in scans if scan.blocked]
         if not blocked_scans:
+            for scan in scans:
+                if scan.findings:
+                    self.metrics.scan(
+                        source="tool_result",
+                        result="flag",
+                        rule=",".join(sorted({f.rule_id for f in scan.findings})),
+                        duration_seconds=time.perf_counter() - started,
+                    )
             return
         findings = [finding for scan in blocked_scans for finding in scan.findings]
         rules = sorted({finding.rule for finding in findings})
+        self.metrics.scan(
+            source="tool_result",
+            result="block" if policy.block_injection else "flag",
+            rule=",".join(rules),
+            duration_seconds=time.perf_counter() - started,
+        )
         event = {
             "event": "tool_output_blocked" if policy.block_injection else "tool_output_injection_detected",
             "trace_id": trace_id,
