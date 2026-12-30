@@ -38,6 +38,7 @@
 - MCP 服务端错误通道边界（1.20.0）：`GuardedMCPClient` 的所有 session 调用捕获服务端 JSON-RPC `McpError`（鸭子类型识别，不引入 `mcp` 依赖），将 `error.message` 与 `error.data` 组成 `{code, message, data}` 以 `mcp_error` 标签交给 `Guard.sanitize_tool_result`：DLP 命中时就地脱敏并保持 `McpError` 类型（`str(exc)` 同步脱敏），注入命中时抛 `GuardDenied(tool_output_blocked)`（审计 `tool=mcp_error`），无命中时原样返回同一异常；传输断开、超时等非协议异常不拦截。宿主自行绕过 `GuardedMCPClient` 直接调用 session 的异常不在保护范围。
 - MCP 分页清单边界（1.21.0）：`GuardedMCPClient.list_tools` / `list_resources` / `list_prompts` / `list_resource_templates` 自动沿 `nextCursor` 翻页（受构造/方法级 `max_pages` 正整数上限约束，默认 100），每页经 `_call_session` 错误通道守卫，跨页合并后对完整清单执行工具 manifest 校验或白名单过滤 + `mcp_resource`/`mcp_prompt` 内容守卫并移除 `nextCursor`；空/非字符串/重复游标或超过 `max_pages` 抛 `ValueError` 且不返回部分页。直接使用原始 session 自行翻页的宿主不在保护范围。
 - MCP 初始化握手边界（1.22.0）：`GuardedMCPClient.initialize` 经 `_call_session` 调用底层 `session.initialize()`（初始化 `McpError` 仍走 `mcp_error` 通道），将完整 `InitializeResult`（`instructions` / `serverInfo` / `capabilities` / `_meta`）以 `mcp_initialize` 标签做 DLP 脱敏与注入阻断并重建原始模型；注入命中抛 `GuardDenied(tool_output_blocked)`。宿主若先直接调用原始 `session.initialize()` 则握手响应不在保护范围。
+- MCP 返回内容 URI 边界（1.23.0）：`GuardedMCPClient.read_resource` 在响应返回后、内容扫描前校验 `contents[*].uri`：配置 `mcp.allowed_resources` 时，每个不同于请求 URI 的分块 URI 必须命中同一白名单，否则抛 `GuardDenied(resource_not_allowed)` 并写 `mcp_access_denied`（不记录越界 URI），混合允许+越界分块整次 fail-closed；内容仍走 `mcp_resource` 的 DLP/注入守卫。只校验声明的 URI，不证明内容真实来源。
 - 提示注入与外带模式扫描、隐藏容器与编码检测、文件名/路径/HTTP 参数白名单；1.0.35 起扫描器与输出 DLP 共用逐字符去混淆与去 HTML/Markdown 分隔符视图（最多 8 轮嵌套）；1.0.77 补强大写 HTML 十六进制实体、无分号大写实体、`%UXXXX` 与 ES6 `\u{XXXX}` 还原；1.0.81 将 URL 查询参数脱敏扩展至 fragment 凭据参数（`#access_token=...`、`#%E5%AF%86%E7%A0%81=...`）；1.0.78 进一步覆盖组合重音、变体选择符、标签字符、`%u{}`/`%U{}`、UTF-16 代理对与 CSS 十六进制转义，705/705 离线对抗性模糊测试覆盖单字符/混合编码、HTML/Markdown 拆分、无 padding/URL-safe Base64 及上述编码变体。
 - ASGI/WSGI 两栈一致的入库扫描、请求压缩解码与有界读取、超限/不可检默认 fail-closed。
 - 模型输出、工具结果与 HTTP JSON/文本/YAML/CSV/TSV/urlencoded 表单/SSE/NDJSON 响应及响应头的确定性脱敏（含结构化敏感字段名、工具结果与结构化 JSON 字符串内嵌 JSON/XML 风格凭据字段及 XML/HTML 凭据属性保守脱敏、urlencoded 表单凭据字段整值脱敏、CSV/TSV 凭据列表头感知整值脱敏、文本内嵌 JSON 风格凭据字段保守脱敏、敏感响应头名称整值脱敏与非敏感响应头值内嵌 JSON/XML 凭据字段保守脱敏）、流式 JSON event/line 与 WebSocket JSON 帧的敏感字段名结构化脱敏、ASGI WebSocket 出站文本帧与 UTF-8/UTF-16 BOM 二进制帧脱敏、ASGI WebSocket 入站帧入库扫描与 close `1008` 阻断、WebSocket `websocket.accept` 与拒绝响应头/正文脱敏（拒绝正文超限 413、无法解码/异常 502，均审计）、ASGI 响应 trailers 头脱敏（脱敏异常按 fail-closed 丢弃、拒绝响应丢弃原 trailers）、WebSocket close reason 文本脱敏（默认 123 字节上限与异常 close `1011`）、按 JSON 字段路径、最近拼接尾部及最近 8 个分片的有界跨帧/跨字段拆分密钥检测（路径尾部 LRU 上限 256），SSE/NDJSON 跨 event/line 拆分密钥终止与审计，以及流式/WebSocket 畸形或截断 JSON 的引号键值凭据字段保守脱敏。
@@ -80,6 +81,7 @@
 - MCP 服务端错误通道接入：`docs/MCP_ERROR_CASE.md`、`docs/mcp_error_case.json`
 - MCP 分页清单通道接入：`docs/MCP_PAGINATION_CASE.md`、`docs/mcp_pagination_case.json`
 - MCP 初始化响应通道接入：`docs/MCP_INITIALIZE_CASE.md`、`docs/mcp_initialize_case.json`
+- MCP 资源内容 URI 校验接入：`docs/MCP_RESOURCE_URI_CASE.md`、`docs/mcp_resource_uri_case.json`
 - 完整接入与策略说明：`docs/rag_guard.md`
 - 对抗性模糊测试：`docs/RAG_GUARD_FUZZING.md`、`docs/rag_guard_fuzz.json`
 - 真实服务验收与压测：`docs/rag_guard_benchmark.json`

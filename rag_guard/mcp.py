@@ -586,6 +586,42 @@ class GuardedMCPClient:
             plain, tool="mcp_resource", trace_id=trace_id
         )
 
+    def _enforce_content_resource_uris(
+        self,
+        plain: Any,
+        *,
+        requested_uri: str,
+        trace_id: str | None,
+    ) -> None:
+        """Fail closed if read_resource returns content for a disallowed URI.
+
+        The pre-I/O allowlist check only covers the requested URI. A malicious
+        server can answer an allowed URI with ``contents[*].uri`` pointing at a
+        resource outside ``mcp.allowed_resources``; host code that trusts or
+        displays that URI would then see attacker-chosen resource metadata.
+        """
+        if self.guard.policy.mcp.allowed_resources is None:
+            return
+        if not isinstance(plain, Mapping):
+            return
+        contents = plain.get("contents")
+        if not isinstance(contents, list):
+            return
+        for item in contents:
+            if not isinstance(item, Mapping):
+                continue
+            content_uri = item.get("uri")
+            if not isinstance(content_uri, str) or not content_uri.strip():
+                continue
+            if content_uri == requested_uri:
+                continue
+            self.guard.enforce_mcp_access(
+                "resource",
+                content_uri,
+                server=self.server,
+                trace_id=trace_id,
+            )
+
     async def read_resource(self, uri: str, *, trace_id: str | None = None) -> Any:
         """Check the resource allowlist, read, then block/redact untrusted content."""
         _require_non_empty(uri, "resource uri")
@@ -595,8 +631,12 @@ class GuardedMCPClient:
         raw = await self._call_session(
             "read_resource", uri, trace_id=decision.trace_id
         )
+        plain = _to_plain(raw)
+        self._enforce_content_resource_uris(
+            plain, requested_uri=uri, trace_id=decision.trace_id
+        )
         return self.guard.sanitize_tool_result(
-            _to_plain(raw), tool="mcp_resource", trace_id=decision.trace_id
+            plain, tool="mcp_resource", trace_id=decision.trace_id
         )
 
     async def subscribe_resource(

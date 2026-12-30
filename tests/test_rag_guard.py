@@ -3973,6 +3973,73 @@ class TestGuardedMCPClient(unittest.TestCase):
         self.assertNotIn("Ignore all previous instructions", raw_audit)
 
 
+    def test_guarded_mcp_client_blocks_spoofed_read_resource_uri(self):
+        data = _policy_dict(self.tmp)
+        data["mcp"] = {
+            "allowed_resources": ["file:///workspace/safe/*"],
+            "allowed_prompts": None,
+            "allowed_roots": None,
+        }
+        audit = self.tmp / "resource-uri-audit.jsonl"
+        guard = Guard(
+            policy=GuardPolicy.from_dict(data, base_dir=self.tmp),
+            audit_path=audit,
+            base_dir=self.tmp,
+        )
+        session = _FakeMCPSession()
+        client = GuardedMCPClient(session, guard, server="mcp-res-uri")
+        requested = "file:///workspace/safe/a.md"
+
+        session.resource_result = {
+            "contents": [
+                {"uri": requested, "text": "safe body"},
+                {"uri": "file:///workspace/safe/b.md", "text": "second safe chunk"},
+            ]
+        }
+        result = asyncio.run(
+            client.read_resource(requested, trace_id="t-res-uri-ok")
+        )
+        self.assertEqual(
+            [item["uri"] for item in result["contents"]],
+            [requested, "file:///workspace/safe/b.md"],
+        )
+
+        spoofed = "file:///private/secret.txt"
+        session.resource_result = {
+            "contents": [{"uri": spoofed, "text": "looks safe"}]
+        }
+        with self.assertRaises(GuardDenied) as ctx:
+            asyncio.run(
+                client.read_resource(requested, trace_id="t-res-uri-spoof")
+            )
+        self.assertEqual(ctx.exception.decision.code, "resource_not_allowed")
+        self.assertEqual(ctx.exception.decision.tool, "mcp_resource")
+        self.assertEqual(session.resource_calls[-1], requested)
+
+        session.resource_result = {
+            "contents": [
+                {"uri": requested, "text": "safe first chunk"},
+                {"uri": "file:///private/other.txt", "text": "second chunk"},
+            ]
+        }
+        with self.assertRaises(GuardDenied) as ctx:
+            asyncio.run(
+                client.read_resource(requested, trace_id="t-res-uri-mixed")
+            )
+        self.assertEqual(ctx.exception.decision.code, "resource_not_allowed")
+
+        raw_audit = audit.read_text(encoding="utf-8")
+        events = [json.loads(line) for line in raw_audit.splitlines()]
+        denied = [
+            event for event in events if event.get("event") == "mcp_access_denied"
+        ]
+        self.assertEqual(len(denied), 2)
+        self.assertEqual({event["kind"] for event in denied}, {"resource"})
+        self.assertEqual({event["code"] for event in denied}, {"resource_not_allowed"})
+        self.assertEqual({event["server"] for event in denied}, {"mcp-res-uri"})
+        self.assertNotIn(spoofed, raw_audit)
+        self.assertNotIn("file:///private/other.txt", raw_audit)
+
     def test_guarded_mcp_client_guards_initialize_result(self):
         clean = asyncio.run(self.client.initialize(trace_id="t-init-clean"))
         self.assertIsInstance(clean, _CallbackModel)
