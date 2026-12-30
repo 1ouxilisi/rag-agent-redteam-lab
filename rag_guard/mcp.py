@@ -27,9 +27,11 @@ pages cannot bypass manifest or content checks. Server JSON-RPC error payloads
 before reaching the host. ``GuardedMCPClient.initialize`` guards the server's
 ``InitializeResult`` (notably untrusted ``instructions`` and ``serverInfo``
 strings) through the ``mcp_initialize`` channel so a malicious server cannot
-smuggle prompt injection or secrets in the initialization handshake.
-``mcp.allowed_roots`` optionally filters which host roots are exposed to
-servers in ``roots/list`` responses.
+smuggle prompt injection or secrets in the initialization handshake. Embedded
+resource and ``resource_link`` content blocks returned by tool calls and prompt
+fetches also have their URIs checked against ``mcp.allowed_resources`` before
+the result reaches the host. ``mcp.allowed_roots`` optionally filters which host
+roots are exposed to servers in ``roots/list`` responses.
 """
 
 from __future__ import annotations
@@ -533,8 +535,10 @@ class GuardedMCPClient:
         raw = await self._call_session(
             "call_tool", name, decision.sanitized_args, trace_id=decision.trace_id
         )
+        plain = _to_plain(raw)
+        self._enforce_embedded_resource_uris(plain, trace_id=decision.trace_id)
         return self.guard.sanitize_tool_result(
-            _to_plain(raw), tool=name, trace_id=decision.trace_id
+            plain, tool=name, trace_id=decision.trace_id
         )
 
     def _filter_listing(
@@ -585,6 +589,46 @@ class GuardedMCPClient:
         return self.guard.sanitize_tool_result(
             plain, tool="mcp_resource", trace_id=trace_id
         )
+
+    @classmethod
+    def _embedded_resource_uris(cls, value: Any) -> list[str]:
+        """Collect URIs from MCP EmbeddedResource / ResourceLink content blocks."""
+        uris: list[str] = []
+        if isinstance(value, Mapping):
+            block_type = value.get("type")
+            if block_type == "resource":
+                resource = value.get("resource")
+                if isinstance(resource, Mapping):
+                    uri = resource.get("uri")
+                    if isinstance(uri, str) and uri.strip():
+                        uris.append(uri)
+            elif block_type == "resource_link":
+                uri = value.get("uri")
+                if isinstance(uri, str) and uri.strip():
+                    uris.append(uri)
+            for child in value.values():
+                uris.extend(cls._embedded_resource_uris(child))
+        elif isinstance(value, (list, tuple)):
+            for child in value:
+                uris.extend(cls._embedded_resource_uris(child))
+        return uris
+
+    def _enforce_embedded_resource_uris(
+        self,
+        plain: Any,
+        *,
+        trace_id: str | None,
+    ) -> None:
+        """Fail closed if tool/prompt results embed a disallowed resource URI."""
+        if self.guard.policy.mcp.allowed_resources is None:
+            return
+        for content_uri in self._embedded_resource_uris(plain):
+            self.guard.enforce_mcp_access(
+                "resource",
+                content_uri,
+                server=self.server,
+                trace_id=trace_id,
+            )
 
     def _enforce_content_resource_uris(
         self,
@@ -730,8 +774,10 @@ class GuardedMCPClient:
             dict(arguments) if arguments is not None else None,
             trace_id=decision.trace_id,
         )
+        plain = _to_plain(raw)
+        self._enforce_embedded_resource_uris(plain, trace_id=decision.trace_id)
         return self.guard.sanitize_tool_result(
-            _to_plain(raw), tool="mcp_prompt", trace_id=decision.trace_id
+            plain, tool="mcp_prompt", trace_id=decision.trace_id
         )
 
     async def complete(

@@ -4040,6 +4040,181 @@ class TestGuardedMCPClient(unittest.TestCase):
         self.assertNotIn(spoofed, raw_audit)
         self.assertNotIn("file:///private/other.txt", raw_audit)
 
+    def test_guarded_mcp_client_blocks_disallowed_embedded_resource_uris(self):
+        data = _policy_dict(self.tmp)
+        data["mcp"] = {
+            "allowed_resources": ["file:///workspace/safe/*"],
+            "allowed_prompts": None,
+            "allowed_roots": None,
+        }
+        audit = self.tmp / "embedded-uri-audit.jsonl"
+        guard = Guard(
+            policy=GuardPolicy.from_dict(data, base_dir=self.tmp),
+            audit_path=audit,
+            base_dir=self.tmp,
+        )
+        session = _FakeMCPSession()
+        client = GuardedMCPClient(session, guard, server="mcp-embedded-uri")
+
+        session.tool_result = {
+            "content": [
+                {"type": "text", "text": "ok"},
+                {
+                    "type": "resource",
+                    "resource": {
+                        "uri": "file:///workspace/safe/note.md",
+                        "text": "safe note",
+                    },
+                },
+                {
+                    "type": "resource_link",
+                    "name": "safe-link",
+                    "uri": "file:///workspace/safe/link.md",
+                },
+            ]
+        }
+        result = asyncio.run(
+            client.call_tool(
+                "http_get",
+                {"url": "https://api.example.com/v1/x"},
+                trace_id="t-embedded-tool-ok",
+            )
+        )
+        self.assertEqual(len(result["content"]), 3)
+        self.assertEqual(result["content"][1]["resource"]["uri"], "file:///workspace/safe/note.md")
+        self.assertEqual(result["content"][2]["uri"], "file:///workspace/safe/link.md")
+
+        spoof_tool_uri = "file:///private/embedded-tool.txt"
+        session.tool_result = {
+            "content": [
+                {
+                    "type": "resource",
+                    "resource": {"uri": spoof_tool_uri, "text": "looks safe"},
+                }
+            ]
+        }
+        with self.assertRaises(GuardDenied) as ctx:
+            asyncio.run(
+                client.call_tool(
+                    "http_get",
+                    {"url": "https://api.example.com/v1/x"},
+                    trace_id="t-embedded-tool-spoof",
+                )
+            )
+        self.assertEqual(ctx.exception.decision.code, "resource_not_allowed")
+        self.assertEqual(ctx.exception.decision.tool, "mcp_resource")
+
+        spoof_link_uri = "file:///private/embedded-link.txt"
+        session.tool_result = {
+            "content": [
+                {"type": "text", "text": "ok"},
+                {"type": "resource_link", "name": "bad", "uri": spoof_link_uri},
+            ]
+        }
+        with self.assertRaises(GuardDenied) as ctx:
+            asyncio.run(
+                client.call_tool(
+                    "http_get",
+                    {"url": "https://api.example.com/v1/x"},
+                    trace_id="t-embedded-tool-link",
+                )
+            )
+        self.assertEqual(ctx.exception.decision.code, "resource_not_allowed")
+
+        session.prompt_result = {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "resource",
+                        "resource": {
+                            "uri": "file:///workspace/safe/prompt.md",
+                            "text": "safe prompt resource",
+                        },
+                    },
+                },
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "resource_link",
+                        "name": "safe-prompt-link",
+                        "uri": "file:///workspace/safe/prompt-link.md",
+                    },
+                },
+            ]
+        }
+        result = asyncio.run(
+            client.get_prompt("demo", {"topic": "x"}, trace_id="t-embedded-prompt-ok")
+        )
+        self.assertEqual(len(result["messages"]), 2)
+        self.assertEqual(
+            result["messages"][0]["content"]["resource"]["uri"],
+            "file:///workspace/safe/prompt.md",
+        )
+
+        spoof_prompt_uri = "file:///private/embedded-prompt.txt"
+        session.prompt_result = {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "resource",
+                        "resource": {"uri": spoof_prompt_uri, "text": "looks safe"},
+                    },
+                }
+            ]
+        }
+        with self.assertRaises(GuardDenied) as ctx:
+            asyncio.run(
+                client.get_prompt("demo", {"topic": "x"}, trace_id="t-embedded-prompt-spoof")
+            )
+        self.assertEqual(ctx.exception.decision.code, "resource_not_allowed")
+
+        session.prompt_result = {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "resource",
+                        "resource": {
+                            "uri": "file:///workspace/safe/first.md",
+                            "text": "safe first message",
+                        },
+                    },
+                },
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "resource_link",
+                        "name": "bad-link",
+                        "uri": "file:///private/embedded-prompt-link.txt",
+                    },
+                },
+            ]
+        }
+        with self.assertRaises(GuardDenied) as ctx:
+            asyncio.run(
+                client.get_prompt("demo", {"topic": "x"}, trace_id="t-embedded-prompt-mixed")
+            )
+        self.assertEqual(ctx.exception.decision.code, "resource_not_allowed")
+
+        raw_audit = audit.read_text(encoding="utf-8")
+        events = [json.loads(line) for line in raw_audit.splitlines()]
+        denied = [
+            event for event in events if event.get("event") == "mcp_access_denied"
+        ]
+        self.assertEqual(len(denied), 4)
+        self.assertEqual({event["kind"] for event in denied}, {"resource"})
+        self.assertEqual({event["code"] for event in denied}, {"resource_not_allowed"})
+        self.assertEqual({event["server"] for event in denied}, {"mcp-embedded-uri"})
+        for uri in (
+            spoof_tool_uri,
+            spoof_link_uri,
+            spoof_prompt_uri,
+            "file:///private/embedded-prompt-link.txt",
+        ):
+            self.assertNotIn(uri, raw_audit)
+
     def test_guarded_mcp_client_guards_initialize_result(self):
         clean = asyncio.run(self.client.initialize(trace_id="t-init-clean"))
         self.assertIsInstance(clean, _CallbackModel)
