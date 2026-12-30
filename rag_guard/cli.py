@@ -597,6 +597,21 @@ def _load_single_event(args: argparse.Namespace) -> dict[str, Any]:
     raise ValueError("provide --event-json or --event-file")
 
 
+def _add_retry_tuning_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--retry-max-delay",
+        type=float,
+        default=None,
+        help="maximum exponential backoff delay in seconds; Retry-After is also capped",
+    )
+    parser.add_argument(
+        "--retry-jitter",
+        type=float,
+        default=0.0,
+        help="random jitter factor from 0 to 1 applied to each retry delay",
+    )
+
+
 def _build_alert_sink(args: argparse.Namespace):
     from .alerts import WebhookSink
 
@@ -609,6 +624,8 @@ def _build_alert_sink(args: argparse.Namespace):
         secret=args.secret,
         timeout=args.timeout,
         retries=args.retries,
+        retry_max_delay=getattr(args, "retry_max_delay", None),
+        retry_jitter=getattr(args, "retry_jitter", 0.0),
     )
 
 
@@ -620,6 +637,8 @@ def _cmd_alerts_outbox(args: argparse.Namespace) -> int:
             args.path,
             max_attempts=args.max_attempts,
             retry_backoff=args.retry_backoff,
+            retry_max_delay=getattr(args, "retry_max_delay", None),
+            retry_jitter=getattr(args, "retry_jitter", 0.0),
         )
         if args.outbox_command == "list":
             records = outbox.list_records(args.status, args.limit)
@@ -828,6 +847,8 @@ def _cmd_alerts(args: argparse.Namespace) -> int:
             outbox_path=outbox_path,
             outbox_max_attempts=args.outbox_max_attempts,
             outbox_retry_backoff=args.outbox_retry_backoff,
+            outbox_retry_max_delay=getattr(args, "retry_max_delay", None),
+            outbox_retry_jitter=getattr(args, "retry_jitter", 0.0),
         )
         stats = {
             "events": 0,
@@ -1091,6 +1112,7 @@ def build_parser() -> argparse.ArgumentParser:
     alerts_test.add_argument("--secret")
     alerts_test.add_argument("--timeout", type=float, default=5.0)
     alerts_test.add_argument("--retries", type=int, default=2)
+    _add_retry_tuning_args(alerts_test)
     alerts_test.add_argument("--send", action="store_true", help="require and use --webhook-url")
     alerts_test.set_defaults(func=_cmd_alerts)
 
@@ -1110,6 +1132,7 @@ def build_parser() -> argparse.ArgumentParser:
     alerts_scan.add_argument("--outbox", default="rag_guard_alerts_outbox.json", help="persist failed alerts to this outbox file")
     alerts_scan.add_argument("--outbox-max-attempts", type=int, default=5, help="maximum attempts before dead-lettering")
     alerts_scan.add_argument("--outbox-retry-backoff", type=float, default=30.0, help="initial exponential backoff in seconds")
+    _add_retry_tuning_args(alerts_scan)
     alerts_scan.set_defaults(func=_cmd_alerts)
 
     alerts_outbox = alerts_sub.add_parser("outbox", help="inspect, retry, export and purge durable failed alerts")
@@ -1121,6 +1144,7 @@ def build_parser() -> argparse.ArgumentParser:
     outbox_list.add_argument("--limit", type=int, default=100)
     outbox_list.add_argument("--max-attempts", type=int, default=5)
     outbox_list.add_argument("--retry-backoff", type=float, default=30.0)
+    _add_retry_tuning_args(outbox_list)
     outbox_list.set_defaults(func=_cmd_alerts)
 
     outbox_stats = alerts_outbox_sub.add_parser("stats", help="show outbox backlog and retry statistics")
@@ -1128,6 +1152,7 @@ def build_parser() -> argparse.ArgumentParser:
     outbox_stats.add_argument("--prometheus", action="store_true", help="emit Prometheus text metrics")
     outbox_stats.add_argument("--max-attempts", type=int, default=5)
     outbox_stats.add_argument("--retry-backoff", type=float, default=30.0)
+    _add_retry_tuning_args(outbox_stats)
     outbox_stats.set_defaults(func=_cmd_alerts)
 
     outbox_inspect = alerts_outbox_sub.add_parser("inspect", help="show one outbox record")
@@ -1135,6 +1160,7 @@ def build_parser() -> argparse.ArgumentParser:
     outbox_inspect.add_argument("--alert-id", required=True)
     outbox_inspect.add_argument("--max-attempts", type=int, default=5)
     outbox_inspect.add_argument("--retry-backoff", type=float, default=30.0)
+    _add_retry_tuning_args(outbox_inspect)
     outbox_inspect.set_defaults(func=_cmd_alerts)
 
     outbox_export = alerts_outbox_sub.add_parser("export", help="export filtered outbox records")
@@ -1151,6 +1177,7 @@ def build_parser() -> argparse.ArgumentParser:
     outbox_export.add_argument("--format", choices=("json", "jsonl"), default="json")
     outbox_export.add_argument("--max-attempts", type=int, default=5)
     outbox_export.add_argument("--retry-backoff", type=float, default=30.0)
+    _add_retry_tuning_args(outbox_export)
     outbox_export.set_defaults(func=_cmd_alerts)
 
     outbox_retry = alerts_outbox_sub.add_parser("retry", help="retry due pending or dead-lettered alerts")
@@ -1162,6 +1189,7 @@ def build_parser() -> argparse.ArgumentParser:
     outbox_retry.add_argument("--limit", type=int, default=100)
     outbox_retry.add_argument("--max-attempts", type=int, default=5)
     outbox_retry.add_argument("--retry-backoff", type=float, default=30.0)
+    _add_retry_tuning_args(outbox_retry)
     outbox_retry.add_argument("--due-only", action="store_true", default=True)
     outbox_retry.add_argument("--all", dest="due_only", action="store_false", help="ignore next-attempt time")
     outbox_retry.add_argument("--include-dead", action="store_true", help="also retry dead-lettered records")
@@ -1176,6 +1204,7 @@ def build_parser() -> argparse.ArgumentParser:
     outbox_purge.add_argument("--yes", action="store_true", help="confirm deletion")
     outbox_purge.add_argument("--max-attempts", type=int, default=5)
     outbox_purge.add_argument("--retry-backoff", type=float, default=30.0)
+    _add_retry_tuning_args(outbox_purge)
     outbox_purge.set_defaults(func=_cmd_alerts)
 
     outbox_prune = alerts_outbox_sub.add_parser("prune", help="apply delivered/dead retention windows")
@@ -1185,6 +1214,7 @@ def build_parser() -> argparse.ArgumentParser:
     outbox_prune.add_argument("--yes", action="store_true", help="confirm deletion")
     outbox_prune.add_argument("--max-attempts", type=int, default=5)
     outbox_prune.add_argument("--retry-backoff", type=float, default=30.0)
+    _add_retry_tuning_args(outbox_prune)
     outbox_prune.set_defaults(func=_cmd_alerts)
 
     ver_p = sub.add_parser("version", help="print version")

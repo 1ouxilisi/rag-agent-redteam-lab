@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.33.0 — 2026-12-30 — Webhook 退避上限、抖动、Retry-After 与业务幂等
+
+- `WebhookSink` 新增 `retry_max_delay`、`retry_jitter` 与可注入 `jitter_rng`：指数退避可被上限截断，并按 `0–1` 抖动因子随机化；`Retry-After` 支持数字秒和 HTTP-date，服务端要求的等待时间会参与下一次延迟计算。
+- 每次 Webhook 尝试返回结构化记录，包含 `attempt`、`status`、`error`、`retry_after` 和实际 `delay`；最终失败抛出的 `AlertError` 也携带 `attempts` 与 `retry_after`，便于调用方和发件箱决策。
+- `AlertOutbox` 新增 `retry_max_delay`、`retry_jitter`、`jitter_rng`，`add()` / `mark_failed()` 可接收 `retry_after`；`retry()` 会从 sink 异常中提取 `Retry-After` 并写入下一次 `next_attempt_at`。`AlertManager` 同步透传这些参数。
+- CLI 的 `alerts test`、`alerts scan` 以及 `alerts outbox list/stats/inspect/export/retry/purge/prune` 新增 `--retry-max-delay` 和 `--retry-jitter`；`outbox retry` 的 Webhook sink 与发件箱共用这两个参数。
+- 新增 `WebhookAlertIdCache`，为接收端提供按业务 `alert_id` 的 TTL 去重、重复判定和失败释放；`scripts/webhook_receiver_example.py` 增加 `RAG_GUARD_WEBHOOK_IDEMPOTENCY_TTL`（默认 3600 秒，设为 `0` 关闭），重复 `alert_id` 返回 `duplicate: true`。该缓存仍是单进程 best-effort，生产环境应使用共享原子存储和事务化处理。
+- 文档与版本同步：`docs/rag_guard.md`、威胁模型、README、中英文落地页、OpenAPI、CITATION、release workflow、SARIF 默认版本和 fuzz 报告更新至 `1.33.0`。
+- 测试与验证：`tests/test_alerts.py` 从 29 条增至 36 条，覆盖 `Retry-After` 数字解析、最大延迟与抖动、非法参数、发件箱 `Retry-After`/上限/抖动、sink 异常透传和 `alert_id` 缓存；全仓离线测试 `436` 条全部通过（`83.939s`），Ruff、selfcheck、OpenAPI 契约、fuzz `705/705`、功能检查 `56/56` 与完整门禁 `41/41`（`379.0s`）均通过；真实 loopback HTTP 冒烟确认 `429 + Retry-After` 后第二次投递成功，且同一 `alert_id` 使用不同 nonce 重发时接收端返回 `duplicate: true`。
+
 ## v1.32.0 — 2026-12-30 — Webhook v2 签名、时间戳窗口与 nonce 防重放
 
 - `WebhookSink` 默认使用 v2 签名：请求头新增 `X-Rag-Guard-Key-Id` 与 `X-Rag-Guard-Nonce`，签名内容改为 `timestamp.nonce.body`；每次重试生成新的时间戳和 nonce。`signing_version="v1"` 保留旧的 `timestamp.body` 签名格式。

@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import os
+import random
 import re
 import secrets
 import tempfile
@@ -24,6 +25,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
@@ -35,6 +37,7 @@ __all__ = [
     "AlertResult",
     "AlertRule",
     "MemorySink",
+    "WebhookAlertIdCache",
     "WebhookNonceCache",
     "WebhookSink",
     "WebhookVerificationError",
@@ -95,6 +98,83 @@ OUTBOX_PENDING = "pending"
 OUTBOX_DELIVERED = "delivered"
 OUTBOX_DEAD = "dead"
 OUTBOX_STATUSES = {OUTBOX_PENDING, OUTBOX_DELIVERED, OUTBOX_DEAD}
+
+
+def _parse_retry_after(value: Any, now: datetime | None = None) -> float | None:
+    """Parse a numeric or HTTP-date Retry-After header into non-negative seconds."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int | float):
+        return max(0.0, float(value))
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        return max(0.0, float(text))
+    except ValueError:
+        pass
+    try:
+        retry_at = parsedate_to_datetime(text)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if retry_at is None:
+        return None
+    if retry_at.tzinfo is None:
+        retry_at = retry_at.replace(tzinfo=timezone.utc)
+    current = now or datetime.now(timezone.utc)
+    return max(0.0, (retry_at - current).total_seconds())
+
+
+def _retry_delay(
+    attempt: int,
+    base_delay: float,
+    *,
+    max_delay: float | None = None,
+    jitter: float = 0.0,
+    retry_after: float | None = None,
+    rng: Callable[[], float] = random.random,
+) -> float:
+    """Calculate capped exponential backoff with optional jitter and Retry-After."""
+    if not isinstance(attempt, int) or isinstance(attempt, bool) or attempt < 0:
+        raise AlertError("attempt must be a non-negative integer")
+    if (
+        not isinstance(base_delay, int | float)
+        or isinstance(base_delay, bool)
+        or base_delay < 0
+    ):
+        raise AlertError("base_delay must be a non-negative number")
+    if max_delay is not None and (
+        not isinstance(max_delay, int | float)
+        or isinstance(max_delay, bool)
+        or max_delay < 0
+    ):
+        raise AlertError("max_delay must be a non-negative number or None")
+    if (
+        not isinstance(jitter, int | float)
+        or isinstance(jitter, bool)
+        or not 0 <= jitter <= 1
+    ):
+        raise AlertError("jitter must be between 0 and 1")
+    if retry_after is not None and (
+        not isinstance(retry_after, int | float)
+        or isinstance(retry_after, bool)
+        or retry_after < 0
+    ):
+        raise AlertError("retry_after must be a non-negative number or None")
+    if not callable(rng):
+        raise AlertError("rng must be callable")
+
+    delay = float(base_delay) * (2**attempt)
+    if max_delay is not None:
+        delay = min(delay, float(max_delay))
+    if retry_after is not None:
+        delay = max(delay, float(retry_after))
+        if max_delay is not None:
+            delay = min(delay, float(max_delay))
+    if jitter:
+        delay *= 1.0 - float(jitter) + float(jitter) * rng()
+    return max(0.0, float(delay))
+
 
 DEFAULT_ALERT_POLICY: dict[str, Any] = {
     "version": 1,
@@ -556,14 +636,31 @@ class AlertOutbox:
         *,
         max_attempts: int = 5,
         retry_backoff: float = 30.0,
+        retry_max_delay: float | None = None,
+        retry_jitter: float = 0.0,
         max_delivered: int = 1000,
         max_dead: int = 1000,
         clock: Callable[[], float] = time.time,
+        jitter_rng: Callable[[], float] = random.random,
     ) -> None:
         if not isinstance(max_attempts, int) or isinstance(max_attempts, bool) or max_attempts < 1:
             raise AlertError("max_attempts must be a positive integer")
         if not isinstance(retry_backoff, (int, float)) or isinstance(retry_backoff, bool) or retry_backoff < 0:
             raise AlertError("retry_backoff must be a non-negative number")
+        if retry_max_delay is not None and (
+            not isinstance(retry_max_delay, (int, float))
+            or isinstance(retry_max_delay, bool)
+            or retry_max_delay < 0
+        ):
+            raise AlertError("retry_max_delay must be a non-negative number or None")
+        if (
+            not isinstance(retry_jitter, (int, float))
+            or isinstance(retry_jitter, bool)
+            or not 0 <= retry_jitter <= 1
+        ):
+            raise AlertError("retry_jitter must be between 0 and 1")
+        if not callable(jitter_rng):
+            raise AlertError("jitter_rng must be callable")
         for name, value in (("max_delivered", max_delivered), ("max_dead", max_dead)):
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                 raise AlertError(f"{name} must be a non-negative integer")
@@ -572,6 +669,11 @@ class AlertOutbox:
         self.path = Path(path) if path else None
         self.max_attempts = max_attempts
         self.retry_backoff = float(retry_backoff)
+        self.retry_max_delay = (
+            None if retry_max_delay is None else float(retry_max_delay)
+        )
+        self.retry_jitter = float(retry_jitter)
+        self.jitter_rng = jitter_rng
         self.max_delivered = max_delivered
         self.max_dead = max_dead
         self.clock = clock
@@ -665,7 +767,31 @@ class AlertOutbox:
         canonical = json.dumps(alert, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         return "alert:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
-    def add(self, alert: Mapping[str, Any], error: str | None = None) -> dict[str, Any]:
+    def _next_attempt_at(
+        self,
+        attempts: int,
+        *,
+        retry_after: float | None = None,
+        now: float | None = None,
+    ) -> float:
+        current = float(self.clock() if now is None else now)
+        delay = _retry_delay(
+            max(0, attempts - 1),
+            self.retry_backoff,
+            max_delay=self.retry_max_delay,
+            jitter=self.retry_jitter,
+            retry_after=retry_after,
+            rng=self.jitter_rng,
+        )
+        return current + delay
+
+    def add(
+        self,
+        alert: Mapping[str, Any],
+        error: str | None = None,
+        *,
+        retry_after: float | None = None,
+    ) -> dict[str, Any]:
         """Persist a failed alert. Repeated failures update the same record."""
         if not isinstance(alert, Mapping):
             raise AlertError("outbox alert must be an object")
@@ -686,7 +812,9 @@ class AlertOutbox:
                 existing["next_attempt_at"] = None
             else:
                 existing["status"] = OUTBOX_PENDING
-                existing["next_attempt_at"] = now + self.retry_backoff * (2 ** (attempts - 1))
+                existing["next_attempt_at"] = self._next_attempt_at(
+                    attempts, retry_after=retry_after, now=now
+                )
             self.save()
             return copy.deepcopy(existing)
 
@@ -699,7 +827,11 @@ class AlertOutbox:
             "attempts": attempts,
             "created_at": now,
             "updated_at": now,
-            "next_attempt_at": None if status == OUTBOX_DEAD else now + self.retry_backoff,
+            "next_attempt_at": (
+                None
+                if status == OUTBOX_DEAD
+                else self._next_attempt_at(1, retry_after=retry_after, now=now)
+            ),
             "last_error": str(error) if error else None,
             "deliveries": [],
             "delivered_at": None,
@@ -724,7 +856,14 @@ class AlertOutbox:
         self.save()
         return copy.deepcopy(record)
 
-    def mark_failed(self, alert_id: str, error: str, *, now: float | None = None) -> dict[str, Any]:
+    def mark_failed(
+        self,
+        alert_id: str,
+        error: str,
+        *,
+        now: float | None = None,
+        retry_after: float | None = None,
+    ) -> dict[str, Any]:
         record = self._find(alert_id)
         if record is None:
             raise AlertError(f"outbox record not found: {alert_id}")
@@ -738,7 +877,9 @@ class AlertOutbox:
             record["next_attempt_at"] = None
         else:
             record["status"] = OUTBOX_PENDING
-            record["next_attempt_at"] = current + self.retry_backoff * (2 ** (attempts - 1))
+            record["next_attempt_at"] = self._next_attempt_at(
+                attempts, retry_after=retry_after, now=current
+            )
         self.save()
         return copy.deepcopy(record)
 
@@ -809,6 +950,7 @@ class AlertOutbox:
             alert_id = str(record["id"])
             deliveries: list[dict[str, Any]] = []
             errors: list[str] = []
+            retry_after: float | None = None
             for sink in sinks:
                 try:
                     delivery = sink.send(record["alert"])
@@ -817,8 +959,18 @@ class AlertOutbox:
                     deliveries.append(dict(delivery))
                 except Exception as exc:  # noqa: BLE001 - retry boundary
                     errors.append(str(exc))
+                    candidate = getattr(exc, "retry_after", None)
+                    if retry_after is None and isinstance(candidate, int | float) and not isinstance(
+                        candidate, bool
+                    ):
+                        retry_after = max(0.0, float(candidate))
             if errors:
-                updated = self.mark_failed(alert_id, "; ".join(errors), now=current)
+                updated = self.mark_failed(
+                    alert_id,
+                    "; ".join(errors),
+                    now=current,
+                    retry_after=retry_after,
+                )
                 failed += 1
                 if updated.get("status") == OUTBOX_DEAD:
                     dead += 1
@@ -1181,6 +1333,51 @@ class WebhookNonceCache:
             self._seen.pop(key, None)
 
 
+class WebhookAlertIdCache:
+    """In-memory business alert_id idempotency cache.
+
+    This cache is intentionally best-effort and single-process. A production
+    receiver should use a shared store with atomic compare-and-set and keep
+    the alert processing result/transaction tied to the alert_id.
+    """
+
+    def __init__(self, ttl: float = 3600.0, clock: Callable[[], float] = time.time) -> None:
+        if isinstance(ttl, bool) or not isinstance(ttl, int | float) or ttl <= 0:
+            raise AlertError("alert id cache ttl must be positive")
+        self.ttl = float(ttl)
+        self.clock = clock
+        self._seen: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def seen(self, alert_id: str, ttl: float | None = None) -> bool:
+        """Return True for a new alert_id and False for a duplicate."""
+        if not isinstance(alert_id, str) or not alert_id.strip():
+            raise AlertError("alert_id must be a non-empty string")
+        if ttl is None:
+            ttl = self.ttl
+        if isinstance(ttl, bool) or not isinstance(ttl, int | float) or ttl <= 0:
+            raise AlertError("alert id ttl must be positive")
+        now = float(self.clock())
+        with self._lock:
+            self._prune_locked(now)
+            if alert_id in self._seen:
+                return False
+            self._seen[alert_id] = now + float(ttl)
+            return True
+
+    def release(self, alert_id: str) -> None:
+        """Remove a reservation after processing failed so a retry can proceed."""
+        if not isinstance(alert_id, str) or not alert_id.strip():
+            raise AlertError("alert_id must be a non-empty string")
+        with self._lock:
+            self._seen.pop(alert_id, None)
+
+    def _prune_locked(self, now: float) -> None:
+        expired = [key for key, expires_at in self._seen.items() if expires_at <= now]
+        for key in expired:
+            self._seen.pop(key, None)
+
+
 class WebhookVerifier:
     """Verify signed alert webhooks, timestamp freshness and nonce replay."""
 
@@ -1327,10 +1524,13 @@ class WebhookSink:
         timeout: float = 5.0,
         retries: int = 2,
         retry_backoff: float = 0.2,
+        retry_max_delay: float | None = None,
+        retry_jitter: float = 0.0,
         sleep: Callable[[float], None] = time.sleep,
         key_id: str = "default",
         signing_version: str = "v2",
         nonce_factory: Callable[[], str] | None = None,
+        jitter_rng: Callable[[], float] = random.random,
     ) -> None:
         if not isinstance(url, str) or not url.lower().startswith(("http://", "https://")):
             raise AlertError("webhook url must start with http:// or https://")
@@ -1344,6 +1544,20 @@ class WebhookSink:
             or retry_backoff < 0
         ):
             raise AlertError("retry_backoff must be non-negative")
+        if retry_max_delay is not None and (
+            isinstance(retry_max_delay, bool)
+            or not isinstance(retry_max_delay, int | float)
+            or retry_max_delay < 0
+        ):
+            raise AlertError("retry_max_delay must be non-negative or None")
+        if (
+            isinstance(retry_jitter, bool)
+            or not isinstance(retry_jitter, int | float)
+            or not 0 <= retry_jitter <= 1
+        ):
+            raise AlertError("retry_jitter must be between 0 and 1")
+        if not callable(jitter_rng):
+            raise AlertError("jitter_rng must be callable")
         if secret is not None and not isinstance(secret, str):
             raise AlertError("secret must be a string or None")
         if not isinstance(key_id, str) or not key_id.strip() or any(ch in key_id for ch in "\r\n:"):
@@ -1360,6 +1574,11 @@ class WebhookSink:
         self.timeout = float(timeout)
         self.retries = retries
         self.retry_backoff = float(retry_backoff)
+        self.retry_max_delay = (
+            None if retry_max_delay is None else float(retry_max_delay)
+        )
+        self.retry_jitter = float(retry_jitter)
+        self.jitter_rng = jitter_rng
         self.sleep = sleep
         self.headers: dict[str, str] = {}
         for key, value in (headers or {}).items():
@@ -1372,7 +1591,7 @@ class WebhookSink:
     def _headers(self, body: bytes, timestamp: str, nonce: str | None = None) -> dict[str, str]:
         headers = {
             "Content-Type": "application/json; charset=utf-8",
-            "User-Agent": "rag-guard-alerts/1.32.0",
+            "User-Agent": "rag-guard-alerts/1.33.0",
             "X-Rag-Guard-Timestamp": timestamp,
         }
         if self.secret:
@@ -1394,6 +1613,7 @@ class WebhookSink:
     def send(self, alert: Mapping[str, Any]) -> dict[str, Any]:
         body = json.dumps(alert, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         last_error = "alert_delivery_failed"
+        attempt_records: list[dict[str, Any]] = []
         for attempt in range(self.retries + 1):
             timestamp = str(int(time.time()))
             nonce = None
@@ -1407,28 +1627,74 @@ class WebhookSink:
                 headers=self._headers(body, timestamp, nonce),
                 method="POST",
             )
+            retry_after: float | None = None
+            attempt_record: dict[str, Any] = {"attempt": attempt + 1}
             try:
                 with urllib.request.urlopen(request, timeout=self.timeout) as response:  # noqa: S310
                     status = int(getattr(response, "status", 200))
+                    response_headers = getattr(response, "headers", None)
+                    if response_headers is not None:
+                        retry_after = _parse_retry_after(response_headers.get("Retry-After"))
                     with contextlib.suppress(Exception):
                         response.read(65536)
+                attempt_record["status"] = status
+                if retry_after is not None:
+                    attempt_record["retry_after"] = retry_after
+                attempt_records.append(attempt_record)
                 if 200 <= status < 300:
-                    return {"ok": True, "status": status, "attempt": attempt + 1}
+                    return {
+                        "ok": True,
+                        "status": status,
+                        "attempt": attempt + 1,
+                        "attempts": attempt_records,
+                    }
                 last_error = f"http_status_{status}"
+                attempt_record["error"] = last_error
                 if status not in _RETRYABLE_STATUS or attempt == self.retries:
-                    raise AlertError(last_error)
+                    error = AlertError(last_error)
+                    error.attempts = attempt_records
+                    error.retry_after = retry_after
+                    raise error
             except urllib.error.HTTPError as exc:
                 status = int(exc.code)
+                retry_after = _parse_retry_after(
+                    exc.headers.get("Retry-After") if exc.headers is not None else None
+                )
                 last_error = f"http_status_{status}"
+                attempt_record["status"] = status
+                if retry_after is not None:
+                    attempt_record["retry_after"] = retry_after
+                attempt_record["error"] = last_error
+                attempt_records.append(attempt_record)
                 if status not in _RETRYABLE_STATUS or attempt == self.retries:
-                    raise AlertError(last_error) from exc
+                    error = AlertError(last_error)
+                    error.attempts = attempt_records
+                    error.retry_after = retry_after
+                    raise error from exc
             except (urllib.error.URLError, OSError, TimeoutError) as exc:
                 last_error = "http_unreachable"
+                attempt_record["error"] = last_error
+                attempt_records.append(attempt_record)
                 if attempt == self.retries:
-                    raise AlertError(last_error) from exc
+                    error = AlertError(last_error)
+                    error.attempts = attempt_records
+                    error.retry_after = None
+                    raise error from exc
             if attempt < self.retries:
-                self.sleep(self.retry_backoff * (2**attempt))
-        raise AlertError(last_error)
+                delay = _retry_delay(
+                    attempt,
+                    self.retry_backoff,
+                    max_delay=self.retry_max_delay,
+                    jitter=self.retry_jitter,
+                    retry_after=retry_after,
+                    rng=self.jitter_rng,
+                )
+                attempt_record["delay"] = delay
+                self.sleep(delay)
+        error = AlertError(last_error)
+        error.attempts = attempt_records
+        error.retry_after = None
+        raise error
 
 
 class AlertManager:
@@ -1444,7 +1710,10 @@ class AlertManager:
         outbox_path: str | Path | None = None,
         outbox_max_attempts: int = 5,
         outbox_retry_backoff: float = 30.0,
+        outbox_retry_max_delay: float | None = None,
+        outbox_retry_jitter: float = 0.0,
         clock: Callable[[], float] = time.time,
+        outbox_jitter_rng: Callable[[], float] = random.random,
     ) -> None:
         if isinstance(policy, AlertPolicy):
             self.policy = policy
@@ -1464,7 +1733,10 @@ class AlertManager:
                 outbox_path,
                 max_attempts=outbox_max_attempts,
                 retry_backoff=outbox_retry_backoff,
+                retry_max_delay=outbox_retry_max_delay,
+                retry_jitter=outbox_retry_jitter,
                 clock=clock,
+                jitter_rng=outbox_jitter_rng,
             )
         else:
             self.outbox = None
@@ -1483,6 +1755,7 @@ class AlertManager:
 
             deliveries: list[dict[str, Any]] = []
             errors: list[str] = []
+            retry_after: float | None = None
             for sink in self.sinks:
                 try:
                     delivery = sink.send(result.alert)
@@ -1492,6 +1765,11 @@ class AlertManager:
                 except Exception as exc:  # noqa: BLE001 - aggregate sink failures
                     errors.append(f"{type(exc).__name__}: {exc}")
                     deliveries.append({"ok": False, "error": str(exc)})
+                    candidate = getattr(exc, "retry_after", None)
+                    if retry_after is None and isinstance(candidate, int | float) and not isinstance(
+                        candidate, bool
+                    ):
+                        retry_after = max(0.0, float(candidate))
 
             result.deliveries = deliveries
             if errors:
@@ -1505,7 +1783,9 @@ class AlertManager:
                 if self.outbox is not None:
                     try:
                         result.outbox = self.outbox.add(
-                            result.alert, error=result.error
+                            result.alert,
+                            error=result.error,
+                            retry_after=retry_after,
                         )
                     except Exception as exc:  # noqa: BLE001 - keep scan alive
                         result.error = f"{result.error}; outbox_persist_failed: {exc}"

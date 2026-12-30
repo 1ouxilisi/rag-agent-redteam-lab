@@ -7,9 +7,12 @@ Run:
     python3 scripts/webhook_receiver_example.py
 
 The receiver verifies the v2 signature ``timestamp.nonce.body``, rejects
-stale timestamps and replays, and only logs safe alert identifiers. Put it
-behind HTTPS or a trusted reverse proxy; this example does not terminate TLS
-or provide authorization for unrelated callers.
+stale timestamps and replays, deduplicates repeated business ``alert_id``
+values, and only logs safe alert identifiers. Put it behind HTTPS or a
+trusted reverse proxy; this example does not terminate TLS or provide
+authorization for unrelated callers. The in-memory alert_id cache is
+single-process and best-effort; production receivers should use a shared
+atomic store and process alerts transactionally.
 """
 
 from __future__ import annotations
@@ -23,7 +26,11 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from rag_guard.alerts import WebhookVerificationError, WebhookVerifier
+from rag_guard.alerts import (
+    WebhookAlertIdCache,
+    WebhookVerificationError,
+    WebhookVerifier,
+)
 
 
 def _safe_alert_summary(alert: Any) -> dict[str, Any]:
@@ -46,6 +53,9 @@ def main() -> int:
 
     key_id = os.environ.get("RAG_GUARD_WEBHOOK_KEY_ID", "default").strip() or "default"
     max_age = float(os.environ.get("RAG_GUARD_WEBHOOK_MAX_AGE", "300"))
+    idempotency_ttl = float(
+        os.environ.get("RAG_GUARD_WEBHOOK_IDEMPOTENCY_TTL", "3600")
+    )
     host = os.environ.get("RAG_GUARD_WEBHOOK_HOST", "127.0.0.1")
     port = int(os.environ.get("RAG_GUARD_WEBHOOK_PORT", "8765"))
 
@@ -55,9 +65,12 @@ def main() -> int:
         max_age=max_age,
         allow_legacy_v1=os.environ.get("RAG_GUARD_ALLOW_LEGACY_V1", "0") == "1",
     )
+    alert_id_cache = (
+        WebhookAlertIdCache(ttl=idempotency_ttl) if idempotency_ttl > 0 else None
+    )
 
     class AlertHandler(BaseHTTPRequestHandler):
-        server_version = "rag-guard-webhook-example/1.32.0"
+        server_version = "rag-guard-webhook-example/1.33.0"
 
         def _send_json(self, status: int, payload: dict[str, Any]) -> None:
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -85,19 +98,37 @@ def main() -> int:
                 self._send_json(400, {"ok": False, "error": "invalid_json"})
                 return
 
+            alert_id = alert.get("alert_id") if isinstance(alert, dict) else None
+            if (
+                alert_id_cache is not None
+                and isinstance(alert_id, str)
+                and alert_id.strip()
+                and not alert_id_cache.seen(alert_id)
+            ):
+                self._send_json(
+                    200,
+                    {"ok": True, "duplicate": True, "alert_id": alert_id},
+                )
+                return
+
             # Replace this boundary with your alert backend, queue or on-call
             # system. Do not log the raw request body.
-            print(
-                json.dumps(
-                    {
-                        "received": True,
-                        "alert": _safe_alert_summary(alert),
-                        "verification": verification,
-                    },
-                    ensure_ascii=False,
-                ),
-                flush=True,
-            )
+            try:
+                print(
+                    json.dumps(
+                        {
+                            "received": True,
+                            "alert": _safe_alert_summary(alert),
+                            "verification": verification,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    flush=True,
+                )
+            except Exception:
+                if alert_id_cache is not None and isinstance(alert_id, str):
+                    alert_id_cache.release(alert_id)
+                raise
             self._send_json(200, {"ok": True})
 
         def log_message(self, format: str, *args: Any) -> None:

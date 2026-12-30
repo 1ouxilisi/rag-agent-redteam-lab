@@ -6,6 +6,7 @@ import io
 import json
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -15,6 +16,7 @@ from rag_guard.alerts import (
     AlertOutbox,
     AlertPolicy,
     MemorySink,
+    WebhookAlertIdCache,
     WebhookNonceCache,
     WebhookSink,
     WebhookVerificationError,
@@ -210,6 +212,69 @@ class AlertManagerTests(unittest.TestCase):
         current[0] = 160.0
         self.assertEqual(len(outbox.due_records()), 1)
 
+    def test_outbox_retry_after_cap_and_jitter(self):
+        current = [100.0]
+        outbox = AlertOutbox(
+            max_attempts=5,
+            retry_backoff=1,
+            retry_max_delay=30,
+            clock=lambda: current[0],
+        )
+        outbox.add({"alert_id": "retry-after"}, "first")
+        updated = outbox.mark_failed(
+            "retry-after",
+            "http_status_429",
+            now=100.0,
+            retry_after=20,
+        )
+        self.assertEqual(updated["next_attempt_at"], 120.0)
+
+        capped = AlertOutbox(
+            max_attempts=5,
+            retry_backoff=1,
+            retry_max_delay=5,
+            clock=lambda: 100.0,
+        )
+        capped.add({"alert_id": "capped"}, "first")
+        updated = capped.mark_failed(
+            "capped",
+            "http_status_429",
+            now=100.0,
+            retry_after=20,
+        )
+        self.assertEqual(updated["next_attempt_at"], 105.0)
+
+        jittered = AlertOutbox(
+            max_attempts=5,
+            retry_backoff=10,
+            retry_jitter=0.5,
+            jitter_rng=lambda: 0.0,
+            clock=lambda: 100.0,
+        )
+        updated = jittered.add({"alert_id": "jitter"}, "first")
+        self.assertEqual(updated["next_attempt_at"], 105.0)
+
+    def test_outbox_retry_propagates_sink_retry_after(self):
+        class RetryAfterSink:
+            def send(self, alert):
+                error = AlertError("http_status_429")
+                error.retry_after = 20
+                raise error
+
+        current = [100.0]
+        outbox = AlertOutbox(
+            max_attempts=5,
+            retry_backoff=1,
+            retry_max_delay=30,
+            clock=lambda: current[0],
+        )
+        outbox.add({"alert_id": "a1"}, "first")
+        result = outbox.retry([RetryAfterSink()], now=101.0)
+        self.assertEqual(result["failed"], 1)
+        record = outbox.get("a1")
+        self.assertEqual(record["attempts"], 2)
+        self.assertEqual(record["next_attempt_at"], 121.0)
+
     def test_purge_removes_only_selected_status_and_age(self):
         current = [100.0]
         outbox = AlertOutbox(clock=lambda: current[0])
@@ -369,6 +434,83 @@ class WebhookSinkTests(unittest.TestCase):
         ).hexdigest()
         self.assertEqual(request.headers["X-rag-guard-signature"], f"sha256={expected}")
 
+    def test_retry_after_header_controls_delay_and_attempt_metadata(self):
+        headers = MagicMock()
+        headers.get.return_value = "1"
+        http_error = urllib.error.HTTPError(
+            "https://example.test/hook",
+            429,
+            "Too Many Requests",
+            headers,
+            io.BytesIO(b""),
+        )
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = b"ok"
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+        sleeps: list[float] = []
+
+        with patch("rag_guard.alerts.urllib.request.urlopen", side_effect=[http_error, response]):
+            sink = WebhookSink(
+                "https://example.test/hook",
+                retries=1,
+                retry_backoff=0,
+                retry_max_delay=10,
+                sleep=sleeps.append,
+            )
+            result = sink.send({"alert_id": "a1"})
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(sleeps, [1.0])
+        self.assertEqual(result["attempts"][0]["status"], 429)
+        self.assertEqual(result["attempts"][0]["retry_after"], 1.0)
+        self.assertEqual(result["attempts"][0]["delay"], 1.0)
+
+    def test_max_delay_and_jitter_are_applied(self):
+        error_response = MagicMock()
+        error_response.status = 503
+        error_response.read.return_value = b""
+        error_response.__enter__.return_value = error_response
+        error_response.__exit__.return_value = False
+        success_response = MagicMock()
+        success_response.status = 200
+        success_response.read.return_value = b"ok"
+        success_response.__enter__.return_value = success_response
+        success_response.__exit__.return_value = False
+        sleeps: list[float] = []
+
+        with patch(
+            "rag_guard.alerts.urllib.request.urlopen",
+            side_effect=[error_response, success_response],
+        ):
+            sink = WebhookSink(
+                "https://example.test/hook",
+                retries=1,
+                retry_backoff=10,
+                retry_max_delay=3,
+                retry_jitter=0.5,
+                jitter_rng=lambda: 0.0,
+                sleep=sleeps.append,
+            )
+            result = sink.send({"alert_id": "a1"})
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(sleeps, [1.5])
+        self.assertEqual(result["attempts"][0]["delay"], 1.5)
+
+    def test_invalid_retry_tuning_values_are_rejected(self):
+        with self.assertRaises(AlertError):
+            WebhookSink(
+                "https://example.test/hook",
+                retry_max_delay=-1,
+            )
+        with self.assertRaises(AlertError):
+            WebhookSink(
+                "https://example.test/hook",
+                retry_jitter=1.5,
+            )
+
 
 def webhook_headers(
     body: bytes,
@@ -493,6 +635,23 @@ class WebhookVerifierTests(unittest.TestCase):
         self.assertFalse(cache.seen("n1"))
         current[0] = 1011.0
         self.assertTrue(cache.seen("n1"))
+
+
+class WebhookAlertIdCacheTests(unittest.TestCase):
+    def test_duplicate_expiry_and_release(self):
+        current = [1000.0]
+        cache = WebhookAlertIdCache(ttl=10, clock=lambda: current[0])
+        self.assertTrue(cache.seen("alert-1"))
+        self.assertFalse(cache.seen("alert-1"))
+        cache.release("alert-1")
+        self.assertTrue(cache.seen("alert-1"))
+        current[0] = 1011.0
+        self.assertTrue(cache.seen("alert-1"))
+
+    def test_invalid_alert_id_is_rejected(self):
+        cache = WebhookAlertIdCache()
+        with self.assertRaises(AlertError):
+            cache.seen(" ")
 
 
 class AlertCliTests(unittest.TestCase):
