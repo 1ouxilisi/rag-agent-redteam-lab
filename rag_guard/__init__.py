@@ -12,11 +12,14 @@ Public surface:
 - audit: ``AuditLogger`` (rotation, failure isolation, optional hash chain), ``verify_audit_chain``, ``read_audit_events``, ``filter_audit_events``, ``export_audit_csv``, ``build_audit_export``
 - compliance: ``assess_compliance`` / ``render_compliance_markdown`` / ``evidence_template`` (Dengbao 2.0 Level 3 product-side mapping template)
 - sso: ``OIDCVerifier`` / ``JWKSClient`` / ``SSOGateMiddleware`` (ASGI) / ``SSOGateWSGIMiddleware`` (WSGI) / ``SSOGate``
+- console: ``ManagementConsole`` / ``ConsoleASGIMiddleware`` / ``ConsoleWSGIMiddleware`` / ``serve_console`` (lightweight admin UI + JSON API)
+- cluster: ``ClusterState`` / ``ClusterError`` (SQLite-backed node registry, quorum, leader lease, rate limit, nonce replay set, audit anchor)
+- siem: ``SiemForwarder`` / ``HTTPTransport`` / ``SyslogTransport`` / ``format_cef`` / ``format_leef`` / ``format_syslog``
 """
 
 from __future__ import annotations
 
-__version__ = "1.12.0"
+__version__ = "1.13.0"
 
 from .audit import (
     AUDIT_GENESIS_HASH,
@@ -29,6 +32,7 @@ from .audit import (
     read_audit_events,
     verify_audit_chain,
 )
+from .cluster import ClusterError, ClusterState
 from .compliance import (
     COMPLIANCE_DISCLAIMER,
     COMPLIANCE_CONTROLS,
@@ -39,6 +43,14 @@ from .compliance import (
     evidence_template,
     normalize_evidence,
     render_compliance_markdown,
+)
+from .console import (
+    CONSOLE_HTML,
+    ConsoleASGIMiddleware,
+    ConsoleWSGIMiddleware,
+    ManagementConsole,
+    running_console,
+    serve_console,
 )
 from .dlp import Redactor, redact_text
 from .guard import Guard, GuardDecision, GuardDenied
@@ -51,6 +63,19 @@ from .mcp import (
 from .middleware import GuardMiddleware, RAGGuardMiddleware
 from .policy import GuardPolicy, MCPPolicy, PolicyError, default_policy, load_policy
 from .scanner import Finding, ScanResult, results_to_sarif, scan_file, scan_paths, scan_text
+from .siem import (
+    CallbackTransport,
+    HTTPTransport,
+    MemoryTransport,
+    SIEMError,
+    SiemForwarder,
+    SyslogTransport,
+    format_cef,
+    format_event,
+    format_json,
+    format_leef,
+    format_syslog,
+)
 from .sso import (
     JWKSClient,
     OIDCError,
@@ -125,4 +150,23 @@ __all__ = [
     "scan_file",
     "scan_paths",
     "scan_text",
+    "ClusterError",
+    "ClusterState",
+    "CONSOLE_HTML",
+    "ConsoleASGIMiddleware",
+    "ConsoleWSGIMiddleware",
+    "ManagementConsole",
+    "running_console",
+    "serve_console",
+    "CallbackTransport",
+    "HTTPTransport",
+    "MemoryTransport",
+    "SIEMError",
+    "SiemForwarder",
+    "SyslogTransport",
+    "format_cef",
+    "format_event",
+    "format_json",
+    "format_leef",
+    "format_syslog",
 ]

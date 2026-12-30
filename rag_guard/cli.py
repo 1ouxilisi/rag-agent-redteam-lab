@@ -434,6 +434,105 @@ def _cmd_compliance(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_console(args: argparse.Namespace) -> int:
+    from .console import ManagementConsole, serve_console
+
+    guard = Guard(policy=args.policy, audit_path=args.audit_log, audit_chain=getattr(args, "audit_chain", False))
+    console = ManagementConsole(guard, audit_log=args.audit_log, token=args.token)
+    server = serve_console(console, host=args.host, port=args.port)
+    host, port = server.server_address[:2]
+    print(f"rag-guard console: http://{host}:{port}/_rag_guard", flush=True)
+    if args.token:
+        print("console token: enabled (send X-Console-Token or Authorization: Bearer)", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return EXIT_OK
+
+
+def _cmd_siem_forward(args: argparse.Namespace) -> int:
+    from .siem import (
+        CallbackTransport,
+        HTTPTransport,
+        SIEMError,
+        SiemForwarder,
+        SyslogTransport,
+    )
+
+    try:
+        headers = {}
+        for raw in args.http_header or []:
+            name, sep, value = raw.partition(":")
+            if not sep:
+                print(f"rag-guard: siem error: invalid --http-header {raw!r} (expected NAME:VALUE)", file=sys.stderr)
+                return EXIT_ERROR
+            headers[name.strip()] = value.strip()
+        if args.dry_run:
+            def _emit(batch):
+                for line in batch:
+                    print(line)
+                return len(batch)
+
+            transport = CallbackTransport(_emit)
+            checkpoint = None
+        elif args.http_url:
+            transport = HTTPTransport(args.http_url, headers=headers, timeout=args.timeout, mode=args.http_mode)
+            checkpoint = args.checkpoint
+        elif args.syslog_host:
+            transport = SyslogTransport(
+                args.syslog_host,
+                args.syslog_port,
+                protocol=args.syslog_protocol,
+                timeout=args.timeout,
+            )
+            checkpoint = args.checkpoint
+        else:
+            print("rag-guard: siem error: one of --dry-run, --http-url or --syslog-host is required", file=sys.stderr)
+            return EXIT_ERROR
+        forwarder = SiemForwarder(
+            args.audit_log,
+            transport=transport,
+            fmt=args.format,
+            checkpoint=checkpoint,
+            batch_size=args.batch_size,
+            max_events=args.max_events,
+            retries=args.retries,
+        )
+        summary = forwarder.forward_once()
+    except (SIEMError, ValueError, OSError) as exc:
+        print(f"rag-guard: siem error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    stream = sys.stderr if args.dry_run else sys.stdout
+    print(json.dumps(summary, ensure_ascii=False, sort_keys=True), file=stream)
+    if not summary.get("ok"):
+        return EXIT_ERROR
+    return EXIT_OK
+
+
+def _cmd_cluster_status(args: argparse.Namespace) -> int:
+    from .cluster import ClusterState
+
+    try:
+        state = ClusterState(args.state, node_id=args.node_id, default_ttl=args.ttl)
+        if args.register:
+            state.register_node(
+                endpoint=args.endpoint or "",
+                version=args.node_version or "",
+                ttl=args.ttl,
+            )
+        pruned = state.prune_stale() if args.prune else 0
+        snapshot = state.snapshot()
+        snapshot["pruned"] = pruned
+    except Exception as exc:  # CLI boundary: ClusterError, sqlite3.Error, ValueError, OSError
+        print(f"rag-guard: cluster error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(json.dumps(snapshot, ensure_ascii=False, indent=2, sort_keys=True))
+    return EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="rag-guard",
@@ -563,6 +662,46 @@ def build_parser() -> argparse.ArgumentParser:
     init_p.add_argument("output", nargs="?", default="rag_guard_policy.json")
     init_p.add_argument("--force", action="store_true")
     init_p.set_defaults(func=_cmd_init_policy)
+
+    console_p = sub.add_parser("console", help="serve the lightweight management console")
+    console_p.add_argument("--host", default="127.0.0.1")
+    console_p.add_argument("--port", type=int, default=8787)
+    console_p.add_argument("--policy", help="policy JSON path (default: built-in strict policy)")
+    console_p.add_argument("--audit-log", help="audit JSONL path to display and verify")
+    console_p.add_argument("--token", help="require this shared token (X-Console-Token / Bearer)")
+    console_p.add_argument("--audit-chain", action="store_true", help="enable hash chaining for audit events")
+    console_p.set_defaults(func=_cmd_console)
+
+    siem_p = sub.add_parser("siem", help="forward audit logs to third-party SIEM / log pipelines")
+    siem_sub = siem_p.add_subparsers(dest="siem_command", required=True)
+    siem_forward = siem_sub.add_parser("forward", help="incrementally forward new audit events")
+    siem_forward.add_argument("--audit-log", required=True, help="audit JSONL path")
+    siem_forward.add_argument("--format", choices=["cef", "leef", "syslog", "json"], default="cef")
+    siem_forward.add_argument("--checkpoint", help="checkpoint JSON path (default: in-memory, start at 0)")
+    siem_forward.add_argument("--http-url", help="POST batches to this webhook/HTTP collector URL")
+    siem_forward.add_argument("--http-header", action="append", metavar="NAME:VALUE", help="extra HTTP header (repeatable)")
+    siem_forward.add_argument("--http-mode", choices=["ndjson", "json_array", "splunk_hec"], default="ndjson")
+    siem_forward.add_argument("--syslog-host", help="send RFC 5424 messages to this syslog host")
+    siem_forward.add_argument("--syslog-port", type=int, default=514)
+    siem_forward.add_argument("--syslog-protocol", choices=["udp", "tcp"], default="udp")
+    siem_forward.add_argument("--timeout", type=float, default=5.0)
+    siem_forward.add_argument("--batch-size", type=int, default=100)
+    siem_forward.add_argument("--max-events", type=int, default=0, help="process at most N events this run (0 = all)")
+    siem_forward.add_argument("--retries", type=int, default=0)
+    siem_forward.add_argument("--dry-run", action="store_true", help="print formatted events to stdout without sending")
+    siem_forward.set_defaults(func=_cmd_siem_forward)
+
+    cluster_p = sub.add_parser("cluster", help="inspect cluster / HA coordination state")
+    cluster_sub = cluster_p.add_subparsers(dest="cluster_command", required=True)
+    cluster_status = cluster_sub.add_parser("status", help="show nodes, quorum and leader")
+    cluster_status.add_argument("--state", required=True, help="SQLite cluster state path")
+    cluster_status.add_argument("--node-id")
+    cluster_status.add_argument("--register", action="store_true", help="register/heartbeat this node before reading state")
+    cluster_status.add_argument("--endpoint", default="")
+    cluster_status.add_argument("--node-version", default="")
+    cluster_status.add_argument("--ttl", type=float, default=15.0)
+    cluster_status.add_argument("--prune", action="store_true", help="prune stale nodes and expired nonces")
+    cluster_status.set_defaults(func=_cmd_cluster_status)
 
     ver_p = sub.add_parser("version", help="print version")
     ver_p.set_defaults(func=lambda _args: (print(f"rag-guard {__version__}") or EXIT_OK))
