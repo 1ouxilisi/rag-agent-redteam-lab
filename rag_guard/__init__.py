@@ -16,12 +16,25 @@ Public surface:
 - cluster: ``ClusterState`` / ``ClusterError`` (SQLite-backed node registry, quorum, leader lease, rate limit, nonce replay set, audit anchor)
 - siem: ``SiemForwarder`` / ``HTTPTransport`` / ``SyslogTransport`` / ``format_cef`` / ``format_leef`` / ``format_syslog``
 - rbac: ``RBACPolicy`` / ``RBACError`` / ``load_rbac_policy`` / ``PERMISSIONS`` (role-based access control for the console and app code)
+- alerts: ``AlertManager`` / ``AlertPolicy`` / ``AlertRule`` / ``WebhookSink`` (threshold aggregation, cooldown, durable state, and signed delivery)
 """
 
 from __future__ import annotations
 
-__version__ = "1.16.0"
+__version__ = "1.17.0"
 
+from .alerts import (
+    AlertError,
+    AlertManager,
+    AlertPolicy,
+    AlertResult,
+    AlertRule,
+    AlertState,
+    MemorySink,
+    WebhookSink,
+    default_alert_policy,
+    load_alert_policy,
+)
 from .audit import (
     AUDIT_GENESIS_HASH,
     AuditLogError,
@@ -180,4 +193,14 @@ __all__ = [
     "DEFAULT_RBAC_DICT",
     "PERMISSIONS",
     "load_rbac_policy",
+    "AlertError",
+    "AlertManager",
+    "AlertPolicy",
+    "AlertResult",
+    "AlertRule",
+    "AlertState",
+    "MemorySink",
+    "WebhookSink",
+    "default_alert_policy",
+    "load_alert_policy",
 ]

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.17.0 — 2026-12-30 — 审计事件告警、滑动窗口聚合与签名 Webhook 投递
+
+- 新增 `rag_guard/alerts.py`（零运行时依赖）：`AlertPolicy` / `AlertRule` 严格校验规则字段、严重级别、事件与来源过滤、阈值、窗口、冷却时间和去重字段；`AlertManager` 按滑动窗口累计命中，按规范化安全字段生成去重指纹，在冷却期内只累计 `suppressed`，并将阈值、冷却与窗口状态通过临时文件、`fsync`、`0600` 权限和 `os.replace` 原子持久化。
+- 新增 `WebhookSink`：以 `POST application/json` 发送告警，支持 `X-Rag-Guard-Timestamp` 与 `X-Rag-Guard-Signature: sha256=<hex>`（HMAC-SHA256，签名内容为 `timestamp + "." + body`）；网络错误、超时及 `408`、`425`、`429`、`500`、`502`、`503`、`504` 按指数退避重试。最终投递失败时回滚该规则指纹的阈值与冷却快照，避免“状态已推进但告警丢失”。告警样本仅保留 `ts`、`seq`、`event`、`decision`、`outcome`、`action`、`trace_id`、`tool`、`source`、`count`、`rules`、`code`、`reason`、`request_id` 等安全字段，不携带模型输出、原始请求参数或密钥。
+- CLI 新增 `rag-guard alerts init/check/test/scan`：`init` 写入默认策略；`check` 校验策略；`test` 评估单条事件并可选择真实发送；`scan` 增量扫描审计 JSONL，支持 `--since-seq`、`--limit`、状态文件、dry-run、展示告警与 `--fail-on-alert`。默认策略覆盖高危输入阻断、工具调用拒绝、工具结果注入、MCP 访问拒绝四类事件。
+- 文档与版本同步：`docs/rag_guard.md` 新增第 12 节说明规则匹配、去重指纹、原子状态、HMAC 校验、重试回滚、CLI 与边界；`docs/index.html`、`docs/RAG_GUARD_FUZZING.md`、`docs/rag_guard_fuzz.json`、`pyproject.toml`、`rag_guard/__init__.py`、SARIF 默认版本与 release workflow 默认标签统一至 `1.17.0`。
+- 测试与验证：新增 `tests/test_alerts.py` 11 条（策略校验、窗口阈值、冷却去重、状态原子写入、dry-run、HMAC 头与 body、重试、失败回滚、CLI init/check/test/scan 与退出码）；rag-guard 单测 300 条（`test_rag_guard.py` 269 + `test_rag_guard_ops.py` 11 + `test_rag_guard_rbac.py` 7 + `test_alerts.py` 11 + `wsgi_errors` 2），全仓离线单测 398 条；rag-guard fuzz `705/705` 通过（`docs/rag_guard_fuzz.json` 已更新为 1.17.0）。
+
 ## v1.16.0 — 2026-12-30 — MCP 服务端 roots/list 根目录回调通道守卫
 
 - 新增 `guarded_roots_callback(callback, guard, *, trace_id=None)`（`rag_guard/mcp.py`，零运行时依赖、不 `import mcp`，从 `rag_guard` 导出）：包装 MCP `ClientSession` 的 `list_roots_callback`。入站 `roots/list` 请求的 `context.meta`（请求 `_meta`）先以静态标签 `mcp_roots_request` 走 `Guard.sanitize_tool_result`（DLP 脱敏后提示注入扫描），命中 DLP 时用脱敏后的 `meta` 重建上下文再交给内层回调，重建失败 fail-closed 抛 `RuntimeError`，绝不把未脱敏 `meta` 交给回调。内层回调返回的 `ListRootsResult` 先按策略 `mcp.allowed_roots` 过滤（仅保留 `uri` 为字符串且通过匹配的 `Root`；精确 URI 或单个尾部 `*` 前缀通配，scheme 忽略大小写；非 `Mapping` 或缺 `uri` 的条目丢弃；空数组返回空 `roots`），再以 `mcp_roots` 标签走同一套 DLP/注入边界并用 `model_validate` 重建模型回传服务器。入站注入在宿主 roots 回调前抛 `GuardDenied`，出站注入在响应发出前抛 `GuardDenied`（MCP 会话向服务器回 JSON-RPC 错误且保持可用）；DLP 命中时返回脱敏后的模型/plain 数据，不回退原始对象。

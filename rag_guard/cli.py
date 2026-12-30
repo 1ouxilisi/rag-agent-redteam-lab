@@ -586,6 +586,150 @@ def _cmd_rbac_check(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _load_single_event(args: argparse.Namespace) -> dict[str, Any]:
+    if args.event_json and args.event_file:
+        raise ValueError("--event-json and --event-file cannot be used together")
+    if args.event_file:
+        return json.loads(Path(args.event_file).read_text(encoding="utf-8"))
+    if args.event_json:
+        return json.loads(args.event_json)
+    raise ValueError("provide --event-json or --event-file")
+
+
+def _build_alert_sink(args: argparse.Namespace):
+    from .alerts import WebhookSink
+
+    if not args.webhook_url:
+        if getattr(args, "send", False):
+            raise ValueError("--send requires --webhook-url")
+        return None
+    return WebhookSink(
+        args.webhook_url,
+        secret=args.secret,
+        timeout=args.timeout,
+        retries=args.retries,
+    )
+
+
+def _cmd_alerts(args: argparse.Namespace) -> int:
+    from .alerts import (
+        AlertError,
+        AlertManager,
+        default_alert_policy,
+        load_alert_policy,
+    )
+
+    try:
+        if args.alerts_command == "init":
+            policy = default_alert_policy()
+            path = Path(args.output)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
+                json.dumps(policy.to_dict(), ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            print(f"wrote {path} ({len(policy.rules)} rules)")
+            return EXIT_OK
+
+        if args.alerts_command == "check":
+            policy = load_alert_policy(args.policy)
+            payload = {
+                "ok": True,
+                "rules": len(policy.rules),
+                "enabled_rules": len(policy.enabled_rules()),
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+            return EXIT_OK
+
+        policy = load_alert_policy(args.policy)
+        sink = _build_alert_sink(args)
+        sinks = [sink] if sink is not None else []
+
+        if args.alerts_command == "test":
+            event = _load_single_event(args)
+            manager = AlertManager(policy, sinks=sinks)
+            results = manager.process_event(event)
+            alerts = [result.alert for result in results if result.alert is not None]
+            deliveries = [
+                delivery
+                for result in results
+                for delivery in result.deliveries
+            ]
+            payload = {
+                "event": event,
+                "alerts": alerts,
+                "delivered": sum(1 for item in deliveries if item.get("ok")),
+                "failed": sum(1 for item in deliveries if not item.get("ok")),
+                "errors": [result.error for result in results if result.error],
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+            if payload["failed"] or payload["errors"]:
+                return EXIT_ERROR
+            return EXIT_OK
+
+        events = read_audit_events(args.audit_log, strict=True)
+        if args.since_seq > 0:
+            events = [event for event in events if int(event.get("seq", 0) or 0) > args.since_seq]
+        if args.limit > 0:
+            events = events[: args.limit]
+
+        state_path = None if args.dry_run else args.state
+        manager = AlertManager(policy, sinks=sinks, state_path=state_path)
+        stats = {
+            "events": 0,
+            "matched": 0,
+            "alerts": 0,
+            "delivered": 0,
+            "failed": 0,
+            "suppressed": 0,
+        }
+        emitted: list[dict[str, Any]] = []
+        for event in events:
+            stats["events"] += 1
+            try:
+                results = manager.process_event(event)
+            except AlertError:
+                # State persistence or policy failure; continue scanning so
+                # later events can still be evaluated.
+                stats["failed"] += 1
+                continue
+            for result in results:
+                if result.matched:
+                    stats["matched"] += 1
+                if result.suppressed:
+                    stats["suppressed"] += 1
+                if result.alert is None:
+                    continue
+                stats["alerts"] += 1
+                for delivery in result.deliveries:
+                    if delivery.get("ok"):
+                        stats["delivered"] += 1
+                    else:
+                        stats["failed"] += 1
+                if result.error:
+                    stats["failed"] += 1
+                if args.show_alerts:
+                    emitted.append(result.alert)
+
+        payload = {
+            "ok": stats["failed"] == 0,
+            "dry_run": args.dry_run,
+            "state": str(state_path) if state_path else None,
+            "stats": stats,
+        }
+        if args.show_alerts:
+            payload["alerts"] = emitted
+        print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+        if stats["failed"]:
+            return EXIT_ERROR
+        if args.fail_on_alert and stats["alerts"]:
+            return EXIT_BLOCKED
+        return EXIT_OK
+    except (AlertError, ValueError, OSError, json.JSONDecodeError) as exc:
+        print(f"rag-guard: alerts error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="rag-guard",
@@ -770,6 +914,43 @@ def build_parser() -> argparse.ArgumentParser:
     rbac_check.add_argument("--permission", help="permission to check, e.g. audit:read; omit to list roles/permissions")
     rbac_check.add_argument("--format", choices=["json", "text"], default="json")
     rbac_check.set_defaults(func=_cmd_rbac_check)
+
+    alerts_p = sub.add_parser("alerts", help="evaluate audit events and deliver signed alert webhooks")
+    alerts_sub = alerts_p.add_subparsers(dest="alerts_command", required=True)
+
+    alerts_init = alerts_sub.add_parser("init", help="write a default alert policy")
+    alerts_init.add_argument("output", nargs="?", default="rag_guard_alerts.json")
+    alerts_init.set_defaults(func=_cmd_alerts)
+
+    alerts_check = alerts_sub.add_parser("check", help="validate an alert policy")
+    alerts_check.add_argument("--policy", required=True)
+    alerts_check.set_defaults(func=_cmd_alerts)
+
+    alerts_test = alerts_sub.add_parser("test", help="evaluate one event and optionally deliver it")
+    alerts_test.add_argument("--policy", required=True)
+    alerts_test.add_argument("--event-json")
+    alerts_test.add_argument("--event-file")
+    alerts_test.add_argument("--webhook-url")
+    alerts_test.add_argument("--secret")
+    alerts_test.add_argument("--timeout", type=float, default=5.0)
+    alerts_test.add_argument("--retries", type=int, default=2)
+    alerts_test.add_argument("--send", action="store_true", help="require and use --webhook-url")
+    alerts_test.set_defaults(func=_cmd_alerts)
+
+    alerts_scan = alerts_sub.add_parser("scan", help="scan audit JSONL and deliver threshold alerts")
+    alerts_scan.add_argument("--audit-log", required=True)
+    alerts_scan.add_argument("--policy", required=True)
+    alerts_scan.add_argument("--state", default="rag_guard_alerts_state.json")
+    alerts_scan.add_argument("--since-seq", type=int, default=0)
+    alerts_scan.add_argument("--limit", type=int, default=0)
+    alerts_scan.add_argument("--webhook-url")
+    alerts_scan.add_argument("--secret")
+    alerts_scan.add_argument("--timeout", type=float, default=5.0)
+    alerts_scan.add_argument("--retries", type=int, default=2)
+    alerts_scan.add_argument("--dry-run", action="store_true", help="evaluate without state writes or delivery")
+    alerts_scan.add_argument("--show-alerts", action="store_true", help="include emitted alerts in JSON output")
+    alerts_scan.add_argument("--fail-on-alert", action="store_true", help="exit blocked when any alert is emitted")
+    alerts_scan.set_defaults(func=_cmd_alerts)
 
     ver_p = sub.add_parser("version", help="print version")
     ver_p.set_defaults(func=lambda _args: (print(f"rag-guard {__version__}") or EXIT_OK))
