@@ -1021,6 +1021,46 @@ class TestGuardToolPolicy(unittest.TestCase):
             )
         )
 
+    def test_url_query_broad_credential_keys_and_encoded_separators_are_redacted(self):
+        url = (
+            "https://example.com/cb?client_secret=hunter2&refresh_token=abc123&"
+            "user=alice&sessionid=sess1&private_key=k1"
+        )
+        expected = (
+            "https://example.com/cb?client_secret=[REDACTED]&refresh_token=[REDACTED]&"
+            "user=alice&sessionid=[REDACTED]&private_key=[REDACTED]"
+        )
+        self.assertEqual(self.guard.redact_text(url), expected)
+        self.assertEqual(self.guard.redact_text(expected), expected)
+
+        cases = {
+            "https://example.com/?%E5%AF%86%E7%A0%81=hunter2": (
+                "https://example.com/?%E5%AF%86%E7%A0%81=[REDACTED]"
+            ),
+            "https://example.com/?client%255Fsecret=hunter2": (
+                "https://example.com/?client%255Fsecret=[REDACTED]"
+            ),
+            "https://example.com/?p&#97;ssword=hunter2": (
+                "https://example.com/?p&#97;ssword=[REDACTED]"
+            ),
+            "https://example.com/?password=abc%26def&user=alice": (
+                "https://example.com/?password=[REDACTED]&user=alice"
+            ),
+            "https://example.com/?token=abc%23def": (
+                "https://example.com/?token=[REDACTED]"
+            ),
+        }
+        for source, want in cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(self.guard.redact_text(source), want)
+                self.assertEqual(self.guard.redact_text(want), want)
+
+        extra = Redactor(extra_sensitive_keys=("custom_pin",))
+        self.assertEqual(
+            extra.redact_text("https://x/?custom_pin=1234&user=a"),
+            ("https://x/?custom_pin=[REDACTED]&user=a", 1),
+        )
+
     def test_yaml_like_credential_fields_are_redacted(self):
         source = (
             "service:\n"

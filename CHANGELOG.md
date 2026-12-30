@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-30 — rag-guard 1.0.78（URL 查询参数统一敏感键名与编码分隔符脱敏）
+
+- 修复 URL 查询参数凭据脱敏仅覆盖白名单键名（`api_key`/`token`/`secret`/`password` 等）导致 `?client_secret=hunter2`、`?refresh_token=abc123`、`?sessionid=sess1`、`?private_key=k1` 与中文 `?%E5%AF%86%E7%A0%81=hunter2` 原样泄露的问题：1.0.78 将 URL 查询参数统一到 `is_sensitive_key` 同一敏感后缀规则（含 `_SENSITIVE_KEY_SUFFIXES`、中文后缀与 `dlp.extra_sensitive_keys`）。
+- 修复查询参数值内编码分隔符截断脱敏：此前在去混淆视图上匹配 `?password=abc%26def` 时 `%26` 先还原为 `&`，只脱敏 `abc`，残留 `%26def`；1.0.78 先在原始文本按 `?`/`&` 边界定位参数值（保留 `%26`/`%23` 原始编码），用实体/多层百分号/`%uXXXX` 解码键名匹配后再替换整段值，并同步 `find_secret_spans` 以覆盖跨边界密钥检测。
+- 测试与验证：新增 `test_url_query_broad_credential_keys_and_encoded_separators_are_redacted`（`client_secret`/`refresh_token`/`sessionid`/`private_key`、中文与实体/多层编码键名、值内 `%26`/`%23` 整值脱敏、幂等与 `extra_sensitive_keys`）。当前 rag-guard 单测 210 条（`test_rag_guard.py` 208 + `wsgi_errors` 2），全仓 308 条。
+- `ruff`、`selfcheck` 通过；fuzz `627/627`、双栈 benchmark 功能检查 `56/56`、quickstart `7/7`；benchmark 表已回填本轮实测（ASGI 顺序 GET 1182.96 req/s / p50 0.827 ms / p95 0.972 ms / p99 1.115 ms，顺序 POST 970.61 req/s，并发 8 worker 1312.15 req/s，RSS 峰值 51,196 KB；WSGI 顺序 GET 773.94 req/s / p50 1.242 ms / p95 1.701 ms / p99 2.101 ms，顺序 POST 709.44 req/s，并发 8 worker 596.7 req/s，RSS 峰值 35,240 KB）。全仓门禁 41/41 步通过（`check passed: 41/41 steps in 388.7s`，308 条离线单测 `Ran 308 tests in 86.254s`，日志 `/tmp/rag-guard-check-1078.log`）。
+
 ## 2026-12-30 — rag-guard 1.0.77（大写 HTML 十六进制、`%UXXXX` 与 ES6 花括号 Unicode 编码绕过修复）
 
 - 修复多种大小写与语法变体编码绕过：大写 HTML 十六进制实体（`&#X69;`）、无分号大写 HTML 十六进制实体（`&#X69`）、大写 `%UXXXX`（`%U0069`）以及 ES6 花括号 Unicode 转义（`\u{69}`）此前可能未进入逐字符去混淆视图，导致注入指令或密钥在扫描器与 DLP 中漏检。1.0.77 统一扩展 HTML 实体、百分号 Unicode 转义与 JavaScript/ES6 Unicode 转义的还原能力，并让扫描器和输出脱敏共用同一去混淆结果。

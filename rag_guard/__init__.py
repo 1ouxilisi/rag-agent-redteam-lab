@@ -13,7 +13,7 @@ Public surface:
 
 from __future__ import annotations
 
-__version__ = "1.0.77"
+__version__ = "1.0.78"
 
 from .audit import AuditLogger
 from .dlp import Redactor, redact_text

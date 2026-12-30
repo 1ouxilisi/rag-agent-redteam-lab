@@ -51,6 +51,9 @@ _QUERY_PARAM_RULE = re.compile(
     r"([^&#\s)}>\"',;，；、）】]+)",
     re.IGNORECASE,
 )
+_QUERY_PARAM_RAW_RE = re.compile(
+    r"([?&])([^=&#\s]{1,128})=([^&#\s)}>\"',;，；、）】]*)"
+)
 
 # Characters that can split a keyword or secret without being visible. Kept independent of
 # scanner's set (which classifies them as findings) because DLP only needs a readable view.
@@ -355,6 +358,12 @@ def _decode_form_key(raw_key: str) -> str:
             break
         decoded = candidate
     return decoded
+
+
+def _decode_query_key(raw_key: str) -> str:
+    """Decode a URL query key using the same entity/percent/Unicode layered view as text DLP."""
+    decoded, _ = deobfuscate_text(raw_key, strip_markup=True)
+    return _decode_form_key(decoded)
 
 
 def find_secret_literal_spans(
@@ -796,23 +805,51 @@ class Redactor:
             return self.label, 1
         return self.redact_json_fragment(value)
 
+    def _query_credential_spans(self, text: str) -> list[tuple[int, int]]:
+        """Return raw-text spans of query values owned by credential-named keys.
+
+        Scanning the raw text before deobfuscation keeps percent-encoded separators such as
+        ``%26``/``%23`` inside a value from truncating the redacted span. Key names still use
+        the layered entity/percent/``%uXXXX`` decoding view and the same sensitive suffixes
+        (including Chinese and ``extra_sensitive_keys``) as structured fields.
+        """
+        spans: list[tuple[int, int]] = []
+        for match in _QUERY_PARAM_RAW_RE.finditer(text):
+            raw_value = match.group(3)
+            if not raw_value or raw_value == self.label:
+                continue
+            if self.is_sensitive_key(_decode_query_key(match.group(2))):
+                spans.append(match.span(3))
+        return spans
+
     def redact_text(self, text: str) -> tuple[str, int]:
         """Return ``(redacted_text, match_count)``. Non-string input is returned unchanged."""
         if not isinstance(text, str) or not text:
             return text, 0
-        decoded, source_spans = deobfuscate_text(text, strip_markup=True)
+        clean = text
+        query_spans = self._query_credential_spans(clean)
+        if query_spans:
+            pieces: list[str] = []
+            cursor = 0
+            for start, end in query_spans:
+                pieces.append(clean[cursor:start])
+                pieces.append(self.label)
+                cursor = end
+            pieces.append(clean[cursor:])
+            clean = "".join(pieces)
+        decoded, source_spans = deobfuscate_text(clean, strip_markup=True)
         decoded_spans = _redaction_spans_on_decoded(decoded, self._extra, self.label)
         merged = _merge_spans(_decoded_to_original_spans(decoded_spans, source_spans))
         if not merged:
-            return text, 0
-        pieces: list[str] = []
+            return clean, len(query_spans)
+        pieces = []
         cursor = 0
         for start, end in merged:
-            pieces.append(text[cursor:start])
+            pieces.append(clean[cursor:start])
             pieces.append(self.label)
             cursor = end
-        pieces.append(text[cursor:])
-        return "".join(pieces), len(merged)
+        pieces.append(clean[cursor:])
+        return "".join(pieces), len(query_spans) + len(merged)
 
     def redact_json_like_fields(self, text: str) -> tuple[str, int]:
         """Conservatively redact scalar values of quoted credential-like keys in raw text.
@@ -1987,7 +2024,9 @@ class Redactor:
             return []
         decoded, source_spans = deobfuscate_text(text, strip_markup=True)
         decoded_spans = _redaction_spans_on_decoded(decoded, self._extra, self.label)
-        return sorted(set(_decoded_to_original_spans(decoded_spans, source_spans)))
+        spans = set(_decoded_to_original_spans(decoded_spans, source_spans))
+        spans.update(self._query_credential_spans(text))
+        return sorted(spans)
 
     def has_secret_across_boundary(self, prefix: str, suffix: str) -> bool:
         """Return True when a secret match starts in ``prefix`` and ends in ``suffix``."""
