@@ -3,6 +3,8 @@
 *.bak_*
 *.jsonl
 !docs/injecagent_pilot_traces.jsonl
+/rag_guard_alerts_state.json
+/rag_guard_alerts_outbox.json
 __pycache__/
 *.pyc
 .pytest_cache/

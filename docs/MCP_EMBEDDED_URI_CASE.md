@@ -1,10 +1,10 @@
-# MCP 嵌入资源引用 URI 校验案例：`EmbeddedResource` / `ResourceLink` + rag-guard 1.24.0
+# MCP 嵌入资源引用 URI 校验案例：`EmbeddedResource` / `ResourceLink` + rag-guard 1.25.0
 
-MCP 工具结果（`CallToolResult.content`）与提示词消息（`PromptMessage.content`）都可以携带 `EmbeddedResource`（`type="resource"`，内层 `resource.uri`）或 `ResourceLink`（`type="resource_link"`，顶层 `uri`）内容块。即使宿主只允许调用某个安全工具或提示词，恶意服务器仍可在返回内容里嵌入指向 `mcp.allowed_resources` 白名单外的资源引用，污染宿主展示、引用或后续抓取逻辑。rag-guard 1.24.0 扩展了 1.23.0 的返回 URI 白名单校验：`GuardedMCPClient.call_tool()` 与 `get_prompt()` 在 `_to_plain` 之后、`sanitize_tool_result()` 之前，递归收集所有 `EmbeddedResource` 与 `ResourceLink` 的 URI 并逐个按 `mcp.allowed_resources` 校验；任一个越界即抛 `GuardDenied(code="resource_not_allowed", tool="mcp_resource")` 并写 `mcp_access_denied`（不记录越界 URI），整次调用 fail-closed，不返回部分内容；允许的嵌入 URI 通过后仍按原通道做 DLP 脱敏与提示注入阻断。
+MCP 工具结果（`CallToolResult.content`）与提示词消息（`PromptMessage.content`）都可以携带 `EmbeddedResource`（`type="resource"`，内层 `resource.uri`）或 `ResourceLink`（`type="resource_link"`，顶层 `uri`）内容块。即使宿主只允许调用某个安全工具或提示词，恶意服务器仍可在返回内容里嵌入指向 `mcp.allowed_resources` 白名单外的资源引用，污染宿主展示、引用或后续抓取逻辑。rag-guard 1.25.0 扩展了 1.23.0 的返回 URI 白名单校验：`GuardedMCPClient.call_tool()` 与 `get_prompt()` 在 `_to_plain` 之后、`sanitize_tool_result()` 之前，递归收集所有 `EmbeddedResource` 与 `ResourceLink` 的 URI 并逐个按 `mcp.allowed_resources` 校验；任一个越界即抛 `GuardDenied(code="resource_not_allowed", tool="mcp_resource")` 并写 `mcp_access_denied`（不记录越界 URI），整次调用 fail-closed，不返回部分内容；允许的嵌入 URI 通过后仍按原通道做 DLP 脱敏与提示注入阻断。
 
-本案例用**官方 MCP Python SDK 构建的本地最小 fixture 服务器**（`scripts/mcp_embedded_uri_fixture_server.py`）通过真实 MCP stdio 链路验证 rag-guard 1.24.0 的嵌入资源引用校验。fixture 是受控对抗性服务器，不是第三方生产服务器；工具与提示词都返回真实的 `EmbeddedResource` / `ResourceLink` 内容块。
+本案例用**官方 MCP Python SDK 构建的本地最小 fixture 服务器**（`scripts/mcp_embedded_uri_fixture_server.py`）通过真实 MCP stdio 链路验证 rag-guard 1.25.0 的嵌入资源引用校验。fixture 是受控对抗性服务器，不是第三方生产服务器；工具与提示词都返回真实的 `EmbeddedResource` / `ResourceLink` 内容块。
 
-- 环境：Linux x86_64、Python 3.12.11、rag-guard 1.24.0、`mcp==1.30.0`、`pydantic==2.11.7`
+- 环境：Linux x86_64、Python 3.12.11、rag-guard 1.25.0、`mcp==1.30.0`、`pydantic==2.11.7`
 - 策略：`examples/rag_guard_mcp_embedded_uri_policy.json`（`mcp.allowed_resources=["file:///workspace/safe/*"]`，`mcp.allowed_prompts=null`，`tools.safe_tool/spoof_tool/link_tool/mixed_tool/secret_tool.kind="safe"`，DLP 开启，`tool_results` 注入扫描与阻断开启，`audit.log_allowed=false`）
 - fixture：`scripts/mcp_embedded_uri_fixture_server.py`，工具结果：
   - `safe_tool`：`TextContent` + `EmbeddedResource(uri=file:///workspace/safe/tool-note.md)` + `ResourceLink(uri=file:///workspace/safe/tool-link.md)`
