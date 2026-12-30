@@ -40,9 +40,14 @@ from rag_guard import (  # noqa: E402
     AUDIT_GENESIS_HASH,
     AuditLogError,
     AuditLogger,
+    COMPLIANCE_CONTROLS,
+    COMPLIANCE_DISCLAIMER,
+    DENGBAO_LEVEL3_PROFILE,
+    EVIDENCE_TEMPLATE,
     Guard,
     GuardDenied,
     GuardedMCPClient,
+    __version__ as RAG_GUARD_VERSION,
     MetricsRegistry,
     PolicyError,
     RAGGuardMiddleware,
@@ -50,11 +55,15 @@ from rag_guard import (  # noqa: E402
     Redactor,
     SafeToolError,
     SafeToolkit,
+    assess_compliance,
     build_audit_export,
+    evidence_template,
     export_audit_csv,
     filter_audit_events,
     list_audit_files,
+    normalize_evidence,
     read_audit_events,
+    render_compliance_markdown,
     verify_audit_chain,
 )
 from rag_guard import cli as cli_module  # noqa: E402
@@ -8206,6 +8215,296 @@ class TestAuditChainAndExport(unittest.TestCase):
             os.mkfifo(fifo)
             with self.assertRaises(AuditLogError):
                 read_audit_events(fifo)
+
+
+class TestComplianceTemplateAndReport(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name).resolve()
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _run_cli(self, argv):
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli_module.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def _ready_policy_dict(self) -> dict:
+        data = _policy_dict(self.tmp)
+        data["audit"]["log_allowed"] = True
+        data["dlp"]["extra_patterns"] = [r"1[3-9]\d{9}"]
+        data["tool_manifest"]["pinned_sha256"] = {"tools": "a" * 64}
+        return data
+
+    def _write_audit(self, path: Path, *, tamper: bool = False) -> Path:
+        logger = AuditLogger(path, max_bytes=None, backup_count=0, hash_chain=True)
+        logger.log(
+            {
+                "ts": "2026-12-30T00:00:00.000Z",
+                "event": "ingest_blocked",
+                "decision": "deny",
+                "trace_id": "t-1",
+                "tool": "ingest",
+            }
+        )
+        logger.log(
+            {
+                "ts": "2026-12-30T00:00:01.000Z",
+                "event": "dlp_redaction",
+                "source": "model_output",
+                "count": 2,
+                "trace_id": "t-2",
+            }
+        )
+        logger.log(
+            {
+                "ts": "2026-12-30T00:00:02.000Z",
+                "event": "tool_call",
+                "decision": "deny",
+                "trace_id": "t-3",
+                "tool": "http_get",
+            }
+        )
+        if tamper:
+            lines = path.read_text(encoding="utf-8").splitlines()
+            record = json.loads(lines[0])
+            record["decision"] = "allow"
+            lines[0] = json.dumps(record, ensure_ascii=False)
+            path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return path
+
+    @staticmethod
+    def _by_clause(report: dict) -> dict:
+        return {(item["control_id"], item["clause"]): item for item in report["controls"]}
+
+    def test_profile_template_and_control_definitions_are_consistent(self):
+        template = evidence_template()
+        self.assertEqual(template, {key: "" for key in EVIDENCE_TEMPLATE})
+        template["system_name"] = "mutated"
+        self.assertEqual(evidence_template()["system_name"], "")
+        self.assertEqual(DENGBAO_LEVEL3_PROFILE["id"], "dengbao2-l3")
+        self.assertEqual(DENGBAO_LEVEL3_PROFILE["standard"], "GB/T 22239-2019")
+        self.assertEqual(DENGBAO_LEVEL3_PROFILE["level"], 3)
+        keys = [(control.control_id, control.clause) for control in COMPLIANCE_CONTROLS]
+        self.assertEqual(len(keys), 12)
+        self.assertEqual(len(keys), len(set(keys)))
+        for control in COMPLIANCE_CONTROLS:
+            self.assertTrue(control.control_id.startswith("8.1."))
+            self.assertTrue(control.requirement.strip())
+            self.assertTrue(control.features or control.scope == "external")
+            self.assertTrue(control.operator_actions)
+            self.assertIn(control.scope, {"shared", "external"})
+            if control.scope == "external":
+                self.assertIsNone(control.auto_check)
+            else:
+                self.assertTrue(control.auto_check)
+
+    def test_default_policy_without_audit_marks_audit_evidence_unverified(self):
+        report = assess_compliance(GuardPolicy.from_dict(DEFAULT_POLICY_DICT))
+        self.assertEqual(report["rag_guard_version"], RAG_GUARD_VERSION)
+        self.assertEqual(report["profile"]["id"], "dengbao2-l3")
+        self.assertIn("不等同于", report["disclaimer"])
+        by_clause = self._by_clause(report)
+        self.assertEqual(by_clause[("8.1.4.3", "a)")]["status"], "unverified")
+        self.assertEqual(by_clause[("8.1.4.3", "b)")]["status"], "unverified")
+        self.assertEqual(by_clause[("8.1.4.3", "c)")]["status"], "unverified")
+        self.assertEqual(by_clause[("8.1.4.3", "d)")]["status"], "manual")
+        self.assertEqual(by_clause[("8.1.4.7", "b)")]["status"], "unverified")
+        self.assertEqual(by_clause[("8.1.4.8", "b)")]["status"], "partial")
+        self.assertEqual(by_clause[("8.1.4.11", "b)")]["status"], "not_satisfied")
+        summary = report["summary"]
+        self.assertEqual(summary["total"], len(COMPLIANCE_CONTROLS))
+        self.assertEqual(
+            summary["total"],
+            sum(summary[key] for key in ("satisfied", "partial", "not_satisfied", "unverified", "manual")),
+        )
+        self.assertEqual(summary["gap_controls"], summary["not_satisfied"] + summary["unverified"])
+        self.assertIsNone(report["inputs"]["audit_verify"])
+        self.assertIsNone(report["inputs"]["audit_events"])
+        self.assertEqual(report["inputs"]["missing_evidence_fields"], list(EVIDENCE_TEMPLATE))
+
+    def test_verified_chain_and_ready_policy_fill_evidence_and_statuses(self):
+        log = self._write_audit(self.tmp / "audit.jsonl")
+        policy = GuardPolicy.from_dict(self._ready_policy_dict(), base_dir=self.tmp)
+        report = assess_compliance(policy, audit_path=log, evidence={"system_name": "客服 Agent", "notes": "测试系统"})
+        by_clause = self._by_clause(report)
+        for (control_id, clause), item in by_clause.items():
+            if item["scope"] == "external":
+                self.assertEqual(item["status"], "manual", (control_id, clause))
+            else:
+                self.assertEqual(item["status"], "partial", (control_id, clause))
+        self.assertEqual(report["summary"]["gap_controls"], 0)
+        self.assertEqual(report["summary"]["partial"], 11)
+        self.assertEqual(report["summary"]["manual"], 1)
+        verify = report["inputs"]["audit_verify"]
+        self.assertTrue(verify["ok"])
+        self.assertEqual(verify["chained"], 3)
+        self.assertEqual(verify["first_seq"], 1)
+        self.assertEqual(verify["last_seq"], 3)
+        self.assertEqual(len(verify["last_hash"]), 64)
+        self.assertEqual(report["inputs"]["audit_events"]["total"], 3)
+        self.assertEqual(report["inputs"]["audit_events"]["by_decision"], {"deny": 2})
+        self.assertEqual(report["inputs"]["evidence"]["system_name"], "客服 Agent")
+        self.assertEqual(
+            report["inputs"]["missing_evidence_fields"],
+            ["system_owner", "record_filing_no", "network_zone", "deployment_env", "contact"],
+        )
+        storage = by_clause[("8.1.4.7", "b)")]
+        self.assertTrue(any("哈希链校验通过" in line for line in storage["evidence"]))
+        self.assertTrue(any("工具清单指纹固定 1 个服务" in line for line in storage["evidence"]))
+        intrusion = by_clause[("8.1.3.3", "a)、b)")]
+        self.assertTrue(any("阻断/拒绝/异常类事件 2 条" in line for line in intrusion["evidence"]))
+        incident = by_clause[("8.1.3.3", "d)")]
+        self.assertTrue(any("ts 覆盖 2/2" in line for line in incident["evidence"]))
+        personal = by_clause[("8.1.4.11", "b)")]
+        self.assertTrue(any("1 条自定义敏感模式" in line for line in personal["evidence"]))
+
+    def test_tampered_audit_chain_marks_integrity_controls_not_satisfied(self):
+        log = self._write_audit(self.tmp / "audit.jsonl", tamper=True)
+        policy = GuardPolicy.from_dict(self._ready_policy_dict(), base_dir=self.tmp)
+        report = assess_compliance(policy, audit_path=log)
+        by_clause = self._by_clause(report)
+        for key in (("8.1.4.3", "c)"), ("8.1.3.5", "b)、c)"), ("8.1.4.7", "b)")):
+            self.assertEqual(by_clause[key]["status"], "not_satisfied", key)
+        integrity_text = " ".join(by_clause[("8.1.4.3", "c)")]["evidence"])
+        self.assertIn("hash_mismatch", integrity_text)
+        self.assertFalse(report["inputs"]["audit_verify"]["ok"])
+        self.assertGreater(report["inputs"]["audit_verify"]["error_count"], 0)
+        self.assertGreater(report["summary"]["gap_controls"], 0)
+
+    def test_missing_audit_log_is_unverified_not_tampered(self):
+        policy = GuardPolicy.from_dict(self._ready_policy_dict(), base_dir=self.tmp)
+        report = assess_compliance(policy, audit_path=self.tmp / "missing.jsonl")
+        by_clause = self._by_clause(report)
+        self.assertEqual(by_clause[("8.1.4.3", "c)")]["status"], "unverified")
+        self.assertIn("审计日志文件不存在", " ".join(by_clause[("8.1.4.3", "c)")]["gaps"]))
+        verify = report["inputs"]["audit_verify"]
+        self.assertFalse(verify["ok"])
+        self.assertEqual(verify["errors"][0]["reason"], "audit_log_not_found")
+
+    def test_disabled_controls_and_missing_personal_info_patterns_are_flagged(self):
+        data = self._ready_policy_dict()
+        data["input"]["block_injection"] = False
+        data["tool_results"]["block_injection"] = False
+        data["dlp"]["extra_patterns"] = []
+        report = assess_compliance(GuardPolicy.from_dict(data, base_dir=self.tmp))
+        by_clause = self._by_clause(report)
+        self.assertEqual(by_clause[("8.1.4.4", "d)")]["status"], "not_satisfied")
+        self.assertIn("input.scan_injection/block_injection", " ".join(by_clause[("8.1.4.4", "d)")]["gaps"]))
+        self.assertEqual(by_clause[("8.1.4.4", "f)")]["status"], "not_satisfied")
+        self.assertEqual(by_clause[("8.1.4.11", "b)")]["status"], "not_satisfied")
+        self.assertIn("extra_patterns", " ".join(by_clause[("8.1.4.11", "b)")]["evidence"]))
+
+        data2 = self._ready_policy_dict()
+        data2["dlp"]["enabled"] = False
+        report2 = assess_compliance(GuardPolicy.from_dict(data2, base_dir=self.tmp))
+        by_clause2 = self._by_clause(report2)
+        self.assertEqual(by_clause2[("8.1.4.8", "b)")]["status"], "not_satisfied")
+        self.assertEqual(by_clause2[("8.1.4.11", "b)")]["status"], "not_satisfied")
+
+    def test_evidence_validation_rejects_unknown_keys_and_non_strings(self):
+        with self.assertRaises(ValueError):
+            normalize_evidence({"systemname": "x"})
+        with self.assertRaises(ValueError):
+            normalize_evidence({"system_name": 123})
+        with self.assertRaises(ValueError):
+            normalize_evidence(["x"])  # type: ignore[arg-type]
+        normalized = normalize_evidence({"system_name": "  xs  "})
+        self.assertEqual(normalized["system_name"], "xs")
+        self.assertEqual(normalized["notes"], "")
+        policy = GuardPolicy.from_dict(self._ready_policy_dict(), base_dir=self.tmp)
+        with self.assertRaises(ValueError):
+            assess_compliance(policy, profile="dengbao2-l2")
+        with self.assertRaises(TypeError):
+            assess_compliance({"scan": {}})  # type: ignore[arg-type]
+
+    def test_render_markdown_includes_disclaimer_evidence_and_gaps(self):
+        log = self._write_audit(self.tmp / "audit.jsonl")
+        policy = GuardPolicy.from_dict(self._ready_policy_dict(), base_dir=self.tmp)
+        report = assess_compliance(policy, audit_path=log, evidence={"system_name": "客服 Agent"})
+        rendered = render_compliance_markdown(report)
+        self.assertIn("# 网络安全等级保护 2.0 第三级 产品侧映射模板", rendered)
+        self.assertIn(COMPLIANCE_DISCLAIMER, rendered)
+        self.assertIn("| 合计 | 12 |", rendered)
+        self.assertIn("系统名称：客服 Agent", rendered)
+        self.assertIn("未填写字段：", rendered)
+        self.assertIn("last_hash=", rendered)
+        self.assertIn("- 部署方动作：", rendered)
+        for control in COMPLIANCE_CONTROLS:
+            self.assertIn(f"### {control.control_id} {control.title} {control.clause}", rendered)
+
+    def test_compliance_cli_template_report_and_fail_on_gap(self):
+        code, out, err = self._run_cli(["compliance", "--print-template"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out), EVIDENCE_TEMPLATE)
+        self.assertEqual(err, "")
+
+        policy_path = self.tmp / "policy.json"
+        policy_path.write_text(json.dumps(self._ready_policy_dict(), ensure_ascii=False), encoding="utf-8")
+        evidence_path = self.tmp / "evidence.json"
+        evidence_path.write_text(json.dumps({"system_name": "客服 Agent"}), encoding="utf-8")
+        log = self._write_audit(self.tmp / "audit.jsonl")
+
+        out_path = self.tmp / "out" / "report.json"
+        code, out, err = self._run_cli(
+            [
+                "compliance",
+                "--policy",
+                str(policy_path),
+                "--audit-log",
+                str(log),
+                "--evidence",
+                str(evidence_path),
+                "--format",
+                "json",
+                "-o",
+                str(out_path),
+            ]
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        report = json.loads(out_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["summary"]["gap_controls"], 0)
+        self.assertEqual(report["inputs"]["policy_path"], str(policy_path))
+        self.assertEqual(report["inputs"]["evidence"]["system_name"], "客服 Agent")
+
+        report_md = self.tmp / "report.md"
+        code, out, err = self._run_cli(
+            [
+                "compliance",
+                "--policy",
+                str(policy_path),
+                "--evidence",
+                str(evidence_path),
+                "--fail-on-gap",
+                "-o",
+                str(report_md),
+            ]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("not_satisfied/unverified", err)
+        self.assertIn("不等同于", report_md.read_text(encoding="utf-8"))
+
+        bad_evidence = self.tmp / "bad-evidence.json"
+        bad_evidence.write_text('{"bogus": "x"}', encoding="utf-8")
+        code, _, err = self._run_cli(["compliance", "--policy", str(policy_path), "--evidence", str(bad_evidence)])
+        self.assertEqual(code, 1)
+        self.assertIn("unknown evidence keys", err)
+
+        code, _, err = self._run_cli(
+            ["compliance", "--policy", str(policy_path), "--evidence", str(self.tmp / "missing.json")]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("cannot read evidence", err)
+
+        bad_policy = self.tmp / "bad-policy.json"
+        bad_policy.write_text('{"unknown": 1}', encoding="utf-8")
+        code, _, err = self._run_cli(["compliance", "--policy", str(bad_policy)])
+        self.assertEqual(code, 1)
+        self.assertIn("policy error", err)
 
 
 if __name__ == "__main__":

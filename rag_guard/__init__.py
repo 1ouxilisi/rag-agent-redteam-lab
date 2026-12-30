@@ -10,11 +10,12 @@ Public surface:
 - mcp: ``GuardedMCPClient`` (guarded MCP tools/resources/prompts adapter)
 - dlp: ``Redactor`` / ``redact_text``
 - audit: ``AuditLogger`` (rotation, failure isolation, optional hash chain), ``verify_audit_chain``, ``read_audit_events``, ``filter_audit_events``, ``export_audit_csv``, ``build_audit_export``
+- compliance: ``assess_compliance`` / ``render_compliance_markdown`` / ``evidence_template`` (Dengbao 2.0 Level 3 product-side mapping template)
 """
 
 from __future__ import annotations
 
-__version__ = "1.7.0"
+__version__ = "1.8.0"
 
 from .audit import (
     AUDIT_GENESIS_HASH,
@@ -26,6 +27,17 @@ from .audit import (
     list_audit_files,
     read_audit_events,
     verify_audit_chain,
+)
+from .compliance import (
+    COMPLIANCE_DISCLAIMER,
+    COMPLIANCE_CONTROLS,
+    DENGBAO_LEVEL3_PROFILE,
+    EVIDENCE_TEMPLATE,
+    ComplianceControl,
+    assess_compliance,
+    evidence_template,
+    normalize_evidence,
+    render_compliance_markdown,
 )
 from .dlp import Redactor, redact_text
 from .guard import Guard, GuardDecision, GuardDenied
@@ -48,6 +60,15 @@ __all__ = [
     "list_audit_files",
     "read_audit_events",
     "verify_audit_chain",
+    "COMPLIANCE_CONTROLS",
+    "COMPLIANCE_DISCLAIMER",
+    "ComplianceControl",
+    "DENGBAO_LEVEL3_PROFILE",
+    "EVIDENCE_TEMPLATE",
+    "assess_compliance",
+    "evidence_template",
+    "normalize_evidence",
+    "render_compliance_markdown",
     "Finding",
     "Guard",
     "GuardDecision",

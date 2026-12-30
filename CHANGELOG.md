@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-30 — rag-guard 1.8.0（等保 2.0 三级产品侧映射模板与证据报告）
+
+- 新增 `rag_guard/compliance.py` 与 `rag-guard compliance` 子命令：内置 GB/T 22239-2019 第三级 12 条产品侧映射（`8.1.3.3` 入侵防范 a/b、d，`8.1.3.5` 安全审计 b/c，`8.1.4.3` 安全审计 a–d，`8.1.4.4` 入侵防范 d、f，`8.1.4.7` 数据完整性 b，`8.1.4.8` 数据保密性 b，`8.1.4.11` 个人信息保护 b），把 rag-guard 能力（入库/输入/工具结果/工具清单扫描、工具调用策略、DLP、审计与哈希链、工具清单指纹固定）对应到条款，并逐项输出证据、缺口与部署方动作。
+- 证据驱动而非空模板：输入真实策略（SHA-256）、可选审计日志（`verify_audit_chain` 的 records/chained/seq/last_hash 与事件/决策分布）与使用方填写的 `--evidence` 被测对象信息（`--print-template` 生成模板）；状态分 `partial`（产品侧已支撑、仍有共享责任缺口）、`not_satisfied`（策略开关关闭、哈希链校验失败或未配置个人信息 `dlp.extra_patterns`）、`unverified`（未提供 `--audit-log` 等证据）、`manual`（如 `8.1.4.3 d)` 审计进程保护不在 rag-guard 范围）；报告内置免责声明，明确不是测评机构结论，也不覆盖物理环境、通信网络、安全管理制度等其余控制项。
+- CLI：`rag-guard compliance [--profile dengbao2-l3] [--policy FILE] [--audit-log FILE] [--evidence FILE] [--format markdown|json] [--current-only] [--print-template] [--fail-on-gap] [-o FILE]`；`--fail-on-gap` 在存在 `not_satisfied`/`unverified` 时退出码 2，便于接 CI 或交付前检查。
+- 测试与验证：新增 9 条合规模板测试（模板/控制项一致性、默认策略缺审计日志的 `unverified` 判定、就绪策略+通过校验的哈希链全项 `partial` 与证据字段、篡改链判 `not_satisfied`、缺失日志不误判篡改、关闭开关与未配置个人信息模式、evidence 校验、Markdown 渲染、CLI/模板/`--fail-on-gap` 与错误退出码）；rag-guard 单测 252 条（`test_rag_guard.py` 250 + `wsgi_errors` 2）。`ruff`、`selfcheck` 通过；全仓门禁 `check passed: 41/41 steps in 356.9s`，离线单测 `Ran 350 tests in 72.800s`（日志 `/tmp/rag-guard-check-180.log`）。
+- 发布同步：`pyproject.toml`、`rag_guard/__init__.py`、SARIF 默认版本、release workflow 默认标签与 `docs/rag_guard.md` 统一升级至 `1.8.0`，文档新增第 8 节「等保 2.0 三级产品侧映射模板」。
+
 ## 2026-12-30 — rag-guard 1.7.0（MCP 资源/提示词通道防护与 `GuardedMCPClient`）
 
 - 新增 `rag_guard.mcp.GuardedMCPClient`（`from rag_guard import GuardedMCPClient`）：零运行时依赖的 duck-typed 适配器，不 `import mcp`，包装已初始化 MCP `ClientSession` 的异步 `list_tools` / `call_tool` / `list_resources` / `read_resource` / `list_prompts` / `get_prompt`。`list_tools` 调 `Guard.enforce_tool_manifest`；`call_tool` 先 `Guard.enforce_tool_call` 并用规范化后的 `sanitized_args` 执行，再对结果 `Guard.sanitize_tool_result`；`resources/list`、`resources/read`、`prompts/list`、`prompts/get` 的元数据与正文同样经 `Guard.sanitize_tool_result` 做 DLP 脱敏与提示注入阻断（默认 `GuardDenied(code="tool_output_blocked")`）。pydantic 风格返回值先 `model_dump(mode="json", exclude_none=True)` 递归转普通 dict/list；空白 resource URI / prompt name 抛 `ValueError`；资源/提示词审计 `tool` 使用固定标签 `mcp_resource` / `mcp_prompt`，不写原始 URI 或提示词正文。

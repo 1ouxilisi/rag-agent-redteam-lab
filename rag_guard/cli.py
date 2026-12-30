@@ -20,6 +20,7 @@ from .audit import (
     read_audit_events,
     verify_audit_chain,
 )
+from .compliance import assess_compliance, evidence_template, render_compliance_markdown
 from .dlp import Redactor
 from .guard import Guard, GuardDenied
 from .policy import DEFAULT_POLICY_DICT, PolicyError, load_policy
@@ -392,6 +393,47 @@ def _cmd_audit_verify(args: argparse.Namespace) -> int:
     return EXIT_OK if report["ok"] else EXIT_BLOCKED
 
 
+def _cmd_compliance(args: argparse.Namespace) -> int:
+    if getattr(args, "print_template", False):
+        rendered = json.dumps(evidence_template(), ensure_ascii=False, indent=2)
+        _write_output(rendered, args.output)
+        return EXIT_OK
+    policy = _read_policy(args.policy)
+    if policy is None:
+        return EXIT_ERROR
+    evidence = None
+    if args.evidence:
+        try:
+            evidence = json.loads(Path(args.evidence).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"rag-guard: cannot read evidence: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+    try:
+        report = assess_compliance(
+            policy,
+            profile=args.profile,
+            audit_path=args.audit_log,
+            include_rotated=not args.current_only,
+            evidence=evidence,
+            policy_path=args.policy,
+        )
+    except ValueError as exc:
+        print(f"rag-guard: compliance error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    if args.format == "json":
+        rendered = json.dumps(report, ensure_ascii=False, indent=2)
+    else:
+        rendered = render_compliance_markdown(report).rstrip("\n")
+    _write_output(rendered, args.output)
+    if args.fail_on_gap and report["summary"]["gap_controls"]:
+        print(
+            f"rag-guard compliance: {report['summary']['gap_controls']} control(s) not_satisfied/unverified",
+            file=sys.stderr,
+        )
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="rag-guard",
@@ -493,6 +535,29 @@ def build_parser() -> argparse.ArgumentParser:
     verify_p.add_argument("--current-only", action="store_true", help="exclude rotated .1/.2/... backups")
     verify_p.add_argument("--json", action="store_true", help="print the full verification report as JSON")
     verify_p.set_defaults(func=_cmd_audit_verify)
+
+    compliance_p = sub.add_parser(
+        "compliance",
+        help="generate a Dengbao 2.0 Level 3 product-side compliance mapping report",
+    )
+    compliance_p.add_argument("--profile", choices=["dengbao2-l3"], default="dengbao2-l3")
+    compliance_p.add_argument("--policy", help="policy JSON path (default: built-in policy)")
+    compliance_p.add_argument("--audit-log", help="audit JSONL path to verify and summarize as evidence")
+    compliance_p.add_argument("--evidence", help="JSON file with operator-filled assessment metadata")
+    compliance_p.add_argument("--format", choices=["markdown", "json"], default="markdown")
+    compliance_p.add_argument("--current-only", action="store_true", help="exclude rotated .1/.2/... audit backups")
+    compliance_p.add_argument(
+        "--print-template",
+        action="store_true",
+        help="print the evidence JSON template to fill and exit",
+    )
+    compliance_p.add_argument(
+        "--fail-on-gap",
+        action="store_true",
+        help="exit 2 when any control is not_satisfied or unverified",
+    )
+    compliance_p.add_argument("--output", "-o", help="write report to file instead of stdout")
+    compliance_p.set_defaults(func=_cmd_compliance)
 
     init_p = sub.add_parser("init-policy", help="write a default policy JSON template")
     init_p.add_argument("output", nargs="?", default="rag_guard_policy.json")
