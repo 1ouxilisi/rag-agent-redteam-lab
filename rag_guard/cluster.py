@@ -426,6 +426,13 @@ class ClusterState:
             row = conn.execute("SELECT expires_at FROM nonces WHERE key=?", (key,)).fetchone()
         return bool(row and float(row[0]) > self._now())
 
+    def delete_nonce(self, key: str) -> bool:
+        """Remove a replay/idempotency reservation; returns whether a row was deleted."""
+        key = _text(key, "key")
+        with self._write() as conn:
+            removed = conn.execute("DELETE FROM nonces WHERE key=?", (key,)).rowcount
+        return bool(removed)
+
     # -- audit chain anchoring ---------------------------------------------
     def _audit_tail(self, log_path: str | Path) -> tuple[int, str]:
         try:
@@ -513,9 +520,60 @@ class ClusterState:
         }
 
     def snapshot(self, *, leader_name: str = "default") -> dict[str, Any]:
+        leader = self.get_leader(leader_name)
         return {
             "node_id": self.node_id,
+            "leader_name": leader_name,
+            "is_leader": bool(
+                leader
+                and leader.get("active")
+                and leader.get("holder") == self.node_id
+            ),
             "quorum": self.quorum(),
             "nodes": self.list_nodes(include_stale=True),
-            "leader": self.get_leader(leader_name),
+            "leader": leader,
         }
+
+
+class ClusterIdempotencyCache:
+    """Shared ``seen``/``release`` cache backed by :class:`ClusterState`.
+
+    This implements the same small contract used by webhook nonce and
+    business ``alert_id`` caches.  Keys are namespaced before storage so a
+    nonce and an alert id cannot collide.  It is not a transactional workflow
+    store: callers must still persist processing results and handle release
+    failures according to their delivery semantics.
+    """
+
+    def __init__(
+        self,
+        state: ClusterState,
+        *,
+        prefix: str = "rag-guard:idempotency:",
+        ttl: float = 3600.0,
+    ) -> None:
+        if not isinstance(state, ClusterState):
+            raise ClusterError("state must be a ClusterState instance")
+        if not isinstance(prefix, str) or not prefix.strip():
+            raise ClusterError("prefix must be a non-empty string")
+        if isinstance(ttl, bool) or not isinstance(ttl, int | float) or ttl <= 0:
+            raise ClusterError("ttl must be a positive number")
+        self.state = state
+        self.prefix = prefix
+        self.ttl = float(ttl)
+
+    def _key(self, value: str) -> str:
+        if not isinstance(value, str) or not value.strip():
+            raise ClusterError("idempotency key must be a non-empty string")
+        return self.prefix + value
+
+    def seen(self, value: str, ttl: float | None = None) -> bool:
+        """Return ``True`` for a new reservation and ``False`` for a replay."""
+        resolved_ttl = self.ttl if ttl is None else ttl
+        if isinstance(resolved_ttl, bool) or not isinstance(resolved_ttl, int | float) or resolved_ttl <= 0:
+            raise ClusterError("ttl must be a positive number")
+        return self.state.remember_nonce(self._key(value), ttl=float(resolved_ttl))
+
+    def release(self, value: str) -> bool:
+        """Release a reservation after failed processing so retry can claim it."""
+        return self.state.delete_nonce(self._key(value))

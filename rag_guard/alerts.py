@@ -558,6 +558,8 @@ class AlertResult:
     deliveries: list[dict[str, Any]] = field(default_factory=list)
     error: str | None = None
     outbox: dict[str, Any] | None = None
+    skipped: bool = False
+    skip_reason: str | None = None
 
 
 class AlertState:
@@ -935,9 +937,42 @@ class AlertOutbox:
         due_only: bool = True,
         include_dead: bool = False,
         now: float | None = None,
+        cluster: Any | None = None,
+        leader_name: str = "alert-dispatch",
+        leader_ttl: float = 15.0,
     ) -> dict[str, Any]:
         if not sinks:
             raise AlertError("at least one alert sink is required")
+        if cluster is not None:
+            if not callable(getattr(cluster, "acquire_leader", None)):
+                raise AlertError("cluster must implement acquire_leader")
+            if not isinstance(leader_name, str) or not leader_name.strip():
+                raise AlertError("leader_name must be a non-empty string")
+            if isinstance(leader_ttl, bool) or not isinstance(leader_ttl, int | float) or leader_ttl <= 0:
+                raise AlertError("leader_ttl must be a positive number")
+            try:
+                is_leader = cluster.acquire_leader(leader_name, ttl=leader_ttl)
+            except Exception as exc:  # noqa: BLE001 - return a retryable gate result
+                return {
+                    "attempted": 0,
+                    "delivered": 0,
+                    "failed": 0,
+                    "dead": 0,
+                    "records": [],
+                    "skipped": True,
+                    "skip_reason": "leader_lease_error",
+                    "error": str(exc),
+                }
+            if not is_leader:
+                return {
+                    "attempted": 0,
+                    "delivered": 0,
+                    "failed": 0,
+                    "dead": 0,
+                    "records": [],
+                    "skipped": True,
+                    "skip_reason": "not_leader",
+                }
         current = float(self.clock() if now is None else now)
         candidates = self.due_records(
             limit=limit, include_dead=include_dead, now=current if due_only else None
@@ -992,6 +1027,7 @@ class AlertOutbox:
             "failed": failed,
             "dead": dead,
             "records": results,
+            "skipped": False,
         }
 
     def purge(
@@ -1591,7 +1627,7 @@ class WebhookSink:
     def _headers(self, body: bytes, timestamp: str, nonce: str | None = None) -> dict[str, str]:
         headers = {
             "Content-Type": "application/json; charset=utf-8",
-            "User-Agent": "rag-guard-alerts/1.35.0",
+            "User-Agent": "rag-guard-alerts/1.36.0",
             "X-Rag-Guard-Timestamp": timestamp,
         }
         if self.secret:
@@ -1714,6 +1750,9 @@ class AlertManager:
         outbox_retry_jitter: float = 0.0,
         clock: Callable[[], float] = time.time,
         outbox_jitter_rng: Callable[[], float] = random.random,
+        cluster: Any | None = None,
+        leader_name: str = "alert-dispatch",
+        leader_ttl: float = 15.0,
     ) -> None:
         if isinstance(policy, AlertPolicy):
             self.policy = policy
@@ -1740,9 +1779,47 @@ class AlertManager:
             )
         else:
             self.outbox = None
+        if cluster is not None and not callable(getattr(cluster, "acquire_leader", None)):
+            raise AlertError("cluster must implement acquire_leader")
+        if not isinstance(leader_name, str) or not leader_name.strip():
+            raise AlertError("leader_name must be a non-empty string")
+        if isinstance(leader_ttl, bool) or not isinstance(leader_ttl, int | float) or leader_ttl <= 0:
+            raise AlertError("leader_ttl must be a positive number")
+        self.cluster = cluster
+        self.leader_name = leader_name.strip()
+        self.leader_ttl = float(leader_ttl)
+
+    def _acquire_dispatch_leader(self) -> tuple[bool, str | None, dict[str, Any] | None]:
+        if self.cluster is None:
+            return True, None, None
+        try:
+            acquired = self.cluster.acquire_leader(self.leader_name, ttl=self.leader_ttl)
+        except Exception as exc:  # noqa: BLE001 - fail closed and report the lease error
+            return False, f"leader_lease_error: {exc}", None
+        if not acquired:
+            return False, "not_leader", None
+        leader = None
+        try:
+            leader = self.cluster.get_leader(self.leader_name)
+        except Exception:  # noqa: BLE001 - lease already acquired; metadata is best effort
+            leader = None
+        return True, None, leader
 
     def process_event(self, event: Mapping[str, Any]) -> list[AlertResult]:
         results: list[AlertResult] = []
+        if self.cluster is not None:
+            allowed, reason, leader = self._acquire_dispatch_leader()
+            if not allowed:
+                return [
+                    AlertResult(
+                        rule_id="*",
+                        skipped=True,
+                        skip_reason=reason,
+                        error=reason if reason and reason.startswith("leader_lease_error") else None,
+                    )
+                ]
+        else:
+            leader = None
         for rule in self.policy.enabled_rules():
             key = f"{rule.id}:{_fingerprint(rule, event)}"
             snapshot = json.loads(json.dumps(self.state.entries.get(key, {})))
@@ -1753,6 +1830,12 @@ class AlertManager:
                 results.append(result)
                 continue
 
+            if leader is not None and isinstance(leader, Mapping):
+                result.alert["leader"] = {
+                    "node_id": leader.get("holder"),
+                    "token": leader.get("token"),
+                    "expires_at": leader.get("expires_at"),
+                }
             deliveries: list[dict[str, Any]] = []
             errors: list[str] = []
             retry_after: float | None = None
@@ -1805,6 +1888,7 @@ class AlertManager:
     def process_events(self, events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         fired: list[dict[str, Any]] = []
         suppressed = 0
+        skipped = 0
         matched = 0
         errors: list[str] = []
         for event in events:
@@ -1813,6 +1897,8 @@ class AlertManager:
                     matched += 1
                 if result.suppressed:
                     suppressed += 1
+                if result.skipped:
+                    skipped += 1
                 if result.alert is not None:
                     fired.append(result.alert)
                 if result.error:
@@ -1822,6 +1908,7 @@ class AlertManager:
             "matched": matched,
             "fired": len(fired),
             "suppressed": suppressed,
+            "skipped_leader": skipped,
             "errors": errors,
             "alerts": fired,
             "ok": not errors,

@@ -27,7 +27,7 @@ from rag_guard import (  # noqa: E402
     __version__ as RAG_GUARD_VERSION,
     cli as cli_module,
 )
-from rag_guard.cluster import ClusterError, ClusterState  # noqa: E402
+from rag_guard.cluster import ClusterError, ClusterIdempotencyCache, ClusterState  # noqa: E402
 from rag_guard.console import (  # noqa: E402
     ConsoleASGIMiddleware,
     ConsoleWSGIMiddleware,
@@ -176,6 +176,48 @@ class TestManagementConsole(unittest.TestCase):
             self.assertEqual(caught.exception.code, 404)
             caught.exception.close()
 
+    def test_cluster_status_endpoint_and_redaction(self):
+        db = self.tmp / "cluster.sqlite3"
+        cluster = ClusterState(db, node_id="node-a", default_ttl=15.0)
+        cluster.register_node(
+            endpoint="https://node-a.example",
+            version=RAG_GUARD_VERSION,
+            meta={"zone": "cn", "api_token": "secret-value"},
+        )
+        self.assertTrue(cluster.acquire_leader("alert-dispatch", ttl=15.0))
+        console = ManagementConsole(
+            Guard(),
+            token="tok",
+            cluster=cluster,
+            cluster_leader_name="alert-dispatch",
+        )
+        client = TestClient(ConsoleASGIMiddleware(FastAPI(), console=console))
+        headers = {"X-Console-Token": "tok"}
+
+        overview = client.get("/_rag_guard/api/overview", headers=headers).json()
+        self.assertTrue(overview["cluster"]["configured"])
+        self.assertEqual(overview["cluster"]["leader"], "node-a")
+        self.assertTrue(overview["cluster"]["is_leader"])
+
+        response = client.get("/_rag_guard/api/cluster", headers=headers)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["configured"])
+        self.assertEqual(data["current_node_id"], "node-a")
+        self.assertTrue(data["is_leader"])
+        self.assertEqual(data["leader"]["holder"], "node-a")
+        node = data["nodes"][0]
+        self.assertEqual(node["meta"]["zone"], "cn")
+        self.assertEqual(node["meta"]["api_token"], "[REDACTED]")
+        self.assertNotIn("secret-value", response.text)
+
+        unconfigured = ManagementConsole(Guard(), token="tok")
+        plain = TestClient(ConsoleASGIMiddleware(FastAPI(), console=unconfigured))
+        self.assertEqual(
+            plain.get("/_rag_guard/api/cluster", headers=headers).json(),
+            {"configured": False},
+        )
+
 
 class TestClusterState(unittest.TestCase):
     def setUp(self):
@@ -267,6 +309,20 @@ class TestClusterState(unittest.TestCase):
         self.assertTrue(n2.remember_nonce("sha256:jti-1", ttl=60.0))
         with self.assertRaises(ValueError):
             n1.remember_nonce("")
+
+    def test_shared_idempotency_cache(self):
+        n1, n2 = self._state("n1"), self._state("n2")
+        cache1 = ClusterIdempotencyCache(n1, ttl=60.0)
+        cache2 = ClusterIdempotencyCache(n2, ttl=60.0)
+        self.assertTrue(cache1.seen("alert-1"))
+        self.assertFalse(cache2.seen("alert-1"))
+        self.assertTrue(cache1.release("alert-1"))
+        self.assertTrue(cache2.seen("alert-1"))
+        self.assertFalse(cache2.seen("alert-1"))
+        with self.assertRaises(ClusterError):
+            cache1.seen("")
+        with self.assertRaises(ClusterError):
+            ClusterIdempotencyCache(n1, ttl=0)
 
     def test_audit_anchor_sync_and_divergence(self):
         audit_path = self.tmp / "audit.jsonl"

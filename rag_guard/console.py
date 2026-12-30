@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import hmac
 import json
+import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -26,6 +27,7 @@ from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 from . import __version__
 from .audit import AuditLogError, list_audit_files, read_audit_events, verify_audit_chain
+from .cluster import ClusterError, ClusterState
 from .guard import Guard
 from .rbac import RBACPolicy, load_rbac_policy
 
@@ -82,6 +84,7 @@ pre{margin:0;overflow:auto;font-size:12px;max-height:260px;color:#c9d1d9}
 </div>
 <div class="cards" id="cards"></div>
 <section><h2>策略状态</h2><pre id="policy"></pre></section>
+<section><h2>集群与 Leader</h2><pre id="cluster">未配置集群状态</pre></section>
 <section>
   <h2>最近审计事件</h2>
   <div class="row"><input id="filter" placeholder="按事件名过滤，例如 tool_call"><button id="filterBtn">过滤</button></div>
@@ -119,6 +122,12 @@ async function load(){
     ];
     $("cards").innerHTML = cards.map((c) => '<div class="card"><div class="label">' + esc(c[0]) + '</div><div class="value">' + esc(c[1]) + "</div></div>").join("");
     $("policy").textContent = JSON.stringify(o.policy, null, 2);
+    try {
+      const c = await api("api/cluster");
+      $("cluster").textContent = JSON.stringify(c, null, 2);
+    } catch (clusterErr) {
+      $("cluster").textContent = "集群状态加载失败：" + clusterErr.message;
+    }
     const filter = $("filter").value.trim();
     const a = await api("api/audit?limit=50" + (filter ? "&event=" + encodeURIComponent(filter) : ""));
     $("audit").innerHTML = (a.events || []).map((e) => "<tr><td class='mono'>" + esc(e.ts) + "</td><td class='mono'>" + esc(e.event) + "</td><td>" + esc(e.decision || e.outcome || "") + "</td><td class='mono'>" + esc(JSON.stringify(e)) + "</td></tr>").join("") || '<tr><td colspan="4" class="muted">暂无事件</td></tr>';
@@ -195,11 +204,20 @@ class ManagementConsole:
         started_at: float | None = None,
         rbac: RBACPolicy | str | Path | Mapping[str, Any] | None = None,
         identity_resolver: Callable[[Mapping[str, str]], tuple[str, Iterable[str]]] | None = None,
+        cluster: ClusterState | None = None,
+        cluster_leader_name: str = "default",
+        cluster_ttl: float = 15.0,
     ) -> None:
         if token is not None and (not isinstance(token, str) or not token.strip()):
             raise ValueError("token must be a non-empty string or None")
         if identity_resolver is not None and not callable(identity_resolver):
             raise ValueError("identity_resolver must be callable or None")
+        if cluster is not None and not isinstance(cluster, ClusterState):
+            raise ValueError("cluster must be a ClusterState instance or None")
+        if not isinstance(cluster_leader_name, str) or not cluster_leader_name.strip():
+            raise ValueError("cluster_leader_name must be a non-empty string")
+        if isinstance(cluster_ttl, bool) or not isinstance(cluster_ttl, int | float) or cluster_ttl <= 0:
+            raise ValueError("cluster_ttl must be a positive number")
         if isinstance(max_events, bool) or not isinstance(max_events, int) or max_events <= 0:
             raise ValueError("max_events must be a positive integer")
         self.guard = guard if guard is not None else Guard()
@@ -216,6 +234,9 @@ class ManagementConsole:
         self.started_at = time.time() if started_at is None else float(started_at)
         self.rbac: RBACPolicy | None = None if rbac is None else load_rbac_policy(rbac)
         self.identity_resolver = identity_resolver
+        self.cluster = cluster
+        self.cluster_leader_name = cluster_leader_name.strip()
+        self.cluster_ttl = float(cluster_ttl)
 
     # -- data ---------------------------------------------------------------
     def _audit_status(self) -> dict[str, Any]:
@@ -234,12 +255,75 @@ class ManagementConsole:
             info["error"] = str(exc)
         return info
 
+    @staticmethod
+    def _redact_cluster_meta(meta: Any) -> Any:
+        if not isinstance(meta, Mapping):
+            return {}
+        redacted: dict[str, Any] = {}
+        sensitive = ("secret", "token", "password", "passwd", "api_key", "apikey", "authorization", "credential")
+        for key, value in meta.items():
+            key_text = str(key).lower()
+            if any(word in key_text for word in sensitive):
+                redacted[key] = "[REDACTED]"
+            elif isinstance(value, Mapping):
+                redacted[key] = ManagementConsole._redact_cluster_meta(value)
+            elif isinstance(value, list):
+                redacted[key] = [
+                    ManagementConsole._redact_cluster_meta(item) if isinstance(item, Mapping) else item
+                    for item in value
+                ]
+            else:
+                redacted[key] = value
+        return redacted
+
+    def cluster_status(self) -> dict[str, Any]:
+        if self.cluster is None:
+            return {"configured": False}
+        try:
+            snapshot = self.cluster.snapshot(leader_name=self.cluster_leader_name)
+        except (ClusterError, sqlite3.Error, OSError, ValueError) as exc:
+            return {"configured": True, "ok": False, "error": str(exc)}
+        snapshot["configured"] = True
+        snapshot["leader_name"] = self.cluster_leader_name
+        snapshot["current_node_id"] = self.cluster.node_id
+        for node in snapshot.get("nodes", []):
+            if isinstance(node, Mapping):
+                node["meta"] = self._redact_cluster_meta(node.get("meta"))
+        leader = snapshot.get("leader")
+        snapshot["is_leader"] = bool(
+            isinstance(leader, Mapping)
+            and leader.get("active")
+            and leader.get("holder") == self.cluster.node_id
+        )
+        return snapshot
+
     def overview(self) -> dict[str, Any]:
+        cluster = self.cluster_status()
+        summary: dict[str, Any] = {
+            "configured": bool(cluster.get("configured")),
+        }
+        if cluster.get("configured"):
+            quorum = cluster.get("quorum") or {}
+            leader = cluster.get("leader") or {}
+            summary.update(
+                {
+                    "ok": cluster.get("ok", True),
+                    "alive_nodes": quorum.get("alive"),
+                    "quorum": quorum.get("quorum"),
+                    "healthy": quorum.get("healthy"),
+                    "leader": leader.get("holder") if leader.get("active") else None,
+                    "leader_token": leader.get("token") if leader.get("active") else None,
+                    "is_leader": cluster.get("is_leader"),
+                }
+            )
+            if cluster.get("error"):
+                summary["error"] = cluster["error"]
         return {
             "version": __version__,
             "uptime_seconds": max(0.0, time.time() - self.started_at),
             "policy": _policy_summary(self.guard),
             "audit": self._audit_status(),
+            "cluster": summary,
         }
 
     def audit_events(
@@ -323,6 +407,8 @@ class ManagementConsole:
             return "console:view"
         if method == "GET" and subpath == "/api/overview":
             return "console:view"
+        if method == "GET" and subpath == "/api/cluster":
+            return "console:view"
         if method == "GET" and subpath == "/api/audit":
             return "audit:read"
         if method == "GET" and subpath == "/api/metrics":
@@ -405,6 +491,8 @@ class ManagementConsole:
                     return self._html(200, CONSOLE_HTML)
                 if subpath == "/api/overview":
                     return self._json(200, self.overview())
+                if subpath == "/api/cluster":
+                    return self._json(200, self.cluster_status())
                 if subpath == "/api/audit":
                     limit_raw = (params.get("limit") or [None])[0]
                     limit = int(limit_raw) if limit_raw is not None and limit_raw != "" else None
@@ -442,9 +530,19 @@ class ConsoleASGIMiddleware:
         audit_log: str | None = None,
         token: str | None = None,
         path: str = "/_rag_guard",
+        cluster: ClusterState | None = None,
+        cluster_leader_name: str = "default",
+        cluster_ttl: float = 15.0,
     ) -> None:
         self.app = app
-        self.console = console if console is not None else ManagementConsole(guard=guard, audit_log=audit_log, token=token)
+        self.console = console if console is not None else ManagementConsole(
+            guard=guard,
+            audit_log=audit_log,
+            token=token,
+            cluster=cluster,
+            cluster_leader_name=cluster_leader_name,
+            cluster_ttl=cluster_ttl,
+        )
         self.path = _normalize_prefix(path)
 
     def _match(self, raw_path: str) -> str | None:
@@ -491,9 +589,19 @@ class ConsoleWSGIMiddleware:
         audit_log: str | None = None,
         token: str | None = None,
         path: str = "/_rag_guard",
+        cluster: ClusterState | None = None,
+        cluster_leader_name: str = "default",
+        cluster_ttl: float = 15.0,
     ) -> None:
         self.app = app
-        self.console = console if console is not None else ManagementConsole(guard=guard, audit_log=audit_log, token=token)
+        self.console = console if console is not None else ManagementConsole(
+            guard=guard,
+            audit_log=audit_log,
+            token=token,
+            cluster=cluster,
+            cluster_leader_name=cluster_leader_name,
+            cluster_ttl=cluster_ttl,
+        )
         self.path = _normalize_prefix(path)
 
     def _match(self, raw_path: str) -> str | None:

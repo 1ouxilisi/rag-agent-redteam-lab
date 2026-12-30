@@ -56,7 +56,7 @@ rag-guard scan ./kb --policy rag_guard_policy.json --format sarif -o rag-guard.s
 - 知识库入库扫描：隐藏提示注入、工具调用、两步外带、编码 / 零宽 / HTML 注释 / Markdown alt / 代码块 / 表格等承载；支持退出码 2、JSON 与 SARIF 2.1.0。
 - 运行时工具防护：`read_file` / `list_dir` 路径白名单，`http_get` 域名 / 路径 / query 白名单，未知工具默认拒绝；工具结果在返回模型前做 DLP 与提示注入扫描（默认阻断，可通过 `tool_results` 策略降级为审计或关闭）。
 - 输出 DLP + 审计：JSON / 文本 / YAML / SSE / NDJSON 等输出脱敏，JSONL 审计含 `trace_id`、规则、决定。
-- 告警闭环：滑动窗口阈值、冷却去重、HMAC-SHA256 Webhook 签名、失败重试与状态回滚；v1.24.0 增加本地持久化发件箱、幂等 `alert_id`、指数退避、死信与 `alerts outbox list/retry/purge` 手动补偿；v1.29.0 增加积压统计、Prometheus 指标、单条检查、时间窗导出、保留期清理与 pending 删除确认。 v1.32.0 增加 v2 Webhook 签名、时间戳窗口、nonce 防重放、密钥轮换和接收端验签示例；v1.33.0 增加退避上限、抖动、`Retry-After`、结构化尝试记录和业务 `alert_id` 幂等去重。
+- 告警闭环：滑动窗口阈值、冷却去重、HMAC-SHA256 Webhook 签名、失败重试与状态回滚；v1.24.0 增加本地持久化发件箱、幂等 `alert_id`、指数退避、死信与 `alerts outbox list/retry/purge` 手动补偿；v1.29.0 增加积压统计、Prometheus 指标、单条检查、时间窗导出、保留期清理与 pending 删除确认。 v1.32.0 增加 v2 Webhook 签名、时间戳窗口、nonce 防重放、密钥轮换和接收端验签示例；v1.33.0 增加退避上限、抖动、`Retry-After`、结构化尝试记录和业务 `alert_id` 幂等去重；v1.34.0 增加 MCP sampling 上下文与 token 策略；v1.35.0 增加 MCP 工具注解信任白名单；v1.36.0 将集群状态接入管理后台，并让告警扫描、发件箱补偿支持 Leader 单写者与共享幂等预留。
 - 接入形态：`rag-guard` CLI、Python SDK、ASGI / WSGI 中间件。详见 [`docs/rag_guard.md`](docs/rag_guard.md)。
 
 ---
