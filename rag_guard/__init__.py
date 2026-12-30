@@ -15,11 +15,12 @@ Public surface:
 - console: ``ManagementConsole`` / ``ConsoleASGIMiddleware`` / ``ConsoleWSGIMiddleware`` / ``serve_console`` (lightweight admin UI + JSON API)
 - cluster: ``ClusterState`` / ``ClusterError`` (SQLite-backed node registry, quorum, leader lease, rate limit, nonce replay set, audit anchor)
 - siem: ``SiemForwarder`` / ``HTTPTransport`` / ``SyslogTransport`` / ``format_cef`` / ``format_leef`` / ``format_syslog``
+- rbac: ``RBACPolicy`` / ``RBACError`` / ``load_rbac_policy`` / ``PERMISSIONS`` (role-based access control for the console and app code)
 """
 
 from __future__ import annotations
 
-__version__ = "1.13.0"
+__version__ = "1.14.0"
 
 from .audit import (
     AUDIT_GENESIS_HASH,
@@ -62,6 +63,7 @@ from .mcp import (
 )
 from .middleware import GuardMiddleware, RAGGuardMiddleware
 from .policy import GuardPolicy, MCPPolicy, PolicyError, default_policy, load_policy
+from .rbac import DEFAULT_RBAC_DICT, PERMISSIONS, RBACError, RBACPolicy, load_rbac_policy
 from .scanner import Finding, ScanResult, results_to_sarif, scan_file, scan_paths, scan_text
 from .siem import (
     CallbackTransport,
@@ -169,4 +171,9 @@ __all__ = [
     "format_json",
     "format_leef",
     "format_syslog",
+    "RBACError",
+    "RBACPolicy",
+    "DEFAULT_RBAC_DICT",
+    "PERMISSIONS",
+    "load_rbac_policy",
 ]

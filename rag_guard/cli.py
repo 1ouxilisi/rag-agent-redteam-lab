@@ -438,7 +438,16 @@ def _cmd_console(args: argparse.Namespace) -> int:
     from .console import ManagementConsole, serve_console
 
     guard = Guard(policy=args.policy, audit_path=args.audit_log, audit_chain=getattr(args, "audit_chain", False))
-    console = ManagementConsole(guard, audit_log=args.audit_log, token=args.token)
+    try:
+        console = ManagementConsole(
+            guard,
+            audit_log=args.audit_log,
+            token=args.token,
+            rbac=getattr(args, "rbac", None),
+        )
+    except (ValueError, OSError) as exc:
+        print(f"rag-guard: console error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
     server = serve_console(console, host=args.host, port=args.port)
     host, port = server.server_address[:2]
     print(f"rag-guard console: http://{host}:{port}/_rag_guard", flush=True)
@@ -530,6 +539,50 @@ def _cmd_cluster_status(args: argparse.Namespace) -> int:
         print(f"rag-guard: cluster error: {exc}", file=sys.stderr)
         return EXIT_ERROR
     print(json.dumps(snapshot, ensure_ascii=False, indent=2, sort_keys=True))
+    return EXIT_OK
+
+
+def _cmd_rbac_init(args: argparse.Namespace) -> int:
+    from .rbac import DEFAULT_RBAC_DICT
+
+    target = Path(args.output)
+    if target.exists() and not args.force:
+        print(f"rag-guard: {target} already exists (use --force to overwrite)", file=sys.stderr)
+        return EXIT_ERROR
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(DEFAULT_RBAC_DICT, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"rag-guard: wrote default RBAC policy to {target}")
+    return EXIT_OK
+
+
+def _cmd_rbac_check(args: argparse.Namespace) -> int:
+    from .rbac import RBACError, load_rbac_policy
+
+    try:
+        policy = load_rbac_policy(args.policy)
+    except (RBACError, OSError) as exc:
+        print(f"rag-guard: rbac error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    groups = list(args.group or [])
+    if args.permission:
+        result = policy.authorize(args.subject, groups, args.permission)
+        if args.format == "json":
+            print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+        else:
+            verdict = "allowed" if result["allowed"] else "denied"
+            print(f"{result['subject'] or '<anonymous>'}: {verdict} {args.permission} (reason={result['reason']})")
+        return EXIT_OK if result["allowed"] else EXIT_BLOCKED
+    roles = policy.roles_for(args.subject, groups)
+    payload = {
+        "subject": (args.subject or "").strip() or None,
+        "groups": groups,
+        "roles": list(roles),
+        "permissions": sorted(policy.permissions_for(args.subject, groups)),
+    }
+    if args.format == "json":
+        print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+    else:
+        print(f"{payload['subject'] or '<anonymous>'}: roles={','.join(roles) or '-'} permissions={','.join(payload['permissions']) or '-'}")
     return EXIT_OK
 
 
@@ -670,6 +723,7 @@ def build_parser() -> argparse.ArgumentParser:
     console_p.add_argument("--audit-log", help="audit JSONL path to display and verify")
     console_p.add_argument("--token", help="require this shared token (X-Console-Token / Bearer)")
     console_p.add_argument("--audit-chain", action="store_true", help="enable hash chaining for audit events")
+    console_p.add_argument("--rbac", help="RBAC policy JSON path; enables per-endpoint role checks from SSO identity headers")
     console_p.set_defaults(func=_cmd_console)
 
     siem_p = sub.add_parser("siem", help="forward audit logs to third-party SIEM / log pipelines")
@@ -702,6 +756,20 @@ def build_parser() -> argparse.ArgumentParser:
     cluster_status.add_argument("--ttl", type=float, default=15.0)
     cluster_status.add_argument("--prune", action="store_true", help="prune stale nodes and expired nonces")
     cluster_status.set_defaults(func=_cmd_cluster_status)
+
+    rbac_p = sub.add_parser("rbac", help="manage and evaluate RBAC policies")
+    rbac_sub = rbac_p.add_subparsers(dest="rbac_command", required=True)
+    rbac_init = rbac_sub.add_parser("init", help="write a default RBAC policy template")
+    rbac_init.add_argument("output", nargs="?", default="rag_guard_rbac.json")
+    rbac_init.add_argument("--force", action="store_true")
+    rbac_init.set_defaults(func=_cmd_rbac_init)
+    rbac_check = rbac_sub.add_parser("check", help="resolve roles or check one permission for a subject")
+    rbac_check.add_argument("--policy", required=True, help="RBAC policy JSON path")
+    rbac_check.add_argument("--subject", default="", help="authenticated subject/user name")
+    rbac_check.add_argument("--group", action="append", default=[], help="group membership (repeatable)")
+    rbac_check.add_argument("--permission", help="permission to check, e.g. audit:read; omit to list roles/permissions")
+    rbac_check.add_argument("--format", choices=["json", "text"], default="json")
+    rbac_check.set_defaults(func=_cmd_rbac_check)
 
     ver_p = sub.add_parser("version", help="print version")
     ver_p.set_defaults(func=lambda _args: (print(f"rag-guard {__version__}") or EXIT_OK))

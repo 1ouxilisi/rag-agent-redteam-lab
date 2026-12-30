@@ -19,6 +19,7 @@ import hmac
 import json
 import threading
 import time
+from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 from urllib.parse import parse_qs
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
@@ -26,6 +27,7 @@ from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 from . import __version__
 from .audit import AuditLogError, list_audit_files, read_audit_events, verify_audit_chain
 from .guard import Guard
+from .rbac import RBACPolicy, load_rbac_policy
 
 _SECURITY_HEADERS: tuple[tuple[bytes, bytes], ...] = (
     (b"x-content-type-options", b"nosniff"),
@@ -153,6 +155,13 @@ def _normalize_prefix(path: str) -> str:
     return normalized
 
 
+def _identity_text(value: Any, limit: int) -> str:
+    if not isinstance(value, str):
+        return ""
+    cleaned = "".join(ch for ch in value if ch.isprintable()).strip()
+    return cleaned[:limit]
+
+
 def _policy_summary(guard: Guard) -> dict[str, Any]:
     policy = guard.policy
     scan = policy.scan
@@ -184,9 +193,13 @@ class ManagementConsole:
         token: str | None = None,
         max_events: int = 200,
         started_at: float | None = None,
+        rbac: RBACPolicy | str | Path | Mapping[str, Any] | None = None,
+        identity_resolver: Callable[[Mapping[str, str]], tuple[str, Iterable[str]]] | None = None,
     ) -> None:
         if token is not None and (not isinstance(token, str) or not token.strip()):
             raise ValueError("token must be a non-empty string or None")
+        if identity_resolver is not None and not callable(identity_resolver):
+            raise ValueError("identity_resolver must be callable or None")
         if isinstance(max_events, bool) or not isinstance(max_events, int) or max_events <= 0:
             raise ValueError("max_events must be a positive integer")
         self.guard = guard if guard is not None else Guard()
@@ -201,6 +214,8 @@ class ManagementConsole:
         self.token = token
         self.max_events = max_events
         self.started_at = time.time() if started_at is None else float(started_at)
+        self.rbac: RBACPolicy | None = None if rbac is None else load_rbac_policy(rbac)
+        self.identity_resolver = identity_resolver
 
     # -- data ---------------------------------------------------------------
     def _audit_status(self) -> dict[str, Any]:
@@ -282,6 +297,40 @@ class ManagementConsole:
             return False
         return hmac.compare_digest(supplied.encode("utf-8"), self.token.encode("utf-8"))
 
+    def resolve_identity(self, headers: Mapping[str, str]) -> tuple[str, tuple[str, ...]]:
+        """Return ``(subject, groups)`` for a console request.
+
+        By default reads the identity headers injected by ``SSOGateMiddleware``
+        (which strips client-forged copies).  Only enable ``rbac`` behind the
+        SSO gate or another trusted authenticator/proxy that sets them.
+        """
+        if self.identity_resolver is not None:
+            raw = self.identity_resolver(headers)
+            subject, groups = raw
+            cleaned_subject = _identity_text(subject, 256)
+            cleaned_groups = tuple(
+                text for text in (_identity_text(group, 256) for group in groups) if text
+            )[:64]
+            return cleaned_subject, cleaned_groups
+        subject = _identity_text(headers.get("x-rag-guard-subject", ""), 256)
+        raw_groups = headers.get("x-rag-guard-groups", "")
+        groups = tuple(part.strip() for part in raw_groups.split(",") if part.strip())[:64]
+        return subject, groups
+
+    @staticmethod
+    def _permission_for(method: str, subpath: str) -> str | None:
+        if method == "GET" and subpath == "":
+            return "console:view"
+        if method == "GET" and subpath == "/api/overview":
+            return "console:view"
+        if method == "GET" and subpath == "/api/audit":
+            return "audit:read"
+        if method == "GET" and subpath == "/api/metrics":
+            return "metrics:read"
+        if subpath == "/api/verify" and method in {"GET", "POST"}:
+            return "audit:verify"
+        return None
+
     def _json(self, status: int, payload: Mapping[str, Any]) -> tuple[int, list[tuple[bytes, bytes]], bytes]:
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         headers = [
@@ -319,6 +368,37 @@ class ManagementConsole:
         elif isinstance(query, str):
             query = parse_qs(query)
         params = query or {}
+        if self.rbac is not None:
+            subject, groups = self.resolve_identity(headers)
+            if not subject:
+                status, hdrs, body = self._json(401, {"error": "unauthenticated"})
+                hdrs.append((b"www-authenticate", b'Bearer realm="rag-guard-console"'))
+                return status, hdrs, body
+            roles = self.rbac.roles_for(subject, groups)
+            permission = self._permission_for(method, subpath)
+            if subpath == "/api/me":
+                return self._json(
+                    200,
+                    {
+                        "subject": subject,
+                        "groups": list(groups),
+                        "roles": list(roles),
+                        "permissions": sorted(self.rbac.permissions_for(subject, groups)),
+                    },
+                )
+            if permission is not None:
+                decision = self.rbac.authorize(subject, groups, permission)
+                if not decision["allowed"]:
+                    return self._json(
+                        403,
+                        {
+                            "error": "forbidden",
+                            "permission": permission,
+                            "reason": decision["reason"],
+                            "subject": subject,
+                            "roles": list(roles),
+                        },
+                    )
         try:
             if method == "GET":
                 if subpath == "":
