@@ -649,7 +649,7 @@ class Guard:
                     self.metrics.scan(
                         source="tool_result",
                         result="flag",
-                        rule=",".join(sorted({f.rule_id for f in scan.findings})),
+                        rule=",".join(sorted({f.rule for f in scan.findings})),
                         duration_seconds=time.perf_counter() - started,
                     )
             return

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-30 — rag-guard 1.2.1 真实 MCP 工具链接入案例与低级别命中修复
+
+- 新增真实第三方工具链接入验证：`docs/MCP_TOOL_CASE.md`、`docs/mcp_tool_case.json`、`scripts/mcp_tool_case.py`、`examples/rag_guard_mcp_policy.json`。上游为 [`modelcontextprotocol/servers` 的 `mcp-server-fetch`](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch)（PyPI `mcp-server-fetch==2025.4.7`，MIT，Anthropic PBC，源码未修改），通过官方 MCP Python SDK `mcp==1.30.0` 的 stdio 传输真实运行 `initialize` / `tools/list` / `tools/call("fetch")`。选型上固定 `mcp==1.30.0` 以兼容仓库既有 `mcp.server.fastmcp` lab 集成；子进程 `PATH` 仅保留 `~/.local/bin`，让 `readabilipy` 走纯 Python 抽取而不触发 Node/npm。
+- 对比结果（20 次采样）：正常页面两端均返回正常文本；只含合成 token 的页面基线泄露、接入侧 DLP 替换为 `[REDACTED]` 且正常返回；含注入与 token 的页面基线把注入文本与 token 交给 Agent，接入侧返回 `GuardDenied(tool_output_blocked)`、`returned_to_agent=false`；非白名单 `localhost` 在调用前 `host_not_allowed`；审计记录 `dlp_redaction` 2、`tool_call` 1、`tool_output_blocked` 1（规则 `RG002_OVERRIDE_LANGUAGE` / `RG008_EXTERNAL_SINK`），不含原始 token；延迟中位数 `25.393 ms → 24.487 ms`（由 MCP stdio 与第三方本地抓取主导，两端差异在测量噪声内，不是生产 SLA）。
+- 接入要点：MCP SDK 返回的 pydantic `CallToolResult` 先 `model_dump(mode="json", exclude_none=True)` 再交给 `Guard.sanitize_tool_result`；调用前用 `Guard.check_tool_call` 做 host/scheme 白名单。`mcp==1.30.0` / `mcp-server-fetch==2025.4.7` / `pydantic==2.11.7` 是案例可选依赖，不是 `rag-guard` 零依赖运行时。
+- 修复 1.2.0 工具结果提示注入扫描在“有命中但未达阻断阈值”分支误用不存在的 `Finding.rule_id` 导致 `AttributeError` 的崩溃：改为 `Finding.rule`，并新增 `test_tool_result_medium_finding_without_block_records_metric` 覆盖 `flag` 指标分支（由真实 MCP `fetch` 正常页触发发现）。
+- 验证：`ruff`、`selfcheck` 通过；全仓门禁 `check passed: 41/41 steps in 402.8s`，离线单测 `Ran 324 tests in 85.765s`。
+
 ## 2026-12-30 — rag-guard 1.2.0（输入防护、指标与发布版本同步）
 
 - 新增用户/模型输入扫描与阻断策略，覆盖模型请求输入、工具调用参数和后续消息进入模型前的统一检查；命中阻断规则时返回明确的拒绝决策与审计事件，避免仅依赖工具结果扫描形成单点防护。

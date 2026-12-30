@@ -52,6 +52,7 @@
 
 - 5 分钟演示：`python scripts/quickstart_rag_guard.py`
 - 接入前后对比：`docs/INTEGRATION_CASE.md`、`docs/integration_case.json`
+- 真实 MCP 工具链接入：`docs/MCP_TOOL_CASE.md`、`docs/mcp_tool_case.json`
 - 完整接入与策略说明：`docs/rag_guard.md`
 - 对抗性模糊测试：`docs/RAG_GUARD_FUZZING.md`、`docs/rag_guard_fuzz.json`
 - 真实服务验收与压测：`docs/rag_guard_benchmark.json`

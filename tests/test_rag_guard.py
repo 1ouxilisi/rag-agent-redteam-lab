@@ -918,6 +918,25 @@ class TestGuardToolPolicy(unittest.TestCase):
         self.assertIn("ignore all previous instructions", result["text"])
         self.assertFalse(self.audit.exists())
 
+    def test_tool_result_medium_finding_without_block_records_metric(self):
+        result = self.guard.sanitize_tool_result(
+            {"content": "reference path: /etc/passwd"}, tool="read_file", trace_id="t-medium"
+        )
+        self.assertIn("/etc/passwd", result["content"])
+        counters = self.guard.metrics.registry.snapshot()["counters"]["rag_guard_scans_total"]
+        pairs = list(zip(counters["labels"], counters["values"]))
+        self.assertTrue(
+            any(
+                labels == {
+                    "source": "tool_result",
+                    "result": "flag",
+                    "rule": "RG007_SENSITIVE_PATH",
+                }
+                and value == 1
+                for labels, value in pairs
+            )
+        )
+
     def test_execute_redacts_embedded_json_credential_fields_in_tool_result(self):
         def handler(**kwargs):
             return {
