@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import io
 import json
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from rag_guard.alerts import (
+    AlertError,
     AlertManager,
     AlertOutbox,
     AlertPolicy,
@@ -217,6 +219,82 @@ class AlertManagerTests(unittest.TestCase):
         self.assertEqual(outbox.stats()["delivered"], 0)
         self.assertEqual(outbox.stats()["pending"], 1)
 
+    def test_pending_purge_requires_explicit_confirmation(self):
+        current = [100.0]
+        outbox = AlertOutbox(clock=lambda: current[0])
+        outbox.add({"alert_id": "pending"}, "boom")
+        current[0] = 200.0
+
+        with self.assertRaises(AlertError):
+            outbox.purge(status="pending", older_than_seconds=10)
+        self.assertEqual(outbox.stats()["pending"], 1)
+
+        removed = outbox.purge(
+            status="pending",
+            older_than_seconds=10,
+            allow_pending=True,
+        )
+        self.assertEqual(removed, 1)
+        self.assertEqual(outbox.stats()["pending"], 0)
+
+    def test_summary_export_inspect_and_prometheus(self):
+        current = [100.0]
+        outbox = AlertOutbox(
+            max_attempts=2,
+            retry_backoff=10,
+            clock=lambda: current[0],
+        )
+        outbox.add({"alert_id": "pending"}, "network down")
+        outbox.add({"alert_id": "dead"}, "permanent failure")
+        outbox.mark_failed("dead", "permanent failure", now=100.0)
+        outbox.add({"alert_id": "delivered"}, None)
+        outbox.mark_delivered("delivered", {"ok": True}, now=100.0)
+
+        summary = outbox.summary(now=105.0)
+        self.assertEqual(summary["pending"], 1)
+        self.assertEqual(summary["dead"], 1)
+        self.assertEqual(summary["delivered"], 1)
+        self.assertEqual(summary["due_pending"], 0)
+        self.assertEqual(summary["next_due_in_seconds"], 5.0)
+        self.assertEqual(summary["oldest_pending_age_seconds"], 5.0)
+        self.assertEqual(summary["oldest_dead_age_seconds"], 5.0)
+        self.assertEqual(summary["top_errors"][0]["error"], "network down")
+
+        inspected = outbox.get("dead")
+        self.assertEqual(inspected["id"], "dead")
+        self.assertEqual(inspected["status"], "dead")
+
+        exported = outbox.export_records(
+            status="dead",
+            since=100.0,
+            until=100.0,
+            time_field="updated_at",
+        )
+        self.assertEqual([record["id"] for record in exported], ["dead"])
+
+        metrics = outbox.prometheus_metrics(now=105.0)
+        self.assertIn('rag_guard_alert_outbox_records{status="pending"} 1', metrics)
+        self.assertIn('rag_guard_alert_outbox_due_pending 0', metrics)
+        self.assertIn("rag_guard_alert_outbox_next_due_in_seconds 5.0", metrics)
+
+    def test_retention_prune_keeps_pending(self):
+        current = [100.0]
+        outbox = AlertOutbox(max_attempts=2, clock=lambda: current[0])
+        outbox.add({"alert_id": "pending"}, "boom")
+        outbox.add({"alert_id": "dead"}, "dead")
+        outbox.mark_failed("dead", "dead", now=100.0)
+        outbox.add({"alert_id": "delivered"}, None)
+        outbox.mark_delivered("delivered", {"ok": True}, now=100.0)
+        current[0] = 200.0
+
+        removed = outbox.prune_retention(
+            delivered_older_than_seconds=10,
+            dead_older_than_seconds=10,
+            now=200.0,
+        )
+        self.assertEqual(removed, {"delivered": 1, "dead": 1, "removed": 2})
+        self.assertEqual(outbox.stats(), {"total": 1, "pending": 1, "delivered": 0, "dead": 0})
+
     def test_safe_sample_excludes_arguments(self):
         raw = event(1)
         raw["args"] = {"secret": "do-not-leak"}
@@ -390,6 +468,91 @@ class AlertCliTests(unittest.TestCase):
             self.assertEqual(purge_code, 0)
             records = AlertOutbox(outbox_path).list_records()
             self.assertEqual(records, [])
+
+    def test_outbox_cli_stats_inspect_export_and_prune(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            outbox_path = Path(tmp) / "outbox.json"
+            outbox = AlertOutbox(
+                outbox_path,
+                max_attempts=2,
+                retry_backoff=0,
+                clock=lambda: 100.0,
+            )
+            outbox.add({"alert_id": "pending"}, "network down")
+            outbox.add({"alert_id": "dead"}, "permanent failure")
+            outbox.mark_failed("dead", "permanent failure", now=100.0)
+            outbox.add({"alert_id": "delivered"}, None)
+            outbox.mark_delivered("delivered", {"ok": True}, now=100.0)
+
+            with patch("sys.stdout", new=io.StringIO()) as stdout:
+                code = main(
+                    [
+                        "alerts",
+                        "outbox",
+                        "stats",
+                        "--path",
+                        str(outbox_path),
+                        "--prometheus",
+                    ]
+                )
+                metrics = stdout.getvalue()
+            self.assertEqual(code, 0)
+            self.assertIn("rag_guard_alert_outbox_records", metrics)
+
+            with patch("sys.stdout", new=io.StringIO()) as stdout:
+                code = main(
+                    [
+                        "alerts",
+                        "outbox",
+                        "inspect",
+                        "--path",
+                        str(outbox_path),
+                        "--alert-id",
+                        "dead",
+                    ]
+                )
+                payload = json.loads(stdout.getvalue())
+            self.assertEqual(code, 0)
+            self.assertEqual(payload["record"]["id"], "dead")
+
+            with patch("sys.stdout", new=io.StringIO()) as stdout:
+                code = main(
+                    [
+                        "alerts",
+                        "outbox",
+                        "export",
+                        "--path",
+                        str(outbox_path),
+                        "--status",
+                        "dead",
+                        "--format",
+                        "jsonl",
+                    ]
+                )
+                lines = [json.loads(line) for line in stdout.getvalue().splitlines() if line]
+            self.assertEqual(code, 0)
+            self.assertEqual([record["id"] for record in lines], ["dead"])
+
+            with patch("sys.stdout", new=io.StringIO()) as stdout:
+                code = main(
+                    [
+                        "alerts",
+                        "outbox",
+                        "prune",
+                        "--path",
+                        str(outbox_path),
+                        "--delivered-older-than-seconds",
+                        "0",
+                        "--dead-older-than-seconds",
+                        "0",
+                        "--yes",
+                    ]
+                )
+                payload = json.loads(stdout.getvalue())
+            self.assertEqual(code, 0)
+            self.assertEqual(payload["removed"]["removed"], 2)
+            remaining = AlertOutbox(outbox_path).list_records()
+            self.assertEqual([record["id"] for record in remaining], ["pending"])
 
 
 if __name__ == "__main__":

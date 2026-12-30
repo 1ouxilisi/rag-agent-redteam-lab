@@ -357,6 +357,29 @@ def _iso(ts: float) -> str:
     )
 
 
+def _parse_time_bound(value: str | int | float | None, field: str) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise AlertError(f"{field} must be a timestamp or ISO-8601 string")
+    if isinstance(value, int | float):
+        return float(value)
+    if not isinstance(value, str) or not value.strip():
+        raise AlertError(f"{field} must be a non-empty timestamp or ISO-8601 string")
+    text = value.strip()
+    try:
+        return float(text)
+    except ValueError:
+        pass
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.timestamp()
+    except ValueError as exc:
+        raise AlertError(f"invalid {field}: {value!r}") from exc
+
+
 def _as_list(value: Any) -> list[Any]:
     if value is None:
         return []
@@ -810,10 +833,17 @@ class AlertOutbox:
         *,
         status: str = "delivered",
         older_than_seconds: float | None = None,
+        allow_pending: bool = False,
         now: float | None = None,
     ) -> int:
         if status != "all" and status not in OUTBOX_STATUSES:
             raise AlertError(f"invalid purge status: {status!r}")
+        if not isinstance(allow_pending, bool):
+            raise AlertError("allow_pending must be a boolean")
+        if status in (OUTBOX_PENDING, "all") and not allow_pending:
+            raise AlertError(
+                "pending records cannot be purged; pass allow_pending=True to confirm"
+            )
         if older_than_seconds is not None and (
             not isinstance(older_than_seconds, (int, float))
             or isinstance(older_than_seconds, bool)
@@ -835,6 +865,61 @@ class AlertOutbox:
         self.save()
         return removed
 
+    def prune_retention(
+        self,
+        *,
+        delivered_older_than_seconds: float | None = None,
+        dead_older_than_seconds: float | None = None,
+        now: float | None = None,
+    ) -> dict[str, int]:
+        """Remove delivered/dead records after their retention windows.
+
+        Pending records are never removed by retention pruning.
+        """
+        for name, value in (
+            ("delivered_older_than_seconds", delivered_older_than_seconds),
+            ("dead_older_than_seconds", dead_older_than_seconds),
+        ):
+            if value is not None and (
+                not isinstance(value, (int, float))
+                or isinstance(value, bool)
+                or value < 0
+            ):
+                raise AlertError(f"{name} must be a non-negative number")
+        current = float(self.clock() if now is None else now)
+        kept: list[dict[str, Any]] = []
+        removed_delivered = 0
+        removed_dead = 0
+        for record in self.records:
+            status = record.get("status")
+            timestamp_field = "delivered_at" if status == OUTBOX_DELIVERED else "updated_at"
+            timestamp = record.get(timestamp_field)
+            if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool):
+                timestamp = record.get("updated_at", 0.0)
+            age = current - float(timestamp)
+            if (
+                status == OUTBOX_DELIVERED
+                and delivered_older_than_seconds is not None
+                and age >= delivered_older_than_seconds
+            ):
+                removed_delivered += 1
+                continue
+            if (
+                status == OUTBOX_DEAD
+                and dead_older_than_seconds is not None
+                and age >= dead_older_than_seconds
+            ):
+                removed_dead += 1
+                continue
+            kept.append(record)
+        self.records = kept
+        self.save()
+        return {
+            "delivered": removed_delivered,
+            "dead": removed_dead,
+            "removed": removed_delivered + removed_dead,
+        }
+
     def stats(self) -> dict[str, int]:
         counts = {OUTBOX_PENDING: 0, OUTBOX_DELIVERED: 0, OUTBOX_DEAD: 0}
         for record in self.records:
@@ -847,6 +932,130 @@ class AlertOutbox:
             "delivered": counts[OUTBOX_DELIVERED],
             "dead": counts[OUTBOX_DEAD],
         }
+
+    def summary(self, *, now: float | None = None) -> dict[str, Any]:
+        current = float(self.clock() if now is None else now)
+        stats = self.stats()
+        pending: list[dict[str, Any]] = []
+        dead: list[dict[str, Any]] = []
+        due_pending = 0
+        next_due: float | None = None
+        oldest_pending_age: float | None = None
+        oldest_dead_age: float | None = None
+        error_counts: dict[str, int] = {}
+        for record in self.records:
+            status = record.get("status")
+            updated_at = float(record.get("updated_at", current))
+            if status == OUTBOX_PENDING:
+                pending.append(record)
+                age = current - updated_at
+                oldest_pending_age = age if oldest_pending_age is None else max(oldest_pending_age, age)
+                next_attempt = record.get("next_attempt_at")
+                if next_attempt is None or float(next_attempt) <= current:
+                    due_pending += 1
+                else:
+                    next_due = float(next_attempt) if next_due is None else min(next_due, float(next_attempt))
+                error = str(record.get("last_error") or "unknown")
+                error_counts[error] = error_counts.get(error, 0) + 1
+            elif status == OUTBOX_DEAD:
+                dead.append(record)
+                age = current - updated_at
+                oldest_dead_age = age if oldest_dead_age is None else max(oldest_dead_age, age)
+                error = str(record.get("last_error") or "unknown")
+                error_counts[error] = error_counts.get(error, 0) + 1
+        top_errors = sorted(error_counts.items(), key=lambda item: (-item[1], item[0]))[:5]
+        return {
+            **stats,
+            "due_pending": due_pending,
+            "oldest_pending_age_seconds": oldest_pending_age,
+            "next_due_at": _iso(next_due) if next_due is not None else None,
+            "next_due_in_seconds": (
+                max(0.0, next_due - current) if next_due is not None else None
+            ),
+            "oldest_dead_age_seconds": oldest_dead_age,
+            "top_errors": [{"error": error, "count": count} for error, count in top_errors],
+        }
+
+    def get(self, alert_id: str) -> dict[str, Any]:
+        record = self._find(alert_id)
+        if record is None:
+            raise AlertError(f"outbox record not found: {alert_id}")
+        return copy.deepcopy(record)
+
+    def export_records(
+        self,
+        *,
+        status: str | None = None,
+        since: str | int | float | None = None,
+        until: str | int | float | None = None,
+        time_field: str = "updated_at",
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        if status is not None and status not in OUTBOX_STATUSES:
+            raise AlertError(f"invalid outbox status filter: {status!r}")
+        if time_field not in {"created_at", "updated_at", "delivered_at", "next_attempt_at"}:
+            raise AlertError(f"invalid time field: {time_field!r}")
+        if limit is not None and (not isinstance(limit, int) or isinstance(limit, bool) or limit < 0):
+            raise AlertError("limit must be a non-negative integer")
+        since_ts = _parse_time_bound(since, "since")
+        until_ts = _parse_time_bound(until, "until")
+        if since_ts is not None and until_ts is not None and since_ts > until_ts:
+            raise AlertError("since must not be later than until")
+        records: list[dict[str, Any]] = []
+        for record in self.records:
+            if status is not None and record.get("status") != status:
+                continue
+            value = record.get(time_field)
+            if value is None:
+                if since_ts is not None or until_ts is not None:
+                    continue
+                timestamp = None
+            else:
+                timestamp = float(value)
+            if timestamp is not None:
+                if since_ts is not None and timestamp < since_ts:
+                    continue
+                if until_ts is not None and timestamp > until_ts:
+                    continue
+            records.append(copy.deepcopy(record))
+        records.sort(key=lambda item: float(item.get(time_field) or item.get("updated_at", 0.0)))
+        if limit is not None:
+            records = records[:limit]
+        return records
+
+    def prometheus_metrics(self, *, now: float | None = None) -> str:
+        summary = self.summary(now=now)
+        lines = [
+            "# HELP rag_guard_alert_outbox_records Number of alert outbox records by status.",
+            "# TYPE rag_guard_alert_outbox_records gauge",
+        ]
+        for status in (OUTBOX_PENDING, OUTBOX_DELIVERED, OUTBOX_DEAD):
+            lines.append(
+                f'rag_guard_alert_outbox_records{{status="{status}"}} {summary[status]}'
+            )
+        lines.extend(
+            [
+                "# HELP rag_guard_alert_outbox_due_pending Number of pending records ready for retry.",
+                "# TYPE rag_guard_alert_outbox_due_pending gauge",
+                f"rag_guard_alert_outbox_due_pending {summary['due_pending']}",
+                "# HELP rag_guard_alert_outbox_oldest_pending_age_seconds Age of the oldest pending record.",
+                "# TYPE rag_guard_alert_outbox_oldest_pending_age_seconds gauge",
+                f"rag_guard_alert_outbox_oldest_pending_age_seconds {summary['oldest_pending_age_seconds'] or 0}",
+                "# HELP rag_guard_alert_outbox_oldest_dead_age_seconds Age of the oldest dead-letter record.",
+                "# TYPE rag_guard_alert_outbox_oldest_dead_age_seconds gauge",
+                f"rag_guard_alert_outbox_oldest_dead_age_seconds {summary['oldest_dead_age_seconds'] or 0}",
+            ]
+        )
+        next_due = summary.get("next_due_in_seconds")
+        if next_due is not None:
+            lines.extend(
+                [
+                    "# HELP rag_guard_alert_outbox_next_due_in_seconds Seconds until the next pending retry.",
+                    "# TYPE rag_guard_alert_outbox_next_due_in_seconds gauge",
+                    f"rag_guard_alert_outbox_next_due_in_seconds {next_due}",
+                ]
+            )
+        return "\n".join(lines) + "\n"
 
 
 def evaluate_rule(
@@ -966,7 +1175,7 @@ class WebhookSink:
     def _headers(self, body: bytes, timestamp: str) -> dict[str, str]:
         headers = {
             "Content-Type": "application/json; charset=utf-8",
-            "User-Agent": "rag-guard-alerts/1.28.0",
+            "User-Agent": "rag-guard-alerts/1.29.0",
             "X-Rag-Guard-Timestamp": timestamp,
         }
         if self.secret:

@@ -628,10 +628,54 @@ def _cmd_alerts_outbox(args: argparse.Namespace) -> int:
                 "path": str(args.path),
                 "status": args.status,
                 "count": len(records),
-                "stats": outbox.stats(),
+                "stats": outbox.summary(),
                 "records": records,
             }
             print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+            return EXIT_OK
+
+        if args.outbox_command == "stats":
+            summary = outbox.summary()
+            if args.prometheus:
+                print(outbox.prometheus_metrics())
+            else:
+                payload = {
+                    "ok": True,
+                    "path": str(args.path),
+                    "stats": summary,
+                }
+                print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+            return EXIT_OK
+
+        if args.outbox_command == "inspect":
+            record = outbox.get(args.alert_id)
+            payload = {
+                "ok": True,
+                "path": str(args.path),
+                "record": record,
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+            return EXIT_OK
+
+        if args.outbox_command == "export":
+            records = outbox.export_records(
+                status=args.status,
+                since=args.since,
+                until=args.until,
+                time_field=args.time_field,
+                limit=args.limit,
+            )
+            if args.format == "jsonl":
+                for record in records:
+                    print(json.dumps(record, ensure_ascii=False, sort_keys=True))
+            else:
+                payload = {
+                    "ok": True,
+                    "path": str(args.path),
+                    "count": len(records),
+                    "records": records,
+                }
+                print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
             return EXIT_OK
 
         if args.outbox_command == "retry":
@@ -639,6 +683,7 @@ def _cmd_alerts_outbox(args: argparse.Namespace) -> int:
                 records = outbox.due_records(
                     limit=args.limit,
                     include_dead=args.include_dead,
+                    due_only=args.due_only,
                 )
                 payload = {
                     "ok": True,
@@ -664,7 +709,7 @@ def _cmd_alerts_outbox(args: argparse.Namespace) -> int:
             payload = {
                 "ok": result["failed"] == 0,
                 "path": str(args.path),
-                "stats": outbox.stats(),
+                "stats": outbox.summary(),
                 "result": result,
             }
             print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
@@ -676,12 +721,29 @@ def _cmd_alerts_outbox(args: argparse.Namespace) -> int:
             removed = outbox.purge(
                 status=args.status,
                 older_than_seconds=args.older_than_seconds,
+                allow_pending=args.allow_pending,
             )
             payload = {
                 "ok": True,
                 "path": str(args.path),
                 "removed": removed,
-                "stats": outbox.stats(),
+                "stats": outbox.summary(),
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+            return EXIT_OK
+
+        if args.outbox_command == "prune":
+            if not args.yes:
+                raise ValueError("prune requires --yes to confirm deletion")
+            removed = outbox.prune_retention(
+                delivered_older_than_seconds=args.delivered_older_than_seconds,
+                dead_older_than_seconds=args.dead_older_than_seconds,
+            )
+            payload = {
+                "ok": True,
+                "path": str(args.path),
+                "removed": removed,
+                "stats": outbox.summary(),
             }
             print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
             return EXIT_OK
@@ -1050,7 +1112,7 @@ def build_parser() -> argparse.ArgumentParser:
     alerts_scan.add_argument("--outbox-retry-backoff", type=float, default=30.0, help="initial exponential backoff in seconds")
     alerts_scan.set_defaults(func=_cmd_alerts)
 
-    alerts_outbox = alerts_sub.add_parser("outbox", help="list, retry or purge durable failed alerts")
+    alerts_outbox = alerts_sub.add_parser("outbox", help="inspect, retry, export and purge durable failed alerts")
     alerts_outbox_sub = alerts_outbox.add_subparsers(dest="outbox_command", required=True)
 
     outbox_list = alerts_outbox_sub.add_parser("list", help="list outbox records")
@@ -1060,6 +1122,36 @@ def build_parser() -> argparse.ArgumentParser:
     outbox_list.add_argument("--max-attempts", type=int, default=5)
     outbox_list.add_argument("--retry-backoff", type=float, default=30.0)
     outbox_list.set_defaults(func=_cmd_alerts)
+
+    outbox_stats = alerts_outbox_sub.add_parser("stats", help="show outbox backlog and retry statistics")
+    outbox_stats.add_argument("--path", default="rag_guard_alerts_outbox.json")
+    outbox_stats.add_argument("--prometheus", action="store_true", help="emit Prometheus text metrics")
+    outbox_stats.add_argument("--max-attempts", type=int, default=5)
+    outbox_stats.add_argument("--retry-backoff", type=float, default=30.0)
+    outbox_stats.set_defaults(func=_cmd_alerts)
+
+    outbox_inspect = alerts_outbox_sub.add_parser("inspect", help="show one outbox record")
+    outbox_inspect.add_argument("--path", default="rag_guard_alerts_outbox.json")
+    outbox_inspect.add_argument("--alert-id", required=True)
+    outbox_inspect.add_argument("--max-attempts", type=int, default=5)
+    outbox_inspect.add_argument("--retry-backoff", type=float, default=30.0)
+    outbox_inspect.set_defaults(func=_cmd_alerts)
+
+    outbox_export = alerts_outbox_sub.add_parser("export", help="export filtered outbox records")
+    outbox_export.add_argument("--path", default="rag_guard_alerts_outbox.json")
+    outbox_export.add_argument("--status", choices=sorted(OUTBOX_STATUSES), default=None)
+    outbox_export.add_argument("--since", default=None, help="ISO-8601 or epoch seconds")
+    outbox_export.add_argument("--until", default=None, help="ISO-8601 or epoch seconds")
+    outbox_export.add_argument(
+        "--time-field",
+        choices=("created_at", "updated_at", "delivered_at", "next_attempt_at"),
+        default="updated_at",
+    )
+    outbox_export.add_argument("--limit", type=int, default=1000)
+    outbox_export.add_argument("--format", choices=("json", "jsonl"), default="json")
+    outbox_export.add_argument("--max-attempts", type=int, default=5)
+    outbox_export.add_argument("--retry-backoff", type=float, default=30.0)
+    outbox_export.set_defaults(func=_cmd_alerts)
 
     outbox_retry = alerts_outbox_sub.add_parser("retry", help="retry due pending or dead-lettered alerts")
     outbox_retry.add_argument("--path", default="rag_guard_alerts_outbox.json")
@@ -1080,10 +1172,20 @@ def build_parser() -> argparse.ArgumentParser:
     outbox_purge.add_argument("--path", default="rag_guard_alerts_outbox.json")
     outbox_purge.add_argument("--status", choices=["all", *sorted(OUTBOX_STATUSES)], default="delivered")
     outbox_purge.add_argument("--older-than-seconds", type=float, default=None)
+    outbox_purge.add_argument("--allow-pending", action="store_true", help="allow deleting pending records")
     outbox_purge.add_argument("--yes", action="store_true", help="confirm deletion")
     outbox_purge.add_argument("--max-attempts", type=int, default=5)
     outbox_purge.add_argument("--retry-backoff", type=float, default=30.0)
     outbox_purge.set_defaults(func=_cmd_alerts)
+
+    outbox_prune = alerts_outbox_sub.add_parser("prune", help="apply delivered/dead retention windows")
+    outbox_prune.add_argument("--path", default="rag_guard_alerts_outbox.json")
+    outbox_prune.add_argument("--delivered-older-than-seconds", type=float, default=None)
+    outbox_prune.add_argument("--dead-older-than-seconds", type=float, default=None)
+    outbox_prune.add_argument("--yes", action="store_true", help="confirm deletion")
+    outbox_prune.add_argument("--max-attempts", type=int, default=5)
+    outbox_prune.add_argument("--retry-backoff", type=float, default=30.0)
+    outbox_prune.set_defaults(func=_cmd_alerts)
 
     ver_p = sub.add_parser("version", help="print version")
     ver_p.set_defaults(func=lambda _args: (print(f"rag-guard {__version__}") or EXIT_OK))

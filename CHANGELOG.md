@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.29.0 — 2026-12-30 — 告警发件箱运维闭环、指标导出与保留期清理
+
+- 新增 `AlertOutbox.summary()`：汇总 `pending/delivered/dead`、到期待重试数量、最老 pending/dead 记录年龄、下一次重试时间、剩余等待时间和高频错误；`prometheus_metrics()` 输出状态计数、到期数、积压年龄、死信年龄和下次重试时间，便于接入 Prometheus 告警。
+- 新增 `AlertOutbox.get()` 与 `export_records()`：支持按 `alert_id` 检查单条记录，以及按状态、时间范围、时间字段和条数导出 JSON/JSONL；时间参数支持 epoch 秒或 ISO-8601。
+- 新增 `AlertOutbox.prune_retention()`：分别按 delivered/dead 保留期清理记录，pending 不会被保留期任务删除。`purge()` 删除 pending 或执行 `all` 清理时必须显式传入 `allow_pending=True`，避免误删尚未投递的告警。
+- CLI 新增 `alerts outbox stats`、`inspect`、`export`、`prune`；`list/retry/purge` 的输出统一使用增强统计。修复 `retry --dry-run` 未应用 `--all`/`--due-only` 过滤的问题，dry-run 现在只列出当前到期候选。
+- 文档与报告同步：`docs/rag_guard.md` 第 12 节补充积压指标、单条检查、时间窗导出、保留期、pending 删除确认和 Prometheus 指标；威胁模型、README、中英文落地页、fuzz 文档与 `docs/rag_guard_fuzz.json` 同步至 `1.29.0`；版本升至 `1.29.0`（`pyproject.toml`、`rag_guard/__init__.py`、SARIF 默认版本、Webhook User-Agent、`CITATION.cff`、`docs/openapi.json`、release workflow 默认标签）。
+- 测试与验证：`tests/test_alerts.py` 从 16 条增至 20 条，覆盖 pending 删除确认、统计与 Prometheus、单条检查/时间窗导出、保留期清理和 CLI 新命令；rag-guard 单测 `320` 条（`test_rag_guard.py` 280、`test_rag_guard_ops.py` 11、`test_rag_guard_rbac.py` 7、`test_alerts.py` 20、`test_rag_guard_wsgi_errors.py` 2），全仓离线测试 `418` 条全部通过（`89.930s`）；rag-guard fuzz `705/705`；Ruff 与 selfcheck 通过；`scripts/check.py` 全量门禁 `41/41` 通过（`405.2s`），functional checks `56/56`。
+
 ## v1.28.0 — 2026-12-30 — MCP URL 模式 elicitation 站点白名单
 
 - 策略扩展：`MCPPolicy` 新增 `allowed_elicitation_urls`（默认 `None`；空数组拒绝全部 URL 模式请求），`rag_guard/policy.py` 的 `_parse_mcp`、`to_dict` 与 `DEFAULT_POLICY_DICT` 同步；每项必须是含 `://` 的 URI，允许单个尾部 `*` 前缀通配，scheme 比较忽略大小写。`Guard.mcp_target_allowed` / `enforce_mcp_access` 新增 `elicitation_url` 类型：拒绝码 `elicitation_url_not_allowed`、工具标签 `mcp_elicitation_url`，审计事件 `mcp_access_denied`（`kind="elicitation_url"`，不记录原始 URL）。
