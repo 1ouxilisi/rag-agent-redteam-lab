@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.24.0 — 2026-12-30 — 告警持久化发件箱、死信补偿与手动重放
+
+- 新增 `rag_guard/alerts.py` 的 `AlertOutbox`（零运行时依赖）：告警记录通过临时文件、`fsync`、`os.replace` 原子写入 JSON；按 `alert_id` 幂等去重，保存状态、尝试次数、最近错误、下次重试时间、投递结果与时间戳。默认最多尝试 5 次，初始退避 30 秒并指数增长；达到上限后进入 `dead`，可在恢复后手动重放。`delivered` 与 `dead` 记录默认各保留最近 1000 条，可按状态、时间和显式确认参数清理。
+- `AlertManager` 与发件箱衔接：Webhook 投递失败时回滚该规则指纹的阈值/冷却快照，并把告警写入 outbox，使后续事件可再次触发；投递成功后再完成记录，避免“状态已推进但告警丢失”。
+- CLI 新增 `rag-guard alerts outbox list/retry/purge`：`list` 支持状态过滤与条数限制；`retry` 支持 `--dry-run`、`--due-only/--all`、`--include-dead`；`purge` 必须显式传入 `--yes`，并支持按状态和年龄清理。`alerts scan` 新增 `--outbox`、`--outbox-max-attempts`、`--outbox-retry-backoff`，可在扫描时自动持久化失败告警并按退避策略重试。
+- 边界保持不变：outbox 是单文件、单写者的本地持久化队列，不是分布式消息队列；不提供跨进程锁、多消费者竞争、多节点复制、告警升级、值班通知或 Webhook 接收端鉴权。多实例部署应使用独立 outbox，或由外部消息队列/调度器统一消费。
+- 文档与报告同步：`docs/rag_guard.md` 第 12 节补充发件箱、退避、死信、手动补偿、清理命令和部署边界；`docs/rag_guard_threat_model.md` 更新告警外发风险、失败补偿与运维建议；中英文落地页、fuzz 文档与 `docs/rag_guard_fuzz.json` 同步至 `1.24.0`；版本升至 `1.24.0`（`pyproject.toml`、`rag_guard/__init__.py`、SARIF 默认版本、Webhook User-Agent、`CITATION.cff`、`docs/openapi.json`、release workflow 默认标签）。
+- 测试与验证：`tests/test_alerts.py` 从 11 条增至 16 条，覆盖原子持久化与幂等、退避重试、死信、手动重放、清理确认、CLI 扫描/outbox 集成等路径；合并已发布的 `v1.23.0` MCP 返回内容 URI 白名单校验后，rag-guard 单测 `311` 条（`test_rag_guard.py` 275、`test_rag_guard_ops.py` 11、`test_rag_guard_rbac.py` 7、`test_alerts.py` 16、`test_rag_guard_wsgi_errors.py` 2），全仓离线测试 `409` 条全部通过（`84.277s`）；rag-guard fuzz `705/705`；MCP 返回 URI 协议案例 `PASS`；`scripts/check.py` 全量门禁 `41/41` 通过（`390.7s`），functional checks `56/56`。
+
 ## v1.23.0 — 2026-12-30 — MCP 资源读取返回 URI 白名单校验
 
 - 新增 MCP `read_resource` 返回内容 URI 白名单校验（`rag_guard/mcp.py`，零运行时依赖、不 `import mcp`）：当策略配置了 `mcp.allowed_resources` 时，`GuardedMCPClient.read_resource(uri)` 在服务器响应经 `_to_plain` 归一后、`Guard.sanitize_tool_result` 之前，遍历 `contents` 列表中每个 mapping 的字符串 `uri`；与请求 URI 相同的分块跳过（已通过 I/O 前白名单），不同的 URI 通过 `Guard.enforce_mcp_access("resource", content_uri, server=..., trace_id=...)` 按同一精确/尾部 `*` 前缀规则校验。任一分块越界（包括允许分块+越界分块的混合响应）立即抛 `GuardDenied(code="resource_not_allowed", tool="mcp_resource")` 并写 `mcp_access_denied`（`kind="resource"`、`code="resource_not_allowed"`，不记录原始越界 URI），整次读取 fail-closed 不返回部分 `contents`；允许内容仍继续以 `mcp_resource` 标签做 DLP 脱敏与提示注入阻断。

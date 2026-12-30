@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 from rag_guard.alerts import (
     AlertManager,
+    AlertOutbox,
     AlertPolicy,
     MemorySink,
     WebhookSink,
@@ -114,6 +115,108 @@ class AlertManagerTests(unittest.TestCase):
             self.assertIsNotNone(retry[0].alert)
             self.assertIsNotNone(retry[0].error)
 
+    def test_failed_alert_is_persisted_and_replayed(self):
+        class FailingSink:
+            def send(self, alert):
+                raise RuntimeError("network down")
+
+        class SuccessSink:
+            def __init__(self):
+                self.received = []
+
+            def send(self, alert):
+                self.received.append(alert)
+                return {"ok": True, "status": 200}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            outbox_path = Path(tmp) / "outbox.json"
+            policy = AlertPolicy.from_dict(policy_dict())
+            manager = AlertManager(
+                policy,
+                sinks=[FailingSink()],
+                outbox_path=outbox_path,
+                outbox_max_attempts=3,
+                outbox_retry_backoff=0,
+            )
+            manager.process_event(event(1))
+            failed = manager.process_event(event(2))
+            self.assertIsNotNone(failed[0].outbox)
+            self.assertEqual(failed[0].outbox["status"], "pending")
+            self.assertEqual(failed[0].outbox["attempts"], 1)
+            self.assertTrue(outbox_path.exists())
+
+            records = AlertOutbox(outbox_path).list_records()
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["id"], failed[0].alert["alert_id"])
+
+            success = SuccessSink()
+            result = AlertOutbox(outbox_path).retry([success])
+            self.assertEqual(result["attempted"], 1)
+            self.assertEqual(result["delivered"], 1)
+            self.assertEqual(result["failed"], 0)
+            self.assertEqual(len(success.received), 1)
+            self.assertEqual(
+                AlertOutbox(outbox_path).list_records(status="delivered")[0]["status"],
+                "delivered",
+            )
+
+    def test_dead_letter_can_be_manually_replayed(self):
+        class FailingSink:
+            def send(self, alert):
+                raise RuntimeError("permanent failure")
+
+        class SuccessSink:
+            def send(self, alert):
+                return {"ok": True}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            outbox_path = Path(tmp) / "outbox.json"
+            outbox = AlertOutbox(
+                outbox_path,
+                max_attempts=1,
+                retry_backoff=0,
+                clock=lambda: 100.0,
+            )
+            alert = {"alert_id": "a1", "rule_id": "test_rule"}
+            record = outbox.add(alert, "boom")
+            self.assertEqual(record["status"], "dead")
+            self.assertEqual(outbox.due_records(), [])
+
+            result = outbox.retry([SuccessSink()], include_dead=True)
+            self.assertEqual(result["attempted"], 1)
+            self.assertEqual(result["delivered"], 1)
+
+    def test_outbox_idempotent_alert_id_and_backoff(self):
+        current = [100.0]
+        outbox = AlertOutbox(
+            max_attempts=5,
+            retry_backoff=30,
+            clock=lambda: current[0],
+        )
+        alert = {"alert_id": "a1", "rule_id": "test_rule"}
+        first = outbox.add(alert, "first")
+        second = outbox.add(alert, "second")
+        self.assertEqual(first["id"], second["id"])
+        self.assertEqual(second["attempts"], 2)
+        self.assertEqual(second["next_attempt_at"], 160.0)
+
+        current[0] = 159.0
+        self.assertEqual(outbox.due_records(), [])
+        current[0] = 160.0
+        self.assertEqual(len(outbox.due_records()), 1)
+
+    def test_purge_removes_only_selected_status_and_age(self):
+        current = [100.0]
+        outbox = AlertOutbox(clock=lambda: current[0])
+        outbox.add({"alert_id": "pending"}, "boom")
+        outbox.add({"alert_id": "delivered"}, None)
+        outbox.mark_delivered("delivered", {"ok": True})
+        current[0] = 200.0
+        removed = outbox.purge(status="delivered", older_than_seconds=10)
+        self.assertEqual(removed, 1)
+        self.assertEqual(outbox.stats()["delivered"], 0)
+        self.assertEqual(outbox.stats()["pending"], 1)
+
     def test_safe_sample_excludes_arguments(self):
         raw = event(1)
         raw["args"] = {"secret": "do-not-leak"}
@@ -198,6 +301,95 @@ class AlertCliTests(unittest.TestCase):
             self.assertEqual(main(["alerts", "init", str(output)]), 0)
             self.assertTrue(output.exists())
             self.assertEqual(main(["alerts", "check", "--policy", str(output)]), 0)
+
+    def test_outbox_cli_list_retry_and_purge(self):
+        class FailingSink:
+            def send(self, alert):
+                raise RuntimeError("network down")
+
+        class SuccessSink:
+            def send(self, alert):
+                return {"ok": True, "status": 200}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            policy_path = tmp_path / "policy.json"
+            audit_path = tmp_path / "audit.jsonl"
+            outbox_path = tmp_path / "outbox.json"
+            policy_path.write_text(
+                json.dumps(policy_dict(), ensure_ascii=False), encoding="utf-8"
+            )
+            audit_path.write_text(
+                "\n".join(json.dumps(event(i)) for i in range(1, 4)),
+                encoding="utf-8",
+            )
+
+            with patch("rag_guard.cli._build_alert_sink", return_value=FailingSink()):
+                scan_code = main(
+                    [
+                        "alerts",
+                        "scan",
+                        "--policy",
+                        str(policy_path),
+                        "--audit-log",
+                        str(audit_path),
+                        "--outbox",
+                        str(outbox_path),
+                        "--outbox-retry-backoff",
+                        "0",
+                    ]
+                )
+            self.assertEqual(scan_code, 1)
+            self.assertTrue(outbox_path.exists())
+
+            list_code = main(
+                ["alerts", "outbox", "list", "--path", str(outbox_path)]
+            )
+            self.assertEqual(list_code, 0)
+
+            with patch("rag_guard.cli._build_alert_sink", return_value=SuccessSink()):
+                retry_code = main(
+                    [
+                        "alerts",
+                        "outbox",
+                        "retry",
+                        "--path",
+                        str(outbox_path),
+                        "--webhook-url",
+                        "https://example.test/hook",
+                    ]
+                )
+            self.assertEqual(retry_code, 0)
+
+            self.assertEqual(
+                main(
+                    [
+                        "alerts",
+                        "outbox",
+                        "purge",
+                        "--path",
+                        str(outbox_path),
+                        "--status",
+                        "delivered",
+                    ]
+                ),
+                1,
+            )
+            purge_code = main(
+                [
+                    "alerts",
+                    "outbox",
+                    "purge",
+                    "--path",
+                    str(outbox_path),
+                    "--status",
+                    "delivered",
+                    "--yes",
+                ]
+            )
+            self.assertEqual(purge_code, 0)
+            records = AlertOutbox(outbox_path).list_records()
+            self.assertEqual(records, [])
 
 
 if __name__ == "__main__":

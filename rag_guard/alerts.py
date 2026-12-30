@@ -10,6 +10,7 @@ processes.
 from __future__ import annotations
 
 import contextlib
+import copy
 import hashlib
 import hmac
 import json
@@ -83,6 +84,11 @@ _RULE_FIELDS = {
     "include_event",
 }
 _RETRYABLE_STATUS = {408, 425, 429, 500, 502, 503, 504}
+OUTBOX_VERSION = 1
+OUTBOX_PENDING = "pending"
+OUTBOX_DELIVERED = "delivered"
+OUTBOX_DEAD = "dead"
+OUTBOX_STATUSES = {OUTBOX_PENDING, OUTBOX_DELIVERED, OUTBOX_DEAD}
 
 DEFAULT_ALERT_POLICY: dict[str, Any] = {
     "version": 1,
@@ -434,6 +440,7 @@ class AlertResult:
     alert: dict[str, Any] | None = None
     deliveries: list[dict[str, Any]] = field(default_factory=list)
     error: str | None = None
+    outbox: dict[str, Any] | None = None
 
 
 class AlertState:
@@ -496,6 +503,350 @@ class AlertState:
                 "suppressed": 0,
             },
         )
+
+
+class AlertOutbox:
+    """Durable failed-alert queue with retry, dead-letter and purge support.
+
+    The outbox is intentionally a single-file, single-writer queue. It does not
+    provide distributed locking or a broker; deployments needing concurrent
+    workers should use an external queue or run one writer per outbox file.
+    """
+
+    def __init__(
+        self,
+        path: str | Path | None = None,
+        *,
+        max_attempts: int = 5,
+        retry_backoff: float = 30.0,
+        max_delivered: int = 1000,
+        max_dead: int = 1000,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        if not isinstance(max_attempts, int) or isinstance(max_attempts, bool) or max_attempts < 1:
+            raise AlertError("max_attempts must be a positive integer")
+        if not isinstance(retry_backoff, (int, float)) or isinstance(retry_backoff, bool) or retry_backoff < 0:
+            raise AlertError("retry_backoff must be a non-negative number")
+        for name, value in (("max_delivered", max_delivered), ("max_dead", max_dead)):
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise AlertError(f"{name} must be a non-negative integer")
+        if not callable(clock):
+            raise AlertError("clock must be callable")
+        self.path = Path(path) if path else None
+        self.max_attempts = max_attempts
+        self.retry_backoff = float(retry_backoff)
+        self.max_delivered = max_delivered
+        self.max_dead = max_dead
+        self.clock = clock
+        self.records: list[dict[str, Any]] = []
+        if self.path is not None:
+            self.load()
+
+    def load(self) -> None:
+        if self.path is None or not self.path.exists():
+            return
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise AlertError(f"cannot load alert outbox {self.path}: {exc}") from exc
+        if not isinstance(raw, Mapping) or raw.get("version") != OUTBOX_VERSION:
+            raise AlertError("alert outbox must be a version 1 JSON object")
+        records = raw.get("records")
+        if not isinstance(records, list):
+            raise AlertError("alert outbox records must be a list")
+        loaded: list[dict[str, Any]] = []
+        for item in records:
+            if not isinstance(item, Mapping):
+                raise AlertError("alert outbox contains an invalid record")
+            alert = item.get("alert")
+            status = item.get("status")
+            alert_id = item.get("id")
+            attempts = item.get("attempts")
+            if not isinstance(alert, Mapping) or not isinstance(alert_id, str) or not alert_id:
+                raise AlertError("alert outbox record is missing id or alert")
+            if status not in OUTBOX_STATUSES:
+                raise AlertError(f"invalid alert outbox status: {status!r}")
+            if not isinstance(attempts, int) or isinstance(attempts, bool) or attempts < 0:
+                raise AlertError("alert outbox attempts must be a non-negative integer")
+            for timestamp_field in ("created_at", "updated_at"):
+                if not isinstance(item.get(timestamp_field), (int, float)) or isinstance(
+                    item.get(timestamp_field), bool
+                ):
+                    raise AlertError(f"alert outbox {timestamp_field} must be a number")
+            next_attempt = item.get("next_attempt_at")
+            if next_attempt is not None and (
+                not isinstance(next_attempt, (int, float)) or isinstance(next_attempt, bool)
+            ):
+                raise AlertError("alert outbox next_attempt_at must be a number or null")
+            loaded.append(dict(item))
+        self.records = loaded
+
+    def save(self) -> None:
+        if self.path is None:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        payload = {"version": OUTBOX_VERSION, "records": self.records}
+        fd, tmp_name = tempfile.mkstemp(
+            prefix=f".{self.path.name}.", suffix=".tmp", dir=str(self.path.parent)
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(payload, handle, ensure_ascii=False, sort_keys=True, indent=2)
+                handle.write("\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.chmod(tmp_name, 0o600)
+            os.replace(tmp_name, self.path)
+        except OSError as exc:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_name)
+            raise AlertError(f"cannot save alert outbox {self.path}: {exc}") from exc
+
+    def _prune(self) -> None:
+        for status, limit in (
+            (OUTBOX_DELIVERED, self.max_delivered),
+            (OUTBOX_DEAD, self.max_dead),
+        ):
+            items = [record for record in self.records if record.get("status") == status]
+            if len(items) <= limit:
+                continue
+            items.sort(key=lambda record: float(record.get("updated_at", 0.0)))
+            remove_ids = {record["id"] for record in items[: len(items) - limit]}
+            self.records = [record for record in self.records if record.get("id") not in remove_ids]
+
+    def _find(self, alert_id: str) -> dict[str, Any] | None:
+        for record in self.records:
+            if record.get("id") == alert_id:
+                return record
+        return None
+
+    @staticmethod
+    def _alert_id(alert: Mapping[str, Any]) -> str:
+        alert_id = alert.get("alert_id")
+        if isinstance(alert_id, str) and alert_id:
+            return alert_id
+        canonical = json.dumps(alert, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return "alert:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
+
+    def add(self, alert: Mapping[str, Any], error: str | None = None) -> dict[str, Any]:
+        """Persist a failed alert. Repeated failures update the same record."""
+        if not isinstance(alert, Mapping):
+            raise AlertError("outbox alert must be an object")
+        now = float(self.clock())
+        alert_id = self._alert_id(alert)
+        existing = self._find(alert_id)
+        if existing is not None:
+            if existing.get("status") == OUTBOX_DELIVERED:
+                return copy.deepcopy(existing)
+            if existing.get("status") == OUTBOX_DEAD:
+                return copy.deepcopy(existing)
+            attempts = int(existing.get("attempts", 0)) + 1
+            existing["attempts"] = attempts
+            existing["last_error"] = str(error) if error else None
+            existing["updated_at"] = now
+            if attempts >= self.max_attempts:
+                existing["status"] = OUTBOX_DEAD
+                existing["next_attempt_at"] = None
+            else:
+                existing["status"] = OUTBOX_PENDING
+                existing["next_attempt_at"] = now + self.retry_backoff * (2 ** (attempts - 1))
+            self.save()
+            return copy.deepcopy(existing)
+
+        attempts = 1
+        status = OUTBOX_DEAD if attempts >= self.max_attempts else OUTBOX_PENDING
+        record = {
+            "id": alert_id,
+            "alert": copy.deepcopy(dict(alert)),
+            "status": status,
+            "attempts": attempts,
+            "created_at": now,
+            "updated_at": now,
+            "next_attempt_at": None if status == OUTBOX_DEAD else now + self.retry_backoff,
+            "last_error": str(error) if error else None,
+            "deliveries": [],
+            "delivered_at": None,
+        }
+        self.records.append(record)
+        self._prune()
+        self.save()
+        return copy.deepcopy(record)
+
+    def mark_delivered(
+        self, alert_id: str, delivery: Mapping[str, Any], *, now: float | None = None
+    ) -> dict[str, Any]:
+        record = self._find(alert_id)
+        if record is None:
+            raise AlertError(f"outbox record not found: {alert_id}")
+        current = float(self.clock() if now is None else now)
+        record["status"] = OUTBOX_DELIVERED
+        record["delivered_at"] = current
+        record["next_attempt_at"] = None
+        record["last_delivery"] = dict(delivery)
+        record["updated_at"] = current
+        self.save()
+        return copy.deepcopy(record)
+
+    def mark_failed(self, alert_id: str, error: str, *, now: float | None = None) -> dict[str, Any]:
+        record = self._find(alert_id)
+        if record is None:
+            raise AlertError(f"outbox record not found: {alert_id}")
+        current = float(self.clock() if now is None else now)
+        attempts = int(record.get("attempts", 0)) + 1
+        record["attempts"] = attempts
+        record["last_error"] = str(error)
+        record["updated_at"] = current
+        if attempts >= self.max_attempts:
+            record["status"] = OUTBOX_DEAD
+            record["next_attempt_at"] = None
+        else:
+            record["status"] = OUTBOX_PENDING
+            record["next_attempt_at"] = current + self.retry_backoff * (2 ** (attempts - 1))
+        self.save()
+        return copy.deepcopy(record)
+
+    def list_records(
+        self, status: str | None = None, limit: int | None = None
+    ) -> list[dict[str, Any]]:
+        if status is not None and status not in OUTBOX_STATUSES:
+            raise AlertError(f"invalid outbox status filter: {status!r}")
+        if limit is not None and (not isinstance(limit, int) or isinstance(limit, bool) or limit < 0):
+            raise AlertError("limit must be a non-negative integer")
+        records = [
+            copy.deepcopy(record)
+            for record in self.records
+            if status is None or record.get("status") == status
+        ]
+        records.sort(key=lambda item: float(item.get("updated_at", 0.0)), reverse=True)
+        if limit is not None:
+            records = records[:limit]
+        return records
+
+    def due_records(
+        self,
+        *,
+        limit: int | None = None,
+        include_dead: bool = False,
+        now: float | None = None,
+    ) -> list[dict[str, Any]]:
+        current = float(self.clock() if now is None else now)
+        candidates: list[dict[str, Any]] = []
+        for record in self.records:
+            status = record.get("status")
+            if status == OUTBOX_PENDING:
+                next_attempt = record.get("next_attempt_at")
+                if next_attempt is None or float(next_attempt) <= current:
+                    candidates.append(record)
+            elif include_dead and status == OUTBOX_DEAD:
+                candidates.append(record)
+        candidates.sort(
+            key=lambda item: (
+                float(item.get("next_attempt_at") or item.get("updated_at", 0.0)),
+                float(item.get("updated_at", 0.0)),
+            )
+        )
+        if limit is not None:
+            candidates = candidates[:limit]
+        return copy.deepcopy(candidates)
+
+    def retry(
+        self,
+        sinks: Sequence[Any],
+        *,
+        limit: int | None = None,
+        due_only: bool = True,
+        include_dead: bool = False,
+        now: float | None = None,
+    ) -> dict[str, Any]:
+        if not sinks:
+            raise AlertError("at least one alert sink is required")
+        current = float(self.clock() if now is None else now)
+        candidates = self.due_records(
+            limit=limit, include_dead=include_dead, now=current if due_only else None
+        )
+        results: list[dict[str, Any]] = []
+        delivered = 0
+        failed = 0
+        dead = 0
+        for record in candidates:
+            alert_id = str(record["id"])
+            deliveries: list[dict[str, Any]] = []
+            errors: list[str] = []
+            for sink in sinks:
+                try:
+                    delivery = sink.send(record["alert"])
+                    if not isinstance(delivery, Mapping):
+                        raise AlertError("alert sink must return an object")
+                    deliveries.append(dict(delivery))
+                except Exception as exc:  # noqa: BLE001 - retry boundary
+                    errors.append(str(exc))
+            if errors:
+                updated = self.mark_failed(alert_id, "; ".join(errors), now=current)
+                failed += 1
+                if updated.get("status") == OUTBOX_DEAD:
+                    dead += 1
+            else:
+                updated = self.mark_delivered(alert_id, deliveries[-1], now=current)
+                delivered += 1
+            results.append(
+                {
+                    "id": alert_id,
+                    "status": updated.get("status"),
+                    "attempts": updated.get("attempts"),
+                    "deliveries": deliveries,
+                    "error": updated.get("last_error"),
+                }
+            )
+        return {
+            "attempted": len(candidates),
+            "delivered": delivered,
+            "failed": failed,
+            "dead": dead,
+            "records": results,
+        }
+
+    def purge(
+        self,
+        *,
+        status: str = "delivered",
+        older_than_seconds: float | None = None,
+        now: float | None = None,
+    ) -> int:
+        if status != "all" and status not in OUTBOX_STATUSES:
+            raise AlertError(f"invalid purge status: {status!r}")
+        if older_than_seconds is not None and (
+            not isinstance(older_than_seconds, (int, float))
+            or isinstance(older_than_seconds, bool)
+            or older_than_seconds < 0
+        ):
+            raise AlertError("older_than_seconds must be a non-negative number")
+        current = float(self.clock() if now is None else now)
+        kept: list[dict[str, Any]] = []
+        removed = 0
+        for record in self.records:
+            age = current - float(record.get("updated_at", 0.0))
+            matches_status = status == "all" or record.get("status") == status
+            matches_age = older_than_seconds is None or age >= older_than_seconds
+            if matches_status and matches_age:
+                removed += 1
+            else:
+                kept.append(record)
+        self.records = kept
+        self.save()
+        return removed
+
+    def stats(self) -> dict[str, int]:
+        counts = {OUTBOX_PENDING: 0, OUTBOX_DELIVERED: 0, OUTBOX_DEAD: 0}
+        for record in self.records:
+            status = record.get("status")
+            if status in counts:
+                counts[status] += 1
+        return {
+            "total": len(self.records),
+            "pending": counts[OUTBOX_PENDING],
+            "delivered": counts[OUTBOX_DELIVERED],
+            "dead": counts[OUTBOX_DEAD],
+        }
 
 
 def evaluate_rule(
@@ -615,7 +966,7 @@ class WebhookSink:
     def _headers(self, body: bytes, timestamp: str) -> dict[str, str]:
         headers = {
             "Content-Type": "application/json; charset=utf-8",
-            "User-Agent": "rag-guard-alerts/1.23.0",
+            "User-Agent": "rag-guard-alerts/1.24.0",
             "X-Rag-Guard-Timestamp": timestamp,
         }
         if self.secret:
@@ -670,6 +1021,10 @@ class AlertManager:
         *,
         sinks: Sequence[Any] | None = None,
         state_path: str | Path | None = None,
+        outbox: AlertOutbox | None = None,
+        outbox_path: str | Path | None = None,
+        outbox_max_attempts: int = 5,
+        outbox_retry_backoff: float = 30.0,
         clock: Callable[[], float] = time.time,
     ) -> None:
         if isinstance(policy, AlertPolicy):
@@ -683,6 +1038,17 @@ class AlertManager:
         self.sinks = list(sinks or [])
         self.state = AlertState(state_path)
         self.clock = clock
+        if outbox is not None:
+            self.outbox = outbox
+        elif outbox_path is not None:
+            self.outbox = AlertOutbox(
+                outbox_path,
+                max_attempts=outbox_max_attempts,
+                retry_backoff=outbox_retry_backoff,
+                clock=clock,
+            )
+        else:
+            self.outbox = None
 
     def process_event(self, event: Mapping[str, Any]) -> list[AlertResult]:
         results: list[AlertResult] = []
@@ -717,8 +1083,23 @@ class AlertManager:
                 else:
                     self.state.entries.pop(key, None)
                 result.error = "; ".join(errors)
-            elif self.state.path is not None:
-                self.state.save()
+                if self.outbox is not None:
+                    try:
+                        result.outbox = self.outbox.add(
+                            result.alert, error=result.error
+                        )
+                    except Exception as exc:  # noqa: BLE001 - keep scan alive
+                        result.error = f"{result.error}; outbox_persist_failed: {exc}"
+            else:
+                if self.state.path is not None:
+                    self.state.save()
+                if self.outbox is not None:
+                    alert_id = str(result.alert.get("alert_id", ""))
+                    existing = self.outbox._find(alert_id) if alert_id else None
+                    if existing is not None and existing.get("status") != OUTBOX_DELIVERED:
+                        self.outbox.mark_delivered(
+                            alert_id, deliveries[-1] if deliveries else {"ok": True}
+                        )
             results.append(result)
         return results
 
@@ -737,7 +1118,7 @@ class AlertManager:
                     fired.append(result.alert)
                 if result.error:
                     errors.append(f"{result.rule_id}: {result.error}")
-        return {
+        summary = {
             "events": len(events),
             "matched": matched,
             "fired": len(fired),
@@ -746,3 +1127,6 @@ class AlertManager:
             "alerts": fired,
             "ok": not errors,
         }
+        if self.outbox is not None:
+            summary["outbox"] = self.outbox.stats()
+        return summary

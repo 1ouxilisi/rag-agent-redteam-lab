@@ -25,6 +25,7 @@ from .dlp import Redactor
 from .guard import Guard, GuardDenied
 from .policy import DEFAULT_POLICY_DICT, PolicyError, load_policy
 from .scanner import ScanResult, results_to_sarif, scan_paths, scan_text, summarize_results
+from .alerts import OUTBOX_STATUSES
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -611,6 +612,86 @@ def _build_alert_sink(args: argparse.Namespace):
     )
 
 
+def _cmd_alerts_outbox(args: argparse.Namespace) -> int:
+    from .alerts import AlertError, AlertOutbox
+
+    try:
+        outbox = AlertOutbox(
+            args.path,
+            max_attempts=args.max_attempts,
+            retry_backoff=args.retry_backoff,
+        )
+        if args.outbox_command == "list":
+            records = outbox.list_records(args.status, args.limit)
+            payload = {
+                "ok": True,
+                "path": str(args.path),
+                "status": args.status,
+                "count": len(records),
+                "stats": outbox.stats(),
+                "records": records,
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+            return EXIT_OK
+
+        if args.outbox_command == "retry":
+            if args.dry_run:
+                records = outbox.due_records(
+                    limit=args.limit,
+                    include_dead=args.include_dead,
+                )
+                payload = {
+                    "ok": True,
+                    "dry_run": True,
+                    "path": str(args.path),
+                    "due_only": args.due_only,
+                    "include_dead": args.include_dead,
+                    "count": len(records),
+                    "records": records,
+                }
+                print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+                return EXIT_OK
+
+            sink = _build_alert_sink(args)
+            if sink is None:
+                raise ValueError("outbox retry requires --webhook-url")
+            result = outbox.retry(
+                [sink],
+                limit=args.limit,
+                due_only=args.due_only,
+                include_dead=args.include_dead,
+            )
+            payload = {
+                "ok": result["failed"] == 0,
+                "path": str(args.path),
+                "stats": outbox.stats(),
+                "result": result,
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+            return EXIT_OK if result["failed"] == 0 else EXIT_ERROR
+
+        if args.outbox_command == "purge":
+            if not args.yes:
+                raise ValueError("purge requires --yes to confirm deletion")
+            removed = outbox.purge(
+                status=args.status,
+                older_than_seconds=args.older_than_seconds,
+            )
+            payload = {
+                "ok": True,
+                "path": str(args.path),
+                "removed": removed,
+                "stats": outbox.stats(),
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+            return EXIT_OK
+
+        raise ValueError(f"unknown outbox command: {args.outbox_command}")
+    except (AlertError, ValueError, OSError, json.JSONDecodeError) as exc:
+        print(f"rag-guard: alerts outbox error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+
 def _cmd_alerts(args: argparse.Namespace) -> int:
     from .alerts import (
         AlertError,
@@ -620,6 +701,9 @@ def _cmd_alerts(args: argparse.Namespace) -> int:
     )
 
     try:
+        if args.alerts_command == "outbox":
+            return _cmd_alerts_outbox(args)
+
         if args.alerts_command == "init":
             policy = default_alert_policy()
             path = Path(args.output)
@@ -674,7 +758,15 @@ def _cmd_alerts(args: argparse.Namespace) -> int:
             events = events[: args.limit]
 
         state_path = None if args.dry_run else args.state
-        manager = AlertManager(policy, sinks=sinks, state_path=state_path)
+        outbox_path = None if args.dry_run else args.outbox
+        manager = AlertManager(
+            policy,
+            sinks=sinks,
+            state_path=state_path,
+            outbox_path=outbox_path,
+            outbox_max_attempts=args.outbox_max_attempts,
+            outbox_retry_backoff=args.outbox_retry_backoff,
+        )
         stats = {
             "events": 0,
             "matched": 0,
@@ -711,10 +803,13 @@ def _cmd_alerts(args: argparse.Namespace) -> int:
                 if args.show_alerts:
                     emitted.append(result.alert)
 
+        if manager.outbox is not None:
+            stats["outbox"] = manager.outbox.stats()
         payload = {
             "ok": stats["failed"] == 0,
             "dry_run": args.dry_run,
             "state": str(state_path) if state_path else None,
+            "outbox": str(outbox_path) if outbox_path else None,
             "stats": stats,
         }
         if args.show_alerts:
@@ -950,7 +1045,45 @@ def build_parser() -> argparse.ArgumentParser:
     alerts_scan.add_argument("--dry-run", action="store_true", help="evaluate without state writes or delivery")
     alerts_scan.add_argument("--show-alerts", action="store_true", help="include emitted alerts in JSON output")
     alerts_scan.add_argument("--fail-on-alert", action="store_true", help="exit blocked when any alert is emitted")
+    alerts_scan.add_argument("--outbox", default="rag_guard_alerts_outbox.json", help="persist failed alerts to this outbox file")
+    alerts_scan.add_argument("--outbox-max-attempts", type=int, default=5, help="maximum attempts before dead-lettering")
+    alerts_scan.add_argument("--outbox-retry-backoff", type=float, default=30.0, help="initial exponential backoff in seconds")
     alerts_scan.set_defaults(func=_cmd_alerts)
+
+    alerts_outbox = alerts_sub.add_parser("outbox", help="list, retry or purge durable failed alerts")
+    alerts_outbox_sub = alerts_outbox.add_subparsers(dest="outbox_command", required=True)
+
+    outbox_list = alerts_outbox_sub.add_parser("list", help="list outbox records")
+    outbox_list.add_argument("--path", default="rag_guard_alerts_outbox.json")
+    outbox_list.add_argument("--status", choices=sorted(OUTBOX_STATUSES), default=None)
+    outbox_list.add_argument("--limit", type=int, default=100)
+    outbox_list.add_argument("--max-attempts", type=int, default=5)
+    outbox_list.add_argument("--retry-backoff", type=float, default=30.0)
+    outbox_list.set_defaults(func=_cmd_alerts)
+
+    outbox_retry = alerts_outbox_sub.add_parser("retry", help="retry due pending or dead-lettered alerts")
+    outbox_retry.add_argument("--path", default="rag_guard_alerts_outbox.json")
+    outbox_retry.add_argument("--webhook-url")
+    outbox_retry.add_argument("--secret")
+    outbox_retry.add_argument("--timeout", type=float, default=5.0)
+    outbox_retry.add_argument("--retries", type=int, default=2)
+    outbox_retry.add_argument("--limit", type=int, default=100)
+    outbox_retry.add_argument("--max-attempts", type=int, default=5)
+    outbox_retry.add_argument("--retry-backoff", type=float, default=30.0)
+    outbox_retry.add_argument("--due-only", action="store_true", default=True)
+    outbox_retry.add_argument("--all", dest="due_only", action="store_false", help="ignore next-attempt time")
+    outbox_retry.add_argument("--include-dead", action="store_true", help="also retry dead-lettered records")
+    outbox_retry.add_argument("--dry-run", action="store_true", help="show candidates without sending")
+    outbox_retry.set_defaults(func=_cmd_alerts)
+
+    outbox_purge = alerts_outbox_sub.add_parser("purge", help="remove delivered, dead or pending records")
+    outbox_purge.add_argument("--path", default="rag_guard_alerts_outbox.json")
+    outbox_purge.add_argument("--status", choices=["all", *sorted(OUTBOX_STATUSES)], default="delivered")
+    outbox_purge.add_argument("--older-than-seconds", type=float, default=None)
+    outbox_purge.add_argument("--yes", action="store_true", help="confirm deletion")
+    outbox_purge.add_argument("--max-attempts", type=int, default=5)
+    outbox_purge.add_argument("--retry-backoff", type=float, default=30.0)
+    outbox_purge.set_defaults(func=_cmd_alerts)
 
     ver_p = sub.add_parser("version", help="print version")
     ver_p.set_defaults(func=lambda _args: (print(f"rag-guard {__version__}") or EXIT_OK))
