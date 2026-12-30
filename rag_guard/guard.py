@@ -912,6 +912,46 @@ class Guard:
             )
         )
 
+    def enforce_mcp_blob_decode(
+        self,
+        *,
+        server: str = "mcp",
+        trace_id: str | None = None,
+    ) -> None:
+        """Fail closed for an undecodable textual MCP blob resource.
+
+        Called when ``mcp.inspect_blob_resources`` is enabled and a text-like
+        ``BlobResourceContents`` carries a non-string/empty-invalid base64 blob or
+        bytes that are not valid UTF-8. Audits ``mcp_access_denied`` with kind
+        ``blob_resource`` without logging the raw blob and raises ``GuardDenied``.
+        """
+        trace = trace_id or uuid.uuid4().hex
+        code = "mcp_blob_decode_failed"
+        reason = "MCP blob resource is malformed or not valid UTF-8 text"
+        self.metrics.scan(
+            source="mcp_access", result="block", rule=code, duration_seconds=0.0
+        )
+        self.log_event(
+            {
+                "event": "mcp_access_denied",
+                "trace_id": trace,
+                "server": server,
+                "kind": "blob_resource",
+                "code": code,
+                "reason": reason,
+                "action": "block",
+            }
+        )
+        raise GuardDenied(
+            GuardDecision(
+                allowed=False,
+                code=code,
+                reason=reason,
+                tool="mcp_blob_resource",
+                trace_id=trace,
+            )
+        )
+
     def enforce_mcp_sampling(
         self,
         params: Any,

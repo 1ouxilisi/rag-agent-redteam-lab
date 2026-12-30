@@ -41,6 +41,8 @@ roots are exposed to servers in ``roots/list`` responses.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import copy
 import dataclasses
 import uuid
@@ -69,6 +71,50 @@ def _require_non_empty(value: Any, label: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{label} must be a non-empty string")
     return value
+
+
+_TEXTUAL_BLOB_MIMES = frozenset(
+    {
+        "application/json",
+        "application/xml",
+        "application/javascript",
+        "application/ecmascript",
+        "application/yaml",
+        "application/x-yaml",
+        "application/toml",
+        "application/x-ndjson",
+        "application/csv",
+        "application/x-www-form-urlencoded",
+        "application/sql",
+        "application/graphql",
+    }
+)
+
+
+def _is_textual_blob_mime(mime_type: Any) -> bool:
+    """Return whether a MCP blob MIME type denotes inspectable UTF-8 text."""
+    if not isinstance(mime_type, str):
+        return False
+    base = mime_type.split(";", 1)[0].strip().lower()
+    if not base:
+        return False
+    return (
+        base.startswith("text/")
+        or base in _TEXTUAL_BLOB_MIMES
+        or base.endswith("+json")
+        or base.endswith("+xml")
+    )
+
+
+def _decode_mcp_blob_text(blob: str) -> str:
+    """Decode standard/url-safe base64 (optional padding/whitespace) as UTF-8."""
+    compact = "".join(blob.split())
+    if not compact:
+        return ""
+    translated = compact.translate(str.maketrans("-_", "+/"))
+    padding = (-len(translated)) % 4
+    raw = base64.b64decode(translated + ("=" * padding), validate=True)
+    return raw.decode("utf-8")
 
 
 def _rebuild_like(original: Any, clean: Any) -> Any:
@@ -698,6 +744,9 @@ class GuardedMCPClient:
         plain = self._filter_resource_link_icons(_to_plain(raw))
         self._enforce_embedded_resource_uris(plain, trace_id=decision.trace_id)
         self._enforce_result_mime_types(plain, prompt=False, trace_id=decision.trace_id)
+        plain = self._inspect_result_blobs(
+            plain, prompt=False, trace_id=decision.trace_id
+        )
         return self.guard.sanitize_tool_result(
             plain, tool=name, trace_id=decision.trace_id
         )
@@ -880,6 +929,122 @@ class GuardedMCPClient:
                     mime_type, server=self.server, trace_id=trace_id
                 )
 
+    def _inspect_blob_item(self, item: Any, *, trace_id: str | None) -> Any:
+        """Decode and sanitize one text-like MCP ``BlobResourceContents`` mapping."""
+        if (
+            not self.guard.policy.mcp.inspect_blob_resources
+            or not isinstance(item, Mapping)
+            or "blob" not in item
+        ):
+            return item
+        mime_type = item.get("mimeType")
+        if not _is_textual_blob_mime(mime_type):
+            return item
+        blob = item.get("blob")
+        if not isinstance(blob, str):
+            self.guard.enforce_mcp_blob_decode(
+                server=self.server, trace_id=trace_id
+            )
+        try:
+            decoded = _decode_mcp_blob_text(blob)
+        except (binascii.Error, UnicodeDecodeError, ValueError):
+            self.guard.enforce_mcp_blob_decode(
+                server=self.server, trace_id=trace_id
+            )
+            raise AssertionError("unreachable")
+        clean_text = self.guard.sanitize_tool_result(
+            decoded, tool="mcp_blob_resource", trace_id=trace_id
+        )
+        if not isinstance(clean_text, str):
+            clean_text = str(clean_text)
+        result = dict(item)
+        if clean_text != decoded:
+            result["blob"] = base64.b64encode(clean_text.encode("utf-8")).decode(
+                "ascii"
+            )
+        return result
+
+    def _inspect_resource_blobs(
+        self, plain: Any, *, trace_id: str | None
+    ) -> Any:
+        """Inspect ``resources/read`` ``contents[*]`` blob resources."""
+        if (
+            not self.guard.policy.mcp.inspect_blob_resources
+            or not isinstance(plain, Mapping)
+            or not isinstance(plain.get("contents"), list)
+        ):
+            return plain
+        contents = [
+            self._inspect_blob_item(item, trace_id=trace_id)
+            for item in plain["contents"]
+        ]
+        if all(new is old for new, old in zip(contents, plain["contents"])):
+            return plain
+        result = dict(plain)
+        result["contents"] = contents
+        return result
+
+    def _inspect_embedded_blob_block(
+        self, block: Any, *, trace_id: str | None
+    ) -> Any:
+        """Inspect an ``EmbeddedResource`` content block's blob resource."""
+        if not isinstance(block, Mapping) or block.get("type") != "resource":
+            return block
+        resource = block.get("resource")
+        if not isinstance(resource, Mapping):
+            return block
+        clean_resource = self._inspect_blob_item(resource, trace_id=trace_id)
+        if clean_resource is resource:
+            return block
+        result = dict(block)
+        result["resource"] = clean_resource
+        return result
+
+    def _inspect_result_blobs(
+        self, plain: Any, *, prompt: bool, trace_id: str | None
+    ) -> Any:
+        """Inspect embedded blob resources in tool results or prompt messages."""
+        if (
+            not self.guard.policy.mcp.inspect_blob_resources
+            or not isinstance(plain, Mapping)
+        ):
+            return plain
+        if prompt:
+            messages = plain.get("messages")
+            if not isinstance(messages, list):
+                return plain
+            changed = False
+            clean_messages: list[Any] = []
+            for message in messages:
+                if isinstance(message, Mapping) and "content" in message:
+                    clean_content = self._inspect_embedded_blob_block(
+                        message["content"], trace_id=trace_id
+                    )
+                    if clean_content is not message["content"]:
+                        changed = True
+                        copied = dict(message)
+                        copied["content"] = clean_content
+                        clean_messages.append(copied)
+                        continue
+                clean_messages.append(message)
+            if not changed:
+                return plain
+            result = dict(plain)
+            result["messages"] = clean_messages
+            return result
+        content = plain.get("content")
+        if not isinstance(content, list):
+            return plain
+        clean_content = [
+            self._inspect_embedded_blob_block(block, trace_id=trace_id)
+            for block in content
+        ]
+        if all(new is old for new, old in zip(clean_content, content)):
+            return plain
+        result = dict(plain)
+        result["content"] = clean_content
+        return result
+
     def _enforce_result_mime_types(
         self, plain: Any, *, prompt: bool, trace_id: str | None
     ) -> None:
@@ -1042,6 +1207,7 @@ class GuardedMCPClient:
             plain, requested_uri=uri, trace_id=decision.trace_id
         )
         self._enforce_content_mime_types(plain, trace_id=decision.trace_id)
+        plain = self._inspect_resource_blobs(plain, trace_id=decision.trace_id)
         return self.guard.sanitize_tool_result(
             plain, tool="mcp_resource", trace_id=decision.trace_id
         )
@@ -1143,6 +1309,9 @@ class GuardedMCPClient:
         plain = self._filter_resource_link_icons(_to_plain(raw))
         self._enforce_embedded_resource_uris(plain, trace_id=decision.trace_id)
         self._enforce_result_mime_types(plain, prompt=True, trace_id=decision.trace_id)
+        plain = self._inspect_result_blobs(
+            plain, prompt=True, trace_id=decision.trace_id
+        )
         return self.guard.sanitize_tool_result(
             plain, tool="mcp_prompt", trace_id=decision.trace_id
         )
