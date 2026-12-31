@@ -1,0 +1,47 @@
+name: Reproduction report
+description: Confirm that the 30-second offline demo runs in your environment
+title: "[repro] quickstart 7/7"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking one minute to run the independent reproduction.
+
+        ```bash
+        git clone https://github.com/1ouxilisi/rag-agent-redteam-lab.git
+        cd rag-agent-redteam-lab
+        python scripts/quickstart_rag_guard.py
+        ```
+
+        Expected: **7/7 PASS** in about 2 seconds. No network or API keys are needed.
+  - type: input
+    id: os
+    attributes:
+      label: OS and architecture
+      placeholder: e.g. Ubuntu 24.04 x86_64 / macOS 15 arm64 / Windows 11 WSL2
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      placeholder: e.g. Python 3.12.11
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - 7/7 PASS
+        - FAIL / other
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Paste the last few lines (redact any real secrets, though the demo uses a synthetic token)
+      render: shell
+    validations:
+      required: true

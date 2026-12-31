@@ -45,6 +45,10 @@ python scripts/check.py    # 一键门禁
 
 批量评测用 `attacks/eval_suite.py`；原始 JSON 在 `evals/`。另一台 Linux 主机的干净环境复现记录见 [`docs/REPRODUCTION.md`](docs/REPRODUCTION.md)。
 
+### 外部复现 / External reproduction
+
+如果你在独立环境跑通 `python scripts/quickstart_rag_guard.py`，欢迎用 [Reproduction report](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/new?template=reproduction-report.yml&title=%5Brepro%5D%20quickstart%207%2F7) 提交 OS、Python 版本和输出。通过审核的外部复现会记录在 [#1](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/1)，不会把自测写成外部证据。
+
 ---
 
 ## 直接可用的 `rag-guard`
