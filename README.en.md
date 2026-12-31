@@ -12,6 +12,8 @@ English | [中文](README.md) · [Project page](https://1ouxilisi.github.io/rag-
 
 > **One-page case study**: after adding `rag-guard` to a third-party open-source RAG service (Local PDF Chat RAG) with zero upstream source changes: poisoned upload `200 → 422` and never entered the index; a synthesized token in the response leaked → `[REDACTED]`; truncated JSON `200 → 502`; audit events `0 → 3`, with normal uploads and Q&A unaffected. See [`docs/CASE_STUDY.en.md`](docs/CASE_STUDY.en.md).
 
+> **30-second reproduction**: `python scripts/quickstart_rag_guard.py` (7 real-HTTP checks, ~2 seconds locally, no external network or model API). Current release is frozen at `1.37.0`; see [`FREEZE.md`](FREEZE.md).
+
 ---
 
 ## Three numbers to look at first

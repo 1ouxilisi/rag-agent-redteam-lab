@@ -4,7 +4,7 @@
 
 **Project**: `rag-guard` (repo `rag-agent-redteam-lab`)  
 **Positioning**: ingest scanning, least-privilege tool checks, output DLP and fail-closed middleware for RAG/Agent services; Python 3.11+, stdlib-only, offline, no model calls.  
-**Current status**: frozen at `1.0.47`; both real-HTTP cases were re-run on `1.0.47` and passed on 2026-12-29 (0 failures).
+**Current status**: frozen at `1.37.0`; both real-HTTP cases were re-run on `1.37.0` and passed on 2026-12-31 (0 failures).
 
 ## Problem
 
@@ -31,11 +31,11 @@ RAG / Agent applications expose three trust boundaries: **knowledge ingest, tool
 | Truncated JSON diagnostic response | 200, verbatim | 502 `rag_guard_response_not_inspected` (`json_response_decode_failed`) |
 | Audit events | 0 | 3: `ingest_blocked` / `dlp_redaction` / `response_not_inspected` |
 
-Latency: `/api/status` median 0.504 → 0.634 ms; `/api/ask` (real embedding retrieval + loopback mock LLM) 15.635 → 14.503 ms — differences are within single-machine loopback noise; **not a production SLA**.
+Latency: `/api/status` median 0.403 → 0.736 ms; `/api/ask` (real embedding retrieval + loopback mock LLM) 15.095 → 15.391 ms — differences are within single-machine loopback noise; **not a production SLA**.
 
-**Case B: reproducible mini-app comparison** (`examples/mini_rag_app.py`, same app with `RAG_GUARD_ENABLED=0/1`): poisoned ingest 200→422 and not stored; synthetic token leaked→redacted; truncated JSON 200→502; audit 0→3; ingest median latency 0.631→1.578 ms and `/answer` 0.449→1.127 ms.
+**Case B: reproducible mini-app comparison** (`examples/mini_rag_app.py`, same app with `RAG_GUARD_ENABLED=0/1`): poisoned ingest 200→422 and not stored; synthetic token leaked→redacted; truncated JSON 200→502; audit 0→3; ingest median latency 0.625→1.204 ms and `/answer` 0.558→0.941 ms.
 
-**Engineering validation**: current `1.0.47` passes the 41/41 repository gate; 270 offline unit tests (172 for rag-guard; unit tests and real-HTTP smoke run offline); 575/575 adversarial fuzz cases; 56/56 functional checks in the ASGI/WSGI benchmark.
+**Engineering validation**: current `1.37.0` passes the 41/41 repository gate; 346 offline unit tests (unit tests and real-HTTP smoke run offline); 705/705 adversarial fuzz cases; 56/56 functional checks in the ASGI/WSGI benchmark.
 
 ## Minimal integration
 
@@ -64,6 +64,7 @@ Also available as the `rag-guard` CLI for knowledge-base scans, or the Python SD
 
 ## Reproduce and docs
 
+- **30-second reproduction**: `python scripts/quickstart_rag_guard.py` (7 real-HTTP checks: benign ingest, poison blocked, not stored, response DLP, malformed JSON fail-closed, audit trail; ~2 seconds locally)
 - Third-party adoption: [`ADOPTION_CASE.md`](ADOPTION_CASE.md) · raw report [`adoption_case.json`](adoption_case.json) · run `python scripts/adoption_case.py --repeats 50 --output docs/adoption_case.json`
 - Mini-app comparison: [`INTEGRATION_CASE.md`](INTEGRATION_CASE.md) · raw report [`integration_case.json`](integration_case.json) · run `python scripts/integration_case.py --repeats 50 --output docs/integration_case.json`
-- Full guide and limits: [`rag_guard.md`](rag_guard.md) · [`rag_guard_threat_model.md`](rag_guard_threat_model.md) · 5-minute demo: `python scripts/quickstart_rag_guard.py`
+- Full guide and limits: [`rag_guard.md`](rag_guard.md) · [`rag_guard_threat_model.md`](rag_guard_threat_model.md) · full gate: `python scripts/check.py` · freeze note: [`FREEZE.md`](../FREEZE.md)
