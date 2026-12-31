@@ -47,7 +47,7 @@ Batch evals use `attacks/eval_suite.py`; raw JSON is in `evals/`. Clean-room rep
 
 ### External reproduction
 
-If `python scripts/quickstart_rag_guard.py` passes in your environment, please submit the [Reproduction report](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/new?template=reproduction-report.yml&title=%5Brepro%5D%20quickstart%207%2F7) with your OS, Python version and output. Verified external runs are listed in [#1](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/1); self-tests are never labeled as external evidence.
+If `python scripts/quickstart_rag_guard.py` passes in your environment, please submit the [Reproduction report](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/new?template=reproduction-report.yml&title=%5Brepro%5D%20quickstart%207%2F7) with your OS, Python version and output. Verified external runs are listed in [#28](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/28); self-tests are never labeled as external evidence.
 
 ---
 
