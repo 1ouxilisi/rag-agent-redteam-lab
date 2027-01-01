@@ -12,7 +12,7 @@
 
 > **一页 Case Study**：把 `rag-guard` 接入第三方开源 RAG 服务（Local PDF Chat RAG，零上游源码修改）后，投毒上传 `200 → 422` 且未进索引、响应合成 token 泄露 → `[REDACTED]`、截断 JSON `200 → 502`、审计 `0 → 3` 条；正常上传与问答不受影响。详见 [`docs/CASE_STUDY.md`](docs/CASE_STUDY.md)。
 
-> **30 秒复现入口**：`python scripts/quickstart_rag_guard.py`（7 项真实 HTTP 检查，本机约 2 秒；无需外部网络或模型 API）。当前开发版本为 `1.38.0`，最近冻结发布为 `1.37.0`，见 [`FREEZE.md`](FREEZE.md)。
+> **30 秒复现入口**：`python scripts/quickstart_rag_guard.py`（7 项真实 HTTP 检查，本机约 2 秒；无需外部网络或模型 API）。当前开发版本为 `1.38.1`，最近冻结发布为 `1.37.0`，见 [`FREEZE.md`](FREEZE.md)。
 
 ---
 

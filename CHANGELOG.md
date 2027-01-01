@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.38.1 — 2027-01-01 — MCP 2.x 兼容、哈希依赖锁与发布链路修复
+
+- MCP 集成迁移：`integrations/mcp_lab.py` 从 `mcp.server.fastmcp.FastMCP` 迁移到 MCP 2.x 的 `mcp.server.mcpserver.MCPServer`；`requirements-integrations.txt` 将 `mcp` 约束更新为 `>=2.4.1,<3`，并同步 `langchain-core>=1.9.7,<2`、`langchain-ollama>=1.2.0`。
+- 依赖可复现：新增 `requirements-lock.txt`，由 `uv pip compile --universal --generate-hashes --python-version 3.11` 生成，覆盖 Python 3.11/3.12 与主流平台；CI 与 Docker 均改为 `pip install --require-hashes -r requirements-lock.txt`，避免未锁定依赖漂移。
+- 框架依赖更新：`fastapi>=0.170.1`、`uvicorn>=0.58.0`，并同步 CI、Docker、selfcheck 与集成依赖检查。
+- 工程卫生：忽略本地 `.venv/`、`venv/`；GitHub Actions 第三方 action 固定到完整 commit SHA；补充 v1.38.0 发布后真实 HTTP 冒烟记录。
+- 版本与文档：`pyproject.toml`、`rag_guard/__init__.py`、CITATION、OpenAPI、Webhook User-Agent、SARIF 默认版本、README、中英文落地页、fuzz 报告和发布工作流默认标签同步至 `1.38.1`；历史版本说明保持不变。
+- 验证：本地全仓离线测试 `448 passed`、`333 subtests passed`；Ruff、selfcheck、fuzz 与 CI 以本次提交结果为准。
+
 ## v1.38.0 — 2027-01-01 — 集群告警 Leader 单写者与共享幂等预留
 
 - 合并说明：本版本合并 `feature/v1.35.0-cluster-alert-ha`。该集群能力最初基于 v1.35.0 开发；合并期间主干已发布 v1.36.0 的 MCP 文本型 Blob 解码检查与 v1.37.0 的 MIME 感知结构化脱敏，因此集群告警高可用能力顺延为 v1.38.0，同时保留 v1.36/v1.37 的全部协议守卫与测试。
