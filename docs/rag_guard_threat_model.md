@@ -80,6 +80,7 @@
 - 接入前后对比：`docs/INTEGRATION_CASE.md`、`docs/integration_case.json`
 - 真实 MCP 工具链接入：`docs/MCP_TOOL_CASE.md`、`docs/mcp_tool_case.json`
 - MCP 工具清单投毒接入：`docs/MCP_TOOL_MANIFEST_CASE.md`、`docs/mcp_tool_manifest_case.json`
+- MCP 工具调用攻击链接入：`docs/MCP_ATTACK_CHAIN_CASE.md`、`docs/mcp_attack_chain_case.json`
 - MCP 资源与提示词通道接入：`docs/MCP_RESOURCE_PROMPT_CASE.md`、`docs/mcp_resource_prompt_case.json`
 - MCP 资源模板与补全通道接入：`docs/MCP_TEMPLATE_COMPLETION_CASE.md`、`docs/mcp_template_completion_case.json`
 - MCP 服务端采样与日志回调通道接入：`docs/MCP_SAMPLING_LOGGING_CASE.md`、`docs/mcp_sampling_logging_case.json`
