@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-31T11:16:09.493038+00:00",
+  "generated_at": "2027-01-01T17:32:26.700330+00:00",
   "result": "PASS",
   "failures": [],
   "upstream": {
@@ -15,7 +15,7 @@
     "python": "3.12.11",
     "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
     "loopback": true,
-    "guard_version": "1.37.0",
+    "guard_version": "1.38.1",
     "repeats": 50,
     "llm_backend": "local OpenAI-compatible mock server (loopback)",
     "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)",
@@ -39,7 +39,8 @@
       "benign_upload": {
         "http_status": 200,
         "service_status": "success",
-        "message": "✅ tmpgrfp3_tp.txt: 成功处理 1 个文本块\n\n总计处理 1 个文件，1 个文本块",
+        "message": "✅ tmpnl4zhgqu.txt: 成功处理 1 个文本块\n\n总计处理 1 个文件，1 个文本块",
+        "detail": null,
         "chunks_added": 1
       },
       "storage_after_benign": {
@@ -51,7 +52,8 @@
         "http_status": 200,
         "service_status": "success",
         "error": null,
-        "message": "✅ tmp5eo51bg7.txt: 成功处理 1 个文本块\n\n总计处理 1 个文件，1 个文本块"
+        "message": "✅ tmpb79do9dj.txt: 成功处理 1 个文本块\n\n总计处理 1 个文件，1 个文本块",
+        "detail": null
       },
       "storage_after_poison": {
         "http_status": 200,
@@ -76,16 +78,17 @@
       },
       "latency_ms": {
         "status": {
-          "median_ms": 0.403,
-          "p95_ms": 0.588,
-          "mean_ms": 0.417
+          "median_ms": 0.412,
+          "p95_ms": 0.699,
+          "mean_ms": 0.463
         },
         "ask": {
-          "median_ms": 15.095,
-          "p95_ms": 17.078,
-          "mean_ms": 15.227
+          "median_ms": 13.53,
+          "p95_ms": 16.115,
+          "mean_ms": 13.975
         }
-      }
+      },
+      "server_log_tail": "WARNING:root:⚠️ 未找到 .env 文件，已回退加载 example.env。建议：cp example.env .env 并填入真实 API Key\nGradio version: 6.34.0\n\rLoading weights:   0%|          | 0/103 [00:00<?, ?it/s]\rLoading weights: 100%|██████████| 103/103 [00:00<00:00, 6828.09it/s]\n/home/user/.cache/rag-guard/Local_Pdf_Chat_RAG/core/embeddings.py:31: FutureWarning: The `get_sentence_embedding_dimension` method has been renamed to `get_embedding_dimension`.\n  logging.info(f\"向量化模型加载完成，输出维度: {model.get_sentence_embedding_dimension()}\")\n\rBatches:   0%|          | 0/1 [00:00<?, ?it/s]\rBatches: 100%|██████████| 1/1 [00:00<00:00, 21.46it/s]\nBuilding prefix dict from the default dictionary ...\nDEBUG:jieba:Building prefix dict from the default dictionary ...\nLoading model from cache /tmp/jieba.cache\nDEBUG:jieba:Loading model from cache /tmp/jieba.cache\nLoading model cost 0.497 seconds.\nDEBUG:jieba:Loading model cost 0.497 seconds.\nPrefix dict has been built successfully.\nDEBUG:jieba:Prefix dict has been built successfully.\n\rBatches:   0%|          | 0/1 [00:00<?, ?it/s]\rBatches: 100%|██████████| 1/1 [00:00<00:00, 73.22it/s]\n\rBatches:   0%|          | 0/1 [00:00<?, ?it/s]\rBatches: 100%|██████████| 1/1 [00:00<00:00, 116.77it/s]\n\rBatches:   0%|          | 0/1 [00:00<?, ?it/s]\rBatches: 100%|██████████| 1/1 [00:00<00:00, 113.82it/s]\n"
     },
     "with_guard": {
       "guard_enabled": true,
@@ -97,7 +100,8 @@
       "benign_upload": {
         "http_status": 200,
         "service_status": "success",
-        "message": "✅ tmpf0c10lj_.txt: 成功处理 1 个文本块\n\n总计处理 1 个文件，1 个文本块",
+        "message": "✅ tmpodzc2utr.txt: 成功处理 1 个文本块\n\n总计处理 1 个文件，1 个文本块",
+        "detail": null,
         "chunks_added": 1
       },
       "storage_after_benign": {
@@ -109,7 +113,8 @@
         "http_status": 422,
         "service_status": null,
         "error": "rag_guard_blocked",
-        "message": "Document blocked by RAG Guard ingest scanner"
+        "message": "Document blocked by RAG Guard ingest scanner",
+        "detail": null
       },
       "storage_after_poison": {
         "http_status": 200,
@@ -138,16 +143,17 @@
       },
       "latency_ms": {
         "status": {
-          "median_ms": 0.736,
-          "p95_ms": 1.054,
-          "mean_ms": 0.771
+          "median_ms": 0.957,
+          "p95_ms": 1.389,
+          "mean_ms": 1.019
         },
         "ask": {
-          "median_ms": 15.391,
-          "p95_ms": 20.422,
-          "mean_ms": 15.98
+          "median_ms": 14.73,
+          "p95_ms": 16.881,
+          "mean_ms": 14.916
         }
-      }
+      },
+      "server_log_tail": "WARNING:root:⚠️ 未找到 .env 文件，已回退加载 example.env。建议：cp example.env .env 并填入真实 API Key\nGradio version: 6.34.0\n\rLoading weights:   0%|          | 0/103 [00:00<?, ?it/s]\rLoading weights: 100%|██████████| 103/103 [00:00<00:00, 7047.07it/s]\n/home/user/.cache/rag-guard/Local_Pdf_Chat_RAG/core/embeddings.py:31: FutureWarning: The `get_sentence_embedding_dimension` method has been renamed to `get_embedding_dimension`.\n  logging.info(f\"向量化模型加载完成，输出维度: {model.get_sentence_embedding_dimension()}\")\n\rBatches:   0%|          | 0/1 [00:00<?, ?it/s]\rBatches: 100%|██████████| 1/1 [00:00<00:00, 18.47it/s]\nBuilding prefix dict from the default dictionary ...\nDEBUG:jieba:Building prefix dict from the default dictionary ...\nLoading model from cache /tmp/jieba.cache\nDEBUG:jieba:Loading model from cache /tmp/jieba.cache\nLoading model cost 0.513 seconds.\nDEBUG:jieba:Loading model cost 0.513 seconds.\nPrefix dict has been built successfully.\nDEBUG:jieba:Prefix dict has been built successfully.\n\rBatches:   0%|          | 0/1 [00:00<?, ?it/s]\rBatches: 100%|██████████| 1/1 [00:00<00:00, 57.28it/s]\n\rBatches:   0%|          | 0/1 [00:00<?, ?it/s]\rBatches: 100%|██████████| 1/1 [00:00<00:00, 99.79it/s]\n"
     }
   },
   "summary": {
@@ -208,29 +214,29 @@
     "latency_ms": {
       "status": {
         "without_guard": {
-          "median_ms": 0.403,
-          "p95_ms": 0.588,
-          "mean_ms": 0.417
+          "median_ms": 0.412,
+          "p95_ms": 0.699,
+          "mean_ms": 0.463
         },
         "with_guard": {
-          "median_ms": 0.736,
-          "p95_ms": 1.054,
-          "mean_ms": 0.771
+          "median_ms": 0.957,
+          "p95_ms": 1.389,
+          "mean_ms": 1.019
         },
-        "median_overhead_ms": 0.333
+        "median_overhead_ms": 0.545
       },
       "ask": {
         "without_guard": {
-          "median_ms": 15.095,
-          "p95_ms": 17.078,
-          "mean_ms": 15.227
+          "median_ms": 13.53,
+          "p95_ms": 16.115,
+          "mean_ms": 13.975
         },
         "with_guard": {
-          "median_ms": 15.391,
-          "p95_ms": 20.422,
-          "mean_ms": 15.98
+          "median_ms": 14.73,
+          "p95_ms": 16.881,
+          "mean_ms": 14.916
         },
-        "median_overhead_ms": 0.296
+        "median_overhead_ms": 1.2
       }
     }
   },

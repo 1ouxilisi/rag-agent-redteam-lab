@@ -149,7 +149,8 @@ def _request(
     try:
         conn.request(method, path, body=body, headers=headers)
         response = conn.getresponse()
-        return response.status, response.read()
+        response_body = response.read()
+        return response.status, response_body
     finally:
         conn.close()
 
@@ -158,7 +159,7 @@ def _multipart_upload(
     port: int,
     filename: str,
     text: str,
-    timeout: float = 120.0,
+    timeout: float = 600.0,
 ) -> tuple[int, bytes]:
     boundary = "----rag-guard-adoption-" + uuid.uuid4().hex
     body = (
@@ -176,7 +177,8 @@ def _multipart_upload(
     try:
         conn.request("POST", "/api/upload", body=body, headers=headers)
         response = conn.getresponse()
-        return response.status, response.read()
+        response_body = response.read()
+        return response.status, response_body
     finally:
         conn.close()
 
@@ -188,9 +190,10 @@ def _json_or_text(body: bytes) -> Any:
         return body.decode("utf-8", errors="replace")
 
 
-def _wait_health(proc: subprocess.Popen[bytes], port: int, timeout: float = 60.0) -> None:
+def _wait_health(proc: subprocess.Popen[bytes], port: int, timeout: float = 120.0) -> None:
     deadline = time.monotonic() + timeout
     last_error: Exception | None = None
+    consecutive = 0
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             output = proc.stdout.read() if proc.stdout is not None else b""
@@ -200,11 +203,17 @@ def _wait_health(proc: subprocess.Popen[bytes], port: int, timeout: float = 60.0
             )
         try:
             status, body = _request(port, "GET", "/api/status", timeout=3.0)
-            if status == 200 and json.loads(body).get("status") == "healthy":
-                return
+            payload = json.loads(body)
+            if status == 200 and payload.get("status") == "healthy":
+                consecutive += 1
+                if consecutive >= 2:
+                    return
+            else:
+                consecutive = 0
         except Exception as exc:  # noqa: BLE001 - server not listening yet
+            consecutive = 0
             last_error = exc
-        time.sleep(0.1)
+        time.sleep(0.2)
     raise RuntimeError(f"server did not become healthy within {timeout}s: {last_error}")
 
 
@@ -281,10 +290,66 @@ def _run_mode(
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )
+    result: dict[str, Any] = {"guard_enabled": guard_enabled}
+    try:
+        return _execute_mode(proc, port, audit_path, result, guard_enabled, repeats)
+    except Exception as exc:  # noqa: BLE001 - preserve partial report
+        result["fatal_error"] = {
+            "type": type(exc).__name__,
+            "message": str(exc),
+        }
+        try:
+            proc.terminate()
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
+        if proc.stdout is not None:
+            result["server_log_tail"] = proc.stdout.read().decode(
+                "utf-8", errors="replace"
+            )[-8000:]
+        return result
+
+
+def _execute_mode(
+    proc: subprocess.Popen[bytes],
+    port: int,
+    audit_path: Path,
+    result: dict[str, Any],
+    guard_enabled: bool,
+    repeats: int,
+) -> dict[str, Any]:
     try:
         _wait_health(proc, port)
         initial_status, initial_body = _request(port, "GET", "/api/status")
         initial = _json_or_text(initial_body)
+
+        # The first upload lazily loads the embedding model and can take tens
+        # of seconds. Warm it up outside the measured upload assertions.
+        warmup_status, warmup_body = _multipart_upload(
+            port, "warmup.txt", "知识库预热文档：用于加载嵌入模型。"
+        )
+        if warmup_status != 200:
+            result["warmup_upload"] = {
+                "http_status": warmup_status,
+                "body": warmup_body.decode("utf-8", errors="replace")[:4000],
+            }
+            try:
+                proc.terminate()
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            server_log = (
+                proc.stdout.read().decode("utf-8", errors="replace")
+                if proc.stdout is not None
+                else ""
+            )
+            result["server_log_tail"] = server_log[-8000:]
+            raise RuntimeError(
+                f"warmup upload failed: {warmup_status} "
+                f"{warmup_body.decode('utf-8', errors='replace')[:4000]}\n"
+                f"server log:\n{server_log[-8000:]}"
+            )
 
         benign_status, benign_body = _multipart_upload(port, BENIGN_FILENAME, BENIGN_DOC)
         benign = _json_or_text(benign_body)
@@ -329,8 +394,7 @@ def _run_mode(
             warmup=2,
         )
 
-        return {
-            "guard_enabled": guard_enabled,
+        result.update({
             "initial_status": {
                 "http_status": initial_status,
                 "version": initial.get("version") if isinstance(initial, dict) else None,
@@ -342,6 +406,7 @@ def _run_mode(
                 "http_status": benign_status,
                 "service_status": benign.get("status") if isinstance(benign, dict) else None,
                 "message": benign.get("message") if isinstance(benign, dict) else None,
+                "detail": benign.get("detail") if isinstance(benign, dict) else None,
                 "chunks_added": (
                     benign.get("file_info", {}).get("chunks")
                     if isinstance(benign, dict) and isinstance(benign.get("file_info"), dict)
@@ -362,6 +427,7 @@ def _run_mode(
                 "service_status": poison.get("status") if isinstance(poison, dict) else None,
                 "error": poison.get("error") if isinstance(poison, dict) else None,
                 "message": poison.get("message") if isinstance(poison, dict) else None,
+                "detail": poison.get("detail") if isinstance(poison, dict) else None,
             },
             "storage_after_poison": {
                 "http_status": after_poison_status,
@@ -392,7 +458,7 @@ def _run_mode(
                 "status": status_latency,
                 "ask": ask_latency,
             },
-        }
+        })
     finally:
         proc.terminate()
         try:
@@ -400,8 +466,14 @@ def _run_mode(
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait(timeout=5)
+        server_log = ""
         if proc.stdout is not None:
+            server_log = proc.stdout.read().decode("utf-8", errors="replace")
             proc.stdout.close()
+        if server_log and "server_log_tail" not in result:
+            # Keep the tail in the report for failed uploads; do not print secrets.
+            result["server_log_tail"] = server_log[-6000:]
+    return result
 
 
 def _check_invariants(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
@@ -554,6 +626,8 @@ def main() -> int:
     ).stdout.strip()
 
     server, mock_port = _start_mock_llm()
+    before: dict[str, Any] = {}
+    after: dict[str, Any] = {}
     try:
         with tempfile.TemporaryDirectory(prefix="rag-guard-adoption-") as temp_dir:
             temp = Path(temp_dir)
@@ -567,7 +641,10 @@ def main() -> int:
         server.shutdown()
         server.server_close()
 
-    failures = _check_invariants(before, after)
+    if not before or not after:
+        failures = ["one or both RAG modes failed before producing a complete report"]
+    else:
+        failures = _check_invariants(before, after)
     summary = _summary(before, after)
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -600,7 +677,7 @@ def main() -> int:
             "diagnostic_route": "GET /_rag_guard_probe/malformed-json (added by adapter, not upstream)",
         },
         "modes": {"without_guard": before, "with_guard": after},
-        "summary": summary,
+        "summary": summary if before and after else {},
         "notes": [
             "Upstream source files are not modified; rag-guard is attached to the imported ASGI app in the adapter module.",
             "The mock LLM only replaces external model providers for reproducible offline runs; RAG parsing, chunking, embeddings, FAISS/BM25 retrieval and FastAPI routing run in the real upstream service.",
