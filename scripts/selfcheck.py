@@ -250,7 +250,7 @@ def main() -> int:
         integ = LAB / "requirements-integrations.txt"
         if integ.is_file():
             itext = integ.read_text(encoding="utf-8")
-            for needle in ("langchain-core", "langchain-ollama", "mcp>=1.0"):
+            for needle in ("langchain-core", "langchain-ollama", "mcp>=2.4.1"):
                 if needle not in itext:
                     failures.append(f"requirements-integrations.txt missing {needle}")
         for rel in ("datasets/README.md", "datasets/injecagent/SOURCE.json"):
@@ -7987,7 +7987,7 @@ def main() -> int:
         mcp_lab = LAB / "integrations" / "mcp_lab.py"
         if mcp_lab.is_file():
             mtext = mcp_lab.read_text(encoding="utf-8")
-            for needle in ("FastMCP", 'transport="stdio"', "LAB_DEFENSE", "rag-agent-redteam-lab"):
+            for needle in ("MCPServer", 'transport="stdio"', "LAB_DEFENSE", "rag-agent-redteam-lab"):
                 if needle not in mtext:
                     failures.append(f"integrations/mcp_lab.py missing {needle}")
         mcp_smoke = LAB / "scripts" / "mcp_smoke.py"
