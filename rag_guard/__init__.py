@@ -21,7 +21,7 @@ Public surface:
 
 from __future__ import annotations
 
-__version__ = "1.37.0"
+__version__ = "1.38.0"
 
 from .alerts import (
     AlertError,
@@ -46,7 +46,7 @@ from .audit import (
     read_audit_events,
     verify_audit_chain,
 )
-from .cluster import ClusterError, ClusterState
+from .cluster import ClusterError, ClusterIdempotencyCache, ClusterState
 from .compliance import (
     COMPLIANCE_DISCLAIMER,
     COMPLIANCE_CONTROLS,
@@ -174,6 +174,7 @@ __all__ = [
     "scan_paths",
     "scan_text",
     "ClusterError",
+    "ClusterIdempotencyCache",
     "ClusterState",
     "CONSOLE_HTML",
     "ConsoleASGIMiddleware",

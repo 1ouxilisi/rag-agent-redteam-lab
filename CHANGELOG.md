@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.38.0 — 2027-01-01 — 集群告警 Leader 单写者与共享幂等预留
+
+- 合并说明：本版本合并 `feature/v1.35.0-cluster-alert-ha`。该集群能力最初基于 v1.35.0 开发；合并期间主干已发布 v1.36.0 的 MCP 文本型 Blob 解码检查与 v1.37.0 的 MIME 感知结构化脱敏，因此集群告警高可用能力顺延为 v1.38.0，同时保留 v1.36/v1.37 的全部协议守卫与测试。
+- 告警 Leader 门禁：`AlertManager` 与 `AlertOutbox.retry` 可接收 `ClusterState`。非 Leader 节点不评估阈值、不发送 Webhook、不补偿发件箱，返回 `skipped` 与 `not_leader`；Leader 租约获取或续期失败时 fail-closed，返回 `leader_lease_error`。成功投递的告警附带 `leader.node_id`、`leader.token` 与 `expires_at`，供下游做 fencing 校验。
+- 共享幂等预留：`ClusterIdempotencyCache` 基于共享 SQLite 提供 `seen` / `release` 预留接口，可用于 Webhook nonce 或业务 `alert_id` 的跨节点去重；新增 `delete_nonce(key)` 释放失败预留。`ClusterState` 同步增加 `delete_nonce()`，`snapshot()` 增加 `is_leader` 字段。该缓存只负责预留与释放，不替代告警状态、发件箱或业务事务。
+- CLI 与文档：`alerts test`、`alerts scan`、`alerts outbox retry` 支持 `--cluster-state`、`--cluster-node-id`、`--leader-name`、`--leader-ttl`；`docs/rag_guard.md`、中英文落地页、README、威胁模型与发布元数据同步至 v1.38.0，并明确非 Leader 跳过、租约失败、共享缓存边界和发件箱仍非分布式消息队列。
+- 测试与验证：新增 Leader 选举/fencing、共享幂等缓存、非 Leader 跳过告警、发件箱重试尊重 Leader 等 4 条 rag-guard 测试；`test_rag_guard.py` 290 条、`test_rag_guard_ops.py` 13 条、`test_rag_guard_rbac.py` 7 条、`test_alerts.py` 38 条、`test_rag_guard_wsgi_errors.py` 2 条，共 350 条；全仓离线测试 448 条全部通过，确定性 fuzz `705/705`，Ruff 通过。
+
 ## v1.37.0 — 2026-12-30 — MCP Blob MIME 感知结构化脱敏
 
 - 守卫扩展：`Guard.enforce_tool_result_injection(result, *, tool=..., trace_id=...)` 公开“已 DLP 清洗数据只做提示注入策略”的边界，避免 MIME 感知解析后的文本重复跑 DLP；`Guard.redact_form_urlencoded()` 新增可选 `tool` 参数用于审计归属。
@@ -23,7 +31,6 @@
 - 新增协议级案例：`scripts/mcp_annotations_fixture_server.py`（官方 MCP Python SDK 本地受控 fixture，真实 MCP stdio，`tools/list` 混合受信任/未受信任的 `readOnlyHint`、`destructiveHint`、`openWorldHint`、`title` 注解）、`scripts/mcp_annotations_case.py`、`examples/rag_guard_mcp_annotations_policy.json`（`mcp.trusted_tool_annotations=["trusted_read","trusted_write"]`）、`docs/MCP_ANNOTATIONS_CASE.md`、`docs/mcp_annotations_case.json`。结果 `result=PASS`：服务器原始 5 个工具带注解、3 个声明 `readOnlyHint=true`；宿主侧仅 `trusted_read` / `trusted_write` 保留注解，`untrusted_readonly` / `untrusted_destructive` / `untrusted_title_only` 的 `annotations` 被剥离，可见 `readOnlyHint=true` 仅剩 `trusted_read`，未受信任工具零 `readOnlyHint` 泄漏；`call_tool("untrusted_readonly")` 仍返回 `called:untrusted_readonly`；`mcp_access_denied=0`。
 - 文档与版本同步：`docs/rag_guard.md` 3.2 节增加工具注解白名单说明、策略示例增加 `trusted_tool_annotations` 并新增 3.19 节，更新测试计数（`test_rag_guard.py` 284 条、rag-guard 340 条、全仓 438 条）；`docs/rag_guard_threat_model.md`、`README.md`、中英文落地页与 fuzz 报告增加 1.35.0 边界/案例与版本；全部 MCP 协议案例 JSON 与 `docs/rag_guard_fuzz.json` 按 1.35.0 重跑；版本升至 `1.35.0`（`pyproject.toml`、`rag_guard/__init__.py`、SARIF 默认版本、Webhook User-Agent、release workflow 默认标签、`CITATION.cff`、`docs/openapi.json` 与文档）。
 - 测试与验证：`test_mcp_policy_defaults_roundtrip_and_validation` 扩展 `trusted_tool_annotations` 默认/往返/归一化与 5 类非法值，新增 `TestGuardedMCPClientAnnotations.test_guarded_mcp_client_filters_untrusted_tool_annotations` 1 条（受信任工具注解保留、未受信任/畸形注解剥离且不改原始 session 对象、默认策略保持原行为、空白名单全剥离、无拒绝审计）；rag-guard 单测 340 条（`test_rag_guard.py` 284 + `test_rag_guard_ops.py` 11 + `test_rag_guard_rbac.py` 7 + `test_alerts.py` 36 + `wsgi_errors` 2），全仓离线单测 438 条；rag-guard fuzz `705/705`；新增 `mcp_annotations_case.py` 与既有 MCP 协议案例均 `PASS`；`ruff`/`selfcheck` 通过；全仓门禁 `41/41 steps in 359.2s`，`Ran 438 tests in 79.598s`，functional checks `56/56`（日志 `/tmp/rag-guard-check-135.log`）。
-
 ## v1.34.0 — 2026-12-30 — MCP sampling 上下文与 token 策略
 
 - 策略扩展：`MCPPolicy` 新增 `allowed_sampling_context`（默认 `None` 不启用；条目限 `none`/`thisServer`/`allServers`，去重排序）与 `max_sampling_tokens`（默认 `None`；正整数上限），`rag_guard/policy.py` 的 `to_dict`、`DEFAULT_POLICY_DICT` 与 `_parse_mcp` 同步并校验类型/取值。

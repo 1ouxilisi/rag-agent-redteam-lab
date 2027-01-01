@@ -436,15 +436,26 @@ def _cmd_compliance(args: argparse.Namespace) -> int:
 
 
 def _cmd_console(args: argparse.Namespace) -> int:
+    from .cluster import ClusterState
     from .console import ManagementConsole, serve_console
 
     guard = Guard(policy=args.policy, audit_path=args.audit_log, audit_chain=getattr(args, "audit_chain", False))
+    cluster = None
+    if getattr(args, "cluster_state", None):
+        cluster = ClusterState(
+            args.cluster_state,
+            node_id=getattr(args, "cluster_node_id", None),
+            default_ttl=getattr(args, "cluster_ttl", 15.0),
+        )
     try:
         console = ManagementConsole(
             guard,
             audit_log=args.audit_log,
             token=args.token,
             rbac=getattr(args, "rbac", None),
+            cluster=cluster,
+            cluster_leader_name=getattr(args, "cluster_leader_name", "default"),
+            cluster_ttl=getattr(args, "cluster_ttl", 15.0),
         )
     except (ValueError, OSError) as exc:
         print(f"rag-guard: console error: {exc}", file=sys.stderr)
@@ -534,13 +545,43 @@ def _cmd_cluster_status(args: argparse.Namespace) -> int:
                 ttl=args.ttl,
             )
         pruned = state.prune_stale() if args.prune else 0
-        snapshot = state.snapshot()
+        snapshot = state.snapshot(leader_name=args.leader_name)
         snapshot["pruned"] = pruned
     except Exception as exc:  # CLI boundary: ClusterError, sqlite3.Error, ValueError, OSError
         print(f"rag-guard: cluster error: {exc}", file=sys.stderr)
         return EXIT_ERROR
     print(json.dumps(snapshot, ensure_ascii=False, indent=2, sort_keys=True))
     return EXIT_OK
+
+
+def _cmd_cluster_leader(args: argparse.Namespace) -> int:
+    from .cluster import ClusterState
+
+    try:
+        state = ClusterState(
+            args.state,
+            node_id=args.node_id,
+            default_ttl=args.ttl,
+        )
+        if args.leader_command == "acquire":
+            ok = state.acquire_leader(args.name, ttl=args.ttl)
+        elif args.leader_command == "renew":
+            ok = state.renew_leader(args.name, ttl=args.ttl)
+        else:
+            ok = state.step_down(args.name)
+        leader = state.get_leader(args.name)
+        payload = {
+            "action": args.leader_command,
+            "node_id": state.node_id,
+            "name": args.name,
+            "ok": bool(ok),
+            "leader": leader,
+        }
+    except Exception as exc:  # CLI boundary: ClusterError, sqlite3.Error, ValueError, OSError
+        print(f"rag-guard: cluster leader error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+    return EXIT_OK if ok else EXIT_BLOCKED
 
 
 def _cmd_rbac_init(args: argparse.Namespace) -> int:
@@ -609,6 +650,26 @@ def _add_retry_tuning_args(parser: argparse.ArgumentParser) -> None:
         type=float,
         default=0.0,
         help="random jitter factor from 0 to 1 applied to each retry delay",
+    )
+
+
+def _add_cluster_leader_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--cluster-state", help="shared SQLite cluster state path")
+    parser.add_argument("--cluster-node-id", help="stable node id for leader lease")
+    parser.add_argument("--leader-name", default="alert-dispatch", help="alert dispatch leader lease name")
+    parser.add_argument("--leader-ttl", type=float, default=15.0, help="leader lease TTL in seconds")
+
+
+def _build_cluster(args: argparse.Namespace):
+    path = getattr(args, "cluster_state", None)
+    if not path:
+        return None
+    from .cluster import ClusterState
+
+    return ClusterState(
+        path,
+        node_id=getattr(args, "cluster_node_id", None),
+        default_ttl=getattr(args, "leader_ttl", 15.0),
     )
 
 
@@ -719,11 +780,15 @@ def _cmd_alerts_outbox(args: argparse.Namespace) -> int:
             sink = _build_alert_sink(args)
             if sink is None:
                 raise ValueError("outbox retry requires --webhook-url")
+            cluster = _build_cluster(args)
             result = outbox.retry(
                 [sink],
                 limit=args.limit,
                 due_only=args.due_only,
                 include_dead=args.include_dead,
+                cluster=cluster,
+                leader_name=args.leader_name,
+                leader_ttl=args.leader_ttl,
             )
             payload = {
                 "ok": result["failed"] == 0,
@@ -812,7 +877,14 @@ def _cmd_alerts(args: argparse.Namespace) -> int:
 
         if args.alerts_command == "test":
             event = _load_single_event(args)
-            manager = AlertManager(policy, sinks=sinks)
+            cluster = _build_cluster(args)
+            manager = AlertManager(
+                policy,
+                sinks=sinks,
+                cluster=cluster,
+                leader_name=args.leader_name,
+                leader_ttl=args.leader_ttl,
+            )
             results = manager.process_event(event)
             alerts = [result.alert for result in results if result.alert is not None]
             deliveries = [
@@ -840,6 +912,7 @@ def _cmd_alerts(args: argparse.Namespace) -> int:
 
         state_path = None if args.dry_run else args.state
         outbox_path = None if args.dry_run else args.outbox
+        cluster = _build_cluster(args)
         manager = AlertManager(
             policy,
             sinks=sinks,
@@ -849,6 +922,9 @@ def _cmd_alerts(args: argparse.Namespace) -> int:
             outbox_retry_backoff=args.outbox_retry_backoff,
             outbox_retry_max_delay=getattr(args, "retry_max_delay", None),
             outbox_retry_jitter=getattr(args, "retry_jitter", 0.0),
+            cluster=cluster,
+            leader_name=args.leader_name,
+            leader_ttl=args.leader_ttl,
         )
         stats = {
             "events": 0,
@@ -857,6 +933,7 @@ def _cmd_alerts(args: argparse.Namespace) -> int:
             "delivered": 0,
             "failed": 0,
             "suppressed": 0,
+            "skipped_leader": 0,
         }
         emitted: list[dict[str, Any]] = []
         for event in events:
@@ -873,6 +950,8 @@ def _cmd_alerts(args: argparse.Namespace) -> int:
                     stats["matched"] += 1
                 if result.suppressed:
                     stats["suppressed"] += 1
+                if result.skipped:
+                    stats["skipped_leader"] += 1
                 if result.alert is None:
                     continue
                 stats["alerts"] += 1
@@ -1046,6 +1125,10 @@ def build_parser() -> argparse.ArgumentParser:
     console_p.add_argument("--token", help="require this shared token (X-Console-Token / Bearer)")
     console_p.add_argument("--audit-chain", action="store_true", help="enable hash chaining for audit events")
     console_p.add_argument("--rbac", help="RBAC policy JSON path; enables per-endpoint role checks from SSO identity headers")
+    console_p.add_argument("--cluster-state", help="shared SQLite cluster state path for node/leader status")
+    console_p.add_argument("--cluster-node-id", help="this console node's cluster id (default: generated)")
+    console_p.add_argument("--cluster-leader-name", default="default", help="leader lease name to display")
+    console_p.add_argument("--cluster-ttl", type=float, default=15.0, help="cluster heartbeat/lease TTL in seconds")
     console_p.set_defaults(func=_cmd_console)
 
     siem_p = sub.add_parser("siem", help="forward audit logs to third-party SIEM / log pipelines")
@@ -1076,8 +1159,21 @@ def build_parser() -> argparse.ArgumentParser:
     cluster_status.add_argument("--endpoint", default="")
     cluster_status.add_argument("--node-version", default="")
     cluster_status.add_argument("--ttl", type=float, default=15.0)
+    cluster_status.add_argument("--leader-name", default="default", help="leader lease name to inspect")
     cluster_status.add_argument("--prune", action="store_true", help="prune stale nodes and expired nonces")
     cluster_status.set_defaults(func=_cmd_cluster_status)
+
+    for leader_action, help_text in (
+        ("acquire", "acquire or renew a leader lease"),
+        ("renew", "renew an existing leader lease"),
+        ("step-down", "release this node's leader lease"),
+    ):
+        leader_p = cluster_sub.add_parser(leader_action, help=help_text)
+        leader_p.add_argument("--state", required=True, help="SQLite cluster state path")
+        leader_p.add_argument("--node-id", required=True, help="this node's stable cluster id")
+        leader_p.add_argument("--name", default="default", help="lease name")
+        leader_p.add_argument("--ttl", type=float, default=15.0, help="lease TTL in seconds")
+        leader_p.set_defaults(func=_cmd_cluster_leader, leader_command=leader_action)
 
     rbac_p = sub.add_parser("rbac", help="manage and evaluate RBAC policies")
     rbac_sub = rbac_p.add_subparsers(dest="rbac_command", required=True)
@@ -1113,6 +1209,7 @@ def build_parser() -> argparse.ArgumentParser:
     alerts_test.add_argument("--timeout", type=float, default=5.0)
     alerts_test.add_argument("--retries", type=int, default=2)
     _add_retry_tuning_args(alerts_test)
+    _add_cluster_leader_args(alerts_test)
     alerts_test.add_argument("--send", action="store_true", help="require and use --webhook-url")
     alerts_test.set_defaults(func=_cmd_alerts)
 
@@ -1133,6 +1230,7 @@ def build_parser() -> argparse.ArgumentParser:
     alerts_scan.add_argument("--outbox-max-attempts", type=int, default=5, help="maximum attempts before dead-lettering")
     alerts_scan.add_argument("--outbox-retry-backoff", type=float, default=30.0, help="initial exponential backoff in seconds")
     _add_retry_tuning_args(alerts_scan)
+    _add_cluster_leader_args(alerts_scan)
     alerts_scan.set_defaults(func=_cmd_alerts)
 
     alerts_outbox = alerts_sub.add_parser("outbox", help="inspect, retry, export and purge durable failed alerts")
@@ -1190,6 +1288,7 @@ def build_parser() -> argparse.ArgumentParser:
     outbox_retry.add_argument("--max-attempts", type=int, default=5)
     outbox_retry.add_argument("--retry-backoff", type=float, default=30.0)
     _add_retry_tuning_args(outbox_retry)
+    _add_cluster_leader_args(outbox_retry)
     outbox_retry.add_argument("--due-only", action="store_true", default=True)
     outbox_retry.add_argument("--all", dest="due_only", action="store_false", help="ignore next-attempt time")
     outbox_retry.add_argument("--include-dead", action="store_true", help="also retry dead-lettered records")

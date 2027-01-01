@@ -70,7 +70,7 @@ def main() -> int:
     )
 
     class AlertHandler(BaseHTTPRequestHandler):
-        server_version = "rag-guard-webhook-example/1.33.0"
+        server_version = "rag-guard-webhook-example/1.36.0"
 
         def _send_json(self, status: int, payload: dict[str, Any]) -> None:
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")

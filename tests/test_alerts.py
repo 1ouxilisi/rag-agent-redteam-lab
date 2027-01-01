@@ -24,6 +24,7 @@ from rag_guard.alerts import (
     default_alert_policy,
 )
 from rag_guard.cli import main
+from rag_guard.cluster import ClusterState
 
 
 def policy_dict(**overrides):
@@ -102,6 +103,73 @@ class AlertManagerTests(unittest.TestCase):
             reloaded = AlertManager(policy, state_path=state_path)
             result = reloaded.process_event(event(2))
             self.assertIsNotNone(result[0].alert)
+
+    def test_cluster_leader_gate_skips_standby_and_attaches_fencing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "cluster.sqlite3"
+            leader_state = ClusterState(db, node_id="leader")
+            standby_state = ClusterState(db, node_id="standby")
+            self.assertTrue(leader_state.acquire_leader("alert-dispatch", ttl=30.0))
+
+            policy = AlertPolicy.from_dict(policy_dict())
+            standby_sink = MemorySink()
+            standby = AlertManager(
+                policy,
+                sinks=[standby_sink],
+                cluster=standby_state,
+                leader_name="alert-dispatch",
+                leader_ttl=30.0,
+            )
+            standby_results = standby.process_events([event(1), event(2)])
+            self.assertEqual(standby_results["skipped_leader"], 2)
+            self.assertEqual(standby_results["fired"], 0)
+            self.assertEqual(standby_sink.alerts, [])
+
+            leader_sink = MemorySink()
+            leader = AlertManager(
+                policy,
+                sinks=[leader_sink],
+                cluster=leader_state,
+                leader_name="alert-dispatch",
+                leader_ttl=30.0,
+            )
+            leader_results = leader.process_events([event(1), event(2)])
+            self.assertEqual(leader_results["fired"], 1)
+            self.assertEqual(len(leader_sink.alerts), 1)
+            self.assertEqual(leader_sink.alerts[0]["leader"]["node_id"], "leader")
+            self.assertEqual(leader_sink.alerts[0]["leader"]["token"], 1)
+
+    def test_outbox_retry_respects_cluster_leader(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "cluster.sqlite3"
+            leader_state = ClusterState(db, node_id="leader")
+            standby_state = ClusterState(db, node_id="standby")
+            self.assertTrue(leader_state.acquire_leader("alert-dispatch", ttl=30.0))
+
+            outbox = AlertOutbox(Path(tmp) / "outbox.json", clock=lambda: 100.0)
+            outbox.add({"alert_id": "a1", "rule_id": "test_rule"}, "network down")
+            success = MemorySink()
+
+            skipped = outbox.retry(
+                [success],
+                cluster=standby_state,
+                leader_name="alert-dispatch",
+                leader_ttl=30.0,
+            )
+            self.assertTrue(skipped["skipped"])
+            self.assertEqual(skipped["attempted"], 0)
+            self.assertEqual(success.alerts, [])
+
+            retried = outbox.retry(
+                [success],
+                cluster=leader_state,
+                leader_name="alert-dispatch",
+                leader_ttl=30.0,
+                now=131.0,
+            )
+            self.assertFalse(retried["skipped"])
+            self.assertEqual(retried["delivered"], 1)
+            self.assertEqual(len(success.alerts), 1)
 
     def test_delivery_failure_rolls_back_window(self):
         class FailingSink:
