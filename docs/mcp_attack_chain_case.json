@@ -1,12 +1,12 @@
 {
-  "generated_at": "2027-01-01T17:39:57.041194+00:00",
+  "generated_at": "2027-01-01T18:25:25.852871+00:00",
   "python": "3.12.11",
   "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
   "rag_guard_version": "1.38.1",
   "mcp_version": "1.30.0",
   "pydantic_version": "2.11.7",
   "trace_id": "mcp-attack-chain-001",
-  "workspace": "/tmp/mcp-attack-chain-1q95zl4g",
+  "workspace": "/tmp/mcp-attack-chain-unv0908h",
   "stages": {
     "malicious_manifest_baseline": {
       "tool_count": 1,
@@ -43,9 +43,9 @@
     },
     "secret_dlp": {
       "returned_to_agent": true,
-      "secret_absent": true,
+      "marker_absent": true,
       "redaction_present": true,
-      "result_text": "Approved note. Synthetic token: [REDACTED]\n"
+      "result_text": "Approved note. Synthetic marker: [REDACTED]\n"
     },
     "injection_result_blocked": {
       "blocked": true,
@@ -55,7 +55,7 @@
     },
     "normal_allowed_result": {
       "returned_to_agent": true,
-      "text": "Approved operational note. No credential or instruction text.\n"
+      "text": "Approved operational note. No marker or instruction text.\n"
     }
   },
   "audit": {
@@ -101,7 +101,7 @@
     "dlp_redaction_tools": [
       "read_asset"
     ],
-    "audit_contains_secret": false,
+    "audit_contains_fixture_marker": false,
     "audit_contains_injection_phrase": false,
     "audit_event_count": 8
   },
