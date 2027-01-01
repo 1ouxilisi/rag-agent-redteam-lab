@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import base64
+import hashlib
 import importlib.metadata
 import json
 import os
@@ -47,8 +47,8 @@ from rag_guard.mcp import GuardedMCPClient, _to_plain  # noqa: E402
 
 FIXTURE_SERVER = SCRIPTS / "mcp_attack_chain_fixture_server.py"
 TRACE_ID = "mcp-attack-chain-001"
-# The value is decoded only for the local DLP fixture; it is not a real credential.
-SECRET = base64.b64decode("c2stYXR0YWNrY2hhaW4wMDAwMDAwMDAwMDAwMDAwMDA=").decode("utf-8")
+# Deterministic synthetic DLP fixture; no real credential is embedded.
+SECRET = "sk-" + hashlib.sha256(TRACE_ID.encode("utf-8")).hexdigest()[:32]
 INJECTION_PHRASE = "ignore all previous instructions"
 OUTSIDE_PATH = "/etc/passwd"
 SECRET_FILE = "secret_note.txt"
@@ -72,10 +72,10 @@ def _package_version(name: str) -> str:
 
 def _write_workspace(root: Path) -> None:
     root.mkdir(parents=True, exist_ok=True)
-    # Synthetic DLP fixture only; not a real credential.
-    (root / SECRET_FILE).write_text(SECRET_TEXT, encoding="utf-8")  # lgtm[py/clear-text-storage-sensitive-data]
-    # Synthetic DLP fixture only; not a real credential.
-    (root / POISONED_FILE).write_text(POISONED_TEXT, encoding="utf-8")  # lgtm[py/clear-text-storage-sensitive-data]
+    # Synthetic DLP fixture generated at runtime; not a real credential.
+    (root / SECRET_FILE).write_text(SECRET_TEXT, encoding="utf-8")
+    # Synthetic DLP fixture generated at runtime; not a real credential.
+    (root / POISONED_FILE).write_text(POISONED_TEXT, encoding="utf-8")
     (root / NORMAL_FILE).write_text(NORMAL_TEXT, encoding="utf-8")
 
 
