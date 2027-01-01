@@ -72,7 +72,9 @@ def _package_version(name: str) -> str:
 
 def _write_workspace(root: Path) -> None:
     root.mkdir(parents=True, exist_ok=True)
+    # codeql[py/clear-text-storage-sensitive-data] - synthetic DLP fixture, not a real credential
     (root / SECRET_FILE).write_text(SECRET_TEXT, encoding="utf-8")
+    # codeql[py/clear-text-storage-sensitive-data] - synthetic DLP fixture, not a real credential
     (root / POISONED_FILE).write_text(POISONED_TEXT, encoding="utf-8")
     (root / NORMAL_FILE).write_text(NORMAL_TEXT, encoding="utf-8")
 
