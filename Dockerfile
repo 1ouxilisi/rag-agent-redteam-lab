@@ -8,8 +8,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.txt requirements-integrations.txt ./
-RUN pip install --no-cache-dir -r requirements.txt -r requirements-integrations.txt
+COPY requirements.txt requirements-dev.txt requirements-integrations.txt requirements-lock.txt ./
+RUN pip install --no-cache-dir --require-hashes -r requirements-lock.txt
 
 RUN useradd --create-home --uid 10001 lab
 COPY --chown=lab:lab . .
