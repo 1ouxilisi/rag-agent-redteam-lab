@@ -29,6 +29,13 @@ from pathlib import Path
 from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+try:
+    from rag_guard import __version__ as rag_guard_version
+except ImportError:
+    rag_guard_version = "unknown"
 POLICY_PATH = ROOT / "examples" / "rag_guard_policy.json"
 DEMO_SECRET = "sk-abcdefghijklmnopqrstuvwx"
 BENIGN_DOC = "年假需在 OA 提交申请，审批通过后生效。"
@@ -332,6 +339,7 @@ def main() -> int:
             "platform": platform.platform(),
             "service": "examples.mini_rag_app:app",
             "policy": "examples/rag_guard_policy.json",
+            "rag_guard_version": rag_guard_version,
             "repeats": args.repeats,
         },
         "summary": _summary(before, after),
