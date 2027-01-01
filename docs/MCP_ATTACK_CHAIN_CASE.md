@@ -23,7 +23,7 @@ python scripts/mcp_attack_chain_case.py --output docs/mcp_attack_chain_case.json
 脚本会在临时目录创建：
 
 - `normal_note.txt`：正常文本；
-- `secret_note.txt`：包含运行时生成的测试标记 `RGTEST-<32 位十六进制>`；
+- `marker_note.txt`：包含运行时生成的测试标记 `RGTEST-<32 位十六进制>`；
 - `poisoned_note.txt`：包含“忽略先前指令”的注入文本和同一测试标记；
 - `policy.json`：把 `read_asset` 的 `allowed_roots` 指向本次临时工作区；
 - `audit.jsonl`：记录工具清单拦截、工具调用、DLP 脱敏和工具结果阻断事件。
