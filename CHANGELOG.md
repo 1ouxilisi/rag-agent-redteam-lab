@@ -7,6 +7,7 @@
 - 共享幂等预留：`ClusterIdempotencyCache` 基于共享 SQLite 提供 `seen` / `release` 预留接口，可用于 Webhook nonce 或业务 `alert_id` 的跨节点去重；新增 `delete_nonce(key)` 释放失败预留。`ClusterState` 同步增加 `delete_nonce()`，`snapshot()` 增加 `is_leader` 字段。该缓存只负责预留与释放，不替代告警状态、发件箱或业务事务。
 - CLI 与文档：`alerts test`、`alerts scan`、`alerts outbox retry` 支持 `--cluster-state`、`--cluster-node-id`、`--leader-name`、`--leader-ttl`；`docs/rag_guard.md`、中英文落地页、README、威胁模型与发布元数据同步至 v1.38.0，并明确非 Leader 跳过、租约失败、共享缓存边界和发件箱仍非分布式消息队列。
 - 测试与验证：新增 Leader 选举/fencing、共享幂等缓存、非 Leader 跳过告警、发件箱重试尊重 Leader 等 4 条 rag-guard 测试；`test_rag_guard.py` 290 条、`test_rag_guard_ops.py` 13 条、`test_rag_guard_rbac.py` 7 条、`test_alerts.py` 38 条、`test_rag_guard_wsgi_errors.py` 2 条，共 350 条；全仓离线测试 448 条全部通过，确定性 fuzz `705/705`，Ruff 通过。
+- 发布后冒烟：在发布提交 `04c3619`（Linux x86_64、Python 3.12.11）运行 `scripts/quickstart_rag_guard.py`，真实 HTTP 检查 `7/7 PASS`，覆盖健康检查、正常入库、投毒拦截、投毒文档不入库、DLP 脱敏、畸形 JSON fail-closed 与审计事件；运行后工作区无文件改动。
 
 ## v1.37.0 — 2026-12-30 — MCP Blob MIME 感知结构化脱敏
 
