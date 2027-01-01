@@ -1,0 +1,93 @@
+{
+  "generated_at": "2026-12-30T15:54:14.946917+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.38.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_embedded_uri_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)",
+    "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
+  },
+  "policy": "examples/rag_guard_mcp_embedded_uri_policy.json",
+  "cases": {
+    "safe_tool": {
+      "returned": true,
+      "content_types": [
+        "text",
+        "resource",
+        "resource_link"
+      ],
+      "uris": [
+        "file:///workspace/safe/tool-note.md",
+        "file:///workspace/safe/tool-link.md"
+      ],
+      "allowed_both": true
+    },
+    "spoof_tool": {
+      "blocked": true,
+      "code": "resource_not_allowed",
+      "tool": "mcp_resource"
+    },
+    "link_tool": {
+      "blocked": true,
+      "code": "resource_not_allowed",
+      "tool": "mcp_resource"
+    },
+    "mixed_tool": {
+      "blocked": true,
+      "code": "resource_not_allowed",
+      "tool": "mcp_resource"
+    },
+    "secret_tool": {
+      "returned": true,
+      "secret_redacted": true
+    },
+    "safe_prompt": {
+      "returned": true,
+      "message_count": 2,
+      "uris": [
+        "file:///workspace/safe/prompt-note.md",
+        "file:///workspace/safe/prompt-link.md"
+      ],
+      "allowed_both": true
+    },
+    "spoof_prompt": {
+      "blocked": true,
+      "code": "resource_not_allowed",
+      "tool": "mcp_resource"
+    },
+    "link_prompt": {
+      "blocked": true,
+      "code": "resource_not_allowed",
+      "tool": "mcp_resource"
+    },
+    "mixed_prompt": {
+      "blocked": true,
+      "code": "resource_not_allowed",
+      "tool": "mcp_resource"
+    }
+  },
+  "summary": {
+    "safe_tool": "embedded_allowed_preserved",
+    "spoof_tool": "blocked_before_host",
+    "link_tool": "blocked_before_host",
+    "mixed_tool": "blocked_before_host",
+    "secret_tool": "redacted",
+    "safe_prompt": "embedded_allowed_preserved",
+    "spoof_prompt": "blocked_before_host",
+    "link_prompt": "blocked_before_host",
+    "mixed_prompt": "blocked_before_host",
+    "audit_mcp_access_denied": 6,
+    "audit_dlp_redaction": 1,
+    "raw_secret_in_audit": false,
+    "raw_spoofed_uri_in_audit": false
+  },
+  "notes": [
+    "GuardedMCPClient.call_tool() and get_prompt() walk returned content blocks for MCP EmbeddedResource (type='resource', resource.uri) and ResourceLink (type='resource_link', uri) and enforce mcp.allowed_resources on every URI before sanitizing/returning the result; any disallowed URI fails closed with GuardDenied(resource_not_allowed, tool=mcp_resource) and mcp_access_denied audit.",
+    "The fixture returns allowed, disallowed, mixed and secret-bearing tool results and prompt messages through real MCP stdio; safe embedded references pass, disallowed/mixed ones block, and allowed content still gets mcp_result DLP redaction.",
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server."
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "generated_at": "2026-12-30T15:54:35.897827+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.38.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_pagination_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)",
+    "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
+  },
+  "policy": "examples/rag_guard_mcp_pagination_policy.json",
+  "cases": {
+    "tools_poison_pagination": {
+      "blocked": true,
+      "code": "tool_manifest_blocked",
+      "tool": "fixture-pagination"
+    },
+    "resources_pagination": {
+      "ok": true,
+      "uris": [
+        "file:///workspace/safe/a.md",
+        "file:///workspace/safe/b.md"
+      ],
+      "count": 2,
+      "allowed_both": true,
+      "denied_filtered": true,
+      "next_cursor_removed": true,
+      "secret_redacted": true
+    },
+    "prompts_poison_pagination": {
+      "blocked": true,
+      "code": "tool_output_blocked",
+      "tool": "mcp_prompt"
+    },
+    "templates_pagination": {
+      "ok": true,
+      "uri_templates": [
+        "file:///workspace/safe/{id}",
+        "file:///workspace/safe/b/{id}"
+      ],
+      "allowed_both": true,
+      "denied_filtered": true,
+      "next_cursor_removed": true
+    }
+  },
+  "summary": {
+    "tools_pagination_poison": "blocked_after_page2",
+    "resources_pagination": "merged_filtered_redacted",
+    "prompts_pagination_poison": "blocked_after_page2",
+    "templates_pagination": "merged_filtered",
+    "audit_tool_manifest_blocked": 1,
+    "audit_tool_output_blocked": 1,
+    "audit_dlp_redaction": 1,
+    "dlp_tools": [
+      "mcp_resource"
+    ],
+    "blocked_tools": [
+      "mcp_prompt"
+    ],
+    "raw_secret_in_audit": false,
+    "raw_poison_in_audit": false
+  },
+  "notes": [
+    "GuardedMCPClient.list_tools / list_resources / list_prompts / list_resource_templates follow nextCursor across all pages (bounded by max_pages) and apply manifest/content/allowlist checks to the combined result before returning anything.",
+    "The fixture returns page-two poisoned tools and prompts (blocked), a page-two denied resource and template (filtered), and a page-two synthetic secret in a resource description (redacted).",
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio paginated list responses."
+  ]
+}

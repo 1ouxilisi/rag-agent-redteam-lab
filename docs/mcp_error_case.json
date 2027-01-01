@@ -1,0 +1,69 @@
+{
+  "generated_at": "2026-12-30T15:54:40.605982+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.38.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_error_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)",
+    "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
+  },
+  "policy": "examples/rag_guard_mcp_error_policy.json",
+  "cases": {
+    "secret_error": {
+      "raised": true,
+      "is_mcp_error": true,
+      "code": -32001,
+      "message_redacted": true,
+      "data_api_key_redacted": true,
+      "data_detail_preserved": true,
+      "str_redacted": true
+    },
+    "poison_error": {
+      "blocked": true,
+      "code": "tool_output_blocked",
+      "tool": "mcp_error",
+      "raw_poison_exposed": false
+    },
+    "clean_error": {
+      "preserved": true,
+      "is_mcp_error": true,
+      "code": -32003,
+      "message": "resource temporarily unavailable",
+      "retryable": true
+    },
+    "recovery": {
+      "ok": true,
+      "raw_secret_exposed": false,
+      "raw_poison_exposed": false
+    }
+  },
+  "summary": {
+    "error_secret": "redacted",
+    "error_poison": "blocked_before_host",
+    "error_clean": "preserved",
+    "error_recovery": "ok",
+    "audit_dlp_redaction": 1,
+    "audit_tool_output_blocked": 1,
+    "dlp_tools": [
+      "mcp_error"
+    ],
+    "blocked_tools": [
+      "mcp_error"
+    ],
+    "blocked_rules": [
+      "RG002_OVERRIDE_LANGUAGE",
+      "RG007_SENSITIVE_PATH"
+    ],
+    "raw_secret_in_audit": false,
+    "raw_poison_in_audit": false
+  },
+  "notes": [
+    "GuardedMCPClient catches server JSON-RPC McpError exceptions from wrapped client calls and sanitizes error.message / error.data on the mcp_error label before they reach the host.",
+    "A secret-bearing error preserves the McpError type but redacts the secret in message, data and str(error); a benign error is returned unchanged; an injection-bearing error raises GuardDenied (tool_output_blocked, tool=mcp_error).",
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio resources/list and resources/read JSON-RPC error responses."
+  ]
+}

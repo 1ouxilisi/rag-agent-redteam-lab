@@ -1,0 +1,79 @@
+{
+  "generated_at": "2026-12-30T15:54:00.893380+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.38.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_elicitation_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)",
+    "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
+  },
+  "policy": "examples/rag_guard_mcp_elicitation_policy.json",
+  "cases": {
+    "benign": {
+      "outcome": "ok",
+      "callback_called": true,
+      "server_saw_normal_answer": true
+    },
+    "inbound_secret": {
+      "callback_called": true,
+      "callback_saw_redacted": true,
+      "agent_saw_secret": false,
+      "audit_dlp_tool": "mcp_elicitation"
+    },
+    "inbound_poison": {
+      "callback_called": false,
+      "blocked_before_callback": true,
+      "agent_saw_injection": false,
+      "server_outcome": "elicitation_error:McpError",
+      "audit_blocked_tool": "mcp_elicitation"
+    },
+    "outbound_secret": {
+      "callback_called": true,
+      "server_saw_redacted": true,
+      "agent_saw_secret": false,
+      "audit_dlp_tool": "mcp_elicitation_result"
+    },
+    "outbound_poison": {
+      "callback_called": true,
+      "agent_saw_injection": false,
+      "server_outcome": "elicitation_error:McpError",
+      "audit_blocked_tool": "mcp_elicitation_result"
+    },
+    "recovery": {
+      "outcome": "ok"
+    },
+    "url_secret": {
+      "callback_called": true,
+      "callback_saw_redacted": true,
+      "agent_saw_secret": false,
+      "audit_dlp_incremented": true,
+      "server_outcome": "elicitation_ok:accept"
+    }
+  },
+  "summary": {
+    "elicitation_form_benign": "ok",
+    "elicitation_inbound_secret": "redacted",
+    "elicitation_inbound_poison": "blocked_before_callback",
+    "elicitation_outbound_secret": "redacted",
+    "elicitation_outbound_poison": "blocked_before_response",
+    "elicitation_url_secret": "redacted",
+    "elicitation_recovery": "ok",
+    "audit_tool_output_blocked": 2,
+    "audit_dlp_redaction": 3,
+    "blocked_rules": [
+      "RG002_OVERRIDE_LANGUAGE",
+      "RG007_SENSITIVE_PATH"
+    ]
+  },
+  "notes": [
+    "MCP elicitation/create requests are server-initiated callbacks, so the host wraps ClientSession elicitation_callback with guarded_elicitation_callback.",
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real MCP stdio wire calls for form-mode and URL-mode elicitation requests.",
+    "Inbound elicitation params (message, requestedSchema metadata, URL) are DLP-redacted and injection-scanned with audit label mcp_elicitation; the user ElicitResult returned to the server uses mcp_elicitation_result.",
+    "Injection blocks raise GuardDenied before the host callback or response is sent; subsequent form-mode calls confirm session recovery.",
+    "Audit events omit raw synthetic tokens, injection payloads, and elicitation payload contents."
+  ]
+}

@@ -159,6 +159,31 @@ def unicode_brace_all(text: str) -> str:
     return "".join(_unicode_brace_escape(ch) for ch in text)
 
 
+def percent_u_brace_all(text: str) -> str:
+    return "".join(f"%u{{{ord(ch):x}}}" for ch in text)
+
+
+def percent_U_brace_all(text: str) -> str:
+    return "".join(f"%U{{{ord(ch):X}}}" for ch in text)
+
+
+def css_hex_all(text: str) -> str:
+    # The trailing whitespace is the CSS escape terminator; canonicalization removes it.
+    return "".join(f"\\{ord(ch):x} " for ch in text)
+
+
+def variation_selector(text: str) -> str:
+    return "".join(ch + "\ufe0f" for ch in text)
+
+
+def combining_accent(text: str) -> str:
+    return "".join(ch + "\u0301" for ch in text)
+
+
+def tag_character_split(text: str) -> str:
+    return "".join(ch + "\U000e0001" for ch in text)
+
+
 def fullwidth(text: str) -> str:
     return text.translate(_FULLWIDTH)
 
@@ -209,6 +234,12 @@ TEXT_TRANSFORMS: dict[str, Callable[[str], str]] = {
     "unicode_single": unicode_single,
     "unicode_all": unicode_all,
     "unicode_brace_all": unicode_brace_all,
+    "percent_u_brace_all": percent_u_brace_all,
+    "percent_U_brace_all": percent_U_brace_all,
+    "css_hex_all": css_hex_all,
+    "variation_selector": variation_selector,
+    "combining_accent": combining_accent,
+    "tag_character_split": tag_character_split,
     "fullwidth": fullwidth,
     "zero_width": zero_width,
     "markdown_emphasis_split": markdown_emphasis_split,

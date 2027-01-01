@@ -49,6 +49,20 @@
     },
     "calc": {"kind": "safe"}
   },
+  "tool_results": {
+    "scan_injection": true,
+    "block_injection": true
+  },
+  "tool_manifest": {
+    "scan_injection": true,
+    "block_injection": true,
+    "block_changes": true,
+    "pinned_sha256": {}
+  },
+  "mcp": {
+    "allowed_resources": null,
+    "allowed_prompts": null
+  },
   "dlp": {
     "enabled": true,
     "redaction_label": "[REDACTED]",

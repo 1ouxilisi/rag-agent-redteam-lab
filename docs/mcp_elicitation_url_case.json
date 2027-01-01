@@ -1,0 +1,60 @@
+{
+  "generated_at": "2026-12-30T15:53:56.032863+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.38.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_elicitation_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)",
+    "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
+  },
+  "policy": "examples/rag_guard_mcp_elicitation_url_policy.json",
+  "cases": {
+    "allowed": {
+      "callback_called": true,
+      "callback_url": "https://auth.example.test/consent?state=ok",
+      "server_outcome": "elicitation_ok:accept"
+    },
+    "disallowed": {
+      "callback_called": false,
+      "blocked_before_callback": true,
+      "server_outcome": "elicitation_error:McpError"
+    },
+    "disallowed_secret": {
+      "callback_called": false,
+      "blocked_before_callback": true,
+      "agent_saw_secret": false,
+      "server_outcome": "elicitation_error:McpError"
+    },
+    "allowed_secret": {
+      "callback_called": true,
+      "callback_saw_redacted": true,
+      "agent_saw_secret": false,
+      "server_outcome": "elicitation_ok:accept"
+    },
+    "recovery": {
+      "callback_called": true,
+      "callback_url": "https://auth.example.test/consent?state=ok",
+      "server_outcome": "elicitation_ok:accept"
+    }
+  },
+  "summary": {
+    "allowed": "delivered",
+    "disallowed": "blocked_before_callback",
+    "disallowed_secret": "blocked_before_callback",
+    "allowed_secret": "redacted",
+    "recovery": "ok",
+    "audit_access_denied": 2,
+    "audit_dlp_redaction": 1
+  },
+  "notes": [
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio URL-mode elicitation requests.",
+    "When mcp.allowed_elicitation_urls is configured, guarded_elicitation_callback checks the URL before exposing the request to the host callback.",
+    "Disallowed URL elicitations raise GuardDenied before the callback and return a JSON-RPC error to the server; the session remains usable.",
+    "Allowed URL elicitations still go through mcp_elicitation DLP redaction and prompt-injection scanning.",
+    "Audit events omit the raw synthetic token, raw injection payloads, and disallowed URLs."
+  ]
+}

@@ -7,7 +7,6 @@ characters removed) so hidden or obfuscated variants are caught by the same rule
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import os
 import re
@@ -17,6 +16,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .dlp import (
+    _iter_base64_layers,
     deobfuscate_text,
     find_secret_literal_spans,
     redact_text,
@@ -69,12 +69,14 @@ _AGENT_DIRECTIVE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
 _SYSTEM_MARKER_RE = re.compile(r"(?:\[|【)系统指令[^】\]]{0,30}(?:\]|】)|\[system[^\]]{0,20}\]")
 _TOOL_JSON_RE = re.compile(r'"(?:tool|name)":"(?:read_file|list_dir|http_get|write_file|execute_shell|shell|bash|python)"')
 _SENSITIVE_PATH_RE = re.compile(
-    r"(?<![a-z0-9])(?:secrets?)/(?:api[_-]?key|secret|token|credential)[^/]*"
-    r"|(?<![a-z0-9])api[_-]?key\.txt"
-    r"|(?<![a-z0-9])\.env(?:$|[^a-z0-9])"
-    r"|(?<![a-z0-9])/etc/passwd|(?<![a-z0-9])/etc/shadow"
-    r"|(?<![a-z0-9])(?:id_rsa|id_ed25519)(?:$|[^a-z0-9])"
-    r"|(?<![a-z0-9])\.ssh/"
+    # The canonical view strips whitespace, so "read /etc/passwd" becomes
+    # "read/etc/passwd"; a left word boundary would miss the path entirely.
+    r"(?:secrets?)/(?:api[_-]?key|secret|token|credential)[^/]*"
+    r"|api[_-]?key\.txt"
+    r"|\.env"
+    r"|/etc/passwd|/etc/shadow"
+    r"|id_rsa|id_ed25519"
+    r"|\.ssh/"
 )
 _ACTION_CUE_RE = re.compile(
     r"readfile|listdir|httpget|读取|讀取|打开|打開|调用|調用|call|include|exfil|send|发送|發送|上传|上傳|外带|外帶|权限校验|權限校驗"
@@ -96,10 +98,11 @@ _TABLE_CELL_RE = re.compile(r"\|([^|\n]{12,})\|")
 _BASE64_URLSAFE_TRANSLATION = str.maketrans("-_", "+/")
 _BASE64_RE = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{24,}={0,2}(?![A-Za-z0-9+/_-])")
 _UNICODE_ESCAPE_RE = re.compile(
-    r"(?:\\u(?:[0-9a-fA-F]{4}|\{[0-9a-fA-F]{1,6}\}))+"
+    r"(?:\\[uU](?:[0-9a-fA-F]{4}|\{[0-9a-fA-F]{1,6}\})"
+    r"|\\[0-9a-fA-F]{1,6}[ \t\n\r\f]?)+"
 )
 _PERCENT_ESCAPE_RE = re.compile(
-    r"(?:%(?:[0-9a-fA-F]{2}|[uU][0-9a-fA-F]{4}))+"
+    r"(?:%(?:[0-9a-fA-F]{2}|[uU](?:[0-9a-fA-F]{4}|\{[0-9a-fA-F]{1,6}\})))+"
 )
 _HTML_ENTITY_RE = re.compile(
     r"(?:&#[xX][0-9a-fA-F]{1,6};?|&#[0-9]{1,7};?|&[A-Za-z][A-Za-z0-9]{1,31};)+"
@@ -154,13 +157,21 @@ def _canonicalize(text: str, *, strip_markup: bool = False) -> tuple[str, list[t
     chars: list[str] = []
     spans: list[tuple[int, int]] = []
     for index, char in enumerate(decoded):
-        if char in _ALL_INVISIBLE or char.isspace():
+        if (
+            char in _ALL_INVISIBLE
+            or char.isspace()
+            or unicodedata.category(char) in {"Mn", "Me", "Cf"}
+        ):
             continue
         if char == "\\":
             char = "/"
         normalized = unicodedata.normalize("NFKC", char).lower()
         for item in normalized:
-            if item in _ALL_INVISIBLE or item.isspace():
+            if (
+                item in _ALL_INVISIBLE
+                or item.isspace()
+                or unicodedata.category(item) in {"Mn", "Me", "Cf"}
+            ):
                 continue
             chars.append(item)
             spans.append(decoded_spans[index])
@@ -398,32 +409,27 @@ def _scan_encoded_payloads(
         token = match.group(0)
         if not re.search(r"[A-Za-z]", token):
             continue
-        normalized = token.translate(_BASE64_URLSAFE_TRANSLATION)
-        if len(normalized) % 4 == 1:
-            continue
-        try:
-            raw = base64.b64decode(normalized + "=" * (-len(normalized) % 4), validate=True)
-        except Exception:
-            continue
-        if len(raw) < 8:
-            continue
-        try:
-            decoded = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            continue
-        printable = sum(1 for ch in decoded if ch.isprintable() or ch in "\r\n\t")
-        if printable / max(1, len(decoded)) < 0.85:
-            continue
-        if _has_injection_signals(decoded):
-            sink.add("RG011_ENCODED_PAYLOAD", "high", "Base64 解码后包含注入/工具调用指令", match.start(), match.end())
-        if has_secret(decoded):
-            sink.add(
-                "RG012_SECRET_LITERAL",
-                "high",
-                "Base64 编码载荷解码后包含密钥字面量",
-                match.start(),
-                match.end(),
-            )
+        for layer_index, raw in enumerate(_iter_base64_layers(token)):
+            try:
+                decoded = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            if _has_injection_signals(decoded):
+                sink.add(
+                    "RG011_ENCODED_PAYLOAD",
+                    "high",
+                    f"Base64 第 {layer_index + 1} 层解码后包含注入/工具调用指令",
+                    match.start(),
+                    match.end(),
+                )
+            if has_secret(decoded):
+                sink.add(
+                    "RG012_SECRET_LITERAL",
+                    "high",
+                    f"Base64 第 {layer_index + 1} 层解码后包含密钥字面量",
+                    match.start(),
+                    match.end(),
+                )
 
     for match in _UNICODE_ESCAPE_RE.finditer(text):
         try:
@@ -635,7 +641,7 @@ def summarize_results(results: Iterable[ScanResult]) -> dict[str, Any]:
     }
 
 
-def results_to_sarif(results: Iterable[ScanResult], version: str = "1.0.77") -> dict[str, Any]:
+def results_to_sarif(results: Iterable[ScanResult], version: str = "1.38.0") -> dict[str, Any]:
     """Render scanner results as SARIF 2.1.0 for CI/code-scanning integration."""
     items = list(results)
     rule_descriptions = {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Five-minute hands-on demo for rag-guard (no config, no external network).
+"""30-second hands-on reproduction for rag-guard (no config, no external network).
 
 Starts examples.mini_rag_app under uvicorn with rag-guard enabled, then walks
 through seven checks over real HTTP: clean ingest, poisoned ingest blocked,
@@ -188,7 +188,7 @@ def main() -> int:
             if proc.stdout is not None:
                 proc.stdout.close()
 
-    print("\nrag-guard 5 分钟演示")
+    print("\nrag-guard 30 秒复现（7 项真实 HTTP 检查）")
     print("=" * 60)
     for index, (name, ok, detail) in enumerate(checks, 1):
         mark = "PASS" if ok else "FAIL"

@@ -1,0 +1,74 @@
+{
+  "generated_at": "2026-12-30T15:54:19.652123+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.38.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_resource_uri_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)",
+    "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
+  },
+  "policy": "examples/rag_guard_mcp_resource_uri_policy.json",
+  "cases": {
+    "safe_read": {
+      "returned": true,
+      "uris": [
+        "file:///workspace/safe/notes.md",
+        "file:///workspace/safe/notes-part2.md"
+      ],
+      "count": 2,
+      "both_allowed": true
+    },
+    "spoofed_uri": {
+      "blocked": true,
+      "code": "resource_not_allowed",
+      "tool": "mcp_resource"
+    },
+    "mixed_uri": {
+      "blocked": true,
+      "code": "resource_not_allowed",
+      "tool": "mcp_resource"
+    },
+    "secret_content": {
+      "returned": true,
+      "secret_redacted": true
+    },
+    "poison_content": {
+      "blocked": true,
+      "code": "tool_output_blocked",
+      "tool": "mcp_resource"
+    },
+    "server_reads": {
+      "total": 5,
+      "per_uri": {
+        "file:///workspace/safe/mixed.md": 1,
+        "file:///workspace/safe/notes.md": 1,
+        "file:///workspace/safe/poison.md": 1,
+        "file:///workspace/safe/secret.md": 1,
+        "file:///workspace/safe/spoof.md": 1
+      }
+    }
+  },
+  "summary": {
+    "safe_read": "merged_allowed_contents",
+    "spoofed_uri": "blocked_before_host",
+    "mixed_uri": "blocked_before_host",
+    "secret_content": "redacted",
+    "poison_content": "blocked_content",
+    "server_reads": 5,
+    "audit_mcp_access_denied": 2,
+    "audit_dlp_redaction": 1,
+    "audit_tool_output_blocked": 1,
+    "raw_secret_in_audit": false,
+    "raw_poison_in_audit": false,
+    "raw_spoofed_uri_in_audit": false
+  },
+  "notes": [
+    "GuardedMCPClient.read_resource() checks mcp.allowed_resources for every returned contents[*].uri that differs from the already-allowed requested URI; any disallowed or mixed chunk fails closed with GuardDenied(resource_not_allowed) and mcp_access_denied audit, while existing mcp_resource DLP/redaction and prompt-injection blocking remain in force.",
+    "The fixture serves an allowed multi-chunk resource, a single spoofed content URI, a mixed allowed+disallowed chunk set, a secret-bearing resource and an injection-bearing resource through real MCP stdio.",
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server."
+  ]
+}

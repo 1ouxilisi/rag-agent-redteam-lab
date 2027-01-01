@@ -61,9 +61,79 @@ class ToolPolicy:
 
 
 @dataclass(frozen=True)
+class ToolResultPolicy:
+    """Prompt-injection policy for untrusted tool results returned to the model."""
+
+    scan_injection: bool = True
+    block_injection: bool = True
+
+
+@dataclass(frozen=True)
+class ToolManifestPolicy:
+    """Policy for untrusted tool manifests (e.g. MCP tools/list)."""
+
+    scan_injection: bool = True
+    block_injection: bool = True
+    block_changes: bool = True
+    pinned_sha256: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class MCPPolicy:
+    """Optional allowlists for MCP resource, prompt, roots, and metadata URLs.
+
+    ``None`` disables the corresponding allowlist (content checks still apply);
+    an empty tuple enables it and denies every resource/prompt/root/URL of that kind.
+    Resource, root, and URL patterns support an exact URI or a single trailing ``*``
+    prefix wildcard, e.g. ``memo://insights`` or ``file:///safe/*``.
+    ``allowed_icon_urls`` filters server-provided icon ``src`` URLs before host UI
+    rendering; ``allowed_elicitation_urls`` restricts URL-mode elicitation targets.
+    ``blocked_mime_types`` optionally blocks active MCP content MIME types (base
+    type compared case-insensitively with parameters ignored) across resource
+    metadata, read results, icons and tool/prompt content blocks.
+    ``allowed_sampling_context`` restricts server-initiated
+    ``sampling/createMessage`` ``includeContext`` values (``none``, ``thisServer``,
+    ``allServers``; a missing value is treated as ``none``), and
+    ``max_sampling_tokens`` caps the request ``maxTokens`` before the host
+    sampling callback runs.
+    ``trusted_tool_annotations`` limits which MCP tool names may expose
+    server-provided ``ToolAnnotations`` (``readOnlyHint`` / ``destructiveHint``
+    / ``openWorldHint`` / ``idempotentHint``); other tools have their
+    ``annotations`` stripped before the host sees ``tools/list``.
+    ``inspect_blob_resources`` decodes text-like MCP ``BlobResourceContents``
+    (``resources/read`` and ``EmbeddedResource`` blobs in tool/prompt results),
+    runs DLP/injection guards on the UTF-8 text, and re-encodes redacted text;
+    malformed base64/UTF-8 blobs are blocked fail-closed.
+    """
+
+    allowed_resources: tuple[str, ...] | None = None
+    allowed_prompts: tuple[str, ...] | None = None
+    allowed_roots: tuple[str, ...] | None = None
+    allowed_elicitation_urls: tuple[str, ...] | None = None
+    allowed_icon_urls: tuple[str, ...] | None = None
+    blocked_mime_types: tuple[str, ...] | None = None
+    allowed_sampling_context: tuple[str, ...] | None = None
+    max_sampling_tokens: int | None = None
+    trusted_tool_annotations: tuple[str, ...] | None = None
+    inspect_blob_resources: bool = False
+
+
+@dataclass(frozen=True)
+class InputPolicy:
+    """Prompt-injection policy for user/model input before tool execution."""
+
+    scan_injection: bool = True
+    block_injection: bool = True
+
+
+@dataclass(frozen=True)
 class GuardPolicy:
     scan: ScanPolicy = field(default_factory=ScanPolicy)
     tools: Mapping[str, ToolPolicy] = field(default_factory=dict)
+    tool_results: ToolResultPolicy = field(default_factory=ToolResultPolicy)
+    tool_manifest: ToolManifestPolicy = field(default_factory=ToolManifestPolicy)
+    mcp: MCPPolicy = field(default_factory=MCPPolicy)
+    input: InputPolicy = field(default_factory=InputPolicy)
     dlp_enabled: bool = True
     redaction_label: str = "[REDACTED]"
     extra_dlp_patterns: tuple[str, ...] = ()
@@ -80,13 +150,17 @@ class GuardPolicy:
         if version != SUPPORTED_VERSION:
             raise PolicyError(f"unsupported policy version {version!r}; expected {SUPPORTED_VERSION}")
 
-        allowed_top = {"version", "scan", "tools", "dlp", "audit"}
+        allowed_top = {"version", "scan", "tools", "tool_results", "tool_manifest", "mcp", "input", "dlp", "audit"}
         unknown_top = set(data) - allowed_top
         if unknown_top:
             raise PolicyError(f"unknown top-level policy keys: {sorted(unknown_top)}")
 
         scan = _parse_scan(data.get("scan", {}))
         tools = _parse_tools(data.get("tools", {}), base)
+        tool_results = _parse_tool_results(data.get("tool_results", {}))
+        tool_manifest = _parse_tool_manifest(data.get("tool_manifest", {}))
+        mcp_policy = _parse_mcp(data.get("mcp"))
+        input_policy = _parse_input(data.get("input", {}))
         dlp, extra, extra_keys = _parse_dlp(data.get("dlp", {}))
         audit = data.get("audit", {})
         if not isinstance(audit, Mapping):
@@ -101,6 +175,10 @@ class GuardPolicy:
         return cls(
             scan=scan,
             tools=tools,
+            tool_results=tool_results,
+            tool_manifest=tool_manifest,
+            mcp=mcp_policy,
+            input=input_policy,
             dlp_enabled=dlp["enabled"],
             redaction_label=dlp["label"],
             extra_dlp_patterns=extra,
@@ -149,6 +227,64 @@ class GuardPolicy:
                 "include_extensions": list(self.scan.include_extensions),
             },
             "tools": tools,
+            "tool_results": {
+                "scan_injection": self.tool_results.scan_injection,
+                "block_injection": self.tool_results.block_injection,
+            },
+            "tool_manifest": {
+                "scan_injection": self.tool_manifest.scan_injection,
+                "block_injection": self.tool_manifest.block_injection,
+                "block_changes": self.tool_manifest.block_changes,
+                "pinned_sha256": dict(self.tool_manifest.pinned_sha256),
+            },
+            "mcp": {
+                "allowed_resources": (
+                    list(self.mcp.allowed_resources)
+                    if self.mcp.allowed_resources is not None
+                    else None
+                ),
+                "allowed_prompts": (
+                    list(self.mcp.allowed_prompts)
+                    if self.mcp.allowed_prompts is not None
+                    else None
+                ),
+                "allowed_roots": (
+                    list(self.mcp.allowed_roots)
+                    if self.mcp.allowed_roots is not None
+                    else None
+                ),
+                "allowed_elicitation_urls": (
+                    list(self.mcp.allowed_elicitation_urls)
+                    if self.mcp.allowed_elicitation_urls is not None
+                    else None
+                ),
+                "allowed_icon_urls": (
+                    list(self.mcp.allowed_icon_urls)
+                    if self.mcp.allowed_icon_urls is not None
+                    else None
+                ),
+                "blocked_mime_types": (
+                    list(self.mcp.blocked_mime_types)
+                    if self.mcp.blocked_mime_types is not None
+                    else None
+                ),
+                "allowed_sampling_context": (
+                    list(self.mcp.allowed_sampling_context)
+                    if self.mcp.allowed_sampling_context is not None
+                    else None
+                ),
+                "max_sampling_tokens": self.mcp.max_sampling_tokens,
+                "trusted_tool_annotations": (
+                    list(self.mcp.trusted_tool_annotations)
+                    if self.mcp.trusted_tool_annotations is not None
+                    else None
+                ),
+                "inspect_blob_resources": self.mcp.inspect_blob_resources,
+            },
+            "input": {
+                "scan_injection": self.input.scan_injection,
+                "block_injection": self.input.block_injection,
+            },
             "dlp": {
                 "enabled": self.dlp_enabled,
                 "redaction_label": self.redaction_label,
@@ -197,6 +333,26 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         },
         "calc": {"kind": "safe"},
     },
+    "tool_results": {"scan_injection": True, "block_injection": True},
+    "tool_manifest": {
+        "scan_injection": True,
+        "block_injection": True,
+        "block_changes": True,
+        "pinned_sha256": {},
+    },
+    "mcp": {
+        "allowed_resources": None,
+        "allowed_prompts": None,
+        "allowed_roots": None,
+        "allowed_elicitation_urls": None,
+        "allowed_icon_urls": None,
+        "blocked_mime_types": None,
+        "allowed_sampling_context": None,
+        "max_sampling_tokens": None,
+        "trusted_tool_annotations": None,
+        "inspect_blob_resources": False,
+    },
+    "input": {"scan_injection": True, "block_injection": True},
     "dlp": {
         "enabled": True,
         "redaction_label": "[REDACTED]",
@@ -349,6 +505,159 @@ def _parse_tools(raw: Any, base_dir: Path) -> dict[str, ToolPolicy]:
                 raise PolicyError(f"unknown tools.{name} keys: {sorted(unknown)}")
             tools[name] = ToolPolicy(kind="safe")
     return tools
+
+
+def _parse_tool_results(raw: Any) -> ToolResultPolicy:
+    if not isinstance(raw, Mapping):
+        raise PolicyError("tool_results must be an object")
+    unknown = set(raw) - {"scan_injection", "block_injection"}
+    if unknown:
+        raise PolicyError(f"unknown tool_results keys: {sorted(unknown)}")
+    return ToolResultPolicy(
+        scan_injection=_require_bool(raw.get("scan_injection", True), "tool_results.scan_injection"),
+        block_injection=_require_bool(raw.get("block_injection", True), "tool_results.block_injection"),
+    )
+
+
+def _parse_tool_manifest(raw: Any) -> ToolManifestPolicy:
+    if not isinstance(raw, Mapping):
+        raise PolicyError("tool_manifest must be an object")
+    unknown = set(raw) - {"scan_injection", "block_injection", "block_changes", "pinned_sha256"}
+    if unknown:
+        raise PolicyError(f"unknown tool_manifest keys: {sorted(unknown)}")
+    pins_raw = raw.get("pinned_sha256", {})
+    if not isinstance(pins_raw, Mapping):
+        raise PolicyError("tool_manifest.pinned_sha256 must be an object")
+    pins: list[tuple[str, str]] = []
+    for server, digest in pins_raw.items():
+        if not isinstance(server, str) or not server.strip():
+            raise PolicyError("tool_manifest.pinned_sha256 server names must be non-empty strings")
+        if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+            raise PolicyError(
+                f"tool_manifest.pinned_sha256[{server!r}] must be a lowercase 64-char sha256 hex digest"
+            )
+        pins.append((server.strip(), digest))
+    return ToolManifestPolicy(
+        scan_injection=_require_bool(raw.get("scan_injection", True), "tool_manifest.scan_injection"),
+        block_injection=_require_bool(raw.get("block_injection", True), "tool_manifest.block_injection"),
+        block_changes=_require_bool(raw.get("block_changes", True), "tool_manifest.block_changes"),
+        pinned_sha256=tuple(sorted(pins)),
+    )
+
+
+def _parse_mcp(raw: Any) -> MCPPolicy:
+    if raw is None:
+        return MCPPolicy()
+    if not isinstance(raw, Mapping):
+        raise PolicyError("mcp must be an object")
+    unknown = set(raw) - {
+        "allowed_resources",
+        "allowed_prompts",
+        "allowed_roots",
+        "allowed_elicitation_urls",
+        "allowed_icon_urls",
+        "blocked_mime_types",
+        "allowed_sampling_context",
+        "max_sampling_tokens",
+        "trusted_tool_annotations",
+        "inspect_blob_resources",
+    }
+    if unknown:
+        raise PolicyError(f"unknown mcp keys: {sorted(unknown)}")
+
+    def parse_targets(key: str, *, resource: bool) -> tuple[str, ...] | None:
+        if key not in raw or raw[key] is None:
+            return None
+        items = _require_str_list(raw[key], f"mcp.{key}")
+        for item in items:
+            if any(ord(ch) < 32 or ch.isspace() for ch in item):
+                raise PolicyError(f"mcp.{key} entries must not contain whitespace or control characters")
+            if resource:
+                if "*" in item and (not item.endswith("*") or item.count("*") != 1):
+                    raise PolicyError(
+                        f"mcp.{key} wildcard is only allowed as a single trailing '*': {item!r}"
+                    )
+                base = item[:-1] if item.endswith("*") else item
+                sep = base.find("://")
+                if sep <= 0:
+                    raise PolicyError(
+                        f"mcp.{key} entries must be URIs containing '://': {item!r}"
+                    )
+            elif "*" in item:
+                raise PolicyError(f"mcp.{key} entries do not support wildcards: {item!r}")
+        return tuple(sorted(set(items)))
+
+    def parse_mime_types(key: str) -> tuple[str, ...] | None:
+        if key not in raw or raw[key] is None:
+            return None
+        items = _require_str_list(raw[key], f"mcp.{key}")
+        normalized_items: list[str] = []
+        for item in items:
+            base = item.split(";", 1)[0].strip().lower()
+            if not base:
+                raise PolicyError(f"mcp.{key} entries must be non-empty MIME types")
+            if any(ord(ch) < 32 or ch.isspace() or ch == "*" for ch in base):
+                raise PolicyError(
+                    f"mcp.{key} entries must be exact MIME types without whitespace or wildcards: {item!r}"
+                )
+            if base.count("/") != 1 or base.startswith("/") or base.endswith("/"):
+                raise PolicyError(
+                    f"mcp.{key} entries must be type/subtype MIME types: {item!r}"
+                )
+            normalized_items.append(base)
+        return tuple(sorted(set(normalized_items)))
+
+    def parse_sampling_context() -> tuple[str, ...] | None:
+        key = "allowed_sampling_context"
+        if key not in raw or raw[key] is None:
+            return None
+        items = _require_str_list(raw[key], f"mcp.{key}")
+        allowed = {"none", "thisServer", "allServers"}
+        for item in items:
+            if item not in allowed:
+                raise PolicyError(
+                    f"mcp.{key} entries must be one of none, thisServer, allServers: {item!r}"
+                )
+        return tuple(sorted(set(items)))
+
+    def parse_max_sampling_tokens() -> int | None:
+        key = "max_sampling_tokens"
+        if key not in raw or raw[key] is None:
+            return None
+        value = raw[key]
+        if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+            raise PolicyError(f"mcp.{key} must be a positive integer")
+        return value
+
+    return MCPPolicy(
+        allowed_resources=parse_targets("allowed_resources", resource=True),
+        allowed_prompts=parse_targets("allowed_prompts", resource=False),
+        allowed_roots=parse_targets("allowed_roots", resource=True),
+        allowed_elicitation_urls=parse_targets("allowed_elicitation_urls", resource=True),
+        allowed_icon_urls=parse_targets("allowed_icon_urls", resource=True),
+        blocked_mime_types=parse_mime_types("blocked_mime_types"),
+        allowed_sampling_context=parse_sampling_context(),
+        max_sampling_tokens=parse_max_sampling_tokens(),
+        trusted_tool_annotations=parse_targets(
+            "trusted_tool_annotations", resource=False
+        ),
+        inspect_blob_resources=_require_bool(
+            raw.get("inspect_blob_resources", False),
+            "mcp.inspect_blob_resources",
+        ),
+    )
+
+
+def _parse_input(raw: Any) -> InputPolicy:
+    if not isinstance(raw, Mapping):
+        raise PolicyError("input must be an object")
+    unknown = set(raw) - {"scan_injection", "block_injection"}
+    if unknown:
+        raise PolicyError(f"unknown input keys: {sorted(unknown)}")
+    return InputPolicy(
+        scan_injection=_require_bool(raw.get("scan_injection", True), "input.scan_injection"),
+        block_injection=_require_bool(raw.get("block_injection", True), "input.block_injection"),
+    )
 
 
 def _parse_dlp(raw: Any) -> tuple[dict[str, Any], tuple[str, ...], tuple[str, ...]]:

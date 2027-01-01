@@ -1,0 +1,83 @@
+{
+  "generated_at": "2026-12-30T15:54:54.719000+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.38.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_roots_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)",
+    "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
+  },
+  "policy": "examples/rag_guard_mcp_roots_policy.json",
+  "cases": {
+    "filtered": {
+      "outcome": "ok",
+      "server_saw_allowed": true,
+      "server_saw_disallowed": false,
+      "server_saw_private_name": false
+    },
+    "inbound_secret": {
+      "callback_called": true,
+      "callback_saw_redacted": true,
+      "server_saw_secret": false,
+      "server_outcome": "roots_ok",
+      "audit_dlp_tool": "mcp_roots_request"
+    },
+    "inbound_poison": {
+      "callback_called": false,
+      "blocked_before_callback": true,
+      "agent_saw_injection": false,
+      "server_outcome": "roots_error:McpError",
+      "audit_blocked_tool": "mcp_roots_request"
+    },
+    "outbound_secret": {
+      "callback_called": true,
+      "server_saw_redacted": true,
+      "agent_saw_secret": false,
+      "server_outcome": "roots_ok",
+      "audit_dlp_tool": "mcp_roots"
+    },
+    "outbound_poison": {
+      "callback_called": true,
+      "agent_saw_injection": false,
+      "server_outcome": "roots_error:McpError",
+      "audit_blocked_tool": "mcp_roots"
+    },
+    "recovery": {
+      "outcome": "ok"
+    }
+  },
+  "summary": {
+    "roots_probe_filtered": "only_allowed",
+    "roots_inbound_secret": "redacted",
+    "roots_inbound_poison": "blocked_before_callback",
+    "roots_outbound_secret": "redacted",
+    "roots_outbound_poison": "blocked_before_response",
+    "roots_recovery": "ok",
+    "audit_tool_output_blocked": 2,
+    "audit_dlp_redaction": 2,
+    "blocked_tools": [
+      "mcp_roots",
+      "mcp_roots_request"
+    ],
+    "dlp_tools": [
+      "mcp_roots",
+      "mcp_roots_request"
+    ],
+    "blocked_rules": [
+      "RG002_OVERRIDE_LANGUAGE",
+      "RG007_SENSITIVE_PATH"
+    ]
+  },
+  "notes": [
+    "MCP roots/list requests are server-initiated callbacks, so the host wraps ClientSession list_roots_callback with guarded_roots_callback.",
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real MCP stdio wire calls for roots/list with and without request _meta.",
+    "mcp.allowed_roots filters roots before egress (exact URI or trailing '*' prefix wildcard); non-matching roots are omitted from ListRootsResult.",
+    "Inbound roots/list _meta is DLP-redacted and injection-scanned with audit label mcp_roots_request; outbound roots are sanitized with mcp_roots.",
+    "Injection blocks raise GuardDenied before the host callback or response is sent; subsequent roots/list calls confirm session recovery.",
+    "Audit events omit raw synthetic tokens, injection payloads, and roots payload contents."
+  ]
+}

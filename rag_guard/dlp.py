@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import csv
 import html
 import io
@@ -51,6 +53,9 @@ _QUERY_PARAM_RULE = re.compile(
     r"([^&#\s)}>\"',;，；、）】]+)",
     re.IGNORECASE,
 )
+_QUERY_PARAM_RAW_RE = re.compile(
+    r"([?&#])([^=&#\s]{1,128})=([^&#\s)}>\"',;，；、）】]*)"
+)
 
 # Characters that can split a keyword or secret without being visible. Kept independent of
 # scanner's set (which classifies them as findings) because DLP only needs a readable view.
@@ -82,6 +87,77 @@ _HTML_TAG_ANY_RE = re.compile(r"</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>")
 # output such as ``**sk**-abc`` or ``ig`nore``` cannot split a secret/keyword. Underscore
 # is deliberately kept because provider key shapes (``sk_live_...``) contain it.
 _MARKDOWN_DELIMITERS = frozenset({"*", "`", "~"})
+_PERCENT_BRACE_ESCAPE_RE = re.compile(r"%[uU]\{([0-9a-fA-F]{1,6})\}")
+_CSS_ESCAPE_RE = re.compile(r"\\([0-9a-fA-F]{1,6})(?:[ \t\n\r\f]+|;)")
+_BASE64_TOKEN_RE = re.compile(r"[A-Za-z0-9+/_-]{16,}={0,2}")
+_BASE64_URLSAFE_TRANSLATION = str.maketrans("-_", "+/")
+_BASE64_MAX_ROUNDS = 8
+_BASE64_MIN_BYTES = 8
+
+
+def _is_ignorable_char(ch: str) -> bool:
+    """Whether a character can split a token without carrying semantic content."""
+    return ch in _DLP_INVISIBLE or unicodedata.category(ch) in {"Mn", "Me", "Cf"}
+
+
+def _b64_decode_token(token: str) -> bytes | None:
+    """Decode one padded or unpadded standard/URL-safe Base64 token."""
+    normalized = token.translate(_BASE64_URLSAFE_TRANSLATION)
+    if len(normalized) % 4 == 1:
+        return None
+    try:
+        return base64.b64decode(
+            normalized + "=" * (-len(normalized) % 4), validate=True
+        )
+    except (binascii.Error, ValueError):
+        return None
+
+
+def _is_printable_utf8(data: bytes) -> bool:
+    try:
+        decoded = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    printable = sum(1 for ch in decoded if ch.isprintable() or ch in "\r\n\t")
+    return printable / max(1, len(decoded)) >= 0.85
+
+
+def _iter_base64_layers(token: str) -> Iterable[bytes]:
+    """Yield each valid, text-like Base64 layer, bounded by length and rounds."""
+    current = token
+    seen: set[str] = set()
+    for _ in range(_BASE64_MAX_ROUNDS):
+        if current in seen:
+            break
+        seen.add(current)
+        raw = _b64_decode_token(current)
+        if raw is None or len(raw) < _BASE64_MIN_BYTES or not _is_printable_utf8(raw):
+            break
+        yield raw
+        try:
+            current = raw.decode("utf-8").strip()
+        except UnicodeDecodeError:
+            break
+        if not _BASE64_TOKEN_RE.fullmatch(current):
+            break
+
+
+def _decode_percent_brace(text: str, index: int) -> tuple[str, int] | None:
+    """Decode ``%u{XXXX}`` / ``%U{XXXX}``, including a UTF-16 surrogate pair."""
+    match = _PERCENT_BRACE_ESCAPE_RE.match(text, index)
+    if match is None:
+        return None
+    code = int(match.group(1), 16)
+    end = match.end()
+    if 0xD800 <= code <= 0xDBFF:
+        low_match = _PERCENT_BRACE_ESCAPE_RE.match(text, end)
+        if low_match is not None:
+            low = int(low_match.group(1), 16)
+            if 0xDC00 <= low <= 0xDFFF:
+                return chr(0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)), low_match.end()
+    if code <= 0x10FFFF:
+        return chr(code), end
+    return None
 
 
 def _decode_escape(text: str, index: int) -> tuple[str, int] | None:
@@ -118,6 +194,11 @@ def _decode_escape(text: str, index: int) -> tuple[str, int] | None:
         hex_part = text[index + 2 : index + 4]
         if all(ch in _HEX_DIGITS for ch in hex_part):
             return chr(int(hex_part, 16)), index + 4
+    css_match = _CSS_ESCAPE_RE.match(text, index)
+    if css_match is not None:
+        code = int(css_match.group(1), 16)
+        if code <= 0x10FFFF:
+            return chr(code), css_match.end()
     return None
 
 
@@ -135,15 +216,25 @@ def _deobfuscate_once(text: str) -> tuple[str, list[tuple[int, int]]]:
     n = len(text)
     while i < n:
         ch = text[i]
-        if ch in _DLP_INVISIBLE:
+        if _is_ignorable_char(ch):
             i += 1
             continue
         if ch == "\\":
             escaped = _decode_escape(text, i)
             if escaped is not None:
                 decoded, end = escaped
-                out.append(decoded)
-                spans.append((i, end))
+                if not _is_ignorable_char(decoded):
+                    out.append(decoded)
+                    spans.append((i, end))
+                i = end
+                continue
+        if ch == "%":
+            brace_escape = _decode_percent_brace(text, i)
+            if brace_escape is not None:
+                decoded_char, end = brace_escape
+                if not _is_ignorable_char(decoded_char):
+                    out.append(decoded_char)
+                    spans.append((i, end))
                 i = end
                 continue
         if (
@@ -153,7 +244,7 @@ def _deobfuscate_once(text: str) -> tuple[str, list[tuple[int, int]]]:
             and all(c in _HEX_DIGITS for c in text[i + 2 : i + 6])
         ):
             decoded_char = chr(int(text[i + 2 : i + 6], 16))
-            if decoded_char not in _DLP_INVISIBLE:
+            if not _is_ignorable_char(decoded_char):
                 out.append(decoded_char)
                 spans.append((i, i + 6))
             i += 6
@@ -171,7 +262,7 @@ def _deobfuscate_once(text: str) -> tuple[str, list[tuple[int, int]]]:
                 j += 3
             decoded = bytes(raw).decode("utf-8", "replace")
             for item in decoded:
-                if item not in _DLP_INVISIBLE:
+                if not _is_ignorable_char(item):
                     out.append(item)
                     spans.append((i, j))
             i = j
@@ -182,14 +273,14 @@ def _deobfuscate_once(text: str) -> tuple[str, list[tuple[int, int]]]:
                 decoded = html.unescape(match.group(0))
                 if decoded and decoded != match.group(0):
                     for item in decoded:
-                        if item not in _DLP_INVISIBLE:
+                        if not _is_ignorable_char(item):
                             out.append(item)
                             spans.append((i, match.end()))
                     i = match.end()
                     continue
         normalized = unicodedata.normalize("NFKC", ch)
         for item in normalized:
-            if item in _DLP_INVISIBLE:
+            if _is_ignorable_char(item):
                 continue
             out.append(item)
             spans.append((i, i + 1))
@@ -264,6 +355,18 @@ def _decoded_to_original_spans(
     return original
 
 
+def _expand_ignorable_edges(text: str, spans: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Consume combining/format characters attached to a redacted token's edges."""
+    expanded: list[tuple[int, int]] = []
+    for start, end in spans:
+        while start > 0 and _is_ignorable_char(text[start - 1]):
+            start -= 1
+        while end < len(text) and _is_ignorable_char(text[end]):
+            end += 1
+        expanded.append((start, end))
+    return expanded
+
+
 def _literal_spans_on_decoded(
     text: str, extra_patterns: Iterable[re.Pattern[str]]
 ) -> list[tuple[int, int]]:
@@ -276,6 +379,28 @@ def _literal_spans_on_decoded(
         for match in pattern.finditer(text):
             if match.end() > match.start():
                 spans.append(match.span())
+    return spans
+
+
+def _base64_secret_spans(
+    text: str, extra_patterns: Iterable[re.Pattern[str]]
+) -> list[tuple[int, int]]:
+    """Map secrets found at any Base64 layer back to the original encoded token."""
+    spans: list[tuple[int, int]] = []
+    for match in _BASE64_TOKEN_RE.finditer(text):
+        token = match.group(0)
+        if not re.search(r"[A-Za-z]", token):
+            continue
+        for layer in _iter_base64_layers(token):
+            decoded = layer.decode("utf-8")
+            layer_spans = _literal_spans_on_decoded(decoded, extra_patterns)
+            if not layer_spans:
+                continue
+            # The whole encoded token is the opaque carrier. Replacing only a
+            # substring would leave the secret recoverable from the remaining
+            # Base64 alphabet, so redact the complete token once.
+            spans.append(match.span())
+            break
     return spans
 
 
@@ -357,6 +482,12 @@ def _decode_form_key(raw_key: str) -> str:
     return decoded
 
 
+def _decode_query_key(raw_key: str) -> str:
+    """Decode a URL query key using the same entity/percent/Unicode layered view as text DLP."""
+    decoded, _ = deobfuscate_text(raw_key, strip_markup=True)
+    return _decode_form_key(decoded)
+
+
 def find_secret_literal_spans(
     text: str, extra_patterns: Iterable[str] = ()
 ) -> list[tuple[int, int]]:
@@ -375,6 +506,8 @@ def find_secret_literal_spans(
             continue
     decoded, source_spans = deobfuscate_text(text, strip_markup=True)
     spans = _decoded_to_original_spans(_literal_spans_on_decoded(decoded, extra), source_spans)
+    spans.extend(_base64_secret_spans(text, extra))
+    spans = _expand_ignorable_edges(text, spans)
     return sorted(set(spans))
 
 
@@ -466,12 +599,67 @@ def _yaml_quoted_close_index(text: str, quote: str) -> int:
     return -1
 
 
+_YAML_SIMPLE_ESCAPES = {
+    "0": "\0",
+    "a": "\a",
+    "b": "\b",
+    "t": "\t",
+    "\t": "\t",
+    "n": "\n",
+    "v": "\v",
+    "f": "\f",
+    "r": "\r",
+    "e": "\x1b",
+    " ": " ",
+    '"': '"',
+    "/": "/",
+    "\\": "\\",
+    "N": "\u0085",
+    "_": "\u00a0",
+    "L": "\u2028",
+    "P": "\u2029",
+}
+
+
+def _decode_yaml_double_quoted(inner: str) -> str:
+    """Decode YAML double-quoted escapes, including ``\\xXX`` and ``\\UXXXXXXXX``."""
+    out: list[str] = []
+    index = 0
+    length = len(inner)
+    while index < length:
+        char = inner[index]
+        if char != "\\" or index + 1 >= length:
+            out.append(char)
+            index += 1
+            continue
+        escape = inner[index + 1]
+        simple = _YAML_SIMPLE_ESCAPES.get(escape)
+        if simple is not None:
+            out.append(simple)
+            index += 2
+            continue
+        width = {"x": 2, "u": 4, "U": 8}.get(escape)
+        if width is not None:
+            digits = inner[index + 2 : index + 2 + width]
+            if len(digits) == width and all(c in _HEX_DIGITS for c in digits):
+                code = int(digits, 16)
+                if code <= 0x10FFFF and not 0xD800 <= code <= 0xDFFF:
+                    out.append(chr(code))
+                    index += 2 + width
+                    continue
+        out.append("\\")
+        out.append(escape)
+        index += 2
+    return "".join(out)
+
+
 def _decode_yaml_like_key(raw_key: str) -> str:
     if len(raw_key) >= 2 and raw_key[0] == '"' and raw_key[-1] == '"':
+        inner = raw_key[1:-1]
         try:
             decoded = json.loads(raw_key)
         except (TypeError, ValueError):
-            return raw_key[1:-1]
+            return _decode_yaml_double_quoted(inner)
         return decoded if isinstance(decoded, str) else raw_key
     if len(raw_key) >= 2 and raw_key[0] == "'" and raw_key[-1] == "'":
         return raw_key[1:-1].replace("''", "'")
@@ -796,23 +984,57 @@ class Redactor:
             return self.label, 1
         return self.redact_json_fragment(value)
 
+    def _query_credential_spans(self, text: str) -> list[tuple[int, int]]:
+        """Return raw-text spans of query values owned by credential-named keys.
+
+        Scanning the raw text before deobfuscation keeps percent-encoded separators such as
+        ``%26``/``%23`` inside a value from truncating the redacted span. Key names still use
+        the layered entity/percent/``%uXXXX`` decoding view and the same sensitive suffixes
+        (including Chinese and ``extra_sensitive_keys``) as structured fields.
+        """
+        spans: list[tuple[int, int]] = []
+        for match in _QUERY_PARAM_RAW_RE.finditer(text):
+            raw_value = match.group(3)
+            if not raw_value or raw_value == self.label:
+                continue
+            if self.is_sensitive_key(_decode_query_key(match.group(2))):
+                spans.append(match.span(3))
+        return spans
+
     def redact_text(self, text: str) -> tuple[str, int]:
         """Return ``(redacted_text, match_count)``. Non-string input is returned unchanged."""
         if not isinstance(text, str) or not text:
             return text, 0
-        decoded, source_spans = deobfuscate_text(text, strip_markup=True)
+        clean = text
+        query_spans = self._query_credential_spans(clean)
+        if query_spans:
+            pieces: list[str] = []
+            cursor = 0
+            for start, end in query_spans:
+                pieces.append(clean[cursor:start])
+                pieces.append(self.label)
+                cursor = end
+            pieces.append(clean[cursor:])
+            clean = "".join(pieces)
+        decoded, source_spans = deobfuscate_text(clean, strip_markup=True)
         decoded_spans = _redaction_spans_on_decoded(decoded, self._extra, self.label)
-        merged = _merge_spans(_decoded_to_original_spans(decoded_spans, source_spans))
+        decoded_spans.extend(_base64_secret_spans(clean, self._extra))
+        merged = _merge_spans(
+            _expand_ignorable_edges(
+                text,
+                _decoded_to_original_spans(decoded_spans, source_spans),
+            )
+        )
         if not merged:
-            return text, 0
-        pieces: list[str] = []
+            return clean, len(query_spans)
+        pieces = []
         cursor = 0
         for start, end in merged:
-            pieces.append(text[cursor:start])
+            pieces.append(clean[cursor:start])
             pieces.append(self.label)
             cursor = end
-        pieces.append(text[cursor:])
-        return "".join(pieces), len(merged)
+        pieces.append(clean[cursor:])
+        return "".join(pieces), len(query_spans) + len(merged)
 
     def redact_json_like_fields(self, text: str) -> tuple[str, int]:
         """Conservatively redact scalar values of quoted credential-like keys in raw text.
@@ -1987,7 +2209,10 @@ class Redactor:
             return []
         decoded, source_spans = deobfuscate_text(text, strip_markup=True)
         decoded_spans = _redaction_spans_on_decoded(decoded, self._extra, self.label)
-        return sorted(set(_decoded_to_original_spans(decoded_spans, source_spans)))
+        decoded_spans.extend(_base64_secret_spans(text, self._extra))
+        spans = set(_decoded_to_original_spans(decoded_spans, source_spans))
+        spans.update(self._query_credential_spans(text))
+        return sorted(spans)
 
     def has_secret_across_boundary(self, prefix: str, suffix: str) -> bool:
         """Return True when a secret match starts in ``prefix`` and ends in ``suffix``."""

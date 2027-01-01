@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing rag-guard tag to rebuild and publish (e.g. rag-guard-v1.0.77)"
+        description: "Existing rag-guard tag to rebuild and publish (e.g. rag-guard-v1.38.0)"
         required: true
-        default: "rag-guard-v1.0.77"
+        default: "rag-guard-v1.38.0"
         type: string
 
 permissions:
@@ -23,10 +23,10 @@ jobs:
     env:
       TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Validate tag and package version
@@ -55,8 +55,8 @@ jobs:
           python -m pip install -r requirements.txt "flask==3.1.3"
       - name: Validate rag-guard tests, lint and live HTTP smoke
         run: |
-          python -m ruff check rag_guard tests/test_rag_guard.py tests/test_rag_guard_wsgi_errors.py scripts/rag_guard_benchmark.py examples/rag_guard_fastapi.py examples/rag_guard_flask.py
-          python -m unittest tests.test_rag_guard tests.test_rag_guard_wsgi_errors -v
+          python -m ruff check rag_guard tests/test_rag_guard.py tests/test_rag_guard_wsgi_errors.py tests/test_rag_guard_ops.py tests/test_rag_guard_rbac.py tests/test_alerts.py scripts/rag_guard_benchmark.py examples/rag_guard_fastapi.py examples/rag_guard_flask.py
+          python -m unittest tests.test_rag_guard tests.test_rag_guard_wsgi_errors tests.test_rag_guard_ops tests.test_rag_guard_rbac tests.test_alerts -v
           python scripts/rag_guard_benchmark.py --quick
       - name: Build wheel and sdist
         run: python -m build

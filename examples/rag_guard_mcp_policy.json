@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "scan": {
+    "block_severity": "high",
+    "disabled_rules": [],
+    "max_bytes": 2000000,
+    "include_extensions": [
+      ".md",
+      ".markdown",
+      ".txt",
+      ".html",
+      ".htm",
+      ".json",
+      ".jsonl",
+      ".yaml",
+      ".yml",
+      ".csv",
+      ".xml",
+      ".rst"
+    ]
+  },
+  "tools": {
+    "fetch": {
+      "kind": "http",
+      "allowed_schemes": [
+        "http",
+        "https"
+      ],
+      "allowed_hosts": [
+        "127.0.0.1"
+      ],
+      "allowed_path_prefixes": [
+        "/"
+      ],
+      "block_percent_encoded_path": true,
+      "block_percent_encoded_query": true,
+      "block_secret_in_url": true,
+      "max_url_length": 512,
+      "max_query_params": 32,
+      "max_query_value_length": 128,
+      "allow_private_ips": true,
+      "max_response_bytes": 4000000
+    }
+  },
+  "tool_results": {
+    "scan_injection": true,
+    "block_injection": true
+  },
+  "tool_manifest": {
+    "scan_injection": true,
+    "block_injection": true,
+    "block_changes": true,
+    "pinned_sha256": {}
+  },
+  "mcp": {
+    "allowed_resources": null,
+    "allowed_prompts": null
+  },
+  "dlp": {
+    "enabled": true,
+    "redaction_label": "[REDACTED]",
+    "extra_patterns": [],
+    "extra_sensitive_keys": []
+  },
+  "audit": {
+    "log_allowed": false
+  }
+}

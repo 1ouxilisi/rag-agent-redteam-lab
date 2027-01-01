@@ -8390,7 +8390,10 @@ def main() -> int:
             failures.append(f"version mismatch: CITATION {cver.group(1)} != CHANGELOG {clver.group(1)}")
         else:
             ver = cver.group(1)
-            if site.is_file() and f"/releases/tag/v{ver}" not in site.read_text(encoding="utf-8"):
+            if site.is_file() and not re.search(
+                rf"/releases/tag/(?:rag-guard-)?v{re.escape(ver)}",
+                site.read_text(encoding="utf-8"),
+            ):
                 failures.append(f"docs/index.html missing link to release v{ver}")
             print(f"[ok] release metadata in sync: v{ver}")
 

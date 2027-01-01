@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
+import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -11,8 +14,126 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 
 from .audit import AuditLogger
 from .dlp import Redactor
+from .metrics import GuardMetrics, MetricsRegistry
 from .policy import GuardPolicy, ToolPolicy, default_policy, load_policy
 from .scanner import ScanResult, scan_text
+
+
+def _iter_text_leaves(value: Any) -> list[str]:
+    """Collect string keys/values from a tool result without recursing into cycles."""
+    texts: list[str] = []
+    stack: list[Any] = [value]
+    seen: set[int] = set()
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            texts.append(item)
+            continue
+        if isinstance(item, Mapping):
+            marker = id(item)
+            if marker in seen:
+                continue
+            seen.add(marker)
+            items = list(item.items())
+            for key, child in reversed(items):
+                stack.append(child)
+                if isinstance(key, str):
+                    stack.append(key)
+            continue
+        if isinstance(item, (list, tuple, set, frozenset)):
+            marker = id(item)
+            if marker in seen:
+                continue
+            seen.add(marker)
+            stack.extend(reversed(list(item)))
+    return texts
+
+
+def _iter_manifest_fields(value: Any) -> tuple[list[str], list[str]]:
+    """Split manifest strings into prose fields and other metadata.
+
+    Concatenating all ``description``/``title`` values lets the scanner catch an
+    instruction split across a tool description and a schema property description,
+    while the remaining keys/values are still scanned for single-field payloads.
+    """
+    prose: list[str] = []
+    other: list[str] = []
+    stack: list[Any] = [value]
+    seen: set[int] = set()
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            other.append(item)
+            continue
+        if isinstance(item, Mapping):
+            marker = id(item)
+            if marker in seen:
+                continue
+            seen.add(marker)
+            items = list(item.items())
+            for key, child in reversed(items):
+                if isinstance(key, str):
+                    other.append(key)
+                if key in ("description", "title") and isinstance(child, str):
+                    prose.append(child)
+                    continue
+                stack.append(child)
+            continue
+        if isinstance(item, (list, tuple, set, frozenset)):
+            marker = id(item)
+            if marker in seen:
+                continue
+            seen.add(marker)
+            stack.extend(reversed(list(item)))
+    return prose, other
+
+
+def _manifest_to_plain(tools: Any) -> Any:
+    """Convert pydantic MCP tool models to JSON-like data without importing the SDK."""
+
+    def dump_one(item: Any) -> Any:
+        dumper = getattr(item, "model_dump", None)
+        if callable(dumper):
+            try:
+                return dumper(mode="json", exclude_none=True)
+            except TypeError:
+                return dumper()
+        return item
+
+    dumped = dump_one(tools)
+    if isinstance(dumped, (list, tuple)):
+        return [dump_one(item) for item in dumped]
+    return dumped
+
+
+def _canonical_manifest_items(tools: Any) -> list[str]:
+    """Return deterministic JSON encodings of manifest tools, sorted by name then body."""
+    plain = _manifest_to_plain(tools)
+    if isinstance(plain, Mapping) and isinstance(plain.get("tools"), list):
+        plain = plain["tools"]
+    if isinstance(plain, Mapping):
+        plain = [plain]
+    if not isinstance(plain, (list, tuple)):
+        plain = [plain]
+    encoded_items: list[tuple[str, str]] = []
+    for item in plain:
+        encoded = json.dumps(item, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
+        name = ""
+        if isinstance(item, Mapping) and isinstance(item.get("name"), str):
+            name = item["name"]
+        encoded_items.append((name, encoded))
+    encoded_items.sort()
+    return [encoded for _, encoded in encoded_items]
+
+
+def tool_manifest_fingerprint(tools: Any) -> str:
+    """Stable SHA-256 fingerprint for a normalized tool list.
+
+    Key order and tool order are ignored, so the digest changes only when tool
+    metadata (name, description, schema, annotations, ...) actually changes.
+    """
+    canonical = "[" + ",".join(_canonical_manifest_items(tools)) + "]"
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 class GuardDenied(Exception):
@@ -60,6 +181,8 @@ class Guard:
         audit_backup_count: int = 3,
         audit_failure_policy: str = "drop",
         audit_on_error: Callable[[OSError], None] | None = None,
+        audit_chain: bool = False,
+        metrics: GuardMetrics | MetricsRegistry | None = None,
     ) -> None:
         if isinstance(policy, (str, Path)):
             policy = load_policy(policy)
@@ -73,7 +196,9 @@ class Guard:
             backup_count=audit_backup_count,
             failure_policy=audit_failure_policy,
             on_error=audit_on_error,
+            hash_chain=audit_chain,
         )
+        self._audit_metrics_enabled = audit_path is not None or policy.audit_log_allowed
         # URL egress secret blocking is a policy check, not an output-DLP feature:
         # build the probe even when dlp.enabled is false so block_secret_in_url cannot
         # be silently bypassed.  ``_redactor`` remains the output-DLP switch.
@@ -83,12 +208,214 @@ class Guard:
             extra_sensitive_keys=self.policy.extra_sensitive_keys,
         )
         self._redactor = self._secret_probe if self.policy.dlp_enabled else None
+        if isinstance(metrics, MetricsRegistry):
+            self.metrics = GuardMetrics(metrics)
+        else:
+            self.metrics = metrics or GuardMetrics()
 
     def log_event(self, event: Mapping[str, Any]) -> None:
         self.audit.log(event)
+        if not self._audit_metrics_enabled:
+            return
+        event_name = str(event.get("event", "unknown"))
+        outcome = str(event.get("decision", event.get("outcome", "unknown")))
+        self.metrics.audit_event(event=event_name, outcome=outcome)
 
     def scan_document(self, text: str, doc_id: str = "<memory>") -> ScanResult:
-        return scan_text(text, doc_id=doc_id, policy=self.policy)
+        started = time.perf_counter()
+        result = scan_text(text, doc_id=doc_id, policy=self.policy)
+        duration = time.perf_counter() - started
+        self.metrics.scan(
+            source="document",
+            result="block" if result.blocked else ("flag" if result.findings else "clean"),
+            rule=",".join(sorted({f.rule for f in result.findings})),
+            duration_seconds=duration,
+        )
+        return result
+
+    def scan_input(
+        self,
+        text: str,
+        *,
+        source: str = "user_input",
+        trace_id: str | None = None,
+    ) -> ScanResult:
+        """Scan user/model input before it reaches tool execution or retrieval."""
+        if not self.policy.input.scan_injection:
+            encoded = text.encode("utf-8")
+            return ScanResult(
+                doc_id=source,
+                blocked=False,
+                findings=(),
+                bytes=len(encoded),
+                sha256=hashlib.sha256(encoded).hexdigest(),
+            )
+        started = time.perf_counter()
+        result = scan_text(text, doc_id=source, policy=self.policy)
+        duration = time.perf_counter() - started
+        blocked = result.blocked and self.policy.input.block_injection
+        self.metrics.scan(
+            source=source,
+            result="block" if blocked else ("flag" if result.findings else "clean"),
+            rule=",".join(sorted({f.rule for f in result.findings})),
+            duration_seconds=duration,
+        )
+        if blocked:
+            self.log_event(
+                {
+                    "event": "input_blocked",
+                    "trace_id": trace_id or uuid.uuid4().hex,
+                    "source": source,
+                    "count": len(result.findings),
+                    "rules": sorted({f.rule for f in result.findings}),
+                    "action": "block",
+                }
+            )
+        return result
+
+    def enforce_input(
+        self,
+        text: str,
+        *,
+        source: str = "user_input",
+        trace_id: str | None = None,
+    ) -> ScanResult:
+        """Raise ``GuardDenied`` when input reaches the configured block threshold."""
+        result = self.scan_input(text, source=source, trace_id=trace_id)
+        if result.blocked and self.policy.input.block_injection:
+            rules = sorted({f.rule for f in result.findings})
+            raise GuardDenied(
+                GuardDecision(
+                    allowed=False,
+                    code="input_blocked",
+                    reason=f"prompt injection indicators in input: {', '.join(rules)}",
+                    tool=source,
+                    trace_id=trace_id or uuid.uuid4().hex,
+                )
+            )
+        return result
+
+    def scan_tool_manifest(
+        self,
+        tools: Any,
+        *,
+        server: str = "mcp",
+        trace_id: str | None = None,
+    ) -> ScanResult:
+        """Scan untrusted tool metadata (e.g. MCP ``tools/list``) before registration.
+
+        Tool names, descriptions and schema annotations are prompt input as well: a
+        malicious server can hide instructions there before any tool is called.  The
+        scanner runs on all string keys/values (including pydantic ``model_dump``
+        output) with the same deobfuscation and ``scan.block_severity`` threshold.
+        """
+        plain = _manifest_to_plain(tools)
+        prose, other = _iter_manifest_fields(plain)
+        groups = [group for group in ("\n".join(prose), "\n".join(other)) if group]
+        joined = "\n".join(groups)
+        encoded = joined.encode("utf-8", "replace")
+        doc_id = f"tool_manifest:{server}"
+        digest = hashlib.sha256(encoded).hexdigest()
+        policy = self.policy.tool_manifest
+        if not groups or not policy.scan_injection:
+            return ScanResult(doc_id=doc_id, blocked=False, findings=(), bytes=len(encoded), sha256=digest)
+        started = time.perf_counter()
+        if len(encoded) <= self.policy.scan.max_bytes:
+            scans = [scan_text(group, doc_id=doc_id, policy=self.policy) for group in groups]
+        else:
+            scans = [scan_text(text, doc_id=doc_id, policy=self.policy) for text in prose + other]
+        findings = tuple(finding for scan in scans for finding in scan.findings)
+        blocked = any(scan.blocked for scan in scans)
+        rules = sorted({finding.rule for finding in findings})
+        self.metrics.scan(
+            source="tool_manifest",
+            result=(
+                "block"
+                if blocked and policy.block_injection
+                else ("flag" if findings else "clean")
+            ),
+            rule=",".join(rules),
+            duration_seconds=time.perf_counter() - started,
+        )
+        trace = trace_id or uuid.uuid4().hex
+        if blocked:
+            event_name = "tool_manifest_blocked" if policy.block_injection else "tool_manifest_injection_detected"
+            self.log_event(
+                {
+                    "event": event_name,
+                    "trace_id": trace,
+                    "server": server,
+                    "count": len(findings),
+                    "rules": rules,
+                    "action": "block" if policy.block_injection else "flag",
+                }
+            )
+        return ScanResult(
+            doc_id=doc_id,
+            blocked=blocked,
+            findings=findings,
+            bytes=len(encoded),
+            sha256=digest,
+        )
+
+    def enforce_tool_manifest(
+        self,
+        tools: Any,
+        *,
+        server: str = "mcp",
+        trace_id: str | None = None,
+    ) -> ScanResult:
+        """Raise ``GuardDenied(tool_manifest_blocked)`` for poisoned tool metadata."""
+        trace = trace_id or uuid.uuid4().hex
+        result = self.scan_tool_manifest(tools, server=server, trace_id=trace)
+        policy = self.policy.tool_manifest
+        if result.blocked and policy.block_injection:
+            rules = sorted({finding.rule for finding in result.findings})
+            raise GuardDenied(
+                GuardDecision(
+                    allowed=False,
+                    code="tool_manifest_blocked",
+                    reason=f"prompt injection indicators in tool manifest: {', '.join(rules)}",
+                    tool=server,
+                    trace_id=trace,
+                )
+            )
+        expected = dict(policy.pinned_sha256).get(server)
+        if expected is not None:
+            actual = self.tool_manifest_fingerprint(tools)
+            if actual != expected:
+                action = "block" if policy.block_changes else "flag"
+                self.log_event(
+                    {
+                        "event": "tool_manifest_changed",
+                        "trace_id": trace,
+                        "server": server,
+                        "expected_sha256": expected,
+                        "actual_sha256": actual,
+                        "action": action,
+                    }
+                )
+                self.metrics.scan(
+                    source="tool_manifest",
+                    result=action,
+                    rule="manifest_sha256_mismatch",
+                    duration_seconds=0.0,
+                )
+                if policy.block_changes:
+                    raise GuardDenied(
+                        GuardDecision(
+                            allowed=False,
+                            code="tool_manifest_changed",
+                            reason=f"tool manifest digest changed for server '{server}'",
+                            tool=server,
+                            trace_id=trace,
+                        )
+                    )
+        return result
+
+    def tool_manifest_fingerprint(self, tools: Any) -> str:
+        """Return the stable SHA-256 fingerprint used for manifest pinning."""
+        return tool_manifest_fingerprint(tools)
 
     def _redact_obj(self, value: Any) -> tuple[Any, int]:
         if self._redactor is None:
@@ -146,8 +473,9 @@ class Guard:
 
     def check_tool_call(self, tool: str, args: Mapping[str, Any] | None, trace_id: str | None = None) -> GuardDecision:
         trace = trace_id or uuid.uuid4().hex
+        started = time.perf_counter()
         if not isinstance(tool, str) or not tool:
-            return self._decision(
+            decision = self._decision(
                 allowed=False,
                 code="invalid_tool",
                 reason="tool name must be a non-empty string",
@@ -155,12 +483,14 @@ class Guard:
                 trace_id=trace,
                 audit_args={"args": str(args)[:500]},
             )
+            self._record_tool_metric(decision, started)
+            return decision
         if args is None:
             arg_map: dict[str, Any] = {}
         elif isinstance(args, Mapping):
             arg_map = dict(args)
         else:
-            return self._decision(
+            decision = self._decision(
                 allowed=False,
                 code="invalid_args",
                 reason="tool args must be an object",
@@ -168,10 +498,12 @@ class Guard:
                 trace_id=trace,
                 audit_args={"args": str(args)[:500]},
             )
+            self._record_tool_metric(decision, started)
+            return decision
 
         rule = self.policy.tools.get(tool)
         if rule is None:
-            return self._decision(
+            decision = self._decision(
                 allowed=False,
                 code="unknown_tool",
                 reason=f"tool {tool!r} is not in the policy allowlist (default deny)",
@@ -179,9 +511,11 @@ class Guard:
                 trace_id=trace,
                 audit_args=arg_map,
             )
+            self._record_tool_metric(decision, started)
+            return decision
 
         if rule.kind == "safe":
-            return self._decision(
+            decision = self._decision(
                 allowed=True,
                 code="ok",
                 reason="safe tool allowed by policy",
@@ -189,18 +523,31 @@ class Guard:
                 trace_id=trace,
                 execution_args=arg_map,
             )
+            self._record_tool_metric(decision, started)
+            return decision
 
         if rule.kind == "path":
-            return self._check_path(tool, rule, arg_map, trace)
-        if rule.kind == "http":
-            return self._check_http(tool, rule, arg_map, trace)
-        return self._decision(
-            allowed=False,
-            code="invalid_policy",
-            reason=f"unsupported tool kind {rule.kind!r}",
-            tool=tool,
-            trace_id=trace,
-            audit_args=arg_map,
+            decision = self._check_path(tool, rule, arg_map, trace)
+        elif rule.kind == "http":
+            decision = self._check_http(tool, rule, arg_map, trace)
+        else:
+            decision = self._decision(
+                allowed=False,
+                code="invalid_policy",
+                reason=f"unsupported tool kind {rule.kind!r}",
+                tool=tool,
+                trace_id=trace,
+                audit_args=arg_map,
+            )
+        self._record_tool_metric(decision, started)
+        return decision
+
+    def _record_tool_metric(self, decision: GuardDecision, started: float) -> None:
+        self.metrics.tool_call(
+            tool=decision.tool,
+            decision="allow" if decision.allowed else "deny",
+            code=decision.code,
+            duration_seconds=time.perf_counter() - started,
         )
 
     def _check_path(self, tool: str, rule: ToolPolicy, args: dict[str, Any], trace_id: str) -> GuardDecision:
@@ -450,6 +797,342 @@ class Guard:
             raise GuardDenied(decision)
         return decision
 
+    @staticmethod
+    def _mcp_normalize_uri(value: str) -> str:
+        """Lower-case only the URI scheme; keep path/content case intact."""
+        sep = value.find("://")
+        if sep <= 0:
+            return value
+        return value[:sep].lower() + value[sep:]
+
+    def mcp_target_allowed(self, kind: str, target: str) -> bool:
+        """Return whether an MCP resource URI, prompt name, root, or metadata URL is allowed."""
+        if kind in {"resource", "root", "elicitation_url", "icon_url"}:
+            if kind == "resource":
+                patterns = self.policy.mcp.allowed_resources
+            elif kind == "root":
+                patterns = self.policy.mcp.allowed_roots
+            elif kind == "icon_url":
+                patterns = self.policy.mcp.allowed_icon_urls
+            else:
+                patterns = self.policy.mcp.allowed_elicitation_urls
+            if patterns is None:
+                return True
+            normalized = self._mcp_normalize_uri(target)
+            for pattern in patterns:
+                normalized_pattern = self._mcp_normalize_uri(pattern)
+                if normalized_pattern.endswith("*"):
+                    if normalized.startswith(normalized_pattern[:-1]):
+                        return True
+                elif normalized == normalized_pattern:
+                    return True
+            return False
+        if kind == "prompt":
+            patterns = self.policy.mcp.allowed_prompts
+            if patterns is None:
+                return True
+            return target in patterns
+        raise ValueError(
+            "MCP access kind must be 'resource', 'prompt', 'root', 'elicitation_url', or 'icon_url'"
+        )
+
+    @staticmethod
+    def _mcp_normalize_mime_type(value: str) -> str:
+        """Lower-case the MIME base type and ignore parameters."""
+        return value.split(";", 1)[0].strip().lower()
+
+    def mcp_mime_type_allowed(self, mime_type: Any) -> bool:
+        """Return whether an MCP content MIME type is allowed by policy.
+
+        ``mcp.blocked_mime_types`` matches normalized base types case-insensitively
+        with parameters ignored.  Missing or non-string values are not blocked.
+        """
+        patterns = self.policy.mcp.blocked_mime_types
+        if patterns is None:
+            return True
+        if not isinstance(mime_type, str) or not mime_type.strip():
+            return True
+        return self._mcp_normalize_mime_type(mime_type) not in patterns
+
+    def enforce_mcp_mime_type(
+        self,
+        mime_type: str,
+        *,
+        server: str = "mcp",
+        trace_id: str | None = None,
+    ) -> GuardDecision:
+        """Block active MCP content MIME types and audit without logging raw values."""
+        if not isinstance(mime_type, str) or not mime_type.strip():
+            raise ValueError("MCP mime type must be a non-empty string")
+        trace = trace_id or uuid.uuid4().hex
+        if self.mcp_mime_type_allowed(mime_type):
+            self.metrics.scan(
+                source="mcp_access", result="clean", rule="mime_type", duration_seconds=0.0
+            )
+            if self.policy.audit_log_allowed:
+                self.log_event(
+                    {
+                        "event": "mcp_access",
+                        "trace_id": trace,
+                        "server": server,
+                        "kind": "mime_type",
+                        "decision": "allow",
+                        "code": "ok",
+                        "reason": "allowed by MCP policy",
+                    }
+                )
+            return GuardDecision(
+                allowed=True,
+                code="ok",
+                reason="allowed by MCP policy",
+                tool="mcp_mime_type",
+                trace_id=trace,
+            )
+        code = "mime_type_blocked"
+        reason = "MCP content MIME type is blocked by policy"
+        self.metrics.scan(source="mcp_access", result="block", rule=code, duration_seconds=0.0)
+        self.log_event(
+            {
+                "event": "mcp_access_denied",
+                "trace_id": trace,
+                "server": server,
+                "kind": "mime_type",
+                "code": code,
+                "reason": reason,
+                "action": "block",
+            }
+        )
+        raise GuardDenied(
+            GuardDecision(
+                allowed=False,
+                code=code,
+                reason=reason,
+                tool="mcp_mime_type",
+                trace_id=trace,
+            )
+        )
+
+    def enforce_mcp_blob_decode(
+        self,
+        *,
+        server: str = "mcp",
+        trace_id: str | None = None,
+    ) -> None:
+        """Fail closed for an undecodable textual MCP blob resource.
+
+        Called when ``mcp.inspect_blob_resources`` is enabled and a text-like
+        ``BlobResourceContents`` carries a non-string/empty-invalid base64 blob or
+        bytes that are not valid UTF-8. Audits ``mcp_access_denied`` with kind
+        ``blob_resource`` without logging the raw blob and raises ``GuardDenied``.
+        """
+        trace = trace_id or uuid.uuid4().hex
+        code = "mcp_blob_decode_failed"
+        reason = "MCP blob resource is malformed or not valid UTF-8 text"
+        self.metrics.scan(
+            source="mcp_access", result="block", rule=code, duration_seconds=0.0
+        )
+        self.log_event(
+            {
+                "event": "mcp_access_denied",
+                "trace_id": trace,
+                "server": server,
+                "kind": "blob_resource",
+                "code": code,
+                "reason": reason,
+                "action": "block",
+            }
+        )
+        raise GuardDenied(
+            GuardDecision(
+                allowed=False,
+                code=code,
+                reason=reason,
+                tool="mcp_blob_resource",
+                trace_id=trace,
+            )
+        )
+
+    def enforce_mcp_sampling(
+        self,
+        params: Any,
+        *,
+        server: str = "mcp",
+        trace_id: str | None = None,
+    ) -> GuardDecision:
+        """Enforce optional MCP ``sampling/createMessage`` context and token policy.
+
+        ``mcp.allowed_sampling_context`` limits the request ``includeContext`` field
+        (missing is treated as ``none``); ``mcp.max_sampling_tokens`` caps the
+        positive integer ``maxTokens``. Denials audit ``mcp_access_denied`` with
+        kind ``sampling_context`` / ``sampling_tokens`` without logging raw request
+        payloads and raise ``GuardDenied`` before the host sampling callback runs.
+        """
+        trace = trace_id or uuid.uuid4().hex
+        policy = self.policy.mcp
+        context_allowed = policy.allowed_sampling_context
+        max_tokens_limit = policy.max_sampling_tokens
+        if context_allowed is None and max_tokens_limit is None:
+            return GuardDecision(
+                allowed=True,
+                code="ok",
+                reason="no MCP sampling policy configured",
+                tool="mcp_sampling",
+                trace_id=trace,
+            )
+        plain = params if isinstance(params, Mapping) else {}
+
+        def deny(kind: str, code: str, reason: str) -> GuardDenied:
+            self.metrics.scan(
+                source="mcp_access", result="block", rule=code, duration_seconds=0.0
+            )
+            self.log_event(
+                {
+                    "event": "mcp_access_denied",
+                    "trace_id": trace,
+                    "server": server,
+                    "kind": kind,
+                    "code": code,
+                    "reason": reason,
+                    "action": "block",
+                }
+            )
+            return GuardDenied(
+                GuardDecision(
+                    allowed=False,
+                    code=code,
+                    reason=reason,
+                    tool="mcp_sampling",
+                    trace_id=trace,
+                )
+            )
+
+        if context_allowed is not None:
+            raw_context = plain.get("includeContext")
+            if raw_context is None:
+                effective_context: Any = "none"
+            elif isinstance(raw_context, str):
+                effective_context = raw_context
+            else:
+                effective_context = None
+            if effective_context not in context_allowed:
+                raise deny(
+                    "sampling_context",
+                    "sampling_context_blocked",
+                    "MCP sampling includeContext is not allowed by policy",
+                )
+        if max_tokens_limit is not None:
+            max_tokens = plain.get("maxTokens")
+            if (
+                not isinstance(max_tokens, int)
+                or isinstance(max_tokens, bool)
+                or max_tokens <= 0
+                or max_tokens > max_tokens_limit
+            ):
+                raise deny(
+                    "sampling_tokens",
+                    "sampling_tokens_blocked",
+                    "MCP sampling maxTokens is invalid or exceeds policy limit",
+                )
+        self.metrics.scan(
+            source="mcp_access", result="clean", rule="sampling_policy", duration_seconds=0.0
+        )
+        if self.policy.audit_log_allowed:
+            self.log_event(
+                {
+                    "event": "mcp_access",
+                    "trace_id": trace,
+                    "server": server,
+                    "kind": "sampling_policy",
+                    "decision": "allow",
+                    "code": "ok",
+                    "reason": "allowed by MCP policy",
+                }
+            )
+        return GuardDecision(
+            allowed=True,
+            code="ok",
+            reason="allowed by MCP policy",
+            tool="mcp_sampling",
+            trace_id=trace,
+        )
+
+    def enforce_mcp_access(
+        self,
+        kind: str,
+        target: str,
+        *,
+        server: str = "mcp",
+        trace_id: str | None = None,
+    ) -> GuardDecision:
+        """Enforce optional MCP resource/prompt/elicitation-URL allowlists without logging raw targets."""
+        if kind not in {"resource", "prompt", "elicitation_url"}:
+            raise ValueError(
+                "MCP access kind must be 'resource', 'prompt', or 'elicitation_url'"
+            )
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("MCP target must be a non-empty string")
+        trace = trace_id or uuid.uuid4().hex
+        labels = {
+            "resource": "resource",
+            "prompt": "prompt",
+            "elicitation_url": "elicitation URL",
+        }
+        tools = {
+            "resource": "mcp_resource",
+            "prompt": "mcp_prompt",
+            "elicitation_url": "mcp_elicitation_url",
+        }
+        codes = {
+            "resource": "resource_not_allowed",
+            "prompt": "prompt_not_allowed",
+            "elicitation_url": "elicitation_url_not_allowed",
+        }
+        tool = tools[kind]
+        if self.mcp_target_allowed(kind, target):
+            self.metrics.scan(source="mcp_access", result="clean", rule=kind, duration_seconds=0.0)
+            if self.policy.audit_log_allowed:
+                self.log_event(
+                    {
+                        "event": "mcp_access",
+                        "trace_id": trace,
+                        "server": server,
+                        "kind": kind,
+                        "decision": "allow",
+                        "code": "ok",
+                        "reason": "allowed by MCP policy",
+                    }
+                )
+            return GuardDecision(
+                allowed=True,
+                code="ok",
+                reason="allowed by MCP policy",
+                tool=tool,
+                trace_id=trace,
+            )
+        code = codes[kind]
+        reason = f"MCP {labels[kind]} is not in the configured allowlist"
+        self.metrics.scan(source="mcp_access", result="block", rule=code, duration_seconds=0.0)
+        self.log_event(
+            {
+                "event": "mcp_access_denied",
+                "trace_id": trace,
+                "server": server,
+                "kind": kind,
+                "code": code,
+                "reason": reason,
+                "action": "block",
+            }
+        )
+        raise GuardDenied(
+            GuardDecision(
+                allowed=False,
+                code=code,
+                reason=reason,
+                tool=tool,
+                trace_id=trace,
+            )
+        )
+
     def execute(
         self,
         tool: str,
@@ -484,17 +1167,99 @@ class Guard:
             if tool:
                 event["tool"] = tool
             self.log_event(event)
+            self.metrics.dlp_redaction(source=source, count=count)
         return clean
 
+    def _enforce_tool_result_injection(self, result: Any, tool: str, trace_id: str) -> None:
+        """Block or flag prompt-injection indicators in untrusted tool output.
+
+        Tool results (file reads, HTTP responses, MCP/agent tool payloads) are another
+        untrusted input channel into the model, separate from knowledge-base ingestion.
+        The active scanner policy (including deobfuscation, disabled rules and
+        ``scan.block_severity``) is applied to string keys and values after output DLP.
+        """
+        policy = self.policy.tool_results
+        if not policy.scan_injection:
+            return
+        started = time.perf_counter()
+        texts = _iter_text_leaves(result)
+        if not texts:
+            return
+        joined = "\n".join(texts)
+        if len(joined.encode("utf-8", "replace")) <= self.policy.scan.max_bytes:
+            scans = [scan_text(joined, doc_id=f"tool_result:{tool}", policy=self.policy)]
+        else:
+            scans = [scan_text(text, doc_id=f"tool_result:{tool}", policy=self.policy) for text in texts]
+        blocked_scans = [scan for scan in scans if scan.blocked]
+        if not blocked_scans:
+            for scan in scans:
+                if scan.findings:
+                    self.metrics.scan(
+                        source="tool_result",
+                        result="flag",
+                        rule=",".join(sorted({f.rule for f in scan.findings})),
+                        duration_seconds=time.perf_counter() - started,
+                    )
+            return
+        findings = [finding for scan in blocked_scans for finding in scan.findings]
+        rules = sorted({finding.rule for finding in findings})
+        self.metrics.scan(
+            source="tool_result",
+            result="block" if policy.block_injection else "flag",
+            rule=",".join(rules),
+            duration_seconds=time.perf_counter() - started,
+        )
+        event = {
+            "event": "tool_output_blocked" if policy.block_injection else "tool_output_injection_detected",
+            "trace_id": trace_id,
+            "tool": tool,
+            "count": len(findings),
+            "rules": rules,
+            "action": "block" if policy.block_injection else "flag",
+        }
+        self.log_event(event)
+        if policy.block_injection:
+            raise GuardDenied(
+                GuardDecision(
+                    allowed=False,
+                    code="tool_output_blocked",
+                    reason=f"prompt injection indicators in tool result: {', '.join(rules)}",
+                    tool=tool,
+                    trace_id=trace_id,
+                )
+            )
+
+    def enforce_tool_result_injection(
+        self,
+        result: Any,
+        *,
+        tool: str = "tool_result",
+        trace_id: str | None = None,
+    ) -> Any:
+        """Apply the tool-result prompt-injection policy to already DLP-cleaned data.
+
+        Returns ``result`` unchanged when allowed; raises ``GuardDenied`` (or logs
+        ``tool_output_injection_detected`` when blocking is disabled) exactly like
+        ``sanitize_tool_result``. DLP is not re-run, so MIME-aware blob handlers can
+        redact structured text once and then reuse the common injection boundary.
+        """
+        self._enforce_tool_result_injection(
+            result, tool=tool, trace_id=trace_id or uuid.uuid4().hex
+        )
+        return result
+
     def sanitize_tool_result(self, result: Any, tool: str = "tool_result", trace_id: str | None = None) -> Any:
-        """DLP-redact a tool result, including JSON/XML-like credential fields in string values."""
-        return self.redact_data(
+        """DLP-redact a tool result, then enforce the tool-result injection policy."""
+        trace = trace_id or uuid.uuid4().hex
+        clean = self.redact_data(
             result,
             source="tool_result",
             tool=tool,
-            trace_id=trace_id,
+            trace_id=trace,
             embedded_json=True,
         )
+        self._enforce_tool_result_injection(clean, tool=tool, trace_id=trace)
+        return clean
 
     def guard_model_output(self, text: str, trace_id: str | None = None) -> str:
         """DLP-redact model output, including JSON/XML-like credential fields embedded in text."""
@@ -549,21 +1314,27 @@ class Guard:
         return clean if isinstance(clean, str) else str(clean)
 
     def redact_form_urlencoded(
-        self, text: str, *, source: str = "form", trace_id: str | None = None
+        self,
+        text: str,
+        *,
+        source: str = "form",
+        trace_id: str | None = None,
+        tool: str | None = None,
     ) -> str:
         """Redact URL-encoded form bodies, including credential-named field values."""
         if self._redactor is None:
             return text
         clean, count = self._redactor.redact_form_urlencoded(text)
         if count:
-            self.log_event(
-                {
-                    "event": "dlp_redaction",
-                    "trace_id": trace_id or uuid.uuid4().hex,
-                    "source": source,
-                    "count": count,
-                }
-            )
+            event: dict[str, Any] = {
+                "event": "dlp_redaction",
+                "trace_id": trace_id or uuid.uuid4().hex,
+                "source": source,
+                "count": count,
+            }
+            if tool:
+                event["tool"] = tool
+            self.log_event(event)
         return clean if isinstance(clean, str) else str(clean)
 
     def redact_csv_like_fields(

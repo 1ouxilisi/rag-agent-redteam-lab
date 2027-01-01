@@ -1,0 +1,83 @@
+{
+  "generated_at": "2026-12-30T15:54:50.050989+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.38.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_notification_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)",
+    "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
+  },
+  "policy": "examples/rag_guard_mcp_notification_policy.json",
+  "cases": {
+    "normal_progress": {
+      "outcome": "ok",
+      "handler_called": true,
+      "rebuilt_model": true,
+      "method": "notifications/progress",
+      "message": "normal progress",
+      "progress_token": "fixture-progress"
+    },
+    "secret_progress": {
+      "outcome": "ok",
+      "handler_called": true,
+      "handler_saw_redacted": true,
+      "audit_dlp_tool": "mcp_notification"
+    },
+    "poison_progress": {
+      "outcome": "ok",
+      "handler_called": false,
+      "dropped_before_handler": true,
+      "audit_blocked_tool": "mcp_notification"
+    },
+    "resource_updated_secret": {
+      "outcome": "ok",
+      "handler_called": true,
+      "handler_saw_redacted": true,
+      "method": "notifications/resources/updated",
+      "audit_dlp_tool": "mcp_notification"
+    },
+    "tool_changed": {
+      "outcome": "ok",
+      "handler_called": true,
+      "rebuilt_model": true,
+      "method": "notifications/tools/list_changed"
+    },
+    "recovery": {
+      "outcome": "ok",
+      "handler_called": true,
+      "message": "session still alive"
+    }
+  },
+  "summary": {
+    "notification_normal_progress": "delivered_rebuilt",
+    "notification_progress_secret": "redacted",
+    "notification_progress_poison": "dropped_before_handler",
+    "notification_resource_updated_secret": "redacted",
+    "notification_tool_list_changed": "delivered_rebuilt",
+    "notification_recovery": "ok",
+    "audit_tool_output_blocked": 1,
+    "audit_dlp_redaction": 2,
+    "blocked_tools": [
+      "mcp_notification"
+    ],
+    "dlp_tools": [
+      "mcp_notification"
+    ],
+    "blocked_rules": [
+      "RG002_OVERRIDE_LANGUAGE",
+      "RG007_SENSITIVE_PATH"
+    ]
+  },
+  "notes": [
+    "MCP ClientSession forwards incoming server notifications to its message_handler, so the host wraps message_handler with guarded_message_handler.",
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio notifications: progress, resource updated and tool list changed.",
+    "Notification payloads (method starting with notifications/) are DLP-redacted and injection-scanned with audit label mcp_notification before the host handler sees them.",
+    "Injection notifications are dropped silently without raising into the receive loop; subsequent notifications still arrive.",
+    "MCP progressToken correlation ids are preserved rather than treated as credential field names; only secret shapes/injection in their value are sanitized.",
+    "Audit events omit raw synthetic tokens, injection payloads, and notification payload contents."
+  ]
+}

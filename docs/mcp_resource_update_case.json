@@ -1,0 +1,67 @@
+{
+  "generated_at": "2026-12-30T15:54:10.270166+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.38.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_notification_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)",
+    "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"
+  },
+  "policy": "examples/rag_guard_mcp_resource_update_policy.json",
+  "cases": {
+    "allowed": {
+      "outcome": "resource_updated_sent",
+      "handler_called": true,
+      "rebuilt_model": true,
+      "method": "notifications/resources/updated",
+      "uri": "file:///workspace/safe/notes.md"
+    },
+    "disallowed": {
+      "outcome": "resource_updated_sent",
+      "handler_called": false,
+      "dropped_before_handler": true
+    },
+    "disallowed_secret": {
+      "outcome": "resource_updated_sent",
+      "handler_called": false,
+      "dropped_before_handler": true
+    },
+    "allowed_secret": {
+      "outcome": "resource_updated_sent",
+      "handler_called": true,
+      "handler_saw_redacted": true
+    },
+    "progress": {
+      "outcome": "progress_sent",
+      "handler_called": true,
+      "method": "notifications/progress",
+      "message": "notification channel alive"
+    },
+    "recovery": {
+      "outcome": "resource_updated_sent",
+      "handler_called": true,
+      "uri": "file:///workspace/safe/notes.md"
+    }
+  },
+  "summary": {
+    "allowed": "delivered",
+    "disallowed": "dropped_before_handler",
+    "disallowed_secret": "dropped_before_handler",
+    "allowed_secret": "redacted",
+    "progress": "delivered",
+    "recovery": "ok",
+    "audit_access_denied": 2,
+    "audit_dlp_redaction": 1
+  },
+  "notes": [
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio notifications.",
+    "When mcp.allowed_resources is configured, notifications/resources/updated URIs are checked before the host message_handler sees the notification.",
+    "Disallowed resource update notifications are dropped silently and audited as mcp_access_denied without the raw URI; the MCP session remains usable.",
+    "Allowed resource update notifications still pass through DLP redaction and prompt-injection scanning with audit label mcp_notification.",
+    "Audit events omit raw synthetic tokens, injection payloads, and disallowed resource URIs."
+  ]
+}

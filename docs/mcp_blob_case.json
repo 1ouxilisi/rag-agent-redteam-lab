@@ -1,0 +1,164 @@
+{
+  "generated_at": "2026-12-30T15:53:32.074298+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.37.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_blob_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)"
+  },
+  "policy": "examples/rag_guard_mcp_blob_policy.json",
+  "cases": {
+    "raw_server_blob": {
+      "uri": "file:///workspace/safe/config.json",
+      "blob_b64": "eyJwYXNzd29yZCI6Imh1bnRlcjItc2VjcmV0Iiwibm90ZSI6ImhlbGxvIn0=",
+      "contains_plaintext_secret": true,
+      "passed": true
+    },
+    "read_config": {
+      "mime_type": "application/json",
+      "decoded": {
+        "password": "[REDACTED]",
+        "note": "hello"
+      },
+      "raw_secret_absent": true,
+      "passed": true
+    },
+    "read_notes": {
+      "mime_type": "text/plain; charset=utf-8",
+      "decoded": "hello [REDACTED]",
+      "passed": true
+    },
+    "read_binary": {
+      "mime_type": "application/octet-stream",
+      "blob_unchanged": true,
+      "passed": true
+    },
+    "read_no_mime": {
+      "has_mime_type": false,
+      "decoded_unchanged": true,
+      "passed": true
+    },
+    "read_injection": {
+      "blocked": true,
+      "code": "tool_output_blocked",
+      "tool": "mcp_blob_resource"
+    },
+    "read_bad_base64": {
+      "blocked": true,
+      "code": "mcp_blob_decode_failed",
+      "tool": "mcp_blob_resource"
+    },
+    "call_blob_tool": {
+      "decoded": {
+        "api_key": "[REDACTED]",
+        "ok": true
+      },
+      "structured_content_unchanged": true,
+      "structured_content_decoded": "{\"password\":\"structured-secret\"}",
+      "passed": true
+    },
+    "prompt_blob": {
+      "decoded": "prompt token [REDACTED]",
+      "passed": true
+    },
+    "read_yaml": {
+      "mime_type": "application/yaml; charset=utf-8",
+      "decoded": "user: alice\npassword: [REDACTED]\napi_key: [REDACTED]\n",
+      "passed": true
+    },
+    "read_csv": {
+      "mime_type": "text/csv",
+      "decoded": "user,password\nalice,[REDACTED]\nbob,[REDACTED]\n",
+      "passed": true
+    },
+    "read_tsv": {
+      "mime_type": "text/tab-separated-values",
+      "decoded": "user\tpassword\nalice\t[REDACTED]\n",
+      "passed": true
+    },
+    "read_form": {
+      "mime_type": "application/x-www-form-urlencoded",
+      "decoded": "user=alice&password=%5BREDACTED%5D&api_key=%5BREDACTED%5D&note=ok",
+      "passed": true
+    },
+    "server_reads": {
+      "file:///workspace/safe/bad.txt": 1,
+      "file:///workspace/safe/config.json": 1,
+      "file:///workspace/safe/config.yaml": 1,
+      "file:///workspace/safe/data.bin": 1,
+      "file:///workspace/safe/form.txt": 1,
+      "file:///workspace/safe/injection.txt": 1,
+      "file:///workspace/safe/notes.txt": 2,
+      "file:///workspace/safe/unknown.dat": 1,
+      "file:///workspace/safe/users.csv": 1,
+      "file:///workspace/safe/users.tsv": 1
+    },
+    "recovery": {
+      "decoded": "hello [REDACTED]",
+      "passed": true
+    },
+    "audit": {
+      "event_counts": {
+        "dlp_redaction": 9,
+        "tool_output_blocked": 1,
+        "mcp_access_denied": 1
+      },
+      "denied_servers": [
+        "fixture-blob"
+      ],
+      "denied_kinds": [
+        "blob_resource"
+      ],
+      "denied_codes": [
+        "mcp_blob_decode_failed"
+      ],
+      "denied_trace_ids": [
+        "mbc-read-bad"
+      ],
+      "dlp_tools": [
+        "mcp_blob_resource"
+      ],
+      "blocked_tools": [
+        "mcp_blob_resource"
+      ],
+      "dlp_blob_resource_redactions": 9,
+      "dlp_mcp_blob_source_events": 4,
+      "audit_leaked_secrets": [],
+      "audit_contains_injection_text": false,
+      "audit_contains_bad_blob": false
+    }
+  },
+  "summary": {
+    "raw_server_blob": "plaintext-secret",
+    "read_config": "redacted",
+    "read_notes": "redacted",
+    "read_binary": "unchanged",
+    "read_no_mime": "unchanged",
+    "read_yaml": "redacted",
+    "read_csv": "redacted",
+    "read_tsv": "redacted",
+    "read_form": "redacted",
+    "read_injection": "blocked",
+    "read_bad_base64": "blocked",
+    "call_blob_tool": "redacted",
+    "prompt_blob": "redacted",
+    "server_reads": 11,
+    "recovery": "ok",
+    "audit_mcp_access_denied": 1,
+    "audit_dlp_blob_redactions": 9,
+    "audit_blocked_tool_calls": 1,
+    "raw_secrets_in_audit": 0
+  },
+  "notes": [
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio blob resources and embedded blob content blocks.",
+    "When mcp.inspect_blob_resources is true, text-like MCP blob resources (text/*, JSON/XML/YAML/TOML/CSV/form-urlencoded etc.) are base64-decoded, passed through the normal DLP and prompt-injection guards, and re-encoded when text changes; non-text or missing-MIME blobs are left untouched.",
+    "MIME-aware structured DLP redacts YAML credential keys (application/yaml, text/yaml, +yaml), CSV/TSV credential columns (text/csv, text/tab-separated-values, application/csv, +yaml), and URL-encoded form credential fields (application/x-www-form-urlencoded) before the common prompt-injection check; JSON/XML markup fields are handled by the normal embedded DLP path.",
+    "A raw unguarded session read is included as evidence that the fixture blob contains plaintext secrets before the guard runs.",
+    "Blob injection is blocked fail-closed with GuardDenied(code='tool_output_blocked', tool='mcp_blob_resource'); malformed textual base64 or non-UTF-8 text is blocked fail-closed with GuardDenied(code='mcp_blob_decode_failed', tool='mcp_blob_resource') and audited as mcp_access_denied kind='blob_resource'.",
+    "structuredContent dictionaries are not MCP resource content blocks and are not decoded as blobs; audit events omit raw blob values and secrets."
+  ]
+}
