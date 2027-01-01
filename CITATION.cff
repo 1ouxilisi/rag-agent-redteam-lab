@@ -8,8 +8,8 @@ authors:
     alias: 1ouxilisi
 repository-code: "https://github.com/1ouxilisi/rag-agent-redteam-lab"
 url: "https://github.com/1ouxilisi/rag-agent-redteam-lab"
-version: "1.36.0"
-date-released: "2026-12-30"
+version: "1.38.0"
+date-released: "2027-01-01"
 license: MIT
 keywords:
   - prompt-injection

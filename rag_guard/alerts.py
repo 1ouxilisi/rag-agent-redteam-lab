@@ -1627,7 +1627,7 @@ class WebhookSink:
     def _headers(self, body: bytes, timestamp: str, nonce: str | None = None) -> dict[str, str]:
         headers = {
             "Content-Type": "application/json; charset=utf-8",
-            "User-Agent": "rag-guard-alerts/1.36.0",
+            "User-Agent": "rag-guard-alerts/1.38.0",
             "X-Rag-Guard-Timestamp": timestamp,
         }
         if self.secret:

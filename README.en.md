@@ -12,6 +12,8 @@ English | [中文](README.md) · [Project page](https://1ouxilisi.github.io/rag-
 
 > **One-page case study**: after adding `rag-guard` to a third-party open-source RAG service (Local PDF Chat RAG) with zero upstream source changes: poisoned upload `200 → 422` and never entered the index; a synthesized token in the response leaked → `[REDACTED]`; truncated JSON `200 → 502`; audit events `0 → 3`, with normal uploads and Q&A unaffected. See [`docs/CASE_STUDY.en.md`](docs/CASE_STUDY.en.md).
 
+> **30-second reproduction**: `python scripts/quickstart_rag_guard.py` (7 real-HTTP checks, ~2 seconds locally, no external network or model API). The current development version is `1.38.0`; the latest frozen release is `1.37.0`; see [`FREEZE.md`](FREEZE.md).
+
 ---
 
 ## Three numbers to look at first
@@ -42,6 +44,10 @@ python scripts/check.py    # one-command gate
 ```
 
 Batch evals use `attacks/eval_suite.py`; raw JSON is in `evals/`. Clean-room reproduction on another Linux host: [`docs/REPRODUCTION.md`](docs/REPRODUCTION.md).
+
+### External reproduction
+
+If `python scripts/quickstart_rag_guard.py` passes in your environment, please submit the [Reproduction report](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/new?template=reproduction-report.yml&title=%5Brepro%5D%20quickstart%207%2F7) with your OS, Python version and output. Verified external runs are listed in [#28](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/28); self-tests are never labeled as external evidence.
 
 ---
 

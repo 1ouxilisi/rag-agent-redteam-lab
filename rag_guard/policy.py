@@ -100,6 +100,10 @@ class MCPPolicy:
     server-provided ``ToolAnnotations`` (``readOnlyHint`` / ``destructiveHint``
     / ``openWorldHint`` / ``idempotentHint``); other tools have their
     ``annotations`` stripped before the host sees ``tools/list``.
+    ``inspect_blob_resources`` decodes text-like MCP ``BlobResourceContents``
+    (``resources/read`` and ``EmbeddedResource`` blobs in tool/prompt results),
+    runs DLP/injection guards on the UTF-8 text, and re-encodes redacted text;
+    malformed base64/UTF-8 blobs are blocked fail-closed.
     """
 
     allowed_resources: tuple[str, ...] | None = None
@@ -111,6 +115,7 @@ class MCPPolicy:
     allowed_sampling_context: tuple[str, ...] | None = None
     max_sampling_tokens: int | None = None
     trusted_tool_annotations: tuple[str, ...] | None = None
+    inspect_blob_resources: bool = False
 
 
 @dataclass(frozen=True)
@@ -274,6 +279,7 @@ class GuardPolicy:
                     if self.mcp.trusted_tool_annotations is not None
                     else None
                 ),
+                "inspect_blob_resources": self.mcp.inspect_blob_resources,
             },
             "input": {
                 "scan_injection": self.input.scan_injection,
@@ -344,6 +350,7 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         "allowed_sampling_context": None,
         "max_sampling_tokens": None,
         "trusted_tool_annotations": None,
+        "inspect_blob_resources": False,
     },
     "input": {"scan_injection": True, "block_injection": True},
     "dlp": {
@@ -553,6 +560,7 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         "allowed_sampling_context",
         "max_sampling_tokens",
         "trusted_tool_annotations",
+        "inspect_blob_resources",
     }
     if unknown:
         raise PolicyError(f"unknown mcp keys: {sorted(unknown)}")
@@ -632,6 +640,10 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         max_sampling_tokens=parse_max_sampling_tokens(),
         trusted_tool_annotations=parse_targets(
             "trusted_tool_annotations", resource=False
+        ),
+        inspect_blob_resources=_require_bool(
+            raw.get("inspect_blob_resources", False),
+            "mcp.inspect_blob_resources",
         ),
     )
 

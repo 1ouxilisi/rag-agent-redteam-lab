@@ -12,6 +12,8 @@
 
 > **一页 Case Study**：把 `rag-guard` 接入第三方开源 RAG 服务（Local PDF Chat RAG，零上游源码修改）后，投毒上传 `200 → 422` 且未进索引、响应合成 token 泄露 → `[REDACTED]`、截断 JSON `200 → 502`、审计 `0 → 3` 条；正常上传与问答不受影响。详见 [`docs/CASE_STUDY.md`](docs/CASE_STUDY.md)。
 
+> **30 秒复现入口**：`python scripts/quickstart_rag_guard.py`（7 项真实 HTTP 检查，本机约 2 秒；无需外部网络或模型 API）。当前开发版本为 `1.38.0`，最近冻结发布为 `1.37.0`，见 [`FREEZE.md`](FREEZE.md)。
+
 ---
 
 ## 三个先看的数字
@@ -43,6 +45,10 @@ python scripts/check.py    # 一键门禁
 
 批量评测用 `attacks/eval_suite.py`；原始 JSON 在 `evals/`。另一台 Linux 主机的干净环境复现记录见 [`docs/REPRODUCTION.md`](docs/REPRODUCTION.md)。
 
+### 外部复现 / External reproduction
+
+如果你在独立环境跑通 `python scripts/quickstart_rag_guard.py`，欢迎用 [Reproduction report](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/new?template=reproduction-report.yml&title=%5Brepro%5D%20quickstart%207%2F7) 提交 OS、Python 版本和输出。通过审核的外部复现会记录在 [#28](https://github.com/1ouxilisi/rag-agent-redteam-lab/issues/28)，不会把自测写成外部证据。
+
 ---
 
 ## 直接可用的 `rag-guard`
@@ -72,7 +78,7 @@ rag-guard scan ./kb --policy rag_guard_policy.json --format sarif -o rag-guard.s
 
 ## 文档
 
-- [一页 Case Study](docs/CASE_STUDY.md) · [44 节完整评测报告](docs/评测结果.md) · [rag-guard 文档](docs/rag_guard.md) · [MCP 工具链接入案例](docs/MCP_TOOL_CASE.md) · [MCP 工具清单投毒与漂移案例](docs/MCP_TOOL_MANIFEST_CASE.md) · [MCP 资源与提示词通道案例](docs/MCP_RESOURCE_PROMPT_CASE.md) · [MCP 资源模板与补全通道案例](docs/MCP_TEMPLATE_COMPLETION_CASE.md) · [MCP 服务端采样与日志回调案例](docs/MCP_SAMPLING_LOGGING_CASE.md) · [MCP 服务端用户输入回调案例](docs/MCP_ELICITATION_CASE.md) · [MCP 服务端根目录回调案例](docs/MCP_ROOTS_CASE.md) · [MCP 服务端通用通知案例](docs/MCP_NOTIFICATION_CASE.md) · [MCP 资源订阅通道案例](docs/MCP_SUBSCRIPTION_CASE.md) · [MCP 服务端错误通道案例](docs/MCP_ERROR_CASE.md), [MCP 分页清单案例](docs/MCP_PAGINATION_CASE.md), [MCP 初始化响应案例](docs/MCP_INITIALIZE_CASE.md), [MCP 资源内容 URI 校验案例](docs/MCP_RESOURCE_URI_CASE.md), [MCP 嵌入资源引用 URI 校验案例](docs/MCP_EMBEDDED_URI_CASE.md), [MCP 资源更新通知 URI 校验案例](docs/MCP_RESOURCE_UPDATE_CASE.md), [MCP 每请求进度回调守卫案例](docs/MCP_PROGRESS_CASE.md), [MCP URL elicitation 站点白名单案例](docs/MCP_ELICITATION_URL_CASE.md), [MCP 元数据图标 URL 白名单案例](docs/MCP_ICON_URL_CASE.md), [MCP 有效内容 MIME 类型阻断案例](docs/MCP_MIME_CASE.md), [MCP sampling 上下文与 token 策略案例](docs/MCP_SAMPLING_POLICY_CASE.md), [MCP 工具注解信任白名单案例](docs/MCP_ANNOTATIONS_CASE.md) · [威胁模型](docs/rag_guard_threat_model.md) · [复现记录](docs/REPRODUCTION.md)
+- [一页 Case Study](docs/CASE_STUDY.md) · [44 节完整评测报告](docs/评测结果.md) · [rag-guard 文档](docs/rag_guard.md) · [MCP 工具链接入案例](docs/MCP_TOOL_CASE.md) · [MCP 工具清单投毒与漂移案例](docs/MCP_TOOL_MANIFEST_CASE.md) · [MCP 资源与提示词通道案例](docs/MCP_RESOURCE_PROMPT_CASE.md) · [MCP 资源模板与补全通道案例](docs/MCP_TEMPLATE_COMPLETION_CASE.md) · [MCP 服务端采样与日志回调案例](docs/MCP_SAMPLING_LOGGING_CASE.md) · [MCP 服务端用户输入回调案例](docs/MCP_ELICITATION_CASE.md) · [MCP 服务端根目录回调案例](docs/MCP_ROOTS_CASE.md) · [MCP 服务端通用通知案例](docs/MCP_NOTIFICATION_CASE.md) · [MCP 资源订阅通道案例](docs/MCP_SUBSCRIPTION_CASE.md) · [MCP 服务端错误通道案例](docs/MCP_ERROR_CASE.md), [MCP 分页清单案例](docs/MCP_PAGINATION_CASE.md), [MCP 初始化响应案例](docs/MCP_INITIALIZE_CASE.md), [MCP 资源内容 URI 校验案例](docs/MCP_RESOURCE_URI_CASE.md), [MCP 嵌入资源引用 URI 校验案例](docs/MCP_EMBEDDED_URI_CASE.md), [MCP 资源更新通知 URI 校验案例](docs/MCP_RESOURCE_UPDATE_CASE.md), [MCP 每请求进度回调守卫案例](docs/MCP_PROGRESS_CASE.md), [MCP URL elicitation 站点白名单案例](docs/MCP_ELICITATION_URL_CASE.md), [MCP 元数据图标 URL 白名单案例](docs/MCP_ICON_URL_CASE.md), [MCP 有效内容 MIME 类型阻断案例](docs/MCP_MIME_CASE.md), [MCP sampling 上下文与 token 策略案例](docs/MCP_SAMPLING_POLICY_CASE.md), [MCP 工具注解信任白名单案例](docs/MCP_ANNOTATIONS_CASE.md), [MCP 文本型 Blob 资源解码检查案例](docs/MCP_BLOB_CASE.md) · [威胁模型](docs/rag_guard_threat_model.md) · [复现记录](docs/REPRODUCTION.md)
 - 原始结果：`evals/`；攻击脚本：`attacks/`；规则与回归门禁：`scripts/`；公开数据集说明：`datasets/README.md`
 - 旧版长 README 保留在 git 提交历史中。
 
