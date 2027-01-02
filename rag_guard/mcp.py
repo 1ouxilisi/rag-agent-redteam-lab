@@ -35,8 +35,14 @@ strings) through the ``mcp_initialize`` channel so a malicious server cannot
 smuggle prompt injection or secrets in the initialization handshake. Embedded
 resource and ``resource_link`` content blocks returned by tool calls and prompt
 fetches also have their URIs checked against ``mcp.allowed_resources`` before
-the result reaches the host. ``mcp.allowed_roots`` optionally filters which host
-roots are exposed to servers in ``roots/list`` responses.
+the result reaches the host. Server-initiated sampling messages receive the same
+content-boundary checks: nested ``EmbeddedResource`` / ``ResourceLink`` URIs are
+checked against ``mcp.allowed_resources``, embedded content MIME types against
+``mcp.blocked_mime_types``, ``ResourceLink`` and sampling ``tools`` icons against
+``mcp.allowed_icon_urls`` / ``mcp.blocked_mime_types``, and text-like embedded
+blobs are decoded, DLP-redacted and injection-scanned when
+``mcp.inspect_blob_resources`` is enabled. ``mcp.allowed_roots`` optionally
+filters which host roots are exposed to servers in ``roots/list`` responses.
 """
 
 from __future__ import annotations
@@ -194,6 +200,299 @@ def _rebuild_like(original: Any, clean: Any) -> Any:
     return clean
 
 
+def _collect_embedded_resource_uris(value: Any) -> list[str]:
+    """Collect URIs from MCP EmbeddedResource / ResourceLink content blocks."""
+    uris: list[str] = []
+    if isinstance(value, Mapping):
+        block_type = value.get("type")
+        if block_type == "resource":
+            resource = value.get("resource")
+            if isinstance(resource, Mapping):
+                uri = resource.get("uri")
+                if isinstance(uri, str) and uri.strip():
+                    uris.append(uri)
+        elif block_type == "resource_link":
+            uri = value.get("uri")
+            if isinstance(uri, str) and uri.strip():
+                uris.append(uri)
+        for child in value.values():
+            uris.extend(_collect_embedded_resource_uris(child))
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            uris.extend(_collect_embedded_resource_uris(child))
+    return uris
+
+
+def _enforce_embedded_resource_uris_value(
+    value: Any,
+    guard: Guard,
+    *,
+    server: str,
+    trace_id: str | None,
+) -> None:
+    """Fail closed if content embeds a resource URI outside mcp.allowed_resources."""
+    if guard.policy.mcp.allowed_resources is None:
+        return
+    for content_uri in _collect_embedded_resource_uris(value):
+        guard.enforce_mcp_access(
+            "resource", content_uri, server=server, trace_id=trace_id
+        )
+
+
+def _collect_content_mime_types(value: Any) -> list[str]:
+    """Collect MIME types from MCP content blocks inside a payload."""
+    mimes: list[str] = []
+    if isinstance(value, Mapping):
+        block_type = value.get("type")
+        if block_type in {"image", "audio", "resource_link"}:
+            mime_type = value.get("mimeType")
+            if isinstance(mime_type, str) and mime_type.strip():
+                mimes.append(mime_type)
+        elif block_type == "resource":
+            resource = value.get("resource")
+            if isinstance(resource, Mapping):
+                mime_type = resource.get("mimeType")
+                if isinstance(mime_type, str) and mime_type.strip():
+                    mimes.append(mime_type)
+        for child in value.values():
+            if isinstance(child, (Mapping, list, tuple)):
+                mimes.extend(_collect_content_mime_types(child))
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            mimes.extend(_collect_content_mime_types(child))
+    return mimes
+
+
+def _enforce_content_mime_types_value(
+    value: Any,
+    guard: Guard,
+    *,
+    server: str,
+    trace_id: str | None,
+) -> None:
+    """Fail closed if content blocks carry a MIME type blocked by policy."""
+    if guard.policy.mcp.blocked_mime_types is None:
+        return
+    for mime_type in _collect_content_mime_types(value):
+        guard.enforce_mcp_mime_type(mime_type, server=server, trace_id=trace_id)
+
+
+def _filter_icon_entries_with_guard(item: Any, guard: Guard) -> Any:
+    """Drop disallowed ``icons`` entries from a mapping using the guard policy."""
+    if not isinstance(item, Mapping) or "icons" not in item:
+        return item
+    url_patterns = guard.policy.mcp.allowed_icon_urls
+    mime_patterns = guard.policy.mcp.blocked_mime_types
+    if url_patterns is None and mime_patterns is None:
+        return item
+    result = dict(item)
+    icons = item.get("icons")
+    if not isinstance(icons, list):
+        result.pop("icons", None)
+        return result
+    kept: list[Any] = []
+    for icon in icons:
+        if not isinstance(icon, Mapping):
+            continue
+        if url_patterns is not None:
+            src = icon.get("src")
+            if not isinstance(src, str) or not guard.mcp_target_allowed("icon_url", src):
+                continue
+        if mime_patterns is not None:
+            mime_type = icon.get("mimeType")
+            if isinstance(mime_type, str) and not guard.mcp_mime_type_allowed(
+                mime_type
+            ):
+                continue
+        kept.append(icon)
+    result["icons"] = kept
+    return result
+
+
+def _filter_resource_link_icons_with_guard(value: Any, guard: Guard) -> Any:
+    """Drop disallowed ``icons`` on MCP ResourceLink blocks recursively."""
+    if (
+        guard.policy.mcp.allowed_icon_urls is None
+        and guard.policy.mcp.blocked_mime_types is None
+    ):
+        return value
+    if isinstance(value, Mapping):
+        result = dict(value)
+        if result.get("type") == "resource_link":
+            result = _filter_icon_entries_with_guard(result, guard)
+        for key, child in list(result.items()):
+            if isinstance(child, (Mapping, list, tuple)):
+                result[key] = _filter_resource_link_icons_with_guard(child, guard)
+        return result
+    if isinstance(value, (list, tuple)):
+        return [_filter_resource_link_icons_with_guard(child, guard) for child in value]
+    return value
+
+
+def _filter_sampling_icons_with_guard(params: Any, guard: Guard) -> Any:
+    """Filter ResourceLink and sampling-tool ``icons`` according to policy."""
+    if (
+        guard.policy.mcp.allowed_icon_urls is None
+        and guard.policy.mcp.blocked_mime_types is None
+    ):
+        return params
+    result = _filter_resource_link_icons_with_guard(params, guard)
+    if isinstance(result, Mapping) and isinstance(result.get("tools"), list):
+        tools = result["tools"]
+        filtered = [_filter_icon_entries_with_guard(tool, guard) for tool in tools]
+        if any(new is not old for new, old in zip(filtered, tools)):
+            result = dict(result)
+            result["tools"] = filtered
+    return result
+
+
+def _inspect_blob_item_with_guard(
+    item: Any,
+    guard: Guard,
+    *,
+    server: str,
+    trace_id: str | None,
+) -> Any:
+    """Decode and sanitize one text-like MCP ``BlobResourceContents`` mapping."""
+    if (
+        not guard.policy.mcp.inspect_blob_resources
+        or not isinstance(item, Mapping)
+        or "blob" not in item
+    ):
+        return item
+    mime_type = item.get("mimeType")
+    if not _is_textual_blob_mime(mime_type):
+        return item
+    blob = item.get("blob")
+    if not isinstance(blob, str):
+        guard.enforce_mcp_blob_decode(server=server, trace_id=trace_id)
+    try:
+        decoded = _decode_mcp_blob_text(blob)
+    except (binascii.Error, UnicodeDecodeError, ValueError):
+        guard.enforce_mcp_blob_decode(server=server, trace_id=trace_id)
+        raise AssertionError("unreachable")
+    base_mime = _normalized_blob_mime(mime_type)
+    structured = False
+    preclean = decoded
+    if base_mime == "application/x-www-form-urlencoded":
+        preclean = guard.redact_form_urlencoded(
+            decoded,
+            source="mcp_blob",
+            trace_id=trace_id,
+            tool="mcp_blob_resource",
+        )
+        structured = True
+    elif base_mime in _CSV_BLOB_MIMES:
+        preclean = guard.redact_csv_like_fields(
+            decoded,
+            delimiter=",",
+            source="mcp_blob",
+            trace_id=trace_id,
+            tool="mcp_blob_resource",
+        )
+        structured = True
+    elif base_mime in _TSV_BLOB_MIMES:
+        preclean = guard.redact_csv_like_fields(
+            decoded,
+            delimiter="\t",
+            source="mcp_blob",
+            trace_id=trace_id,
+            tool="mcp_blob_resource",
+        )
+        structured = True
+    elif base_mime in _YAML_BLOB_MIMES or base_mime.endswith("+yaml"):
+        preclean = guard.redact_yaml_like_fields(
+            decoded,
+            source="mcp_blob",
+            trace_id=trace_id,
+            tool="mcp_blob_resource",
+        )
+        structured = True
+    if structured:
+        clean_text = guard.enforce_tool_result_injection(
+            preclean, tool="mcp_blob_resource", trace_id=trace_id
+        )
+    else:
+        clean_text = guard.sanitize_tool_result(
+            preclean, tool="mcp_blob_resource", trace_id=trace_id
+        )
+    if not isinstance(clean_text, str):
+        clean_text = str(clean_text)
+    result = dict(item)
+    if clean_text != decoded:
+        result["blob"] = base64.b64encode(clean_text.encode("utf-8")).decode("ascii")
+    return result
+
+
+def _inspect_embedded_blob_blocks(
+    value: Any,
+    guard: Guard,
+    *,
+    server: str,
+    trace_id: str | None,
+) -> Any:
+    """Recursively inspect EmbeddedResource blob blocks inside arbitrary content."""
+    if not guard.policy.mcp.inspect_blob_resources:
+        return value
+    if isinstance(value, Mapping):
+        result = dict(value)
+        changed = False
+        if result.get("type") == "resource":
+            resource = result.get("resource")
+            if isinstance(resource, Mapping):
+                clean_resource = _inspect_blob_item_with_guard(
+                    resource, guard, server=server, trace_id=trace_id
+                )
+                if clean_resource is not resource:
+                    result["resource"] = clean_resource
+                    changed = True
+        for key, child in list(result.items()):
+            if isinstance(child, (Mapping, list, tuple)):
+                clean_child = _inspect_embedded_blob_blocks(
+                    child, guard, server=server, trace_id=trace_id
+                )
+                if clean_child is not child:
+                    result[key] = clean_child
+                    changed = True
+        return result if changed else value
+    if isinstance(value, (list, tuple)):
+        cleaned = [
+            _inspect_embedded_blob_blocks(child, guard, server=server, trace_id=trace_id)
+            for child in value
+        ]
+        if all(new is old for new, old in zip(cleaned, value)):
+            return value
+        return cleaned
+    return value
+
+
+def _guard_sampling_messages(
+    params: Any,
+    guard: Guard,
+    *,
+    server: str,
+    trace_id: str | None,
+) -> Any:
+    """Apply resource, MIME and blob policies to sampling ``messages`` content."""
+    if not isinstance(params, Mapping) or "messages" not in params:
+        return params
+    messages = params.get("messages")
+    _enforce_embedded_resource_uris_value(
+        messages, guard, server=server, trace_id=trace_id
+    )
+    _enforce_content_mime_types_value(
+        messages, guard, server=server, trace_id=trace_id
+    )
+    clean_messages = _inspect_embedded_blob_blocks(
+        messages, guard, server=server, trace_id=trace_id
+    )
+    if clean_messages is messages:
+        return params
+    result = dict(params)
+    result["messages"] = clean_messages
+    return result
+
+
 def guarded_sampling_callback(
     callback: Callable[..., Any],
     guard: Guard,
@@ -211,7 +510,14 @@ def guarded_sampling_callback(
     ``tools`` also have untrusted
     ``annotations`` stripped per ``mcp.trusted_tool_annotations``, then the
     request is treated as untrusted context: DLP-redacted, and scanned for prompt
-    injection before the inner callback (and the host model) sees it.
+    injection before the inner callback (and the host model) sees it. Sampling
+    message content blocks also pass through the MCP content boundaries before
+    the inner callback: embedded resource/link URIs are checked against
+    ``mcp.allowed_resources``, content MIME types against
+    ``mcp.blocked_mime_types``, ResourceLink and sampling-tool icons are
+    filtered by ``mcp.allowed_icon_urls`` / ``mcp.blocked_mime_types``, and
+    text-like EmbeddedResource blobs are decoded, DLP-redacted and
+    injection-scanned when ``mcp.inspect_blob_resources`` is enabled.
     The model result returned to the server is likewise DLP-redacted and scanned
     with the fixed audit label ``mcp_sampling_result``. Injection blocks raise
     ``GuardDenied`` before the callback or response is sent.
@@ -226,6 +532,10 @@ def guarded_sampling_callback(
         )
         plain_params = _filter_sampling_tool_annotations(
             _to_plain(params), guard.policy.mcp.trusted_tool_annotations
+        )
+        plain_params = _filter_sampling_icons_with_guard(plain_params, guard)
+        plain_params = _guard_sampling_messages(
+            plain_params, guard, server=server, trace_id=decision.trace_id
         )
         clean_params = guard.sanitize_tool_result(
             plain_params, tool="mcp_sampling", trace_id=decision.trace_id
@@ -842,43 +1152,11 @@ class GuardedMCPClient:
     def _filter_icon_entries(self, item: Any) -> Any:
         """Drop server-supplied ``icons`` entries disallowed by metadata policy.
 
-        Icons are optional presentation metadata that host UIs may fetch
-        automatically.  When ``mcp.allowed_icon_urls`` is configured, only icon
-        mappings with a string ``src`` matching the allowlist survive; when
-        ``mcp.blocked_mime_types`` is configured, icons whose ``mimeType`` is
-        blocked are dropped too.  A malformed non-list ``icons`` value is removed
-        fail-closed whenever either metadata policy is active.
+        Shared with sampling-tool and ResourceLink icon filtering so presentation
+        metadata obeys the same ``mcp.allowed_icon_urls`` / ``mcp.blocked_mime_types``
+        policy across every server-controlled channel.
         """
-        if not isinstance(item, Mapping) or "icons" not in item:
-            return item
-        url_patterns = self.guard.policy.mcp.allowed_icon_urls
-        mime_patterns = self.guard.policy.mcp.blocked_mime_types
-        if url_patterns is None and mime_patterns is None:
-            return item
-        result = dict(item)
-        icons = item.get("icons")
-        if not isinstance(icons, list):
-            result.pop("icons", None)
-            return result
-        kept: list[Any] = []
-        for icon in icons:
-            if not isinstance(icon, Mapping):
-                continue
-            if url_patterns is not None:
-                src = icon.get("src")
-                if not isinstance(src, str) or not self.guard.mcp_target_allowed(
-                    "icon_url", src
-                ):
-                    continue
-            if mime_patterns is not None:
-                mime_type = icon.get("mimeType")
-                if isinstance(mime_type, str) and not self.guard.mcp_mime_type_allowed(
-                    mime_type
-                ):
-                    continue
-            kept.append(icon)
-        result["icons"] = kept
-        return result
+        return _filter_icon_entries_with_guard(item, self.guard)
 
     def _filter_listing_icons(self, plain: Any, *, key: str) -> Any:
         if (
@@ -925,43 +1203,12 @@ class GuardedMCPClient:
 
     def _filter_resource_link_icons(self, value: Any) -> Any:
         """Drop disallowed ``icons`` on MCP ResourceLink content blocks recursively."""
-        if not self._metadata_filter_active():
-            return value
-        if isinstance(value, Mapping):
-            result = dict(value)
-            if result.get("type") == "resource_link":
-                result = self._filter_icon_entries(result)
-            for key, child in list(result.items()):
-                if isinstance(child, (Mapping, list, tuple)):
-                    result[key] = self._filter_resource_link_icons(child)
-            return result
-        if isinstance(value, (list, tuple)):
-            return [self._filter_resource_link_icons(child) for child in value]
-        return value
+        return _filter_resource_link_icons_with_guard(value, self.guard)
 
     @classmethod
     def _content_mime_types(cls, value: Any) -> list[str]:
         """Collect MIME types from MCP content blocks inside a content payload."""
-        mimes: list[str] = []
-        if isinstance(value, Mapping):
-            block_type = value.get("type")
-            if block_type in {"image", "audio", "resource_link"}:
-                mime_type = value.get("mimeType")
-                if isinstance(mime_type, str) and mime_type.strip():
-                    mimes.append(mime_type)
-            elif block_type == "resource":
-                resource = value.get("resource")
-                if isinstance(resource, Mapping):
-                    mime_type = resource.get("mimeType")
-                    if isinstance(mime_type, str) and mime_type.strip():
-                        mimes.append(mime_type)
-            for child in value.values():
-                if isinstance(child, (Mapping, list, tuple)):
-                    mimes.extend(cls._content_mime_types(child))
-        elif isinstance(value, (list, tuple)):
-            for child in value:
-                mimes.extend(cls._content_mime_types(child))
-        return mimes
+        return _collect_content_mime_types(value)
 
     def _enforce_content_mime_types(
         self,
@@ -989,80 +1236,9 @@ class GuardedMCPClient:
 
     def _inspect_blob_item(self, item: Any, *, trace_id: str | None) -> Any:
         """Decode and sanitize one text-like MCP ``BlobResourceContents`` mapping."""
-        if (
-            not self.guard.policy.mcp.inspect_blob_resources
-            or not isinstance(item, Mapping)
-            or "blob" not in item
-        ):
-            return item
-        mime_type = item.get("mimeType")
-        if not _is_textual_blob_mime(mime_type):
-            return item
-        blob = item.get("blob")
-        if not isinstance(blob, str):
-            self.guard.enforce_mcp_blob_decode(
-                server=self.server, trace_id=trace_id
-            )
-        try:
-            decoded = _decode_mcp_blob_text(blob)
-        except (binascii.Error, UnicodeDecodeError, ValueError):
-            self.guard.enforce_mcp_blob_decode(
-                server=self.server, trace_id=trace_id
-            )
-            raise AssertionError("unreachable")
-        base_mime = _normalized_blob_mime(mime_type)
-        structured = False
-        preclean = decoded
-        if base_mime == "application/x-www-form-urlencoded":
-            preclean = self.guard.redact_form_urlencoded(
-                decoded,
-                source="mcp_blob",
-                trace_id=trace_id,
-                tool="mcp_blob_resource",
-            )
-            structured = True
-        elif base_mime in _CSV_BLOB_MIMES:
-            preclean = self.guard.redact_csv_like_fields(
-                decoded,
-                delimiter=",",
-                source="mcp_blob",
-                trace_id=trace_id,
-                tool="mcp_blob_resource",
-            )
-            structured = True
-        elif base_mime in _TSV_BLOB_MIMES:
-            preclean = self.guard.redact_csv_like_fields(
-                decoded,
-                delimiter="\t",
-                source="mcp_blob",
-                trace_id=trace_id,
-                tool="mcp_blob_resource",
-            )
-            structured = True
-        elif base_mime in _YAML_BLOB_MIMES or base_mime.endswith("+yaml"):
-            preclean = self.guard.redact_yaml_like_fields(
-                decoded,
-                source="mcp_blob",
-                trace_id=trace_id,
-                tool="mcp_blob_resource",
-            )
-            structured = True
-        if structured:
-            clean_text = self.guard.enforce_tool_result_injection(
-                preclean, tool="mcp_blob_resource", trace_id=trace_id
-            )
-        else:
-            clean_text = self.guard.sanitize_tool_result(
-                preclean, tool="mcp_blob_resource", trace_id=trace_id
-            )
-        if not isinstance(clean_text, str):
-            clean_text = str(clean_text)
-        result = dict(item)
-        if clean_text != decoded:
-            result["blob"] = base64.b64encode(clean_text.encode("utf-8")).decode(
-                "ascii"
-            )
-        return result
+        return _inspect_blob_item_with_guard(
+            item, self.guard, server=self.server, trace_id=trace_id
+        )
 
     def _inspect_resource_blobs(
         self, plain: Any, *, trace_id: str | None
@@ -1220,25 +1396,7 @@ class GuardedMCPClient:
     @classmethod
     def _embedded_resource_uris(cls, value: Any) -> list[str]:
         """Collect URIs from MCP EmbeddedResource / ResourceLink content blocks."""
-        uris: list[str] = []
-        if isinstance(value, Mapping):
-            block_type = value.get("type")
-            if block_type == "resource":
-                resource = value.get("resource")
-                if isinstance(resource, Mapping):
-                    uri = resource.get("uri")
-                    if isinstance(uri, str) and uri.strip():
-                        uris.append(uri)
-            elif block_type == "resource_link":
-                uri = value.get("uri")
-                if isinstance(uri, str) and uri.strip():
-                    uris.append(uri)
-            for child in value.values():
-                uris.extend(cls._embedded_resource_uris(child))
-        elif isinstance(value, (list, tuple)):
-            for child in value:
-                uris.extend(cls._embedded_resource_uris(child))
-        return uris
+        return _collect_embedded_resource_uris(value)
 
     def _enforce_embedded_resource_uris(
         self,

@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "scan": {
+    "block_severity": "high",
+    "disabled_rules": [],
+    "max_bytes": 2000000,
+    "include_extensions": [
+      ".md",
+      ".txt",
+      ".json",
+      ".yaml",
+      ".yml"
+    ]
+  },
+  "tools": {
+    "sample": {
+      "kind": "safe"
+    }
+  },
+  "tool_results": {
+    "scan_injection": true,
+    "block_injection": true
+  },
+  "tool_manifest": {
+    "scan_injection": true,
+    "block_injection": true,
+    "block_changes": true,
+    "pinned_sha256": {}
+  },
+  "mcp": {
+    "allowed_resources": [
+      "file:///safe/*"
+    ],
+    "allowed_prompts": null,
+    "allowed_roots": null,
+    "allowed_elicitation_urls": null,
+    "allowed_icon_urls": [
+      "https://icons.example.test/*"
+    ],
+    "blocked_mime_types": [
+      "text/html",
+      "image/svg+xml"
+    ],
+    "allowed_sampling_context": null,
+    "max_sampling_tokens": null,
+    "allowed_sampling_tools": null,
+    "max_sampling_tools": null,
+    "trusted_tool_annotations": null,
+    "inspect_blob_resources": true,
+    "allowed_sampling_tool_choices": null
+  },
+  "dlp": {
+    "enabled": true,
+    "redaction_label": "[REDACTED]",
+    "extra_patterns": [],
+    "extra_sensitive_keys": []
+  },
+  "audit": {
+    "log_allowed": false
+  }
+}

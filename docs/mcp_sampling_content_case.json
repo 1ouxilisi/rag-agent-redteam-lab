@@ -1,0 +1,120 @@
+{
+  "generated_at": "2027-01-02T11:58:01.133136+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.41.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_sampling_content_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)"
+  },
+  "policy": "examples/rag_guard_mcp_sampling_content_policy.json",
+  "cases": {
+    "text_allowed": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 1,
+      "delivered_icon_srcs": [],
+      "delivered_resource_links": 0
+    },
+    "allowed_content": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 2,
+      "delivered_icon_srcs": [
+        "https://icons.example.test/safe.png"
+      ],
+      "delivered_resource_links": 1
+    },
+    "resource_uri_blocked": {
+      "outcome": "sampling_error:McpError:-32602",
+      "callback_called": false,
+      "callback_count": 2,
+      "delivered_icon_srcs": [],
+      "delivered_resource_links": 0
+    },
+    "mime_blocked": {
+      "outcome": "sampling_error:McpError:-32602",
+      "callback_called": false,
+      "callback_count": 2,
+      "delivered_icon_srcs": [],
+      "delivered_resource_links": 0
+    },
+    "blob_redacted": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 3,
+      "delivered_icon_srcs": [],
+      "delivered_resource_links": 0,
+      "delivered_blob": {
+        "decoded_text": "{\"password\": \"[REDACTED]\", \"note\": \"keep\"}",
+        "contains_hunter2": false,
+        "contains_redacted": true,
+        "contains_keep": true
+      }
+    },
+    "blob_injection_blocked": {
+      "outcome": "sampling_error:McpError:-32602",
+      "callback_called": false,
+      "callback_count": 3,
+      "delivered_icon_srcs": [],
+      "delivered_resource_links": 0
+    },
+    "recovery": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 4,
+      "delivered_icon_srcs": [],
+      "delivered_resource_links": 0
+    },
+    "callback_count": 4,
+    "audit": {
+      "event_counts": {
+        "mcp_access_denied": 2,
+        "dlp_redaction": 1,
+        "tool_output_blocked": 1
+      },
+      "denied_servers": [
+        "fixture-sampling-content"
+      ],
+      "denied_kinds": [
+        "mime_type",
+        "resource"
+      ],
+      "denied_codes": [
+        "mime_type_blocked",
+        "resource_not_allowed"
+      ],
+      "denied_trace_ids": [
+        "mscc-sampling"
+      ],
+      "tool_output_blocked_tools": [
+        "mcp_blob_resource"
+      ],
+      "raw_resource_uri_in_audit": false,
+      "raw_blocked_mime_in_audit": false,
+      "raw_secret_in_audit": false,
+      "raw_injection_in_audit": false
+    }
+  },
+  "summary": {
+    "text_allowed": "ok",
+    "allowed_content": "ok",
+    "resource_uri_blocked": "blocked_before_callback",
+    "mime_blocked": "blocked_before_callback",
+    "blob_redacted": "redacted_in_callback",
+    "blob_injection_blocked": "blocked_before_callback",
+    "recovery": "ok",
+    "callback_calls": 4,
+    "audit_mcp_access_denied": 2,
+    "audit_tool_output_blocked": 1,
+    "raw_content_in_audit": false
+  },
+  "notes": [
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio server-initiated sampling/createMessage requests whose messages contain a tool_result content block with server-controlled embedded resources, resource links, images and text-like blobs.",
+    "mcp.allowed_resources, mcp.blocked_mime_types, mcp.allowed_icon_urls and mcp.inspect_blob_resources are enforced on sampling message content before the host callback: disallowed embedded resource URIs, blocked MIME types and injecting blobs fail closed as MCP sampling errors; ResourceLink icons are filtered; credential fields inside text-like blobs are redacted and re-encoded.",
+    "Denials audit mcp_access_denied (kind resource / mime_type) and tool_output_blocked without raw URIs, MIME types, secrets or injection text; the MCP session remains usable for a recovery sampling request."
+  ]
+}
