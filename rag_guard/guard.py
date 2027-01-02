@@ -963,25 +963,32 @@ class Guard:
 
         ``mcp.allowed_sampling_context`` limits the request ``includeContext`` field
         (missing is treated as ``none``); ``mcp.max_sampling_tokens`` caps the
-        positive integer ``maxTokens``; ``mcp.allowed_sampling_tools`` optionally
-        allowlists server-supplied sampling tool names and ``mcp.max_sampling_tools``
-        caps their count; ``mcp.allowed_sampling_tool_choices`` restricts the
-        server-supplied ``toolChoice.mode`` (missing ``toolChoice`` or mode defaults
-        to ``auto``). Denials audit ``mcp_access_denied`` with kind
-        ``sampling_context`` / ``sampling_tokens`` / ``sampling_tools`` /
-        ``sampling_tool_choice`` without logging raw request payloads and raise
-        ``GuardDenied`` before the host sampling callback runs.
+        positive integer ``maxTokens``; ``mcp.max_sampling_messages`` caps the
+        count of ``messages`` entries; ``mcp.max_sampling_request_bytes`` caps
+        the canonical compact UTF-8 JSON size of the full request payload;
+        ``mcp.allowed_sampling_tools`` optionally allowlists server-supplied
+        sampling tool names and ``mcp.max_sampling_tools`` caps their count;
+        ``mcp.allowed_sampling_tool_choices`` restricts the server-supplied
+        ``toolChoice.mode`` (missing ``toolChoice`` or mode defaults to ``auto``).
+        Denials audit ``mcp_access_denied`` with kind ``sampling_context`` /
+        ``sampling_tokens`` / ``sampling_messages`` / ``sampling_request`` /
+        ``sampling_tools`` / ``sampling_tool_choice`` without logging raw request
+        payloads and raise ``GuardDenied`` before the host sampling callback runs.
         """
         trace = trace_id or uuid.uuid4().hex
         policy = self.policy.mcp
         context_allowed = policy.allowed_sampling_context
         max_tokens_limit = policy.max_sampling_tokens
+        max_messages_limit = policy.max_sampling_messages
+        max_request_bytes_limit = policy.max_sampling_request_bytes
         allowed_tools = policy.allowed_sampling_tools
         max_tools_limit = policy.max_sampling_tools
         allowed_tool_choices = policy.allowed_sampling_tool_choices
         if (
             context_allowed is None
             and max_tokens_limit is None
+            and max_messages_limit is None
+            and max_request_bytes_limit is None
             and allowed_tools is None
             and max_tools_limit is None
             and allowed_tool_choices is None
@@ -1046,6 +1053,36 @@ class Guard:
                     "sampling_tokens",
                     "sampling_tokens_blocked",
                     "MCP sampling maxTokens is invalid or exceeds policy limit",
+                )
+        if max_messages_limit is not None:
+            raw_messages = plain.get("messages") if isinstance(params, Mapping) else None
+            if not isinstance(raw_messages, list) or len(raw_messages) > max_messages_limit:
+                raise deny(
+                    "sampling_messages",
+                    "sampling_messages_blocked",
+                    "MCP sampling messages list is invalid or exceeds policy limit",
+                )
+        if max_request_bytes_limit is not None:
+            if not isinstance(params, Mapping):
+                raise deny(
+                    "sampling_request",
+                    "sampling_request_blocked",
+                    "MCP sampling request is invalid or exceeds policy size limit",
+                )
+            try:
+                encoded_request = json.dumps(
+                    plain,
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                    default=str,
+                ).encode("utf-8")
+            except (TypeError, ValueError, RecursionError):
+                encoded_request = None
+            if encoded_request is None or len(encoded_request) > max_request_bytes_limit:
+                raise deny(
+                    "sampling_request",
+                    "sampling_request_blocked",
+                    "MCP sampling request is invalid or exceeds policy size limit",
                 )
         if allowed_tools is not None or max_tools_limit is not None:
             raw_tools = plain.get("tools")

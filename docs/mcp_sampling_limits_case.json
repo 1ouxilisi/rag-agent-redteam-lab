@@ -1,0 +1,106 @@
+{
+  "generated_at": "2027-01-02T12:38:14.872274+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.43.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_sampling_limits_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)"
+  },
+  "policy": "examples/rag_guard_mcp_sampling_limits_policy.json",
+  "cases": {
+    "normal_allowed": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 1,
+      "delivered_message_count": 1,
+      "delivered_has_system_prompt": false
+    },
+    "two_messages_allowed": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 2,
+      "delivered_message_count": 2,
+      "delivered_has_system_prompt": false
+    },
+    "too_many_blocked": {
+      "outcome": "sampling_error:McpError:-32602",
+      "callback_called": false,
+      "callback_count": 2,
+      "delivered_message_count": null,
+      "delivered_has_system_prompt": false
+    },
+    "oversized_message_blocked": {
+      "outcome": "sampling_error:McpError:-32602",
+      "callback_called": false,
+      "callback_count": 2,
+      "delivered_message_count": null,
+      "delivered_has_system_prompt": false
+    },
+    "oversized_system_prompt_blocked": {
+      "outcome": "sampling_error:McpError:-32602",
+      "callback_called": false,
+      "callback_count": 2,
+      "delivered_message_count": null,
+      "delivered_has_system_prompt": false
+    },
+    "recovery": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 3,
+      "delivered_message_count": 1,
+      "delivered_has_system_prompt": false
+    },
+    "callback_count": 3,
+    "audit": {
+      "event_counts": {
+        "mcp_access_denied": 3
+      },
+      "denied_servers": [
+        "fixture-sampling-limits"
+      ],
+      "denied_kinds": [
+        "sampling_messages",
+        "sampling_request"
+      ],
+      "denied_codes": [
+        "sampling_messages_blocked",
+        "sampling_request_blocked"
+      ],
+      "denied_kind_counts": {
+        "sampling_messages": 1,
+        "sampling_request": 2
+      },
+      "denied_code_counts": {
+        "sampling_messages_blocked": 1,
+        "sampling_request_blocked": 2
+      },
+      "denied_trace_ids": [
+        "mslc-sampling"
+      ],
+      "raw_messages_key_in_audit": false,
+      "raw_system_prompt_key_in_audit": false,
+      "raw_oversize_marker_in_audit": false,
+      "raw_system_marker_in_audit": false
+    }
+  },
+  "summary": {
+    "normal_allowed": "allowed",
+    "two_messages_allowed": "allowed",
+    "too_many_blocked": "rejected_before_callback",
+    "oversized_message_blocked": "rejected_before_callback",
+    "oversized_system_prompt_blocked": "rejected_before_callback",
+    "recovery": "allowed",
+    "callback_calls": 3,
+    "audit_mcp_access_denied": 3,
+    "raw_sampling_payload_in_audit": false
+  },
+  "notes": [
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio server-initiated sampling/createMessage requests with normal one/two-message inputs, a three-message request, a single huge message text, a small message with a huge systemPrompt, and a recovery request.",
+    "mcp.max_sampling_messages=2 caps the number of messages before the host callback; mcp.max_sampling_request_bytes=400 caps the compact UTF-8 JSON size of the whole sampling request payload (including systemPrompt), rejecting oversized requests before the host callback while keeping ordinary requests intact.",
+    "Denials audit mcp_access_denied with kind sampling_messages / sampling_request and fixed codes sampling_messages_blocked / sampling_request_blocked without raw messages, systemPrompt or oversize markers; the MCP session remains usable for a recovery sampling request."
+  ]
+}

@@ -95,7 +95,10 @@ class MCPPolicy:
     ``sampling/createMessage`` ``includeContext`` values (``none``, ``thisServer``,
     ``allServers``; a missing value is treated as ``none``), and
     ``max_sampling_tokens`` caps the request ``maxTokens`` before the host
-    sampling callback runs. ``allowed_sampling_tools`` optionally allowlists the
+    sampling callback runs. ``max_sampling_messages`` caps the number of
+    server-supplied sampling ``messages`` and ``max_sampling_request_bytes``
+    caps the canonical compact UTF-8 JSON size of the full sampling request.
+    ``allowed_sampling_tools`` optionally allowlists the
     exact tool names a server may supply in ``sampling/createMessage`` ``tools``
     (an empty tuple denies all server-supplied sampling tools), and
     ``max_sampling_tools`` caps the tool count; malformed, duplicate, unknown or
@@ -121,6 +124,8 @@ class MCPPolicy:
     blocked_mime_types: tuple[str, ...] | None = None
     allowed_sampling_context: tuple[str, ...] | None = None
     max_sampling_tokens: int | None = None
+    max_sampling_messages: int | None = None
+    max_sampling_request_bytes: int | None = None
     allowed_sampling_tools: tuple[str, ...] | None = None
     max_sampling_tools: int | None = None
     allowed_sampling_tool_choices: tuple[str, ...] | None = None
@@ -284,6 +289,8 @@ class GuardPolicy:
                     else None
                 ),
                 "max_sampling_tokens": self.mcp.max_sampling_tokens,
+                "max_sampling_messages": self.mcp.max_sampling_messages,
+                "max_sampling_request_bytes": self.mcp.max_sampling_request_bytes,
                 "allowed_sampling_tools": (
                     list(self.mcp.allowed_sampling_tools)
                     if self.mcp.allowed_sampling_tools is not None
@@ -370,6 +377,8 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         "blocked_mime_types": None,
         "allowed_sampling_context": None,
         "max_sampling_tokens": None,
+        "max_sampling_messages": None,
+        "max_sampling_request_bytes": None,
         "allowed_sampling_tools": None,
         "max_sampling_tools": None,
         "allowed_sampling_tool_choices": None,
@@ -583,6 +592,8 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         "blocked_mime_types",
         "allowed_sampling_context",
         "max_sampling_tokens",
+        "max_sampling_messages",
+        "max_sampling_request_bytes",
         "allowed_sampling_tools",
         "max_sampling_tools",
         "allowed_sampling_tool_choices",
@@ -677,6 +688,8 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         blocked_mime_types=parse_mime_types("blocked_mime_types"),
         allowed_sampling_context=parse_sampling_context(),
         max_sampling_tokens=parse_positive_int("max_sampling_tokens"),
+        max_sampling_messages=parse_positive_int("max_sampling_messages"),
+        max_sampling_request_bytes=parse_positive_int("max_sampling_request_bytes"),
         allowed_sampling_tools=parse_targets(
             "allowed_sampling_tools", resource=False
         ),

@@ -553,6 +553,8 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertIsNone(default.mcp.blocked_mime_types)
         self.assertIsNone(default.mcp.allowed_sampling_context)
         self.assertIsNone(default.mcp.max_sampling_tokens)
+        self.assertIsNone(default.mcp.max_sampling_messages)
+        self.assertIsNone(default.mcp.max_sampling_request_bytes)
         self.assertIsNone(default.mcp.allowed_sampling_tools)
         self.assertIsNone(default.mcp.max_sampling_tools)
         self.assertIsNone(default.mcp.allowed_sampling_tool_choices)
@@ -569,6 +571,8 @@ class TestPolicyAndDLP(unittest.TestCase):
                 "blocked_mime_types": None,
                 "allowed_sampling_context": None,
                 "max_sampling_tokens": None,
+                "max_sampling_messages": None,
+                "max_sampling_request_bytes": None,
                 "allowed_sampling_tools": None,
                 "max_sampling_tools": None,
                 "allowed_sampling_tool_choices": None,
@@ -600,6 +604,8 @@ class TestPolicyAndDLP(unittest.TestCase):
             ],
             "allowed_sampling_context": ["thisServer", "none", "thisServer"],
             "max_sampling_tokens": 128,
+            "max_sampling_messages": 4,
+            "max_sampling_request_bytes": 2048,
             "allowed_sampling_tools": ["trusted_read", "sampling_tool", "trusted_read"],
             "max_sampling_tools": 2,
             "allowed_sampling_tool_choices": ["required", "auto", "auto"],
@@ -626,6 +632,8 @@ class TestPolicyAndDLP(unittest.TestCase):
             parsed.mcp.allowed_sampling_context, ("none", "thisServer")
         )
         self.assertEqual(parsed.mcp.max_sampling_tokens, 128)
+        self.assertEqual(parsed.mcp.max_sampling_messages, 4)
+        self.assertEqual(parsed.mcp.max_sampling_request_bytes, 2048)
         self.assertEqual(
             parsed.mcp.allowed_sampling_tools, ("sampling_tool", "trusted_read")
         )
@@ -646,6 +654,8 @@ class TestPolicyAndDLP(unittest.TestCase):
                 "blocked_mime_types": ["image/svg+xml", "text/html"],
                 "allowed_sampling_context": ["none", "thisServer"],
                 "max_sampling_tokens": 128,
+                "max_sampling_messages": 4,
+                "max_sampling_request_bytes": 2048,
                 "allowed_sampling_tools": ["sampling_tool", "trusted_read"],
                 "max_sampling_tools": 2,
                 "allowed_sampling_tool_choices": ["auto", "required"],
@@ -664,6 +674,8 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertIsNone(parsed.mcp.blocked_mime_types)
         self.assertIsNone(parsed.mcp.allowed_sampling_context)
         self.assertIsNone(parsed.mcp.max_sampling_tokens)
+        self.assertIsNone(parsed.mcp.max_sampling_messages)
+        self.assertIsNone(parsed.mcp.max_sampling_request_bytes)
         self.assertIsNone(parsed.mcp.allowed_sampling_tools)
         self.assertIsNone(parsed.mcp.max_sampling_tools)
         self.assertIsNone(parsed.mcp.allowed_sampling_tool_choices)
@@ -715,6 +727,16 @@ class TestPolicyAndDLP(unittest.TestCase):
             {"max_sampling_tokens": -5},
             {"max_sampling_tokens": "64"},
             {"max_sampling_tokens": 1.5},
+            {"max_sampling_messages": True},
+            {"max_sampling_messages": 0},
+            {"max_sampling_messages": -1},
+            {"max_sampling_messages": "2"},
+            {"max_sampling_messages": 1.5},
+            {"max_sampling_request_bytes": True},
+            {"max_sampling_request_bytes": 0},
+            {"max_sampling_request_bytes": -1},
+            {"max_sampling_request_bytes": "512"},
+            {"max_sampling_request_bytes": 1.5},
             {"allowed_sampling_tools": "trusted_read"},
             {"allowed_sampling_tools": [""]},
             {"allowed_sampling_tools": ["bad name"]},
@@ -3419,6 +3441,185 @@ class TestGuardedMCPCallbacks(unittest.TestCase):
             )
         self.assertEqual(ctx.exception.decision.code, "sampling_tool_choice_blocked")
         self.assertEqual(len(empty_seen), 0)
+
+    def test_guarded_sampling_callback_enforces_request_volume_policy(self):
+        policy_dict = copy.deepcopy(_policy_dict(self.tmp))
+        policy_dict["mcp"].update(
+            {
+                "max_sampling_messages": 2,
+                "max_sampling_request_bytes": 400,
+            }
+        )
+        guard = Guard(
+            policy=GuardPolicy.from_dict(policy_dict, base_dir=self.tmp),
+            audit_path=self.audit,
+            base_dir=self.tmp,
+        )
+        seen = []
+
+        async def sampler(_context, params):
+            seen.append(params)
+            return _CallbackModel(
+                {"role": "assistant", "content": {"type": "text", "text": "normal reply"}}
+            )
+
+        wrapped = guarded_sampling_callback(
+            sampler,
+            guard,
+            trace_id="t-sampling-volume",
+            server="fixture-sampling-volume",
+        )
+
+        def message(text):
+            return {"role": "user", "content": {"type": "text", "text": text}}
+
+        def params(messages=None, **extra):
+            payload = {}
+            if messages is not None:
+                payload["messages"] = messages
+            payload.update(extra)
+            return _CallbackModel(payload)
+
+        allowed_cases = [
+            ("one_message", params([message("hello")], maxTokens=32)),
+            ("two_messages", params([message("one"), message("two")])),
+            (
+                "small_system_prompt",
+                params([message("hello")], systemPrompt="small system prompt"),
+            ),
+        ]
+        for label, payload in allowed_cases:
+            with self.subTest(allowed=label):
+                result = asyncio.run(wrapped(None, payload))
+                self.assertEqual(result.payload["content"]["text"], "normal reply")
+        self.assertEqual(len(seen), 3)
+
+        oversized_text = "OVERSIZE_MARKER_" + "x" * 500
+        blocked_cases = [
+            (
+                "too_many_messages",
+                params([message("a"), message("b"), message("c")]),
+                "sampling_messages_blocked",
+                "sampling_messages",
+            ),
+            ("missing_messages", params(maxTokens=32), "sampling_messages_blocked", "sampling_messages"),
+            (
+                "non_list_messages",
+                params("not-a-list"),
+                "sampling_messages_blocked",
+                "sampling_messages",
+            ),
+            (
+                "oversized_message_text",
+                params([message(oversized_text)]),
+                "sampling_request_blocked",
+                "sampling_request",
+            ),
+            (
+                "oversized_system_prompt",
+                params(
+                    [message("small")],
+                    systemPrompt="SYSTEM_MARKER_" + "s" * 500,
+                ),
+                "sampling_request_blocked",
+                "sampling_request",
+            ),
+        ]
+        before = len(seen)
+        for label, payload, code, kind in blocked_cases:
+            with self.subTest(blocked=label):
+                with self.assertRaises(GuardDenied) as ctx:
+                    asyncio.run(wrapped(None, payload))
+                self.assertEqual(ctx.exception.decision.code, code)
+                self.assertEqual(ctx.exception.decision.tool, "mcp_sampling")
+                self.assertEqual(len(seen), before)
+
+        cyclic = {"messages": [message("cyclic")]}
+        cyclic["self"] = cyclic
+        with self.assertRaises(GuardDenied) as ctx:
+            guard.enforce_mcp_sampling(
+                cyclic,
+                server="fixture-sampling-volume",
+                trace_id="t-sampling-volume-cyclic",
+            )
+        self.assertEqual(ctx.exception.decision.code, "sampling_request_blocked")
+
+        result = asyncio.run(wrapped(None, params([message("recovery")])))
+        self.assertEqual(result.payload["content"]["text"], "normal reply")
+        self.assertEqual(len(seen), before + 1)
+
+        events = self._events()
+        denied = [e for e in events if e.get("event") == "mcp_access_denied"]
+        self.assertEqual(len(denied), len(blocked_cases) + 1)
+        self.assertEqual(
+            {e["code"] for e in denied},
+            {"sampling_messages_blocked", "sampling_request_blocked"},
+        )
+        self.assertEqual(
+            {e["kind"] for e in denied},
+            {"sampling_messages", "sampling_request"},
+        )
+        self.assertEqual(
+            {e["server"] for e in denied}, {"fixture-sampling-volume"}
+        )
+        self.assertEqual(
+            {e["trace_id"] for e in denied},
+            {"t-sampling-volume", "t-sampling-volume-cyclic"},
+        )
+        raw_audit = self.audit.read_text(encoding="utf-8")
+        self.assertNotIn("OVERSIZE_MARKER_", raw_audit)
+        self.assertNotIn("SYSTEM_MARKER_", raw_audit)
+
+        boundary_payload = {
+            "messages": [message("boundary")],
+            "maxTokens": 32,
+        }
+        boundary_bytes = len(
+            json.dumps(
+                boundary_payload,
+                ensure_ascii=False,
+                separators=(",", ":"),
+                default=str,
+            ).encode("utf-8")
+        )
+        for limit, allowed in ((boundary_bytes, True), (boundary_bytes - 1, False)):
+            with self.subTest(boundary_limit=limit):
+                boundary_policy = copy.deepcopy(_policy_dict(self.tmp))
+                boundary_policy["mcp"].update(
+                    {
+                        "max_sampling_messages": 1,
+                        "max_sampling_request_bytes": limit,
+                    }
+                )
+                boundary_guard = Guard(
+                    policy=GuardPolicy.from_dict(boundary_policy, base_dir=self.tmp),
+                    audit_path=self.tmp / f"audit-volume-{limit}.jsonl",
+                    base_dir=self.tmp,
+                )
+                boundary_seen = []
+
+                async def boundary_sampler(_context, boundary_params):
+                    boundary_seen.append(boundary_params)
+                    return _CallbackModel(
+                        {
+                            "role": "assistant",
+                            "content": {"type": "text", "text": "boundary reply"},
+                        }
+                    )
+
+                boundary_wrapped = guarded_sampling_callback(
+                    boundary_sampler, boundary_guard
+                )
+                payload = _CallbackModel(copy.deepcopy(boundary_payload))
+                if allowed:
+                    result = asyncio.run(boundary_wrapped(None, payload))
+                    self.assertEqual(result.payload["content"]["text"], "boundary reply")
+                    self.assertEqual(len(boundary_seen), 1)
+                else:
+                    with self.assertRaises(GuardDenied) as ctx:
+                        asyncio.run(boundary_wrapped(None, payload))
+                    self.assertEqual(ctx.exception.decision.code, "sampling_request_blocked")
+                    self.assertEqual(len(boundary_seen), 0)
 
     def test_guarded_sampling_callback_enforces_message_content_policies(self):
         import base64

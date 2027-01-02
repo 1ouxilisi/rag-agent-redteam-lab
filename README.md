@@ -12,7 +12,7 @@
 
 > **一页 Case Study**：把 `rag-guard` 接入第三方开源 RAG 服务（Local PDF Chat RAG，零上游源码修改）后，投毒上传 `200 → 422` 且未进索引、响应合成 token 泄露 → `[REDACTED]`、截断 JSON `200 → 502`、审计 `0 → 3` 条；正常上传与问答不受影响。详见 [`docs/CASE_STUDY.md`](docs/CASE_STUDY.md)。
 
-> **当前发布**：`rag-guard-v1.42.0`（2027-01-02，[Release](https://github.com/1ouxilisi/rag-agent-redteam-lab/releases/tag/rag-guard-v1.42.0) · [说明](docs/RELEASE_NOTES.md)）；评测冻结基线为 `1.37.0`，见 [`FREEZE.md`](FREEZE.md)。
+> **当前发布**：`rag-guard-v1.43.0`（2027-01-02，[Release](https://github.com/1ouxilisi/rag-agent-redteam-lab/releases/tag/rag-guard-v1.43.0) · [说明](docs/RELEASE_NOTES.md)）；评测冻结基线为 `1.37.0`，见 [`FREEZE.md`](FREEZE.md)。
 
 ---
 
@@ -97,7 +97,7 @@ rag-guard scan ./kb --policy rag_guard_policy.json --format sarif -o rag-guard.s
 - 知识库入库扫描：隐藏提示注入、工具调用、两步外带、编码 / 零宽 / HTML 注释 / Markdown alt / 代码块 / 表格等承载；支持退出码 2、JSON 与 SARIF 2.1.0。
 - 运行时工具防护：`read_file` / `list_dir` 路径白名单，`http_get` 域名 / 路径 / query 白名单，未知工具默认拒绝；工具结果在返回模型前做 DLP 与提示注入扫描（默认阻断，可通过 `tool_results` 策略降级为审计或关闭）。
 - 输出 DLP + 审计：JSON / 文本 / YAML / SSE / NDJSON 等输出脱敏，JSONL 审计含 `trace_id`、规则、决定。
-- 告警闭环：滑动窗口阈值、冷却去重、HMAC-SHA256 Webhook 签名、失败重试与状态回滚；v1.24.0 增加本地持久化发件箱、幂等 `alert_id`、指数退避、死信与 `alerts outbox list/retry/purge` 手动补偿；v1.29.0 增加积压统计、Prometheus 指标、单条检查、时间窗导出、保留期清理与 pending 删除确认；v1.32.0 增加 v2 Webhook 签名、时间戳窗口、nonce 防重放、密钥轮换和接收端验签示例；v1.33.0 增加退避上限、抖动、`Retry-After`、结构化尝试记录和业务 `alert_id` 幂等去重；v1.34.0 增加 MCP sampling 上下文与 token 策略；v1.35.0 增加 MCP 工具注解信任白名单；v1.36.0 将集群状态接入管理后台，并让告警扫描、发件箱补偿支持 Leader 单写者与共享幂等预留；v1.39.0 增加 MCP sampling 工具允许清单/数量上限与 sampling 工具注解过滤；v1.40.0 增加 MCP sampling toolChoice 模式策略；v1.41.0 增加 MCP sampling 消息内嵌内容块守卫（资源 URI/MIME/图标过滤与文本型 blob 解码脱敏）；v1.42.0 增加 MCP logging 通知内容块守卫（日志 `data` 内的资源 URI/MIME/图标过滤与文本型 blob 解码脱敏，拒绝静默丢弃并归属 `server`）。
+- 告警闭环：滑动窗口阈值、冷却去重、HMAC-SHA256 Webhook 签名、失败重试与状态回滚；v1.24.0 增加本地持久化发件箱、幂等 `alert_id`、指数退避、死信与 `alerts outbox list/retry/purge` 手动补偿；v1.29.0 增加积压统计、Prometheus 指标、单条检查、时间窗导出、保留期清理与 pending 删除确认；v1.32.0 增加 v2 Webhook 签名、时间戳窗口、nonce 防重放、密钥轮换和接收端验签示例；v1.33.0 增加退避上限、抖动、`Retry-After`、结构化尝试记录和业务 `alert_id` 幂等去重；v1.34.0 增加 MCP sampling 上下文与 token 策略；v1.35.0 增加 MCP 工具注解信任白名单；v1.36.0 将集群状态接入管理后台，并让告警扫描、发件箱补偿支持 Leader 单写者与共享幂等预留；v1.39.0 增加 MCP sampling 工具允许清单/数量上限与 sampling 工具注解过滤；v1.40.0 增加 MCP sampling toolChoice 模式策略；v1.41.0 增加 MCP sampling 消息内嵌内容块守卫（资源 URI/MIME/图标过滤与文本型 blob 解码脱敏）；v1.42.0 增加 MCP logging 通知内容块守卫（日志 `data` 内的资源 URI/MIME/图标过滤与文本型 blob 解码脱敏，拒绝静默丢弃并归属 `server`）；v1.43.0 增加 MCP sampling 请求规模上限（`mcp.max_sampling_messages` 与 `mcp.max_sampling_request_bytes` 在宿主回调前拒绝超量消息或超大请求体积并审计）。
 - 接入形态：`rag-guard` CLI、Python SDK、ASGI / WSGI 中间件。详见 [`docs/rag_guard.md`](docs/rag_guard.md)。
 
 ---
@@ -135,7 +135,7 @@ rag-guard scan ./kb --policy rag_guard_policy.json --format sarif -o rag-guard.s
 - 原始结果：`evals/`；攻击脚本：`attacks/`；规则与回归门禁：`scripts/`；公开数据集说明：`datasets/README.md`
 
 <details>
-<summary><strong>MCP 专项案例索引（另 26 篇；工具链接入案例见上）</strong></summary>
+<summary><strong>MCP 专项案例索引（另 27 篇；工具链接入案例见上）</strong></summary>
 
 - [MCP 工具清单投毒与漂移](docs/MCP_TOOL_MANIFEST_CASE.md) · [工具调用攻击链](docs/MCP_ATTACK_CHAIN_CASE.md) · [资源与提示词通道](docs/MCP_RESOURCE_PROMPT_CASE.md)
 - [资源模板与补全通道](docs/MCP_TEMPLATE_COMPLETION_CASE.md) · [服务端采样与日志回调](docs/MCP_SAMPLING_LOGGING_CASE.md) · [服务端用户输入回调](docs/MCP_ELICITATION_CASE.md)
@@ -143,7 +143,7 @@ rag-guard scan ./kb --policy rag_guard_policy.json --format sarif -o rag-guard.s
 - [分页清单](docs/MCP_PAGINATION_CASE.md) · [初始化响应](docs/MCP_INITIALIZE_CASE.md) · [资源内容 URI 校验](docs/MCP_RESOURCE_URI_CASE.md) · [嵌入资源引用 URI 校验](docs/MCP_EMBEDDED_URI_CASE.md)
 - [资源更新通知 URI 校验](docs/MCP_RESOURCE_UPDATE_CASE.md) · [每请求进度回调守卫](docs/MCP_PROGRESS_CASE.md) · [URL elicitation 站点白名单](docs/MCP_ELICITATION_URL_CASE.md)
 - [元数据图标 URL 白名单](docs/MCP_ICON_URL_CASE.md) · [有效内容 MIME 类型](docs/MCP_MIME_CASE.md) · [sampling 上下文与 token 策略](docs/MCP_SAMPLING_POLICY_CASE.md)
-- [工具注解信任白名单](docs/MCP_ANNOTATIONS_CASE.md) · [文本型 Blob 资源解码检查](docs/MCP_BLOB_CASE.md) · [sampling 工具定义策略](docs/MCP_SAMPLING_TOOLS_CASE.md) · [sampling 工具选择模式策略](docs/MCP_SAMPLING_TOOL_CHOICE_CASE.md) · [sampling 消息内嵌内容块守卫](docs/MCP_SAMPLING_CONTENT_CASE.md) · [logging 通知内容块守卫](docs/MCP_LOGGING_CONTENT_CASE.md)
+- [工具注解信任白名单](docs/MCP_ANNOTATIONS_CASE.md) · [文本型 Blob 资源解码检查](docs/MCP_BLOB_CASE.md) · [sampling 工具定义策略](docs/MCP_SAMPLING_TOOLS_CASE.md) · [sampling 工具选择模式策略](docs/MCP_SAMPLING_TOOL_CHOICE_CASE.md) · [sampling 消息内嵌内容块守卫](docs/MCP_SAMPLING_CONTENT_CASE.md) · [logging 通知内容块守卫](docs/MCP_LOGGING_CONTENT_CASE.md) · [sampling 请求规模上限](docs/MCP_SAMPLING_LIMITS_CASE.md)
 
 </details>
 
