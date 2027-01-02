@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T04:21:06.436020+00:00",
+  "generated_at": "2027-01-02T10:20:43.738986+00:00",
   "result": "PASS",
   "failures": [],
   "upstream": {
@@ -25,7 +25,7 @@
   "environment": {
     "python": "3.12.11",
     "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
-    "guard_version": "1.4.0",
+    "guard_version": "1.39.0",
     "mcp_sdk_version": "1.30.0",
     "mcp_server_fetch_version": "2025.4.7",
     "synthetic_token": "sk-abcdefghijklmnopqrstuvwx (synthetic, not a credential)"

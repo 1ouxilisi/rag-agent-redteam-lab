@@ -959,19 +959,29 @@ class Guard:
         server: str = "mcp",
         trace_id: str | None = None,
     ) -> GuardDecision:
-        """Enforce optional MCP ``sampling/createMessage`` context and token policy.
+        """Enforce optional MCP ``sampling/createMessage`` request policy.
 
         ``mcp.allowed_sampling_context`` limits the request ``includeContext`` field
         (missing is treated as ``none``); ``mcp.max_sampling_tokens`` caps the
-        positive integer ``maxTokens``. Denials audit ``mcp_access_denied`` with
-        kind ``sampling_context`` / ``sampling_tokens`` without logging raw request
-        payloads and raise ``GuardDenied`` before the host sampling callback runs.
+        positive integer ``maxTokens``; ``mcp.allowed_sampling_tools`` optionally
+        allowlists server-supplied sampling tool names and ``mcp.max_sampling_tools``
+        caps their count. Denials audit ``mcp_access_denied`` with kind
+        ``sampling_context`` / ``sampling_tokens`` / ``sampling_tools`` without
+        logging raw request payloads and raise ``GuardDenied`` before the host
+        sampling callback runs.
         """
         trace = trace_id or uuid.uuid4().hex
         policy = self.policy.mcp
         context_allowed = policy.allowed_sampling_context
         max_tokens_limit = policy.max_sampling_tokens
-        if context_allowed is None and max_tokens_limit is None:
+        allowed_tools = policy.allowed_sampling_tools
+        max_tools_limit = policy.max_sampling_tools
+        if (
+            context_allowed is None
+            and max_tokens_limit is None
+            and allowed_tools is None
+            and max_tools_limit is None
+        ):
             return GuardDecision(
                 allowed=True,
                 code="ok",
@@ -1033,6 +1043,49 @@ class Guard:
                     "sampling_tokens_blocked",
                     "MCP sampling maxTokens is invalid or exceeds policy limit",
                 )
+        if allowed_tools is not None or max_tools_limit is not None:
+            raw_tools = plain.get("tools")
+            if raw_tools is not None:
+                if not isinstance(raw_tools, list):
+                    raise deny(
+                        "sampling_tools",
+                        "sampling_tools_blocked",
+                        "MCP sampling tools must be a list of named tool mappings",
+                    )
+                if max_tools_limit is not None and len(raw_tools) > max_tools_limit:
+                    raise deny(
+                        "sampling_tools",
+                        "sampling_tools_blocked",
+                        "MCP sampling tool count exceeds policy limit",
+                    )
+                seen_names: set[str] = set()
+                for raw_tool in raw_tools:
+                    if not isinstance(raw_tool, Mapping):
+                        raise deny(
+                            "sampling_tools",
+                            "sampling_tools_blocked",
+                            "MCP sampling tools must be a list of named tool mappings",
+                        )
+                    tool_name = raw_tool.get("name")
+                    if not isinstance(tool_name, str) or not tool_name.strip():
+                        raise deny(
+                            "sampling_tools",
+                            "sampling_tools_blocked",
+                            "MCP sampling tool name is missing or malformed",
+                        )
+                    if tool_name in seen_names:
+                        raise deny(
+                            "sampling_tools",
+                            "sampling_tools_blocked",
+                            "MCP sampling tool names must be unique",
+                        )
+                    seen_names.add(tool_name)
+                    if allowed_tools is not None and tool_name not in allowed_tools:
+                        raise deny(
+                            "sampling_tools",
+                            "sampling_tools_blocked",
+                            "MCP sampling tool is not allowed by policy",
+                        )
         self.metrics.scan(
             source="mcp_access", result="clean", rule="sampling_policy", duration_seconds=0.0
         )

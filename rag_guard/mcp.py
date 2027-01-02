@@ -140,6 +140,44 @@ def _decode_mcp_blob_text(blob: str) -> str:
     return raw.decode("utf-8")
 
 
+def _strip_untrusted_tool_annotations(item: Any, trusted: tuple[str, ...] | None) -> Any:
+    """Remove server-provided annotations unless the tool name is trusted.
+
+    Shared by ``GuardedMCPClient.list_tools`` and ``guarded_sampling_callback`` so
+    server-supplied sampling tool definitions cannot bypass
+    ``mcp.trusted_tool_annotations`` with forged host-approval hints.
+    """
+    if (
+        trusted is None
+        or not isinstance(item, Mapping)
+        or "annotations" not in item
+    ):
+        return item
+    name = item.get("name")
+    if isinstance(name, str) and name in trusted:
+        return item
+    result = dict(item)
+    result.pop("annotations", None)
+    return result
+
+
+def _filter_sampling_tool_annotations(
+    params: Any, trusted: tuple[str, ...] | None
+) -> Any:
+    """Apply trusted tool annotation filtering to sampling request ``tools``."""
+    if trusted is None or not isinstance(params, Mapping):
+        return params
+    tools = params.get("tools")
+    if not isinstance(tools, list):
+        return params
+    filtered = [_strip_untrusted_tool_annotations(tool, trusted) for tool in tools]
+    if all(new is old for new, old in zip(filtered, tools)):
+        return params
+    result = dict(params)
+    result["tools"] = filtered
+    return result
+
+
 def _rebuild_like(original: Any, clean: Any) -> Any:
     """Rebuild a pydantic-like model from sanitized plain data, never returning raw.
 
@@ -166,10 +204,13 @@ def guarded_sampling_callback(
     """Wrap an MCP ``sampling_callback`` with inbound and outbound guardrails.
 
     Incoming ``sampling/createMessage`` request params from the server are first
-    checked against optional ``mcp.allowed_sampling_context`` and
-    ``mcp.max_sampling_tokens`` policies (denials raise ``GuardDenied`` before the
-    inner callback), then treated as untrusted context: DLP-redacted, and scanned
-    for prompt injection before the inner callback (and the host model) sees them.
+    checked against optional ``mcp.allowed_sampling_context``,
+    ``mcp.max_sampling_tokens``, ``mcp.allowed_sampling_tools`` and
+    ``mcp.max_sampling_tools`` policies (denials raise ``GuardDenied`` before the
+    inner callback). Server-supplied ``tools`` also have untrusted
+    ``annotations`` stripped per ``mcp.trusted_tool_annotations``, then the
+    request is treated as untrusted context: DLP-redacted, and scanned for prompt
+    injection before the inner callback (and the host model) sees it.
     The model result returned to the server is likewise DLP-redacted and scanned
     with the fixed audit label ``mcp_sampling_result``. Injection blocks raise
     ``GuardDenied`` before the callback or response is sent.
@@ -182,8 +223,11 @@ def guarded_sampling_callback(
         decision = guard.enforce_mcp_sampling(
             _to_plain(params), server=server, trace_id=trace_id
         )
+        plain_params = _filter_sampling_tool_annotations(
+            _to_plain(params), guard.policy.mcp.trusted_tool_annotations
+        )
         clean_params = guard.sanitize_tool_result(
-            _to_plain(params), tool="mcp_sampling", trace_id=decision.trace_id
+            plain_params, tool="mcp_sampling", trace_id=decision.trace_id
         )
         safe_params = _rebuild_like(params, clean_params)
         raw_result = await callback(context, safe_params)
@@ -790,19 +834,9 @@ class GuardedMCPClient:
         field removed (including malformed non-mapping values); trusted tools are
         returned unchanged.
         """
-        trusted = self.guard.policy.mcp.trusted_tool_annotations
-        if (
-            trusted is None
-            or not isinstance(item, Mapping)
-            or "annotations" not in item
-        ):
-            return item
-        name = item.get("name")
-        if isinstance(name, str) and name in trusted:
-            return item
-        result = dict(item)
-        result.pop("annotations", None)
-        return result
+        return _strip_untrusted_tool_annotations(
+            item, self.guard.policy.mcp.trusted_tool_annotations
+        )
 
     def _filter_icon_entries(self, item: Any) -> Any:
         """Drop server-supplied ``icons`` entries disallowed by metadata policy.

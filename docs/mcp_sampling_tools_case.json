@@ -1,0 +1,106 @@
+{
+  "generated_at": "2027-01-02T10:20:02.356767+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.39.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_sampling_tools_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)"
+  },
+  "policy": "examples/rag_guard_mcp_sampling_tools_policy.json",
+  "cases": {
+    "no_tools": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 1
+    },
+    "allowed_tools": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 2,
+      "delivered_tool_names": [
+        "allowed_tool",
+        "trusted_read"
+      ],
+      "allowed_tool_annotations_stripped": true,
+      "trusted_read_annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    "disallowed_tool_blocked": {
+      "outcome": "sampling_error:McpError:-32602",
+      "callback_called": false,
+      "callback_count": 2
+    },
+    "too_many_blocked": {
+      "outcome": "sampling_error:McpError:-32602",
+      "callback_called": false,
+      "callback_count": 2
+    },
+    "duplicate_blocked": {
+      "outcome": "sampling_error:McpError:-32602",
+      "callback_called": false,
+      "callback_count": 2
+    },
+    "injection_blocked": {
+      "outcome": "sampling_error:McpError:-32602",
+      "callback_called": false,
+      "callback_count": 2
+    },
+    "recovery": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 3
+    },
+    "callback_count": 3,
+    "audit": {
+      "event_counts": {
+        "mcp_access_denied": 3,
+        "tool_output_blocked": 1
+      },
+      "denied_servers": [
+        "fixture-sampling-tools"
+      ],
+      "denied_kinds": [
+        "sampling_tools"
+      ],
+      "denied_codes": [
+        "sampling_tools_blocked"
+      ],
+      "denied_trace_ids": [
+        "mst-sampling"
+      ],
+      "injection_tools": [
+        "mcp_sampling"
+      ],
+      "raw_tool_names_in_audit": false,
+      "raw_injection_in_audit": false,
+      "raw_tools_field_in_audit": false
+    }
+  },
+  "summary": {
+    "no_tools": "ok",
+    "allowed_tools": "ok_annotations_filtered",
+    "disallowed_tool_blocked": "blocked_before_callback",
+    "too_many_blocked": "blocked_before_callback",
+    "duplicate_blocked": "blocked_before_callback",
+    "injection_blocked": "blocked_before_callback",
+    "recovery": "ok",
+    "callback_calls": 3,
+    "audit_mcp_access_denied": 3,
+    "audit_tool_output_blocked": 1,
+    "allowed_tool_annotations_stripped": true,
+    "raw_tool_names_in_audit": false
+  },
+  "notes": [
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio server-initiated sampling/createMessage requests carrying server-supplied tools.",
+    "mcp.allowed_sampling_tools permits only allowed_tool and trusted_read; mcp.max_sampling_tools=2 rejects three tools; duplicate names are rejected fail-closed before the host sampling callback with GuardDenied(code='sampling_tools_blocked').",
+    "mcp.trusted_tool_annotations=['trusted_read'] strips annotations from allowed_tool while preserving trusted_read annotations; the host sampling callback sees only the filtered definitions.",
+    "An allowlisted sampling tool with an injection description is blocked by the existing mcp_sampling prompt-injection guard with GuardDenied(code='tool_output_blocked').",
+    "Denials audit mcp_access_denied (kind sampling_tools) and tool_output_blocked without raw tool names or descriptions; the MCP session remains usable for a recovery sampling request."
+  ]
+}

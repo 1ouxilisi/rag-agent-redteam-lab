@@ -95,7 +95,11 @@ class MCPPolicy:
     ``sampling/createMessage`` ``includeContext`` values (``none``, ``thisServer``,
     ``allServers``; a missing value is treated as ``none``), and
     ``max_sampling_tokens`` caps the request ``maxTokens`` before the host
-    sampling callback runs.
+    sampling callback runs. ``allowed_sampling_tools`` optionally allowlists the
+    exact tool names a server may supply in ``sampling/createMessage`` ``tools``
+    (an empty tuple denies all server-supplied sampling tools), and
+    ``max_sampling_tools`` caps the tool count; malformed, duplicate, unknown or
+    oversized tool lists are denied before the host sampling callback.
     ``trusted_tool_annotations`` limits which MCP tool names may expose
     server-provided ``ToolAnnotations`` (``readOnlyHint`` / ``destructiveHint``
     / ``openWorldHint`` / ``idempotentHint``); other tools have their
@@ -114,6 +118,8 @@ class MCPPolicy:
     blocked_mime_types: tuple[str, ...] | None = None
     allowed_sampling_context: tuple[str, ...] | None = None
     max_sampling_tokens: int | None = None
+    allowed_sampling_tools: tuple[str, ...] | None = None
+    max_sampling_tools: int | None = None
     trusted_tool_annotations: tuple[str, ...] | None = None
     inspect_blob_resources: bool = False
 
@@ -274,6 +280,12 @@ class GuardPolicy:
                     else None
                 ),
                 "max_sampling_tokens": self.mcp.max_sampling_tokens,
+                "allowed_sampling_tools": (
+                    list(self.mcp.allowed_sampling_tools)
+                    if self.mcp.allowed_sampling_tools is not None
+                    else None
+                ),
+                "max_sampling_tools": self.mcp.max_sampling_tools,
                 "trusted_tool_annotations": (
                     list(self.mcp.trusted_tool_annotations)
                     if self.mcp.trusted_tool_annotations is not None
@@ -349,6 +361,8 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         "blocked_mime_types": None,
         "allowed_sampling_context": None,
         "max_sampling_tokens": None,
+        "allowed_sampling_tools": None,
+        "max_sampling_tools": None,
         "trusted_tool_annotations": None,
         "inspect_blob_resources": False,
     },
@@ -559,6 +573,8 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         "blocked_mime_types",
         "allowed_sampling_context",
         "max_sampling_tokens",
+        "allowed_sampling_tools",
+        "max_sampling_tools",
         "trusted_tool_annotations",
         "inspect_blob_resources",
     }
@@ -620,8 +636,7 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
                 )
         return tuple(sorted(set(items)))
 
-    def parse_max_sampling_tokens() -> int | None:
-        key = "max_sampling_tokens"
+    def parse_positive_int(key: str) -> int | None:
         if key not in raw or raw[key] is None:
             return None
         value = raw[key]
@@ -637,7 +652,11 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         allowed_icon_urls=parse_targets("allowed_icon_urls", resource=True),
         blocked_mime_types=parse_mime_types("blocked_mime_types"),
         allowed_sampling_context=parse_sampling_context(),
-        max_sampling_tokens=parse_max_sampling_tokens(),
+        max_sampling_tokens=parse_positive_int("max_sampling_tokens"),
+        allowed_sampling_tools=parse_targets(
+            "allowed_sampling_tools", resource=False
+        ),
+        max_sampling_tools=parse_positive_int("max_sampling_tools"),
         trusted_tool_annotations=parse_targets(
             "trusted_tool_annotations", resource=False
         ),
