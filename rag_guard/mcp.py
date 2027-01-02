@@ -14,7 +14,8 @@ server I/O and filter ``resources/list``, ``resources/templates/list``, and
 and ``notifications/message`` log notifications are guarded by the callback wrappers
 ``guarded_sampling_callback``, ``guarded_elicitation_callback``,
 ``guarded_roots_callback``, and ``guarded_logging_callback``, which are passed to the
-MCP ``ClientSession`` constructor by the host. Generic server notifications delivered
+MCP ``ClientSession`` constructor by the host; logging notification payloads also
+pass through the MCP resource-URI, MIME, icon-URL and blob-content boundaries. Generic server notifications delivered
 to ``message_handler`` (progress, resource updates, list-changed notices, logging, and
 other ``notifications/*`` methods) are guarded by ``guarded_message_handler``;
 ``notifications/resources/updated`` URIs are also checked against
@@ -718,27 +719,68 @@ def guarded_roots_callback(
     return wrapped
 
 
+def _guard_logging_data(
+    plain: Any,
+    guard: Guard,
+    *,
+    server: str,
+    trace_id: str | None,
+) -> Any:
+    """Apply MCP content boundaries to a logging notification ``data`` payload."""
+    filtered = _filter_resource_link_icons_with_guard(plain, guard)
+    if not isinstance(filtered, Mapping) or "data" not in filtered:
+        return filtered
+    data = filtered.get("data")
+    _enforce_embedded_resource_uris_value(
+        data, guard, server=server, trace_id=trace_id
+    )
+    _enforce_content_mime_types_value(
+        data, guard, server=server, trace_id=trace_id
+    )
+    clean_data = _inspect_embedded_blob_blocks(
+        data, guard, server=server, trace_id=trace_id
+    )
+    if clean_data is data:
+        return filtered
+    result = dict(filtered)
+    result["data"] = clean_data
+    return result
+
+
 def guarded_logging_callback(
     callback: Callable[..., Any],
     guard: Guard,
     *,
     trace_id: str | None = None,
+    server: str = "mcp",
 ) -> Callable[..., Any]:
-    """Wrap an MCP ``logging_callback`` to redact secrets and drop injection logs.
+    """Wrap an MCP ``logging_callback`` to redact secrets and drop unsafe logs.
 
-    Server ``notifications/message`` payloads are sanitized with the fixed audit
-    label ``mcp_log``. A blocked log is dropped (the inner callback is not called)
-    rather than raising inside the session notification loop; DLP-redacted log
-    params are passed to the inner callback as a rebuilt model/plain structure.
+    Server ``notifications/message`` payloads are untrusted arbitrary data. Before
+    the DLP/injection pass, ``data`` is run through the same MCP content boundaries
+    used for tool results and sampling messages: ``ResourceLink`` icons are
+    filtered by ``mcp.allowed_icon_urls`` / ``mcp.blocked_mime_types``, nested
+    ``EmbeddedResource`` / ``ResourceLink`` URIs are checked against
+    ``mcp.allowed_resources``, content MIME types against ``mcp.blocked_mime_types``
+    and text-like embedded blobs are decoded, sanitized and re-encoded when
+    ``mcp.inspect_blob_resources`` is enabled. A log dropped by any boundary,
+    injection scan or malformed blob is silently discarded (inner callback not
+    called, nothing raised into the receive loop); allowed log params are then
+    sanitized with the fixed audit label ``mcp_log`` and passed as a rebuilt
+    model/plain structure.
     """
     if not callable(callback):
         raise TypeError("logging callback must be callable")
+    server = _require_non_empty(server, "server")
 
     @wraps(callback)
     async def wrapped(params: Any) -> Any:
         try:
+            guarded = _guard_logging_data(
+                _to_plain(params), guard, server=server, trace_id=trace_id
+            )
             clean = guard.sanitize_tool_result(
-                _to_plain(params), tool="mcp_log", trace_id=trace_id
+                guarded, tool="mcp_log", trace_id=trace_id
             )
         except GuardDenied:
             return None

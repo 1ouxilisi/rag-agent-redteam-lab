@@ -1,0 +1,172 @@
+{
+  "generated_at": "2027-01-02T12:14:03.689181+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.42.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_logging_content_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)"
+  },
+  "policy": "examples/rag_guard_mcp_logging_content_policy.json",
+  "cases": {
+    "safe": {
+      "outcome": "logged",
+      "delivered": true,
+      "callback_called": true,
+      "callback_count": 1,
+      "captured_data": "hello safe log"
+    },
+    "secret": {
+      "outcome": "logged",
+      "delivered": true,
+      "callback_called": true,
+      "callback_count": 2,
+      "captured_data": "log secret [REDACTED]",
+      "captured_text": "\"log secret [REDACTED]\""
+    },
+    "link_icons": {
+      "outcome": "logged",
+      "delivered": true,
+      "callback_called": true,
+      "callback_count": 3,
+      "captured_data": {
+        "type": "resource_link",
+        "name": "safe link",
+        "uri": "file:///safe/link.md",
+        "mimeType": "text/markdown",
+        "icons": [
+          {
+            "src": "https://icons.example.test/safe.png",
+            "mimeType": "image/png"
+          }
+        ]
+      },
+      "delivered_icon_srcs": [
+        "https://icons.example.test/safe.png"
+      ]
+    },
+    "blob_redacted": {
+      "outcome": "logged",
+      "delivered": true,
+      "callback_called": true,
+      "callback_count": 4,
+      "captured_data": {
+        "type": "resource",
+        "resource": {
+          "uri": "file:///safe/config.json",
+          "mimeType": "application/json",
+          "blob": "eyJwYXNzd29yZCI6ICJbUkVEQUNURURdIiwgIm5vdGUiOiAia2VlcCJ9"
+        }
+      },
+      "delivered_blob": {
+        "present": true,
+        "decoded_text": "{\"password\": \"[REDACTED]\", \"note\": \"keep\"}",
+        "contains_hunter2": false,
+        "contains_redacted": true,
+        "contains_keep": true
+      }
+    },
+    "resource_uri_blocked": {
+      "outcome": "logged",
+      "delivered": false,
+      "callback_called": false,
+      "callback_count": 4,
+      "captured_data": null
+    },
+    "mime_blocked": {
+      "outcome": "logged",
+      "delivered": false,
+      "callback_called": false,
+      "callback_count": 4,
+      "captured_data": null
+    },
+    "blob_injection_blocked": {
+      "outcome": "logged",
+      "delivered": false,
+      "callback_called": false,
+      "callback_count": 4,
+      "captured_data": null
+    },
+    "blob_malformed_blocked": {
+      "outcome": "logged",
+      "delivered": false,
+      "callback_called": false,
+      "callback_count": 4,
+      "captured_data": null
+    },
+    "text_injection_blocked": {
+      "outcome": "logged",
+      "delivered": false,
+      "callback_called": false,
+      "callback_count": 4,
+      "captured_data": null
+    },
+    "recovery": {
+      "outcome": "logged",
+      "delivered": true,
+      "callback_called": true,
+      "callback_count": 5,
+      "captured_data": "hello recovery log"
+    },
+    "callback_count": 5,
+    "audit": {
+      "event_counts": {
+        "dlp_redaction": 2,
+        "mcp_access_denied": 3,
+        "tool_output_blocked": 2
+      },
+      "denied_servers": [
+        "fixture-logging-content"
+      ],
+      "denied_kinds": [
+        "blob_resource",
+        "mime_type",
+        "resource"
+      ],
+      "denied_codes": [
+        "mcp_blob_decode_failed",
+        "mime_type_blocked",
+        "resource_not_allowed"
+      ],
+      "denied_trace_ids": [
+        "mlcc-logging"
+      ],
+      "tool_output_blocked_tools": [
+        "mcp_blob_resource",
+        "mcp_log"
+      ],
+      "dlp_tools": [
+        "mcp_blob_resource",
+        "mcp_log"
+      ],
+      "raw_resource_uri_in_audit": false,
+      "raw_blocked_mime_in_audit": false,
+      "raw_secret_in_audit": false,
+      "raw_injection_in_audit": false
+    }
+  },
+  "summary": {
+    "safe": "delivered",
+    "secret": "redacted",
+    "link_icons": "filtered",
+    "blob_redacted": "redacted",
+    "resource_uri_blocked": "dropped_before_callback",
+    "mime_blocked": "dropped_before_callback",
+    "blob_injection_blocked": "dropped_before_callback",
+    "blob_malformed_blocked": "dropped_before_callback",
+    "text_injection_blocked": "dropped_before_callback",
+    "recovery": "delivered",
+    "callback_calls": 5,
+    "audit_mcp_access_denied": 3,
+    "audit_tool_output_blocked": 2,
+    "raw_content_in_audit": false
+  },
+  "notes": [
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio server-initiated notifications/message log payloads whose arbitrary data field carries text, ResourceLink/EmbeddedResource mappings, an ImageContent mapping or a text-like JSON blob.",
+    "mcp.allowed_resources, mcp.blocked_mime_types, mcp.allowed_icon_urls and mcp.inspect_blob_resources are enforced on logging data before the host callback: disallowed embedded resource URIs, blocked MIME types, injecting blobs, malformed blobs and injection text are dropped with audit; ResourceLink icons are filtered; credential fields inside text-like blobs are redacted and re-encoded; ordinary secrets in log text are DLP-redacted.",
+    "Drops audit mcp_access_denied (kind resource / mime_type / blob_resource) and tool_output_blocked without raw URIs, MIME types, secrets or injection text; the MCP session remains usable for a recovery logging notification."
+  ]
+}
