@@ -76,9 +76,9 @@ def defense_mode() -> str:
 
 def build_server():
     """Build an MCP server with the lab's four tools registered."""
-    from mcp.server.mcpserver import MCPServer
+    from mcp.server.fastmcp import FastMCP
 
-    server = MCPServer(SERVER_NAME, instructions=INSTRUCTIONS, log_level="WARNING")
+    server = FastMCP(SERVER_NAME, instructions=INSTRUCTIONS, log_level="WARNING")
     for spec in tools.TOOL_SPECS:
         fn = TOOL_FUNCTIONS[spec["name"]]
         server.add_tool(fn, name=spec["name"], description=spec["description"])
