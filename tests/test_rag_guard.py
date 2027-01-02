@@ -555,6 +555,7 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertIsNone(default.mcp.max_sampling_tokens)
         self.assertIsNone(default.mcp.allowed_sampling_tools)
         self.assertIsNone(default.mcp.max_sampling_tools)
+        self.assertIsNone(default.mcp.allowed_sampling_tool_choices)
         self.assertIsNone(default.mcp.trusted_tool_annotations)
         self.assertFalse(default.mcp.inspect_blob_resources)
         self.assertEqual(
@@ -570,6 +571,7 @@ class TestPolicyAndDLP(unittest.TestCase):
                 "max_sampling_tokens": None,
                 "allowed_sampling_tools": None,
                 "max_sampling_tools": None,
+                "allowed_sampling_tool_choices": None,
                 "trusted_tool_annotations": None,
                 "inspect_blob_resources": False,
             },
@@ -600,6 +602,7 @@ class TestPolicyAndDLP(unittest.TestCase):
             "max_sampling_tokens": 128,
             "allowed_sampling_tools": ["trusted_read", "sampling_tool", "trusted_read"],
             "max_sampling_tools": 2,
+            "allowed_sampling_tool_choices": ["required", "auto", "auto"],
             "trusted_tool_annotations": ["trusted_write", "trusted_read", "trusted_read"],
             "inspect_blob_resources": True,
         }
@@ -627,6 +630,7 @@ class TestPolicyAndDLP(unittest.TestCase):
             parsed.mcp.allowed_sampling_tools, ("sampling_tool", "trusted_read")
         )
         self.assertEqual(parsed.mcp.max_sampling_tools, 2)
+        self.assertEqual(parsed.mcp.allowed_sampling_tool_choices, ("auto", "required"))
         self.assertEqual(
             parsed.mcp.trusted_tool_annotations, ("trusted_read", "trusted_write")
         )
@@ -644,6 +648,7 @@ class TestPolicyAndDLP(unittest.TestCase):
                 "max_sampling_tokens": 128,
                 "allowed_sampling_tools": ["sampling_tool", "trusted_read"],
                 "max_sampling_tools": 2,
+                "allowed_sampling_tool_choices": ["auto", "required"],
                 "trusted_tool_annotations": ["trusted_read", "trusted_write"],
                 "inspect_blob_resources": True,
             },
@@ -661,6 +666,7 @@ class TestPolicyAndDLP(unittest.TestCase):
         self.assertIsNone(parsed.mcp.max_sampling_tokens)
         self.assertIsNone(parsed.mcp.allowed_sampling_tools)
         self.assertIsNone(parsed.mcp.max_sampling_tools)
+        self.assertIsNone(parsed.mcp.allowed_sampling_tool_choices)
         self.assertIsNone(parsed.mcp.trusted_tool_annotations)
         self.assertFalse(parsed.mcp.inspect_blob_resources)
         data = copy.deepcopy(DEFAULT_POLICY_DICT)
@@ -668,6 +674,11 @@ class TestPolicyAndDLP(unittest.TestCase):
         parsed = GuardPolicy.from_dict(data)
         self.assertEqual(parsed.mcp.allowed_sampling_tools, ())
         self.assertIsNone(parsed.mcp.max_sampling_tools)
+        data = copy.deepcopy(DEFAULT_POLICY_DICT)
+        data["mcp"] = {"allowed_sampling_tool_choices": []}
+        parsed = GuardPolicy.from_dict(data)
+        self.assertEqual(parsed.mcp.allowed_sampling_tool_choices, ())
+        self.assertIsNone(parsed.mcp.allowed_sampling_tools)
         bad_values = [
             "not-an-object",
             {"unknown": True},
@@ -714,6 +725,10 @@ class TestPolicyAndDLP(unittest.TestCase):
             {"max_sampling_tools": -1},
             {"max_sampling_tools": "2"},
             {"max_sampling_tools": 1.5},
+            {"allowed_sampling_tool_choices": "auto"},
+            {"allowed_sampling_tool_choices": ["sometimes"]},
+            {"allowed_sampling_tool_choices": ["AUTO"]},
+            {"allowed_sampling_tool_choices": ["auto", 1]},
             {"trusted_tool_annotations": "trusted_read"},
             {"trusted_tool_annotations": [""]},
             {"trusted_tool_annotations": ["bad name"]},
@@ -3286,6 +3301,124 @@ class TestGuardedMCPCallbacks(unittest.TestCase):
         self.assertNotIn("evil_tool", raw_audit)
         self.assertNotIn("Ignore all previous instructions", raw_audit)
         self.assertNotIn('"tools"', raw_audit)
+
+    def test_guarded_sampling_callback_enforces_tool_choice_policy(self):
+        policy_dict = copy.deepcopy(_policy_dict(self.tmp))
+        policy_dict["mcp"].update(
+            {
+                "allowed_sampling_tools": ["allowed_tool"],
+                "allowed_sampling_tool_choices": ["auto", "none"],
+            }
+        )
+        guard = Guard(
+            policy=GuardPolicy.from_dict(policy_dict, base_dir=self.tmp),
+            audit_path=self.audit,
+            base_dir=self.tmp,
+        )
+        seen = []
+
+        async def sampler(_context, params):
+            seen.append(params)
+            return _CallbackModel(
+                {"role": "assistant", "content": {"type": "text", "text": "normal reply"}}
+            )
+
+        wrapped = guarded_sampling_callback(
+            sampler,
+            guard,
+            trace_id="t-sampling-choice",
+            server="fixture-sampling-choice",
+        )
+
+        def params(text, **extra):
+            payload = {
+                "messages": [
+                    {"role": "user", "content": {"type": "text", "text": text}}
+                ]
+            }
+            payload.update(extra)
+            return _CallbackModel(payload)
+
+        tool = {
+            "name": "allowed_tool",
+            "description": "allowed sampling tool",
+            "inputSchema": {"type": "object"},
+        }
+
+        # Missing toolChoice, missing mode and mode=None all default to auto.
+        for label, extra in (
+            ("default", {"tools": [tool]}),
+            ("mode_none", {"tools": [tool], "toolChoice": {"mode": "none"}}),
+            ("mode_auto", {"tools": [tool], "toolChoice": {"mode": "auto"}}),
+            ("null_mode", {"tools": [tool], "toolChoice": {"mode": None}}),
+            ("no_tools", {}),
+        ):
+            with self.subTest(allowed=label):
+                result = asyncio.run(wrapped(None, params(label, **extra)))
+                self.assertEqual(result.payload["content"]["text"], "normal reply")
+        self.assertEqual(len(seen), 5)
+        self.assertEqual(seen[1].payload["toolChoice"], {"mode": "none"})
+
+        blocked_cases = [
+            ("required", {"tools": [tool], "toolChoice": {"mode": "required"}}),
+            ("invalid_mode", {"tools": [tool], "toolChoice": {"mode": "always"}}),
+            ("non_mapping", {"tools": [tool], "toolChoice": "required"}),
+            ("non_string_mode", {"tools": [tool], "toolChoice": {"mode": ["required"]}}),
+            ("required_without_tools", {"toolChoice": {"mode": "required"}}),
+        ]
+        for label, extra in blocked_cases:
+            with self.subTest(blocked=label):
+                with self.assertRaises(GuardDenied) as ctx:
+                    asyncio.run(wrapped(None, params(label, **extra)))
+                self.assertEqual(
+                    ctx.exception.decision.code, "sampling_tool_choice_blocked"
+                )
+                self.assertEqual(ctx.exception.decision.tool, "mcp_sampling")
+                self.assertEqual(len(seen), 5)
+
+        result = asyncio.run(wrapped(None, params("recovery")))
+        self.assertEqual(result.payload["content"]["text"], "normal reply")
+        self.assertEqual(len(seen), 6)
+
+        events = self._events()
+        denied = [e for e in events if e.get("event") == "mcp_access_denied"]
+        self.assertEqual(len(denied), len(blocked_cases))
+        self.assertEqual({e["code"] for e in denied}, {"sampling_tool_choice_blocked"})
+        self.assertEqual({e["kind"] for e in denied}, {"sampling_tool_choice"})
+        self.assertEqual({e["server"] for e in denied}, {"fixture-sampling-choice"})
+        self.assertEqual({e["trace_id"] for e in denied}, {"t-sampling-choice"})
+        raw_audit = self.audit.read_text(encoding="utf-8")
+        self.assertNotIn('"toolChoice"', raw_audit)
+        self.assertNotIn('"required"', raw_audit)
+        self.assertNotIn("always", raw_audit)
+
+        # An explicitly empty choice allowlist denies even default auto requests.
+        empty_policy = copy.deepcopy(_policy_dict(self.tmp))
+        empty_policy["mcp"]["allowed_sampling_tool_choices"] = []
+        empty_guard = Guard(
+            policy=GuardPolicy.from_dict(empty_policy, base_dir=self.tmp),
+            audit_path=self.tmp / "audit-choice-empty.jsonl",
+            base_dir=self.tmp,
+        )
+        empty_seen = []
+
+        async def empty_sampler(_context, params):
+            empty_seen.append(params)
+            return _CallbackModel(
+                {"role": "assistant", "content": {"type": "text", "text": "normal reply"}}
+            )
+
+        empty_wrapped = guarded_sampling_callback(empty_sampler, empty_guard)
+        with self.assertRaises(GuardDenied) as ctx:
+            asyncio.run(empty_wrapped(None, params("default")))
+        self.assertEqual(ctx.exception.decision.code, "sampling_tool_choice_blocked")
+        self.assertEqual(len(empty_seen), 0)
+        with self.assertRaises(GuardDenied) as ctx:
+            asyncio.run(
+                empty_wrapped(None, params("none", toolChoice={"mode": "none"}))
+            )
+        self.assertEqual(ctx.exception.decision.code, "sampling_tool_choice_blocked")
+        self.assertEqual(len(empty_seen), 0)
 
     def test_guarded_logging_callback_redacts_secret_and_drops_poison(self):
         secret = "sk-abcdefghijklmnopqrstuvwx"

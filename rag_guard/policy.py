@@ -100,6 +100,9 @@ class MCPPolicy:
     (an empty tuple denies all server-supplied sampling tools), and
     ``max_sampling_tools`` caps the tool count; malformed, duplicate, unknown or
     oversized tool lists are denied before the host sampling callback.
+    ``allowed_sampling_tool_choices`` restricts the server-controlled
+    ``sampling/createMessage`` ``toolChoice.mode`` values (``auto`` / ``required``
+    / ``none``; a missing ``toolChoice`` or mode is treated as ``auto``).
     ``trusted_tool_annotations`` limits which MCP tool names may expose
     server-provided ``ToolAnnotations`` (``readOnlyHint`` / ``destructiveHint``
     / ``openWorldHint`` / ``idempotentHint``); other tools have their
@@ -120,6 +123,7 @@ class MCPPolicy:
     max_sampling_tokens: int | None = None
     allowed_sampling_tools: tuple[str, ...] | None = None
     max_sampling_tools: int | None = None
+    allowed_sampling_tool_choices: tuple[str, ...] | None = None
     trusted_tool_annotations: tuple[str, ...] | None = None
     inspect_blob_resources: bool = False
 
@@ -286,6 +290,11 @@ class GuardPolicy:
                     else None
                 ),
                 "max_sampling_tools": self.mcp.max_sampling_tools,
+                "allowed_sampling_tool_choices": (
+                    list(self.mcp.allowed_sampling_tool_choices)
+                    if self.mcp.allowed_sampling_tool_choices is not None
+                    else None
+                ),
                 "trusted_tool_annotations": (
                     list(self.mcp.trusted_tool_annotations)
                     if self.mcp.trusted_tool_annotations is not None
@@ -363,6 +372,7 @@ DEFAULT_POLICY_DICT: dict[str, Any] = {
         "max_sampling_tokens": None,
         "allowed_sampling_tools": None,
         "max_sampling_tools": None,
+        "allowed_sampling_tool_choices": None,
         "trusted_tool_annotations": None,
         "inspect_blob_resources": False,
     },
@@ -575,6 +585,7 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
         "max_sampling_tokens",
         "allowed_sampling_tools",
         "max_sampling_tools",
+        "allowed_sampling_tool_choices",
         "trusted_tool_annotations",
         "inspect_blob_resources",
     }
@@ -636,6 +647,19 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
                 )
         return tuple(sorted(set(items)))
 
+    def parse_sampling_tool_choices() -> tuple[str, ...] | None:
+        key = "allowed_sampling_tool_choices"
+        if key not in raw or raw[key] is None:
+            return None
+        items = _require_str_list(raw[key], f"mcp.{key}")
+        allowed = {"auto", "required", "none"}
+        for item in items:
+            if item not in allowed:
+                raise PolicyError(
+                    f"mcp.{key} entries must be one of auto, required, none: {item!r}"
+                )
+        return tuple(sorted(set(items)))
+
     def parse_positive_int(key: str) -> int | None:
         if key not in raw or raw[key] is None:
             return None
@@ -657,6 +681,7 @@ def _parse_mcp(raw: Any) -> MCPPolicy:
             "allowed_sampling_tools", resource=False
         ),
         max_sampling_tools=parse_positive_int("max_sampling_tools"),
+        allowed_sampling_tool_choices=parse_sampling_tool_choices(),
         trusted_tool_annotations=parse_targets(
             "trusted_tool_annotations", resource=False
         ),

@@ -1,11 +1,11 @@
 {
-  "generated_at": "2027-01-02T10:19:43.115798+00:00",
+  "generated_at": "2027-01-02T10:35:12.557410+00:00",
   "result": "PASS",
   "failures": [],
   "environment": {
     "python": "3.12.11",
     "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
-    "guard_version": "1.39.0",
+    "guard_version": "1.40.0",
     "mcp_sdk_version": "1.30.0",
     "fixture_server": "scripts/mcp_resource_uri_fixture_server.py",
     "transport": "MCP stdio (official mcp Python SDK)",

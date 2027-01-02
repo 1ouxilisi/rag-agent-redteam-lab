@@ -205,9 +205,10 @@ def guarded_sampling_callback(
 
     Incoming ``sampling/createMessage`` request params from the server are first
     checked against optional ``mcp.allowed_sampling_context``,
-    ``mcp.max_sampling_tokens``, ``mcp.allowed_sampling_tools`` and
-    ``mcp.max_sampling_tools`` policies (denials raise ``GuardDenied`` before the
-    inner callback). Server-supplied ``tools`` also have untrusted
+    ``mcp.max_sampling_tokens``, ``mcp.allowed_sampling_tools``,
+    ``mcp.max_sampling_tools`` and ``mcp.allowed_sampling_tool_choices`` policies
+    (denials raise ``GuardDenied`` before the inner callback). Server-supplied
+    ``tools`` also have untrusted
     ``annotations`` stripped per ``mcp.trusted_tool_annotations``, then the
     request is treated as untrusted context: DLP-redacted, and scanned for prompt
     injection before the inner callback (and the host model) sees it.

@@ -1,0 +1,91 @@
+{
+  "generated_at": "2027-01-02T10:35:31.128760+00:00",
+  "result": "PASS",
+  "failures": [],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
+    "guard_version": "1.40.0",
+    "mcp_sdk_version": "1.30.0",
+    "fixture_server": "scripts/mcp_sampling_tool_choice_fixture_server.py",
+    "transport": "MCP stdio (official mcp Python SDK)"
+  },
+  "policy": "examples/rag_guard_mcp_sampling_tool_choice_policy.json",
+  "cases": {
+    "default_allowed": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 1,
+      "delivered_tool_choice": null,
+      "delivered_has_tool_choice": false
+    },
+    "none_allowed": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 2,
+      "delivered_tool_choice": {
+        "mode": "none"
+      },
+      "delivered_has_tool_choice": true
+    },
+    "auto_allowed": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 3,
+      "delivered_tool_choice": {
+        "mode": "auto"
+      },
+      "delivered_has_tool_choice": true
+    },
+    "required_blocked": {
+      "outcome": "sampling_error:McpError:-32602",
+      "callback_called": false,
+      "callback_count": 3,
+      "delivered_tool_choice": null,
+      "delivered_has_tool_choice": false
+    },
+    "recovery": {
+      "outcome": "sampling_ok:normal sampling reply",
+      "callback_called": true,
+      "callback_count": 4,
+      "delivered_tool_choice": null,
+      "delivered_has_tool_choice": false
+    },
+    "callback_count": 4,
+    "audit": {
+      "event_counts": {
+        "mcp_access_denied": 1
+      },
+      "denied_servers": [
+        "fixture-sampling-tool-choice"
+      ],
+      "denied_kinds": [
+        "sampling_tool_choice"
+      ],
+      "denied_codes": [
+        "sampling_tool_choice_blocked"
+      ],
+      "denied_trace_ids": [
+        "mstc-sampling"
+      ],
+      "raw_required_mode_in_audit": false,
+      "raw_tool_choice_field_in_audit": false
+    }
+  },
+  "summary": {
+    "default_allowed": "ok",
+    "none_allowed": "ok",
+    "auto_allowed": "ok",
+    "required_blocked": "blocked_before_callback",
+    "recovery": "ok",
+    "callback_calls": 4,
+    "audit_mcp_access_denied": 1,
+    "audit_tool_output_blocked": 0,
+    "raw_required_mode_in_audit": false
+  },
+  "notes": [
+    "The fixture is a minimal local server built with the official MCP Python SDK, not a third-party production server; it exercises real stdio server-initiated sampling/createMessage requests carrying an allowlisted tool and server-controlled toolChoice modes.",
+    "mcp.allowed_sampling_tool_choices=['auto','none'] permits missing toolChoice (treated as default auto), mode=none and mode=auto; policy-disallowed mode=required is rejected fail-closed before the host sampling callback with GuardDenied(code='sampling_tool_choice_blocked'); malformed modes and non-mapping toolChoice values are covered by unit tests (the official SDK client also rejects malformed literals during response validation before the callback).",
+    "The denial audits mcp_access_denied (kind sampling_tool_choice) without raw toolChoice payloads; the MCP session remains usable for a recovery sampling request."
+  ]
+}

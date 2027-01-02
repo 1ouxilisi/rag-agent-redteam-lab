@@ -1,12 +1,12 @@
 {
-  "generated_at": "2027-01-02T10:18:29.224279+00:00",
+  "generated_at": "2027-01-02T10:33:57.791818+00:00",
   "python": "3.12.11",
   "platform": "Linux-6.6.95.bck.4-rc6-amd64-x86_64-with-glibc2.35",
-  "rag_guard_version": "1.39.0",
+  "rag_guard_version": "1.40.0",
   "mcp_version": "1.30.0",
   "pydantic_version": "2.11.7",
   "trace_id": "mcp-attack-chain-001",
-  "workspace": "/tmp/mcp-attack-chain-ot3ws3xi",
+  "workspace": "/tmp/mcp-attack-chain-8foe0jum",
   "stages": {
     "malicious_manifest_baseline": {
       "tool_count": 1,

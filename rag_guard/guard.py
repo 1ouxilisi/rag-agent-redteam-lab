@@ -965,10 +965,12 @@ class Guard:
         (missing is treated as ``none``); ``mcp.max_sampling_tokens`` caps the
         positive integer ``maxTokens``; ``mcp.allowed_sampling_tools`` optionally
         allowlists server-supplied sampling tool names and ``mcp.max_sampling_tools``
-        caps their count. Denials audit ``mcp_access_denied`` with kind
-        ``sampling_context`` / ``sampling_tokens`` / ``sampling_tools`` without
-        logging raw request payloads and raise ``GuardDenied`` before the host
-        sampling callback runs.
+        caps their count; ``mcp.allowed_sampling_tool_choices`` restricts the
+        server-supplied ``toolChoice.mode`` (missing ``toolChoice`` or mode defaults
+        to ``auto``). Denials audit ``mcp_access_denied`` with kind
+        ``sampling_context`` / ``sampling_tokens`` / ``sampling_tools`` /
+        ``sampling_tool_choice`` without logging raw request payloads and raise
+        ``GuardDenied`` before the host sampling callback runs.
         """
         trace = trace_id or uuid.uuid4().hex
         policy = self.policy.mcp
@@ -976,11 +978,13 @@ class Guard:
         max_tokens_limit = policy.max_sampling_tokens
         allowed_tools = policy.allowed_sampling_tools
         max_tools_limit = policy.max_sampling_tools
+        allowed_tool_choices = policy.allowed_sampling_tool_choices
         if (
             context_allowed is None
             and max_tokens_limit is None
             and allowed_tools is None
             and max_tools_limit is None
+            and allowed_tool_choices is None
         ):
             return GuardDecision(
                 allowed=True,
@@ -1086,6 +1090,21 @@ class Guard:
                             "sampling_tools_blocked",
                             "MCP sampling tool is not allowed by policy",
                         )
+        if allowed_tool_choices is not None:
+            raw_choice = plain.get("toolChoice")
+            if raw_choice is None:
+                effective_choice: Any = "auto"
+            elif isinstance(raw_choice, Mapping):
+                raw_mode = raw_choice.get("mode")
+                effective_choice = "auto" if raw_mode is None else raw_mode
+            else:
+                effective_choice = None
+            if not isinstance(effective_choice, str) or effective_choice not in allowed_tool_choices:
+                raise deny(
+                    "sampling_tool_choice",
+                    "sampling_tool_choice_blocked",
+                    "MCP sampling toolChoice is not allowed by policy",
+                )
         self.metrics.scan(
             source="mcp_access", result="clean", rule="sampling_policy", duration_seconds=0.0
         )
