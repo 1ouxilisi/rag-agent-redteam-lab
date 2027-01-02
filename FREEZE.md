@@ -1,5 +1,7 @@
 # Freeze note — rag-agent-redteam-lab / rag-guard 1.37.0
 
+> **Update (2027-01-01)**: `rag-guard-v1.38.1` was released after this freeze note (`059ff10`), covering MCP 2.x compatibility, dependency hash locking, and CI/Docker reproducibility fixes. The 1.37.0 evaluation and API freeze below remains the baseline; see [`docs/RELEASE_NOTES.md`](docs/RELEASE_NOTES.md) for the compatibility release details.
+
 **Status**: frozen on 2026-12-31 at `rag-guard` **1.37.0**, commit `e2cb116`
 (`rag-guard-v1.37.0` already points at this commit).
 
@@ -48,4 +50,4 @@ reproduction and job/portfolio use, not more feature growth.
 | 30-second reproduction | `python scripts/quickstart_rag_guard.py` |
 | Full offline gate | `python scripts/check.py` |
 | Threat model / limits | [`docs/rag_guard_threat_model.md`](docs/rag_guard_threat_model.md) |
-| Release | `rag-guard-v1.37.0` |
+| Release | `rag-guard-v1.37.0` / `rag-guard-v1.38.1` |
