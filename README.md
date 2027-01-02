@@ -135,7 +135,7 @@ rag-guard scan ./kb --policy rag_guard_policy.json --format sarif -o rag-guard.s
 - 原始结果：`evals/`；攻击脚本：`attacks/`；规则与回归门禁：`scripts/`；公开数据集说明：`datasets/README.md`
 
 <details>
-<summary><strong>MCP 专项案例索引（24 篇）</strong></summary>
+<summary><strong>MCP 专项案例索引（另 22 篇；工具链接入案例见上）</strong></summary>
 
 - [MCP 工具清单投毒与漂移](docs/MCP_TOOL_MANIFEST_CASE.md) · [工具调用攻击链](docs/MCP_ATTACK_CHAIN_CASE.md) · [资源与提示词通道](docs/MCP_RESOURCE_PROMPT_CASE.md)
 - [资源模板与补全通道](docs/MCP_TEMPLATE_COMPLETION_CASE.md) · [服务端采样与日志回调](docs/MCP_SAMPLING_LOGGING_CASE.md) · [服务端用户输入回调](docs/MCP_ELICITATION_CASE.md)
